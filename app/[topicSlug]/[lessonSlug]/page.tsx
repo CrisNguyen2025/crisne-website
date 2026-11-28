@@ -5,6 +5,7 @@ import { lessonPath, topicPath } from '@/lib/roadmap/paths';
 import { getLessonPageData } from '@/lib/roadmap/queries';
 import { plainTextExcerpt } from '@/lib/roadmap/content-utils';
 import { LessonEditorialReader } from '@/components/roadmap/LessonEditorialReader';
+import { PageViewTransition } from '@/components/ui/page-view-transition';
 
 const SITE_URL = 'https://crisne.blog';
 
@@ -117,16 +118,18 @@ export default async function LessonPage({ params }: LessonPageProps) {
         suppressHydrationWarning
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
-      <LessonEditorialReader
-        lesson={data.lesson}
-        processedHtml={data.processedHtml}
-        headings={data.headings}
-        topic={data.topic}
-        siblingGroups={data.siblingGroups}
-        prevLesson={data.prevLesson}
-        nextLesson={data.nextLesson}
-        allTopics={data.allTopics}
-      />
+      <PageViewTransition>
+        <LessonEditorialReader
+          lesson={data.lesson}
+          processedHtml={data.processedHtml}
+          headings={data.headings}
+          topic={data.topic}
+          siblingGroups={data.siblingGroups}
+          prevLesson={data.prevLesson}
+          nextLesson={data.nextLesson}
+          allTopics={data.allTopics}
+        />
+      </PageViewTransition>
     </>
   );
 }

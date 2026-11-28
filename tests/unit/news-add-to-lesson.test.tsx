@@ -4,7 +4,10 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NewsItemDto } from "@/lib/news/schemas";
 
-const news = vi.hoisted(() => ({ addNewsItemToLesson: vi.fn() }));
+const news = vi.hoisted(() => ({
+  addNewsItemToLesson: vi.fn(),
+  matchNewsItemLessons: vi.fn(),
+}));
 const roadmap = vi.hoisted(() => ({ fetchAllRoadmaps: vi.fn(), fetchRoadmapBySlug: vi.fn() }));
 vi.mock("@/logic/news/newsService", () => news);
 vi.mock("@/logic/roadmap/roadmapService", () => roadmap);
@@ -189,5 +192,69 @@ describe("AddToLessonSheet (ADR-0017)", () => {
 
     fireEvent.click(screen.getByRole("radio", { name: "Nối vào bài có sẵn" }));
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("supports select-all toggle, Khôi phục reset, Lesson Status pills, Abot advisor match, and step badges", async () => {
+    news.matchNewsItemLessons.mockResolvedValue({
+      suggestedTopicSlug: "nextjs",
+      suggestedTopicTitle: "Next.js",
+      suggestedSection: "App Router",
+      matches: [
+        {
+          lessonId: "l-1",
+          lessonSlug: "app-router",
+          title: "App Router",
+          topicSlug: "nextjs",
+          topicTitle: "Next.js",
+          section: null,
+          score: 0.91,
+          duplicateWarning: true,
+          versionUpdateHint: false,
+        },
+      ],
+    });
+
+    render(<AddToLessonSheet item={makeItem()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Đưa vào Lesson" }));
+    await screen.findByRole("option", { name: "Next.js" });
+
+    // Step indicator starts at Bước 1/2 and opens as a right drawer without a bottom-sheet grabber
+    const dialog = screen.getByRole("dialog", { name: "Đưa vào Lesson" });
+    expect(dialog.className).toContain("right-0");
+    expect(dialog.className).toContain("inset-y-0");
+    expect(dialog.querySelector("[data-sheet-handle]")).toBeNull();
+    expect(screen.getByText("Bước 1/2")).toBeTruthy();
+
+    // Select-all toggle unselects and re-selects all statements
+    fireEvent.click(screen.getByRole("button", { name: "Bỏ chọn hết" }));
+    expect(screen.getByText("0 ý đã chọn")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Chọn tất cả" }));
+    expect(screen.getByText("2 ý đã chọn")).toBeTruthy();
+
+    // Editing a statement reveals "Đã chỉnh sửa" + "Khôi phục" reset
+    const firstTextarea = screen.getByLabelText("Nội dung ý 1") as HTMLTextAreaElement;
+    fireEvent.change(firstTextarea, { target: { value: "Đã sửa tạm." } });
+    expect(screen.getByText("Đã chỉnh sửa")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Khôi phục" }));
+    expect(firstTextarea.value).toBe("Turbopack ổn định cho dev và build.");
+    expect(screen.queryByText("Đã chỉnh sửa")).toBeNull();
+
+    // Abot advisor fills Topic/Section and lets Owner check related lessons
+    fireEvent.click(screen.getByRole("button", { name: "Gợi ý từ Abot" }));
+    expect(await screen.findByText(/Đề xuất đích:/)).toBeTruthy();
+    expect(screen.getByText("Có thể trùng")).toBeTruthy();
+
+    // Selecting "Đang học" pill sets status: "learning"
+    fireEvent.click(screen.getByRole("radio", { name: "Đang học" }));
+    fireEvent.click(screen.getByRole("button", { name: "Xem trước" }));
+    expect(screen.getByText("Bước 2/2")).toBeTruthy();
+    expect(screen.getByText(/Tạo bài "Next.js 16" trong Next.js › App Router \(Đang học\)/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Lưu vào Lesson" }));
+    await screen.findByText("Hoàn tất");
+    expect(news.addNewsItemToLesson).toHaveBeenCalledWith(
+      "news-1",
+      expect.objectContaining({ status: "learning", section: "App Router" })
+    );
   });
 });

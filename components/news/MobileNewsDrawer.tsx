@@ -13,20 +13,29 @@ interface MobileNewsDrawerProps<T> {
   item: T | null;
   label: (item: T) => string;
   onClose: () => void;
+  /** Render the subtle Tinder dismiss deck underlay behind the reader card on left swipes. */
+  showDismissDeck?: boolean;
   children: (item: T) => React.ReactNode;
 }
 
-/** Swipe-right dismissible drawer hosting a news post on narrow viewports. */
-export function MobileNewsDrawer<T>({
-  open,
-  item,
-  label,
-  onClose,
-  children,
-}: MobileNewsDrawerProps<T>) {
-  const isMounted = useMounted();
-  const panelRef = useRef<HTMLDivElement>(null);
-  const scrimRef = useRef<HTMLDivElement>(null);
+function TinderDeckUnderlay() {
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 flex items-center justify-end pr-3.5 text-xs font-medium text-muted-foreground"
+    >
+      <span className="inline-flex items-center gap-1 rounded-full border border-border/80 bg-background/90 px-2.5 py-1 shadow-2xs">
+        ← Bỏ qua · Tiếp
+      </span>
+    </div>
+  );
+}
+
+function useDrawerVisibility<T>(
+  open: boolean,
+  item: T | null,
+  panelRef: React.RefObject<HTMLDivElement | null>
+) {
   const [renderedItem, setRenderedItem] = useState<T | null>(open ? item : null);
   const [isVisible, setIsVisible] = useState(false);
 
@@ -40,19 +49,9 @@ export function MobileNewsDrawer<T>({
     setIsVisible(false);
   }
 
-  useOverlay(isActive, onClose);
-  useSwipeDrawer(panelRef, scrimRef, isActive, onClose);
-
   useEffect(() => {
     if (isActive) {
-      if (prefersReducedMotion()) {
-        const frame = window.requestAnimationFrame(() => {
-          setIsVisible(true);
-        });
-        return () => window.cancelAnimationFrame(frame);
-      }
-      // Commit the initial off-screen transform before flipping so the transition starts on frame 1
-      if (panelRef.current) {
+      if (!prefersReducedMotion() && panelRef.current) {
         panelRef.current.getBoundingClientRect();
       }
       const frame = window.requestAnimationFrame(() => {
@@ -74,7 +73,27 @@ export function MobileNewsDrawer<T>({
     return () => {
       window.clearTimeout(timer);
     };
-  }, [hasRenderedItem, isActive]);
+  }, [hasRenderedItem, isActive, panelRef]);
+
+  return { renderedItem, isActive, showPanel: isActive && isVisible };
+}
+
+/** Swipe-right dismissible drawer hosting a news post on narrow viewports. */
+export function MobileNewsDrawer<T>({
+  open,
+  item,
+  label,
+  onClose,
+  showDismissDeck = false,
+  children,
+}: MobileNewsDrawerProps<T>) {
+  const isMounted = useMounted();
+  const panelRef = useRef<HTMLDivElement>(null);
+  const scrimRef = useRef<HTMLDivElement>(null);
+  const { renderedItem, isActive, showPanel } = useDrawerVisibility(open, item, panelRef);
+
+  useOverlay(isActive, onClose);
+  useSwipeDrawer(panelRef, scrimRef, isActive, onClose, "right");
 
   // Keep the inner reader tree memoized across the `isVisible` flip so opening/closing
   // animations never pay a synchronous React reconciliation cost on frame 1
@@ -84,8 +103,6 @@ export function MobileNewsDrawer<T>({
   );
 
   if (!isMounted || !renderedItem) return null;
-
-  const showPanel = isActive && isVisible;
 
   return createPortal(
     <div
@@ -111,10 +128,12 @@ export function MobileNewsDrawer<T>({
         aria-label={isActive ? label(renderedItem) : undefined}
         className={cn(
           // Portaled to <body>, outside the News layout's `roadmap-theme`; apply it to the panel (not the backdrop wrapper, which would paint an opaque background over the list)
-          "roadmap-theme absolute inset-y-0 right-0 flex h-full w-full touch-pan-y flex-col border-l border-border bg-background text-foreground shadow-2xl will-change-transform [contain:layout_style] transition-transform ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none md:max-w-3xl",
+          "roadmap-theme absolute inset-y-0 right-0 flex h-full w-full touch-pan-y flex-col border-l border-border text-foreground shadow-2xl will-change-transform [contain:layout_style] transition-transform ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none md:max-w-3xl",
+          showDismissDeck ? "overflow-hidden bg-muted/90" : "bg-background",
           showPanel ? "translate-x-0 duration-[240ms]" : "translate-x-full duration-[200ms]"
         )}
       >
+        {showDismissDeck && <TinderDeckUnderlay />}
         {drawerContent}
       </div>
     </div>,

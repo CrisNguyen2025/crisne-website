@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, ArrowUpRight, BookOpen, Newspaper, Plus, Search } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Bookmark, BookOpen, ChevronRight, Newspaper, Plus, Search } from "lucide-react";
 import type {
   PublicationTopicSummary,
   RecentLessonSummary,
@@ -12,9 +12,13 @@ import { formatFriendlyTime } from "@/lib/roadmap/date-utils";
 import type { CreateRoadmapDto } from "@/lib/roadmap/types";
 import { useCanWrite } from "@/hooks/use-can-write";
 import { NEWS_PATH } from "@/lib/news/paths";
+import { NAV_FORWARD } from "@/lib/navigation/transition-types";
 import { lessonPath, topicPath } from "@/lib/roadmap/paths";
+import { ENABLE_SEARCH_FEATURES } from "@/lib/search/feature-flag";
 import { openGlobalSearch } from "@/lib/search/search-controller";
 import { Button } from "@/components/ui/button";
+import { CrisLogo } from "@/components/ui/cris-logo";
+import { CountUpNumber } from "@/components/ui/count-up-number";
 import { DesignMenu } from "@/components/design-menu";
 import { cn } from "@/lib/utils";
 import {
@@ -45,6 +49,43 @@ interface PublicationHomeProps {
   recentLessons: RecentLessonSummary[];
   totalLessons?: number;
   newsMetrics?: NewsMetricsSummary;
+  initialCanWrite?: boolean;
+}
+
+interface MetricSplitPairProps {
+  leftValue: number;
+  leftLabel: string;
+  rightValue: number;
+  rightLabel: string;
+}
+
+/** Two-column divided stat row inside a Home overview metric card. */
+function MetricSplitPair({
+  leftValue,
+  leftLabel,
+  rightValue,
+  rightLabel,
+}: MetricSplitPairProps) {
+  return (
+    <div className="mt-3 grid grid-cols-2 divide-x divide-border">
+      <div className="min-w-0 pr-2.5 sm:pr-4">
+        <p className="text-xl font-semibold leading-tight tabular-nums tracking-tight text-foreground sm:text-2xl">
+          <CountUpNumber value={leftValue} />
+        </p>
+        <p className="mt-0.5 truncate text-xs text-muted-foreground">
+          {leftLabel}
+        </p>
+      </div>
+      <div className="min-w-0 pl-3 sm:pl-4">
+        <p className="text-xl font-semibold leading-tight tabular-nums tracking-tight text-foreground sm:text-2xl">
+          <CountUpNumber value={rightValue} />
+        </p>
+        <p className="mt-0.5 truncate text-xs text-muted-foreground">
+          {rightLabel}
+        </p>
+      </div>
+    </div>
+  );
 }
 
 export function PublicationHome({
@@ -52,9 +93,10 @@ export function PublicationHome({
   recentLessons,
   totalLessons = 0,
   newsMetrics,
+  initialCanWrite,
 }: PublicationHomeProps) {
   const router = useRouter();
-  const canWrite = useCanWrite();
+  const canWrite = useCanWrite(initialCanWrite);
   const [isCreateTopicOpen, setIsCreateTopicOpen] = useState(false);
 
   usePendingRoadmapRefresh("/");
@@ -161,8 +203,8 @@ export function PublicationHome({
               className="size-10 shrink-0 sm:size-14"
             />
             <div className="min-w-0">
-              <h1 className="font-display text-2xl font-semibold leading-none tracking-tight text-foreground sm:text-4xl">
-                Crisne
+              <h1 className="leading-none">
+                <CrisLogo />
               </h1>
             </div>
           </div>
@@ -170,20 +212,22 @@ export function PublicationHome({
           <div className="flex shrink-0 items-center gap-2">
             {canWrite && (
               <>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="lg"
-                  onClick={openGlobalSearch}
-                  aria-label="Tìm kiếm nhanh (Cmd+K)"
-                  className="size-9 cursor-pointer bg-card px-0 text-xs sm:w-auto sm:px-3"
-                >
-                  <Search className="size-4 text-muted-foreground sm:size-3.5" />
-                  <span className="hidden sm:inline">Tìm kiếm</span>
-                  <kbd className="hidden rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-foreground sm:inline">
-                    ⌘K
-                  </kbd>
-                </Button>
+                {ENABLE_SEARCH_FEATURES && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="lg"
+                    onClick={openGlobalSearch}
+                    aria-label="Tìm kiếm nhanh (Cmd+K)"
+                    className="size-9 cursor-pointer bg-card px-0 text-xs sm:w-auto sm:px-3"
+                  >
+                    <Search className="size-4 text-muted-foreground sm:size-3.5" />
+                    <span className="hidden sm:inline">Tìm kiếm</span>
+                    <kbd className="hidden rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-foreground sm:inline">
+                      ⌘K
+                    </kbd>
+                  </Button>
+                )}
                 <Button
                   type="button"
                   size="lg"
@@ -207,10 +251,7 @@ export function PublicationHome({
             canWrite ? "grid-cols-2" : "grid-cols-1"
           )}
         >
-          <a
-            href="#topics-heading"
-            className="group flex min-w-0 flex-col justify-between rounded-2xl border border-border bg-secondary/70 p-3.5 transition-[border-color,background-color,transform] duration-150 ease-out hover:border-foreground/20 hover:bg-secondary active:scale-[0.99] sm:p-5"
-          >
+          <div className="flex min-w-0 flex-col justify-between rounded-2xl border border-border bg-secondary/70 p-3.5 sm:p-5">
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
                 <BookOpen
@@ -219,25 +260,20 @@ export function PublicationHome({
                 />
                 <span className="truncate">Topics &amp; Lesson</span>
               </span>
-              <ArrowRight
-                className="size-3.5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5"
-                aria-hidden="true"
-              />
             </div>
-            <div className="mt-3">
-              <p className="text-2xl font-semibold tabular-nums tracking-tight text-foreground sm:text-3xl">
-                {visibleTotalLessons}
-              </p>
-              <p className="mt-1 truncate text-xs tabular-nums text-muted-foreground">
-                {visibleTopics.length} topics · {visibleTotalLessons} bài học
-              </p>
-            </div>
-          </a>
+            <MetricSplitPair
+              leftValue={visibleTopics.length}
+              leftLabel="topics"
+              rightValue={visibleTotalLessons}
+              rightLabel="bài học"
+            />
+          </div>
 
           {canWrite && (
             <Link
               href={NEWS_PATH}
               prefetch={true}
+              transitionTypes={NAV_FORWARD}
               className="group flex min-w-0 flex-col justify-between rounded-2xl border border-border bg-secondary/70 p-3.5 transition-[border-color,background-color,transform] duration-150 ease-out hover:border-foreground/20 hover:bg-secondary active:scale-[0.99] sm:p-5"
             >
               <div className="flex items-center justify-between gap-2">
@@ -253,55 +289,69 @@ export function PublicationHome({
                   aria-hidden="true"
                 />
               </div>
-              <div className="mt-3">
-                <p className="text-2xl font-semibold tabular-nums tracking-tight text-foreground sm:text-3xl">
-                  {newsMetrics ? newsMetrics.inbox : "—"}
-                </p>
-                <p className="mt-1 truncate text-xs tabular-nums text-muted-foreground">
-                  {newsMetrics
-                    ? `${newsMetrics.inbox} chờ xử lý · ${newsMetrics.saved} đã lưu`
-                    : "Mở hộp tin"}
-                </p>
-              </div>
+              {newsMetrics ? (
+                <MetricSplitPair
+                  leftValue={newsMetrics.inbox}
+                  leftLabel="chờ xử lý"
+                  rightValue={newsMetrics.saved}
+                  rightLabel="đã lưu"
+                />
+              ) : (
+                <div className="mt-3">
+                  <p className="text-xl font-semibold leading-tight tabular-nums tracking-tight text-foreground sm:text-2xl">
+                    —
+                  </p>
+                  <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                    Mở hộp tin
+                  </p>
+                </div>
+              )}
             </Link>
           )}
         </section>
 
         {visibleRecentLessons.length > 0 && (
-          <section className="mt-8" aria-label="Tiếp tục đọc">
+          <section className="mt-5 sm:mt-7" aria-label="Tiếp tục đọc">
             <Link
               href={lessonPath(
                 visibleRecentLessons[0].topicSlug,
                 visibleRecentLessons[0].slug
               )}
               prefetch={true}
-              className="editorial-accent-rail-card group flex flex-col justify-between gap-4 rounded-2xl border border-border bg-card p-5 transition-[border-color,transform] duration-150 ease-out hover:border-foreground/25 active:scale-[0.995] sm:flex-row sm:items-center sm:p-6"
+              transitionTypes={NAV_FORWARD}
+              className="group flex flex-col gap-2 rounded-2xl border border-border bg-card px-4 py-3.5 shadow-2xs transition-[border-color,background-color,transform] duration-150 ease-out hover:border-foreground/20 hover:bg-secondary/30 active:scale-[0.995] sm:gap-2.5 sm:px-5 sm:py-4"
             >
-              <div className="min-w-0 space-y-1.5">
-                <p className="text-xs font-medium text-muted-foreground">
-                  <span className="text-[var(--editorial-accent)]">
-                    Tiếp tục đọc
-                  </span>
-                  <span aria-hidden="true"> · </span>
-                  <span>{visibleRecentLessons[0].topicTitle}</span>
-                  <span aria-hidden="true"> · </span>
-                  <span className="tabular-nums">
-                    {formatFriendlyTime(visibleRecentLessons[0].updatedAt)}
-                  </span>
-                </p>
-                <h2 className="truncate text-lg font-semibold tracking-tight text-foreground sm:text-xl">
-                  {visibleRecentLessons[0].title}
-                </h2>
-                {visibleRecentLessons[0].description && (
-                  <p className="line-clamp-1 text-sm text-muted-foreground">
-                    {visibleRecentLessons[0].description}
-                  </p>
-                )}
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">
+                  <Bookmark
+                    className="size-3 shrink-0 fill-current"
+                    aria-hidden="true"
+                  />
+                  <span>Tiếp tục đọc</span>
+                </span>
+                <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                  {formatFriendlyTime(visibleRecentLessons[0].updatedAt)}
+                </span>
               </div>
-              <span className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-full bg-primary px-4 text-xs font-medium text-primary-foreground transition-opacity group-hover:opacity-90">
-                <span>Đọc tiếp</span>
-                <ArrowRight className="size-3.5" aria-hidden="true" />
-              </span>
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <h2 className="truncate text-base font-semibold tracking-tight text-foreground transition-colors group-hover:text-primary sm:text-lg">
+                    {visibleRecentLessons[0].title}
+                  </h2>
+                  <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                    {visibleRecentLessons[0].topicTitle}
+                    {visibleRecentLessons[0].description && (
+                      <span className="hidden sm:inline">
+                        {" · "}
+                        {visibleRecentLessons[0].description}
+                      </span>
+                    )}
+                  </p>
+                </div>
+                <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-secondary text-primary transition-[background-color,color,transform] duration-150 group-hover:bg-primary group-hover:text-primary-foreground group-hover:translate-x-0.5">
+                  <ArrowRight className="size-4" aria-hidden="true" />
+                </span>
+              </div>
             </Link>
           </section>
         )}
@@ -309,7 +359,7 @@ export function PublicationHome({
         <section className="mt-10" aria-labelledby="topics-heading">
           <h2
             id="topics-heading"
-            className="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+            className="scroll-mt-6 text-xs font-semibold uppercase tracking-wider text-muted-foreground"
           >
             Topics
           </h2>
@@ -321,32 +371,27 @@ export function PublicationHome({
               </p>
             </div>
           ) : (
-            <div className="mt-4 grid auto-rows-fr grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="mt-3 grid grid-cols-1 gap-2.5 sm:mt-4 sm:auto-rows-fr sm:grid-cols-2 sm:gap-3.5 lg:grid-cols-3">
               {visibleTopics.map((topic) => (
                 <Link
                   key={topic.slug}
                   href={topicPath(topic.slug)}
                   prefetch={true}
-                  className="editorial-paper group flex flex-col justify-between rounded-2xl border border-border bg-card p-5 transition-[border-color,transform] duration-150 ease-out hover:-translate-y-0.5 hover:border-foreground/25 active:scale-[0.99]"
+                  transitionTypes={NAV_FORWARD}
+                  className="group flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3 transition-[border-color,background-color,transform] duration-150 ease-out hover:border-foreground/25 hover:bg-secondary/40 active:scale-[0.99] sm:rounded-2xl sm:py-3.5"
                 >
-                  <div>
-                    <div className="flex items-baseline justify-between gap-3">
-                      <h3 className="line-clamp-2 text-base font-semibold tracking-tight text-foreground transition-colors group-hover:text-[var(--editorial-accent)]">
-                        {topic.title}
-                      </h3>
-                      <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-                        {topic.lessonCount} bài
-                      </span>
-                    </div>
-                    {topic.description && (
-                      <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
-                        {topic.description}
-                      </p>
-                    )}
+                  <div className="min-w-0 flex-1">
+                    <h3 className="truncate text-sm font-semibold tracking-tight text-foreground transition-colors group-hover:text-[var(--editorial-accent)] sm:text-base">
+                      {topic.title}
+                    </h3>
+                    <p className="mt-0.5 text-xs tabular-nums text-muted-foreground">
+                      {topic.lessonCount} bài · {topic.sectionNames.length} mục
+                    </p>
                   </div>
-                  <p className="mt-4 border-t border-border pt-3 text-xs tabular-nums text-muted-foreground">
-                    {topic.sectionNames.length} mục
-                  </p>
+                  <ChevronRight
+                    className="size-4 shrink-0 text-muted-foreground/60 transition-transform group-hover:translate-x-0.5 group-hover:text-foreground"
+                    aria-hidden="true"
+                  />
                 </Link>
               ))}
             </div>
@@ -371,6 +416,7 @@ export function PublicationHome({
                   key={lesson.id}
                   href={lessonPath(lesson.topicSlug, lesson.slug)}
                   prefetch={true}
+                  transitionTypes={NAV_FORWARD}
                   className="group flex flex-col gap-0.5 px-4 py-3 text-sm transition-colors duration-150 hover:bg-muted/60 active:bg-muted sm:flex-row sm:items-baseline sm:justify-between sm:gap-4 sm:px-5"
                 >
                   <div className="min-w-0 sm:truncate">

@@ -22,6 +22,16 @@ function extractLeadingCalloutType(inner: string): string | null {
   return CALLOUT_TYPES.has(candidate) ? candidate : null;
 }
 
+function wrapTablesForHorizontalScroll(html: string): string {
+  return html.replace(/<table\b[^>]*>[\s\S]*?<\/table>/gi, (tableHtml, offset: number, full: string) => {
+    const before = full.slice(Math.max(0, offset - 80), offset);
+    if (/class=["'][^"']*(?:editorial|editor)-table-scroll[^"']*["'][^>]*>\s*$/i.test(before)) {
+      return tableHtml;
+    }
+    return `<div class="editorial-table-scroll">${tableHtml}</div>`;
+  });
+}
+
 function stripCalloutMarkers(inner: string): string {
   return inner.replace(/\[!(?:success|info|warning|error)\][ \t]*/gi, '');
 }
@@ -120,6 +130,9 @@ export function contentToHtml(content: string): string {
 
     return `<img${cleanAttrs} style="${style}">`;
   });
+
+  // Isolate wide tables in their own horizontal scroller so the lesson body stays swipeable
+  html = wrapTablesForHorizontalScroll(html);
 
   // Sanitize dangerous HTML elements and event handlers
   html = sanitizeDangerousHtml(html);

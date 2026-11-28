@@ -14,16 +14,16 @@ export const ROADMAP_TEXTAREA_CLASS =
   'w-full rounded-lg border border-input bg-background px-3 py-2 text-sm leading-relaxed text-foreground placeholder:text-muted-foreground/80 transition-[border-color,box-shadow] duration-150 focus:border-[var(--ring)] focus:ring-2 focus:ring-[var(--ring)]/20 focus:outline-none aria-[invalid=true]:border-destructive aria-[invalid=true]:focus:border-destructive aria-[invalid=true]:focus:ring-destructive/20 disabled:cursor-not-allowed disabled:opacity-60';
 
 export const ROADMAP_GHOST_BTN_CLASS =
-  'inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-3 text-[0.8125rem] font-medium text-muted-foreground transition-[background-color,color,transform] duration-150 hover:bg-muted hover:text-foreground active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 cursor-pointer';
+  'relative inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-3 text-[0.8125rem] font-medium text-muted-foreground transition-[background-color,color,transform] duration-150 hover:bg-muted hover:text-foreground active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 pointer-coarse:after:absolute pointer-coarse:after:-inset-1 pointer-coarse:after:content-[""] cursor-pointer';
 
 export const ROADMAP_SECONDARY_BTN_CLASS =
-  'inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-input bg-card px-3 text-[0.8125rem] font-medium text-foreground transition-[background-color,border-color,transform] duration-150 hover:border-foreground/30 hover:bg-muted active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 cursor-pointer';
+  'relative inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-input bg-card px-3 text-[0.8125rem] font-medium text-foreground transition-[background-color,border-color,transform] duration-150 hover:border-foreground/30 hover:bg-muted active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 pointer-coarse:after:absolute pointer-coarse:after:-inset-1 pointer-coarse:after:content-[""] cursor-pointer';
 
 export const ROADMAP_PRIMARY_BTN_CLASS =
-  'inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-primary px-3.5 text-[0.8125rem] font-medium text-primary-foreground transition-[background-color,transform] duration-150 hover:bg-primary/90 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 cursor-pointer';
+  'relative inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-primary px-3.5 text-[0.8125rem] font-medium text-primary-foreground transition-[background-color,transform] duration-150 hover:bg-primary/90 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 pointer-coarse:after:absolute pointer-coarse:after:-inset-1 pointer-coarse:after:content-[""] cursor-pointer';
 
 export const ROADMAP_DESTRUCTIVE_BTN_CLASS =
-  'inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-destructive px-3.5 text-[0.8125rem] font-medium text-white transition-[background-color,transform] duration-150 hover:bg-destructive/90 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-60 cursor-pointer';
+  'relative inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-destructive px-3.5 text-[0.8125rem] font-medium text-white transition-[background-color,transform] duration-150 hover:bg-destructive/90 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-60 pointer-coarse:after:absolute pointer-coarse:after:-inset-1 pointer-coarse:after:content-[""] cursor-pointer';
 
 export function RoadmapDangerIcon({ children }: { children: React.ReactNode }) {
   return (

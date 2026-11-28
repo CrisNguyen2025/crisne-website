@@ -1,8 +1,9 @@
 "use client";
 
-import { ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { cn, prefersReducedMotion } from "@/lib/utils";
+import { useBottomSheetDrag } from "@/hooks/use-bottom-sheet-drag";
 import { useSwipeDrawer } from "@/hooks/use-swipe-drawer";
 import { useMounted, useOverlay } from "./dialog";
 
@@ -14,7 +15,14 @@ const SIDE_POSITION_CLASSES: Record<SheetSide, string> = {
   right: "inset-y-0 right-0 h-full w-full max-w-xl border-l",
   left: "inset-y-0 left-0 h-full w-full max-w-sm border-r",
   bottom:
-    "inset-x-0 bottom-0 max-h-[90dvh] w-full rounded-t-3xl border-t border-border/80 pb-[max(1rem,env(safe-area-inset-bottom))]",
+    "inset-x-0 bottom-0 mx-auto max-h-[90dvh] w-full rounded-t-2xl border-t border-border/80 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:max-w-lg",
+};
+
+const MOBILE_BOTTOM_RESPONSIVE_CLASSES: Record<"right" | "left", string> = {
+  right:
+    "inset-x-0 bottom-0 max-h-[90dvh] w-full rounded-t-2xl border-t pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:inset-x-auto sm:inset-y-0 sm:right-0 sm:h-full sm:max-h-none sm:max-w-xl sm:rounded-none sm:border-t-0 sm:border-l sm:pb-0 sm:pt-0",
+  left:
+    "inset-x-0 bottom-0 max-h-[90dvh] w-full rounded-t-2xl border-t pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:inset-x-auto sm:inset-y-0 sm:left-0 sm:h-full sm:max-h-none sm:max-w-sm sm:rounded-none sm:border-t-0 sm:border-r sm:pb-0 sm:pt-0",
 };
 
 const SIDE_CLOSED_TRANSFORM: Record<SheetSide, string> = {
@@ -23,11 +31,61 @@ const SIDE_CLOSED_TRANSFORM: Record<SheetSide, string> = {
   bottom: "translate-y-full",
 };
 
+const MOBILE_BOTTOM_CLOSED_TRANSFORM: Record<"right" | "left", string> = {
+  right: "translate-y-full sm:translate-y-0 sm:translate-x-full",
+  left: "translate-y-full sm:translate-y-0 sm:-translate-x-full",
+};
+
+const EXPANDED_BOTTOM_CLASS =
+  "h-dvh max-h-dvh rounded-none border-t-0 pt-[env(safe-area-inset-top)]";
+const EXPANDED_RESPONSIVE_BOTTOM_CLASS =
+  "h-dvh max-h-dvh rounded-none border-t-0 pt-[env(safe-area-inset-top)] sm:h-full sm:max-h-none sm:pt-0";
+
+function resolveSheetLayout(
+  side: SheetSide,
+  mobileSide: "bottom" | undefined,
+  isExpanded: boolean
+) {
+  const isResponsiveBottom = mobileSide === "bottom" && side !== "bottom";
+  const hasBottomSheet = side === "bottom" || isResponsiveBottom;
+  const positionClass = isResponsiveBottom
+    ? MOBILE_BOTTOM_RESPONSIVE_CLASSES[side]
+    : SIDE_POSITION_CLASSES[side];
+  const closedTransformClass = isResponsiveBottom
+    ? MOBILE_BOTTOM_CLOSED_TRANSFORM[side]
+    : SIDE_CLOSED_TRANSFORM[side];
+
+  let expandedSurfaceClass = "";
+  if (hasBottomSheet && isExpanded) {
+    expandedSurfaceClass =
+      side === "bottom" ? EXPANDED_BOTTOM_CLASS : EXPANDED_RESPONSIVE_BOTTOM_CLASS;
+  }
+
+  return { hasBottomSheet, positionClass, closedTransformClass, expandedSurfaceClass };
+}
+
+function SheetGrabberHandle({ side }: { side: SheetSide }) {
+  return (
+    <div
+      data-sheet-handle=""
+      className={cn(
+        "flex w-full shrink-0 touch-none select-none items-center justify-center pt-2.5 pb-1",
+        side !== "bottom" && "sm:hidden"
+      )}
+      aria-hidden="true"
+    >
+      <span className="h-1 w-9 rounded-full bg-muted-foreground/30" />
+    </div>
+  );
+}
+
 interface SheetProps {
   open: boolean;
   onClose: () => void;
   onAfterClose?: () => void;
   side?: SheetSide;
+  /** Render as a 2-detent drag-to-dismiss bottom sheet on mobile phones (< 640px). */
+  mobileSide?: "bottom";
   children: ReactNode;
   className?: string;
   label: string;
@@ -35,19 +93,11 @@ interface SheetProps {
   swipeToClose?: boolean;
 }
 
-export function Sheet({
-  open,
-  onClose,
-  onAfterClose,
-  side = "right",
-  children,
-  className,
-  label,
-  swipeToClose = false,
-}: SheetProps) {
-  const isMounted = useMounted();
-  const panelRef = useRef<HTMLDivElement>(null);
-  const scrimRef = useRef<HTMLDivElement>(null);
+function useSheetVisibility(
+  open: boolean,
+  panelRef: RefObject<HTMLDivElement | null>,
+  onAfterClose?: () => void
+) {
   const [shouldRender, setShouldRender] = useState(open);
   const [isVisible, setIsVisible] = useState(false);
 
@@ -60,12 +110,8 @@ export function Sheet({
 
   useEffect(() => {
     if (open) {
-      if (panelRef.current && !prefersReducedMotion()) {
-        panelRef.current.getBoundingClientRect();
-      }
-      const frame = window.requestAnimationFrame(() => {
-        setIsVisible(true);
-      });
+      panelRef.current?.getBoundingClientRect();
+      const frame = window.requestAnimationFrame(() => setIsVisible(true));
       return () => window.cancelAnimationFrame(frame);
     }
 
@@ -79,27 +125,51 @@ export function Sheet({
     }, delay);
 
     return () => window.clearTimeout(timer);
-  }, [open, shouldRender, onAfterClose]);
+  }, [open, shouldRender, onAfterClose, panelRef]);
+
+  return { shouldRender, showPanel: open && isVisible };
+}
+
+export function Sheet({
+  open,
+  onClose,
+  onAfterClose,
+  side = "right",
+  mobileSide,
+  children,
+  className,
+  label,
+  swipeToClose = false,
+}: SheetProps) {
+  const isMounted = useMounted();
+  const hasBottomSheet = side === "bottom" || mobileSide === "bottom";
+  const { isExpanded, sheetRef: panelRef, backdropRef: scrimRef, sheetTouchHandlers } =
+    useBottomSheetDrag({
+      open: hasBottomSheet && open,
+      onClose,
+    });
+  const { shouldRender, showPanel } = useSheetVisibility(open, panelRef, onAfterClose);
 
   useOverlay(open, onClose);
   useSwipeDrawer(
     panelRef,
     scrimRef,
-    swipeToClose && side !== "bottom" && open && isVisible,
+    swipeToClose && !hasBottomSheet && showPanel,
     onClose,
     side === "left" ? "left" : "right"
   );
 
   if (!shouldRender || !isMounted) return null;
 
-  const showPanel = open && isVisible;
+  const { positionClass, closedTransformClass, expandedSurfaceClass } = resolveSheetLayout(
+    side,
+    mobileSide,
+    isExpanded
+  );
 
   return createPortal(
     <div
-      className={cn(
-        "fixed inset-0 z-[90]",
-        !open && "pointer-events-none"
-      )}
+      className={cn("fixed inset-0 z-[90]", !open && "pointer-events-none")}
       aria-hidden={!open || undefined}
     >
       <div
@@ -115,20 +185,18 @@ export function Sheet({
         role={open ? "dialog" : undefined}
         aria-modal={open ? "true" : undefined}
         aria-label={open ? label : undefined}
+        {...(hasBottomSheet ? sheetTouchHandlers : {})}
         className={cn(
-          "absolute flex flex-col border-border bg-card text-card-foreground shadow-2xl will-change-transform [contain:layout_style] transition-transform ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none",
-          SIDE_POSITION_CLASSES[side],
+          "absolute flex flex-col border-border bg-card text-card-foreground shadow-2xl will-change-transform [contain:layout_style] transition-[transform,height,max-height,border-radius] ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none",
+          positionClass,
+          expandedSurfaceClass,
           showPanel
             ? "translate-x-0 translate-y-0 duration-[240ms]"
-            : cn(SIDE_CLOSED_TRANSFORM[side], "duration-[190ms]"),
+            : cn(closedTransformClass, "duration-[190ms]"),
           className
         )}
       >
-        {side === "bottom" && (
-          <div className="flex w-full items-center justify-center pt-2.5 pb-1">
-            <div className="h-1 w-10 rounded-full bg-muted-foreground/30" />
-          </div>
-        )}
+        {hasBottomSheet && <SheetGrabberHandle side={side} />}
         {children}
       </div>
     </div>,

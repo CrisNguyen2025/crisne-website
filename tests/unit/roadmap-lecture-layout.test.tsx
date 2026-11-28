@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from "react";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { withHeadingIds } from "@/lib/roadmap/content-utils";
 import { DEFAULT_LESSON_TEMPLATE_HTML } from "@/lib/roadmap/lesson-template";
@@ -42,9 +42,11 @@ vi.mock("next/link", () => ({
   }: React.AnchorHTMLAttributes<HTMLAnchorElement> & {
     href: string;
     prefetch?: boolean;
+    transitionTypes?: string[];
   }) => {
     const linkProps = { ...rest };
     delete linkProps.prefetch;
+    delete linkProps.transitionTypes;
     return (
       <a href={href} {...linkProps}>
         {children}
@@ -403,7 +405,7 @@ describe("LectureShell & editorial pages", () => {
       />
     );
 
-    const heading = screen.getByRole("heading", { level: 1, name: "Crisne" });
+    const heading = screen.getByRole("heading", { level: 1, name: "Cris" });
     expect(heading).toBeTruthy();
     const header = container.querySelector("header");
     const mascot = header?.querySelector("svg[aria-hidden='true']");
@@ -415,7 +417,9 @@ describe("LectureShell & editorial pages", () => {
             Node.DOCUMENT_POSITION_FOLLOWING
       )
     ).toBe(true);
-    expect(screen.getByText("1 topics · 2 bài học")).toBeTruthy();
+    const overview = screen.getByRole("region", { name: "Tổng quan" });
+    expect(overview.textContent).toContain("1topics");
+    expect(overview.textContent).toContain("2bài học");
     expect(container.querySelector("footer")).toBeNull();
     expect(container.querySelector("nav")).toBeNull();
   });
@@ -442,7 +446,7 @@ describe("LectureShell & editorial pages", () => {
     const topBar = container.querySelector("header");
     expect(topBar?.querySelector('a[href="/"]')?.textContent).toContain("Crisne");
     expect(topBar?.querySelector(`a[href="/${TOPIC.slug}"]`)?.textContent).toContain(TOPIC.title);
-    expect(screen.getByRole("button", { name: "Tìm kiếm nhanh (Cmd+K)" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Tìm kiếm nhanh (Cmd+K)" })).toBeNull();
 
     const breadcrumb = container.querySelector('article header nav[aria-label="Breadcrumb"]');
     expect(breadcrumb?.querySelector('a[href="/"]')).toBeNull();
@@ -454,12 +458,13 @@ describe("LectureShell & editorial pages", () => {
     expect(h1.className).not.toContain("font-display");
 
     expect(screen.getByRole("button", { name: /Trạng thái:/ })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Sửa nội dung" })).toBeTruthy();
 
     const moreMenuTrigger = screen.getByRole("button", { name: "Thao tác bài học" });
     fireEvent.click(moreMenuTrigger);
+    const editContentBtn = screen.getByRole("button", { name: "Sửa nội dung" });
     const editInfoBtn = screen.getByRole("button", { name: "Sửa bài học" });
     const deleteBtn = screen.getByRole("button", { name: "Xoá bài học" });
+    expect(editContentBtn.compareDocumentPosition(editInfoBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(editInfoBtn.compareDocumentPosition(deleteBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
@@ -570,6 +575,7 @@ describe("LectureShell & editorial pages", () => {
 
     expect(screen.getByText(/4 phút đọc, cập nhật/)).toBeTruthy();
 
+    fireEvent.click(screen.getByRole("button", { name: "Thao tác bài học" }));
     fireEvent.click(screen.getByRole("button", { name: "Sửa nội dung" }));
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Mock Save Content" }));
@@ -949,5 +955,96 @@ describe("LectureShell & editorial pages", () => {
       globalThis.ResizeObserver = origResizeObserver;
       delete document.documentElement.dataset.abotSidebar;
     }
+  });
+
+  it("renders 'Danh sách bài' with collapsible section accordions on TopicEditorialPage", () => {
+    mockUseCanWrite.mockReturnValue(true);
+    mockUseMediaQuery.mockReturnValue(false);
+
+    render(
+      <TopicEditorialPage
+        topic={TOPIC}
+        initialItems={ITEMS}
+        initialSections={["Nền tảng", "Thực hành"]}
+      />
+    );
+
+    const curriculumHeading = screen.getByRole("heading", { level: 2, name: "Danh sách bài" });
+    const curriculumSection = curriculumHeading.closest("section");
+    expect(curriculumSection).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Sắp xếp" })).toBeNull();
+
+    const toggleBtn = within(curriculumSection as HTMLElement).getByRole("button", {
+      name: /^Nền tảng/i,
+    });
+    const lessonLink = within(curriculumSection as HTMLElement)
+      .getByText(ITEMS[0].title)
+      .closest("a");
+    expect(toggleBtn.getAttribute("aria-expanded")).toBe("true");
+    expect(lessonLink?.closest('[aria-hidden="true"]')).toBeNull();
+
+    fireEvent.click(toggleBtn);
+    expect(toggleBtn.getAttribute("aria-expanded")).toBe("false");
+    expect(lessonLink?.closest('[aria-hidden="true"]')).toBeTruthy();
+
+    fireEvent.click(toggleBtn);
+    expect(toggleBtn.getAttribute("aria-expanded")).toBe("true");
+    expect(lessonLink?.closest('[aria-hidden="true"]')).toBeNull();
+  });
+
+  it("shows 2 focus items initially in 'Đang theo dõi' and reveals 5 more per 'Xem thêm' click", async () => {
+    mockUseCanWrite.mockReturnValue(true);
+    mockUseMediaQuery.mockReturnValue(false);
+
+    const manyFocusItems: ChecklistItem[] = Array.from({ length: 9 }, (_, i) => ({
+      id: `focus-${i + 1}`,
+      slug: `focus-${i + 1}`,
+      title: `Focus Lesson ${i + 1}`,
+      description: `Description ${i + 1}`,
+      section: "Mục hay ho",
+      order: i,
+      status: i < 5 ? "learning" : "target",
+      contentHtml: "<p>body</p>",
+      readingMinutes: 2,
+      createdAt: "2026-11-28T00:00:00Z",
+      updatedAt: "2026-11-28T00:00:00Z",
+    }));
+
+    vi.mocked(roadmapService.fetchRoadmapBySlug).mockResolvedValueOnce({
+      roadmap: TOPIC,
+      items: manyFocusItems,
+      sections: ["Mục hay ho"],
+    });
+
+    render(
+      <TopicEditorialPage
+        topic={TOPIC}
+        initialItems={manyFocusItems}
+        initialSections={["Mục hay ho"]}
+      />
+    );
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const focusHeading = screen.getByRole("heading", { level: 2, name: "Đang theo dõi" });
+    const focusSection = focusHeading.closest("section") as HTMLElement;
+    expect(focusSection).toBeTruthy();
+
+    expect(within(focusSection).getAllByRole("link")).toHaveLength(2);
+
+    const showMore1 = within(focusSection).getByRole("button", { name: "Xem thêm (7)" });
+    fireEvent.click(showMore1);
+    expect(within(focusSection).getAllByRole("link")).toHaveLength(7);
+
+    const showMore2 = within(focusSection).getByRole("button", { name: "Xem thêm (2)" });
+    fireEvent.click(showMore2);
+    expect(within(focusSection).getAllByRole("link")).toHaveLength(9);
+    expect(within(focusSection).queryByRole("button", { name: /Xem thêm/ })).toBeNull();
+
+    const collapseBtn = within(focusSection).getByRole("button", { name: "Thu gọn" });
+    fireEvent.click(collapseBtn);
+    expect(within(focusSection).getAllByRole("link")).toHaveLength(2);
   });
 });

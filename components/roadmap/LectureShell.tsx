@@ -32,9 +32,13 @@ import type {
 } from "@/lib/roadmap/types";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
+import { SwipeBackNavigator } from "@/components/ui/swipe-back-navigator";
+import { FloatingMenuBubble } from "@/components/ui/floating-menu-bubble";
+import { NAV_BACK, NAV_FORWARD } from "@/lib/navigation/transition-types";
 import { DesignMenu } from "@/components/design-menu";
 import { useCollapseLeftNav, useIsAbotSidebarOpen } from "@/hooks/use-abot-sidebar";
 import { NEWS_PATH } from "@/lib/news/paths";
+import { ENABLE_SEARCH_FEATURES } from "@/lib/search/feature-flag";
 import { openGlobalSearch } from "@/lib/search/search-controller";
 import { cn, getScrollBehavior } from "@/lib/utils";
 import { lessonPath, topicPath } from "@/lib/roadmap/paths";
@@ -173,6 +177,7 @@ export function LecturePager({
         <Link
           href={prev.href}
           prefetch={true}
+          transitionTypes={NAV_BACK}
           onClick={prev.onClick}
           className="group flex min-w-0 flex-col gap-1 rounded-xl border border-border bg-card/60 px-3.5 py-3 text-left transition-colors hover:border-foreground/20 sm:rounded-none sm:border-0 sm:bg-transparent sm:px-0 sm:py-1"
         >
@@ -192,6 +197,7 @@ export function LecturePager({
         <Link
           href={next.href}
           prefetch={true}
+          transitionTypes={NAV_FORWARD}
           onClick={next.onClick}
           className="group flex min-w-0 flex-col items-start gap-1 rounded-xl border border-border bg-card/60 px-3.5 py-3 transition-colors hover:border-foreground/20 sm:items-end sm:rounded-none sm:border-0 sm:bg-transparent sm:px-0 sm:py-1 sm:text-right"
         >
@@ -416,6 +422,7 @@ export function LectureShell({
             <Link
               href={lessonPath(topic.slug, sib.slug || sib.id)}
               prefetch={true}
+              transitionTypes={NAV_FORWARD}
               data-lesson-nav-id={sib.id}
               onClick={() =>
                 handleSelectLesson(sib.id, sectionKey, closeDrawer)
@@ -596,11 +603,12 @@ export function LectureShell({
   );
 
   const renderDrawerHeader = (onClose: () => void) => (
-    <div className="shrink-0 border-b border-border px-4 py-3.5">
+    <div className="shrink-0 border-b border-border px-4 pt-[max(0.875rem,env(safe-area-inset-top))] pb-3.5 lg:pt-3.5">
       <div className="flex items-center justify-between gap-2">
         <Link
           href={topicPath(topic.slug)}
           prefetch={true}
+          transitionTypes={activeView === "lesson" ? NAV_BACK : undefined}
           onClick={onClose}
           className="min-w-0 flex-1 truncate text-xs font-semibold uppercase tracking-wider text-foreground transition-colors hover:text-[var(--editorial-accent)]"
           title={topic.title}
@@ -623,7 +631,17 @@ export function LectureShell({
 
   return (
     <div className="flex min-h-dvh w-full flex-col">
-      <header className="sticky top-0 z-30 h-14 w-full border-b border-border bg-background">
+      <SwipeBackNavigator
+        href={activeView === "lesson" ? topicPath(topic.slug) : "/"}
+        enabled={!isDrawerOpen}
+        label={activeView === "lesson" ? `Về ${topic.title}` : "Về Crisne"}
+      />
+      <FloatingMenuBubble
+        visible={!isDrawerOpen}
+        onOpen={() => setIsDrawerOpen(true)}
+        label="Mở menu bài học"
+      />
+      <header className="sticky top-0 z-30 hidden h-14 w-full border-b border-border bg-background lg:block">
         <div
           className={cn(
             "mx-auto flex h-full w-full items-center gap-2.5 px-4 sm:gap-3 sm:px-6",
@@ -647,6 +665,7 @@ export function LectureShell({
           <Link
             href="/"
             prefetch={true}
+            transitionTypes={NAV_BACK}
             className="inline-flex shrink-0 items-center gap-2 text-sm font-semibold tracking-tight text-foreground transition-colors hover:text-[var(--editorial-accent)]"
           >
             <span
@@ -666,12 +685,13 @@ export function LectureShell({
           <Link
             href={topicPath(topic.slug)}
             prefetch={true}
+            transitionTypes={activeView === "lesson" ? NAV_BACK : undefined}
             className="min-w-0 truncate text-sm font-medium text-foreground transition-colors hover:text-[var(--editorial-accent)]"
           >
             {topic.title}
           </Link>
 
-          {canWrite && (
+          {canWrite && ENABLE_SEARCH_FEATURES && (
             <Button
               type="button"
               variant="outline"
@@ -692,7 +712,7 @@ export function LectureShell({
           <div
             className={cn(
               "flex shrink-0 items-center gap-1.5",
-              !canWrite && "ml-auto"
+              !(canWrite && ENABLE_SEARCH_FEATURES) && "ml-auto"
             )}
           >
             <nav
@@ -702,6 +722,7 @@ export function LectureShell({
               <Link
                 href="/"
                 prefetch={true}
+                transitionTypes={NAV_BACK}
                 aria-current="page"
                 className="inline-flex h-8 items-center rounded-lg px-2.5 text-sm font-medium text-foreground transition-colors hover:bg-accent"
               >
@@ -710,6 +731,7 @@ export function LectureShell({
               <Link
                 href={NEWS_PATH}
                 prefetch={true}
+                transitionTypes={NAV_FORWARD}
                 className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
               >
                 <Newspaper className="size-3.5" aria-hidden="true" />
@@ -723,7 +745,7 @@ export function LectureShell({
       </header>
 
       <div className="w-full flex-1 overflow-x-clip">
-        <div className="flex min-h-[calc(100dvh-3.5rem)] w-full">
+        <div className="flex min-h-dvh w-full lg:min-h-[calc(100dvh-3.5rem)]">
           {!collapseLeftNav && (
             <aside className="hidden lg:flex lg:w-66 shrink-0 sticky top-14 h-[calc(100dvh-3.5rem)] flex-col border-r border-border bg-[var(--editorial-sidebar)]">
               <div
@@ -740,7 +762,7 @@ export function LectureShell({
             <main
               id="main-content"
               className={cn(
-                "flex w-full flex-1 justify-center gap-10 pt-8 pb-[calc(6rem+env(safe-area-inset-bottom))] xl:gap-12",
+                "flex w-full flex-1 justify-center gap-10 pt-6 pb-[calc(9.5rem+env(safe-area-inset-bottom))] lg:pt-8 lg:pb-20 xl:gap-12",
                 isAbotSidebarOpen
                   ? "px-4 sm:px-6 lg:px-8"
                   : "px-4 sm:px-6 lg:px-10"
@@ -806,15 +828,16 @@ export function LectureShell({
         {renderDrawerHeader(() => setIsDrawerOpen(false))}
         <div
           ref={drawerScrollRef}
-          className="flex-1 overflow-y-auto overscroll-contain px-3 py-4"
+          className="flex-1 overflow-y-auto overscroll-contain px-2 py-4"
         >
           {renderSidebarNavigation(() => setIsDrawerOpen(false), "comfortable")}
         </div>
-        <div className="shrink-0 border-t border-border px-3 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] lg:hidden">
+        <div className="shrink-0 border-t border-border px-4 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] lg:hidden">
           <div className="grid grid-cols-2 gap-1.5">
             <Link
               href="/"
               prefetch={true}
+              transitionTypes={NAV_BACK}
               onClick={() => setIsDrawerOpen(false)}
               className="inline-flex min-h-10 items-center justify-center rounded-lg px-3 text-sm font-medium text-foreground transition-colors hover:bg-[var(--editorial-sidebar-hover)]"
             >
@@ -823,6 +846,7 @@ export function LectureShell({
             <Link
               href={NEWS_PATH}
               prefetch={true}
+              transitionTypes={NAV_FORWARD}
               onClick={() => setIsDrawerOpen(false)}
               className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-[var(--editorial-sidebar-hover)] hover:text-foreground"
             >

@@ -54,16 +54,21 @@ describe("news feed UI components", () => {
     vi.unstubAllGlobals();
   });
 
-  it("renders a NewsCard row with contentType label and has no quick actions", () => {
-    const item = makeItem({ tags: ["tip", "ai", "architecture"] });
+  it("renders NewsCard Option 2 with status dot, colored status pills, topic tags, and no quick actions", () => {
+    const item = makeItem({ isSaved: true, tags: ["tip", "ai", "architecture"] });
     const onSelect = vi.fn();
 
     render(<NewsCard item={item} onSelect={onSelect} />);
 
     expect(screen.getByText(item.title)).toBeTruthy();
     expect(screen.getByText(item.tldr!)).toBeTruthy();
-    expect(screen.getByText("Mẹo")).toBeTruthy();
+    expect(screen.queryByText("Mẹo")).toBeNull();
+    expect(screen.getByText("Đã lưu")).toBeTruthy();
+    expect(screen.getByLabelText("Đã lưu")).toBeTruthy();
     expect(screen.getByLabelText("Chưa đọc")).toBeTruthy();
+    expect(screen.getByText("Mới")).toBeTruthy();
+    expect(screen.getByText("#ai")).toBeTruthy();
+    expect(screen.getByText("#architecture")).toBeTruthy();
     // The title button stretches over the whole row, so it is the row's only control
     expect(screen.getAllByRole("button")).toHaveLength(1);
 
@@ -71,7 +76,18 @@ describe("news feed UI components", () => {
     expect(onSelect).toHaveBeenCalledWith(item);
   });
 
-  it("shows the URL and the error status for a failed item", () => {
+  it("visually distinguishes read NewsCard rows by omitting Mới badge and dimming title", () => {
+    const readItem = makeItem({ readState: "read", isSaved: false });
+    const { container } = render(<NewsCard item={readItem} onSelect={vi.fn()} />);
+
+    expect(screen.queryByLabelText("Chưa đọc")).toBeNull();
+    expect(screen.queryByText("Mới")).toBeNull();
+    const titleSpan = container.querySelector("h2 button span");
+    expect(titleSpan?.className).toContain("font-normal");
+    expect(titleSpan?.className).toContain("text-muted-foreground");
+  });
+
+  it("shows semantic pill and cleaned human-readable error hints for failed and partial items", () => {
     const failedItem = makeItem({
       title: "https://medium.com/@dev/postgres-indexing",
       ingestStatus: "failed",
@@ -82,8 +98,34 @@ describe("news feed UI components", () => {
     render(<NewsCard item={failedItem} onSelect={vi.fn()} />);
 
     expect(screen.getByText("medium.com/@dev/postgres-indexing")).toBeTruthy();
+    expect(screen.getByLabelText("Lỗi")).toBeTruthy();
     expect(screen.getByText("Lỗi")).toBeTruthy();
     expect(screen.getByText("Trang yêu cầu đăng nhập")).toBeTruthy();
+
+    cleanup();
+
+    const ffmpegPartial = makeItem({
+      id: "partial-ffmpeg",
+      ingestStatus: "partial",
+      tldr: null,
+      extractionError:
+        "Transcript audio quá ngắn, chuyển sang đọc frame. | Vision: Command '['/usr/bin/ffmpeg']' timed out after 120 seconds",
+    });
+    render(<NewsCard item={ffmpegPartial} onSelect={vi.fn()} />);
+    expect(screen.getByText("Thiếu tóm tắt")).toBeTruthy();
+    expect(screen.getByText("Hết thời gian trích xuất video · Có thể thử lại")).toBeTruthy();
+
+    cleanup();
+
+    const photoUnsupported = makeItem({
+      id: "failed-photo",
+      ingestStatus: "failed",
+      tldr: null,
+      extractionError:
+        "Metadata: ERROR: Unsupported URL: https://www.tiktok.com/@code4life.ai/photo/7711958820716563719",
+    });
+    render(<NewsCard item={photoUnsupported} onSelect={vi.fn()} />);
+    expect(screen.getByText("Chưa hỗ trợ link ảnh TikTok (/photo) · Mở nguồn gốc để xem")).toBeTruthy();
   });
 
   function renderPanel(item: NewsItemDto, overrides: Partial<React.ComponentProps<typeof NewsReaderPanel>> = {}) {
@@ -194,21 +236,20 @@ describe("news feed UI components", () => {
     expect(onDelete).toHaveBeenCalledWith(item);
   });
 
-  it("offers Lưu + Bỏ qua for inbox items and Đưa lại Chờ xử lý for saved/dismissed items", () => {
+  it("offers Lưu for inbox, omits Đưa lại Chờ xử lý for saved items, and keeps Đưa lại Chờ xử lý for dismissed items without Bỏ qua", () => {
     const inboxItem = makeItem();
     const { props: inboxProps } = renderPanel(inboxItem);
     fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
     expect(inboxProps.onToggleSave).toHaveBeenCalledWith(inboxItem);
-    fireEvent.click(screen.getByRole("button", { name: "Bỏ qua" }));
-    expect(inboxProps.onDismiss).toHaveBeenCalledWith(inboxItem);
+    expect(screen.queryByRole("button", { name: "Bỏ qua" })).toBeNull();
     cleanup();
 
     const savedItem = makeItem({ isSaved: true });
     const { props: savedProps } = renderPanel(savedItem);
     fireEvent.click(screen.getByRole("button", { name: "Đã lưu" }));
     expect(savedProps.onToggleSave).toHaveBeenCalledWith(savedItem);
-    fireEvent.click(screen.getByRole("button", { name: "Đưa lại Chờ xử lý" }));
-    expect(savedProps.onReopen).toHaveBeenCalledWith(savedItem);
+    expect(screen.queryByRole("button", { name: "Bỏ qua" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Đưa lại Chờ xử lý" })).toBeNull();
     cleanup();
 
     const dismissedItem = makeItem({ reviewStatus: "dismissed" });
@@ -251,7 +292,7 @@ describe("news feed UI components", () => {
     }
   });
 
-  it("dismisses and saves items from the feed panel, moves on, and supports Tải thêm", async () => {
+  it("saves items from the feed panel, moves on, and supports Tải thêm", async () => {
     const draft = makeItem({ id: "draft-1", title: "Bài RSS chờ duyệt", origin: "cron", reviewStatus: "draft" });
     const next = makeItem({ id: "news-2", title: "Bài kế tiếp" });
     const counts = {
@@ -284,9 +325,9 @@ describe("news feed UI components", () => {
     );
 
     expect(screen.getByRole("heading", { level: 1, name: "Bài RSS chờ duyệt" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Bỏ qua" }));
+    fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
     await waitFor(() => {
-      expect(updateSpy).toHaveBeenCalledWith("draft-1", { reviewStatus: "dismissed", isSaved: false });
+      expect(updateSpy).toHaveBeenCalledWith("draft-1", { isSaved: true });
     });
 
     expect(await screen.findByRole("heading", { level: 1, name: "Bài kế tiếp" })).toBeTruthy();
@@ -312,15 +353,21 @@ describe("news feed UI components", () => {
     const saved = makeItem({ id: "saved-1", title: "Bài đã lưu", isSaved: true });
     const counts = {
       total: 2, queued: 0, processing: 0, ready: 2, partial: 0, failed: 0,
-      draft: 0, unread: 2, saved: 1, dismissed: 0, queue: 0, inbox: 1, done: 1,
+      draft: 0, unread: 2, saved: 0, dismissed: 0, queue: 0, inbox: 1, done: 0,
     };
-    const feedOf = (items: NewsItemDto[]) => ({ items, counts, tags: [], duplicateTitles: {}, hasMore: false });
+    const feedOf = (items: NewsItemDto[], nextCounts = counts) => ({
+      items,
+      counts: nextCounts,
+      tags: [],
+      duplicateTitles: {},
+      hasMore: false,
+    });
 
     let resolveSlowInbox: (value: ReturnType<typeof feedOf>) => void = () => {};
     vi.spyOn(newsService, "updateNewsItem").mockResolvedValue({ item: pending });
     vi.spyOn(newsService, "fetchNewsFeed").mockImplementation((params) =>
       params?.view === "saved"
-        ? Promise.resolve(feedOf([saved]))
+        ? Promise.resolve(feedOf([saved], { ...counts, saved: 1, inbox: 0, done: 1 }))
         : new Promise((resolve) => {
             resolveSlowInbox = resolve;
           })
@@ -334,8 +381,8 @@ describe("news feed UI components", () => {
       </NuqsTestingAdapter>
     );
 
-    // Dismissing an item starts a refresh of the inbox that is still in flight...
-    fireEvent.click(screen.getByRole("button", { name: "Bỏ qua" }));
+    // Saving an item starts a refresh of the inbox that is still in flight...
+    fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
     await waitFor(() => expect(newsService.fetchNewsFeed).toHaveBeenCalledTimes(1));
     // ...when the Owner switches to the saved tab
     fireEvent.click(screen.getByRole("button", { name: /^Đã lưu\s*1$/ }));
@@ -501,11 +548,15 @@ describe("news feed UI components", () => {
     fireEvent.change(screen.getByLabelText("Link trang hoặc feed"), {
       target: { value: "https://vercel.com/blog" },
     });
-    // Schedule defaults to every day; the daily cron sets the hour, so there is no hour field
-    const intervalField = screen.getByLabelText("Tần suất quét tự động") as HTMLSelectElement;
-    expect(intervalField.value).toBe("1");
+    // Schedule defaults to every day via segmented pills; the daily cron sets the hour, so there is no hour field
+    const intervalGroup = screen.getByRole("radiogroup", { name: "Tần suất quét tự động" });
+    expect(
+      within(intervalGroup)
+        .getByRole("radio", { name: "Mỗi ngày" })
+        .getAttribute("aria-checked")
+    ).toBe("true");
     expect(screen.queryByLabelText("Giờ quét (giờ VN)")).toBeNull();
-    fireEvent.change(intervalField, { target: { value: "3" } });
+    fireEvent.click(within(intervalGroup).getByRole("radio", { name: "Mỗi 3 ngày" }));
     fireEvent.click(screen.getByRole("button", { name: "Thêm nguồn" }));
 
     await waitFor(() => {
@@ -640,7 +691,7 @@ describe("news feed UI components", () => {
     );
   });
 
-  it("shows worker status badge in header (including unconfigured), re-checks on click, and omits Làm mới sync button", async () => {
+  it("shows RSS & Cron and Worker actions directly in the left sidebar and updates worker status on click", async () => {
     vi.stubGlobal("matchMedia", (query: string) => ({
       matches: true,
       media: query,
@@ -668,21 +719,15 @@ describe("news feed UI components", () => {
     );
 
     expect(screen.queryByRole("button", { name: "Làm mới" })).toBeNull();
+    expect(screen.getByRole("button", { name: "RSS & Cron (0)" })).toBeTruthy();
 
-    const workerBtn = screen.getByRole("button", {
-      name: "Kiểm tra trạng thái worker: Chưa gắn worker",
-    });
-    expect(workerBtn.textContent).toContain("Chưa gắn worker");
+    fireEvent.click(screen.getByRole("button", { name: "Worker Chưa gắn" }));
 
-    fireEvent.click(workerBtn);
     await waitFor(() => {
       expect(healthSpy).toHaveBeenCalledTimes(1);
     });
-    expect(
-      await screen.findByRole("button", {
-        name: "Kiểm tra trạng thái worker: Worker OK",
-      })
-    ).toBeTruthy();
+
+    expect(await screen.findByRole("button", { name: "Worker OK" })).toBeTruthy();
   });
 
   function makeSource(overrides: Partial<NewsSourceDto> = {}): NewsSourceDto {
@@ -869,6 +914,12 @@ describe("news feed UI components", () => {
     fireEvent.click(screen.getByRole("button", { name: "Đóng lịch sử quét" }));
     expect(screen.queryByRole("region", { name: "Lịch sử quét" })).toBeNull();
 
+    // Collapsible History button directly on the card opens and collapses scan history in 1 click
+    fireEvent.click(screen.getByRole("button", { name: "History Anthropic News" }));
+    expect(await screen.findByRole("region", { name: "Lịch sử quét" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Ẩn History Anthropic News" }));
+    expect(screen.queryByRole("region", { name: "Lịch sử quét" })).toBeNull();
+
     // Toggle enabled via ActionMenu
     fireEvent.click(await screen.findByRole("button", { name: "Tuỳ chọn nguồn Anthropic News" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Tắt nguồn" }));
@@ -947,12 +998,17 @@ describe("news feed UI components", () => {
       </ToastProvider>
     );
 
-    // Custom domain badge truncates with full title
+    // Custom domain badge truncates with full title on the default Danh sách tab
     const domainBadge = screen.getByTitle(customDomain);
     expect(domainBadge.className).toContain("max-w-[12rem]");
     expect(domainBadge.className).toContain("truncate");
 
-    // Whitespace-only link keeps "Thêm nguồn" disabled, so createNewsSource is never called
+    // While syncing all sources, the per-source menu (holding "Quét ngay") is hidden to avoid concurrent sync collisions
+    fireEvent.click(screen.getByRole("button", { name: "Quét tất cả ngay" }));
+    expect(screen.queryByRole("button", { name: "Tuỳ chọn nguồn Slow Feed" })).toBeNull();
+
+    // Switching to "Thêm mới" tab validates whitespace-only link keeps "Thêm nguồn" disabled
+    fireEvent.click(screen.getByRole("tab", { name: /Thêm mới/ }));
     const feedField = screen.getByLabelText("Link trang hoặc feed");
     fireEvent.change(feedField, { target: { value: "   " } });
     const addBtn = screen.getByRole("button", { name: "Thêm nguồn" }) as HTMLButtonElement;
@@ -960,9 +1016,7 @@ describe("news feed UI components", () => {
     fireEvent.click(addBtn);
     expect(createSpy).not.toHaveBeenCalled();
 
-    // While syncing all sources, the per-source menu (holding "Quét ngay") is hidden to avoid concurrent sync collisions
-    fireEvent.click(screen.getByRole("button", { name: "Quét tất cả ngay" }));
-    expect(screen.queryByRole("button", { name: "Tuỳ chọn nguồn Slow Feed" })).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: /Danh sách/ }));
 
     resolveSync({
       sourcesProcessed: 1,
@@ -986,5 +1040,382 @@ describe("news feed UI components", () => {
     expect(statusBanner.className).not.toContain("text-[var(--status-known)]");
     expect(statusBanner.textContent).toContain("Đã quét 1 nguồn: +0 bài mới vào Chờ xử lý");
     expect(statusBanner.textContent).toContain("Slow Feed: HTTP 403 bị chặn bot");
+  });
+
+  it("opens NewsFilterBottomSheet with 6 -> +5 progressive tag disclosure from Header E filter button", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: true,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    const manyTags = Array.from({ length: 8 }, (_, idx) => ({
+      tag: `tag-${idx + 1}`,
+      count: 8 - idx,
+    }));
+    const emptyCounts = {
+      total: 0, queued: 0, processing: 0, ready: 0, partial: 0, failed: 0,
+      draft: 0, unread: 0, saved: 0, dismissed: 0, queue: 0, inbox: 0, done: 0,
+    };
+
+    render(
+      <NuqsTestingAdapter hasMemory>
+        <ToastProvider>
+          <NewsFeedClient
+            initialData={{ items: [], counts: emptyCounts, tags: manyTags, duplicateTitles: {}, hasMore: false }}
+            initialParams={{ view: "inbox", sort: "latest" }}
+          />
+        </ToastProvider>
+      </NuqsTestingAdapter>
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Lọc" }));
+    const sheetDialog = await screen.findByRole("dialog", { name: "Bộ lọc tin" });
+    expect(within(sheetDialog).getByText("#tag-1")).toBeTruthy();
+    expect(within(sheetDialog).getByText("#tag-6")).toBeTruthy();
+    expect(within(sheetDialog).queryByText("#tag-7")).toBeNull();
+
+    fireEvent.click(within(sheetDialog).getByRole("button", { name: "Xem thêm (2)" }));
+    expect(within(sheetDialog).getByText("#tag-7")).toBeTruthy();
+    expect(within(sheetDialog).getByText("#tag-8")).toBeTruthy();
+
+    fireEvent.click(within(sheetDialog).getByRole("button", { name: "Thu gọn" }));
+    expect(within(sheetDialog).queryByText("#tag-7")).toBeNull();
+  });
+
+  it("renders optional Đóng bài đọc close button on NewsReaderPanel when onCloseDrawer is provided", () => {
+    const onCloseDrawer = vi.fn();
+    renderPanel(makeItem(), { onCloseDrawer });
+
+    const closeBtn = screen.getByRole("button", { name: "Đóng bài đọc" });
+    fireEvent.click(closeBtn);
+    expect(onCloseDrawer).toHaveBeenCalledTimes(1);
+  });
+
+  it("paginates configured RSS sources in SourcesManagerSheet (5 -> +5 -> Thu gọn)", () => {
+    const manySources = Array.from({ length: 7 }, (_, idx) =>
+      makeSource({
+        id: `src-${idx + 1}`,
+        name: `Source ${idx + 1}`,
+        feedUrl: `https://example${idx + 1}.com/feed.xml`,
+        domain: `example${idx + 1}.com`,
+      })
+    );
+
+    render(
+      <ToastProvider>
+        <SourcesManagerSheet
+          open={true}
+          initialSources={manySources}
+          onClose={vi.fn()}
+          onChanged={vi.fn()}
+        />
+      </ToastProvider>
+    );
+
+    expect(screen.getByText("Source 5")).toBeTruthy();
+    expect(screen.queryByText("Source 6")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Xem thêm (2/2 nguồn)" }));
+    expect(screen.getByText("Source 6")).toBeTruthy();
+    expect(screen.getByText("Source 7")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Thu gọn" }));
+    expect(screen.queryByText("Source 6")).toBeNull();
+  });
+
+  it("supports TikTok-style double-tap save with bookmark burst while ignoring buttons", () => {
+    const onDoubleTapSave = vi.fn();
+    const item = makeItem({ id: "tt-1", title: "Double tap me", isSaved: false });
+    const { container } = renderPanel(item, { onDoubleTapSave });
+
+    const scrollBody = container.querySelector("article div.overflow-y-auto") as HTMLElement;
+    const tldrEl = screen.getByText(item.tldr!);
+
+    // Double-tapping an interactive button must NOT trigger double-tap save
+    const deleteBtn = screen.getByRole("button", { name: "Xoá" });
+    fireEvent.dblClick(deleteBtn);
+    expect(onDoubleTapSave).not.toHaveBeenCalled();
+
+    // Two quick taps on reading content trigger TikTok bookmark burst & stay-save
+    fireEvent.click(tldrEl, { detail: 1, clientX: 160, clientY: 220 });
+    fireEvent.click(tldrEl, { detail: 2, clientX: 162, clientY: 222 });
+
+    expect(onDoubleTapSave).toHaveBeenCalledTimes(1);
+    expect(onDoubleTapSave).toHaveBeenCalledWith(item);
+    expect(scrollBody.parentElement?.querySelector(".animate-tiktok-save-burst")).toBeTruthy();
+  });
+
+  it("hides TL;DR heading and locks swipe-dismiss immediately after double-tap saving", () => {
+    const item = makeItem();
+    const onSwipeDismiss = vi.fn();
+    renderPanel(item, { onSwipeDismiss });
+
+    expect(screen.queryByRole("heading", { name: "TL;DR" })).toBeNull();
+    const readerArticle = screen.getByRole("article", { name: item.title });
+    const tldrEl = within(readerArticle).getByText(item.tldr!);
+
+    fireEvent.click(tldrEl, { detail: 1, clientX: 200, clientY: 240 });
+    fireEvent.click(tldrEl, { detail: 2, clientX: 200, clientY: 240 });
+
+    // A right-to-left swipe immediately after double-tap save must not trigger dismiss on the saved article
+    fireEvent.touchStart(tldrEl, { touches: [{ clientX: 260, clientY: 220 }] });
+    fireEvent.touchMove(tldrEl, { touches: [{ clientX: 80, clientY: 222 }] });
+    fireEvent.touchEnd(tldrEl, { changedTouches: [{ clientX: 80, clientY: 222 }] });
+    expect(onSwipeDismiss).not.toHaveBeenCalled();
+  });
+
+  it("shows Đã lưu burst on double-tap and advances to the next Inbox article", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: true,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    const first = makeItem({ id: "inbox-tt-1", title: "Bài đọc double tap" });
+    const second = makeItem({ id: "inbox-tt-2", title: "Bài kế tiếp" });
+    const counts = {
+      total: 2, queued: 0, processing: 0, ready: 2, partial: 0, failed: 0,
+      draft: 0, unread: 2, saved: 0, dismissed: 0, queue: 0, inbox: 2, done: 0,
+    };
+
+    const updateSpy = vi
+      .spyOn(newsService, "updateNewsItem")
+      .mockResolvedValue({ item: { ...first, isSaved: true } });
+    vi.spyOn(newsService, "fetchNewsFeed").mockResolvedValue({
+      items: [second],
+      counts: { ...counts, saved: 1, inbox: 1, done: 1 },
+      tags: [],
+      duplicateTitles: {},
+      hasMore: false,
+    });
+
+    render(
+      <NuqsTestingAdapter hasMemory>
+        <ToastProvider>
+          <NewsFeedClient
+            initialData={{ items: [first, second], counts, tags: [], duplicateTitles: {}, hasMore: false }}
+            initialParams={{ view: "inbox", sort: "latest" }}
+          />
+        </ToastProvider>
+      </NuqsTestingAdapter>
+    );
+
+    const readerArticle = screen.getByRole("article", { name: first.title });
+    const tldrEl = within(readerArticle).getByText(first.tldr!);
+    fireEvent.click(tldrEl, { detail: 1, clientX: 200, clientY: 240 });
+    fireEvent.click(tldrEl, { detail: 2, clientX: 200, clientY: 240 });
+
+    await waitFor(() => {
+      expect(updateSpy).toHaveBeenCalledWith("inbox-tt-1", { isSaved: true });
+    });
+
+    // Shows "Đã lưu" active during the brief TikTok burst, then automatically advances to `second`
+    expect(screen.getByRole("button", { name: "Đã lưu" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 1, name: second.title }, { timeout: 2000 })).toBeTruthy();
+
+    // Subsequent double-tap on an already-saved article in Saved view never unsaves it
+    cleanup();
+    const savedOnly = makeItem({ id: "saved-stay-1", title: "Bài đã lưu sẵn", isSaved: true });
+    renderPanel(savedOnly, { onToggleSave: vi.fn() });
+    const savedArticle = screen.getByRole("article", { name: savedOnly.title });
+    fireEvent.click(within(savedArticle).getByText(savedOnly.tldr!), { detail: 1, clientX: 200, clientY: 240 });
+    fireEvent.click(within(savedArticle).getByText(savedOnly.tldr!), { detail: 2, clientX: 200, clientY: 240 });
+    expect(updateSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("updates Đã lưu and tab counters optimistically without spinner freeze while save API is pending", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: true,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    const first = makeItem({ id: "inbox-opt-1", title: "Bài double tap tức thì" });
+    const second = makeItem({ id: "inbox-opt-2", title: "Bài kế tiếp optimistic" });
+    const counts = {
+      total: 2, queued: 0, processing: 0, ready: 2, partial: 0, failed: 0,
+      draft: 0, unread: 2, saved: 0, dismissed: 0, queue: 0, inbox: 2, done: 0,
+    };
+
+    let resolveUpdate!: (value: { item: NewsItemDto }) => void;
+    const deferredUpdate = new Promise<{ item: NewsItemDto }>((resolve) => {
+      resolveUpdate = resolve;
+    });
+    vi.spyOn(newsService, "updateNewsItem").mockReturnValue(deferredUpdate);
+    vi.spyOn(newsService, "fetchNewsFeed").mockResolvedValue({
+      items: [second],
+      counts: { ...counts, saved: 1, inbox: 1, done: 1 },
+      tags: [],
+      duplicateTitles: {},
+      hasMore: false,
+    });
+
+    render(
+      <NuqsTestingAdapter hasMemory>
+        <ToastProvider>
+          <NewsFeedClient
+            initialData={{ items: [first, second], counts, tags: [], duplicateTitles: {}, hasMore: false }}
+            initialParams={{ view: "inbox", sort: "latest" }}
+          />
+        </ToastProvider>
+      </NuqsTestingAdapter>
+    );
+
+    const readerArticle = screen.getByRole("article", { name: first.title });
+    const tldrEl = within(readerArticle).getByText(first.tldr!);
+    fireEvent.click(tldrEl, { detail: 1, clientX: 200, clientY: 240 });
+    fireEvent.click(tldrEl, { detail: 2, clientX: 200, clientY: 240 });
+
+    // Before the PATCH request resolves, "Đã lưu" is immediately active and NOT disabled/spinning
+    const savedBtn = screen.getByRole("button", { name: "Đã lưu" }) as HTMLButtonElement;
+    expect(savedBtn.disabled).toBe(false);
+    expect(screen.getByRole("button", { name: /^Chờ xử lý\s*1$/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Đã lưu\s*1$/ })).toBeTruthy();
+
+    resolveUpdate({ item: { ...first, isSaved: true } });
+    expect(await screen.findByText("Đã lưu bài")).toBeTruthy();
+  });
+
+  it("advances to the next article immediately on Lưu click while saving in background", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: true,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    const first = makeItem({ id: "inbox-nav-1", title: "Bài một cần lưu" });
+    const second = makeItem({ id: "inbox-nav-2", title: "Bài hai chuyển mượt" });
+    const counts = {
+      total: 2, queued: 0, processing: 0, ready: 2, partial: 0, failed: 0,
+      draft: 0, unread: 2, saved: 0, dismissed: 0, queue: 0, inbox: 2, done: 0,
+    };
+
+    let resolveUpdate!: (value: { item: NewsItemDto }) => void;
+    const deferredUpdate = new Promise<{ item: NewsItemDto }>((resolve) => {
+      resolveUpdate = resolve;
+    });
+    vi.spyOn(newsService, "updateNewsItem").mockReturnValue(deferredUpdate);
+    vi.spyOn(newsService, "fetchNewsFeed").mockResolvedValue({
+      items: [second],
+      counts: { ...counts, saved: 1, inbox: 1, done: 1 },
+      tags: [],
+      duplicateTitles: {},
+      hasMore: false,
+    });
+
+    render(
+      <NuqsTestingAdapter hasMemory>
+        <ToastProvider>
+          <NewsFeedClient
+            initialData={{ items: [first, second], counts, tags: [], duplicateTitles: {}, hasMore: false }}
+            initialParams={{ view: "inbox", sort: "latest" }}
+          />
+        </ToastProvider>
+      </NuqsTestingAdapter>
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
+
+    // Moves to the second article immediately before updateNewsItem resolves
+    expect(screen.getByRole("heading", { level: 1, name: second.title })).toBeTruthy();
+    expect(screen.queryByRole("heading", { level: 1, name: first.title })).toBeNull();
+
+    resolveUpdate({ item: { ...first, isSaved: true } });
+    expect(await screen.findByText("Đã lưu bài")).toBeTruthy();
+  });
+
+  it("shows semantic top-right status switcher, removable filter strip with matching status border, and RSS count", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: true,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    const savedItem = makeItem({ id: "saved-filter-1", title: "Bài đã lưu lọc AI", isSaved: true });
+    const counts = {
+      total: 10, queued: 0, processing: 0, ready: 10, partial: 0, failed: 0,
+      draft: 0, unread: 3, saved: 4, dismissed: 2, queue: 0, inbox: 4, done: 6,
+    };
+    const initialSources = [makeSource({ id: "s1" }), makeSource({ id: "s2", name: "Next.js Blog" })];
+
+    vi.spyOn(newsService, "fetchNewsFeed").mockResolvedValue({
+      items: [savedItem],
+      counts,
+      tags: [{ tag: "ai", count: 4 }],
+      duplicateTitles: {},
+      hasMore: false,
+    });
+
+    render(
+      <NuqsTestingAdapter hasMemory>
+        <ToastProvider>
+          <NewsFeedClient
+            initialData={{ items: [savedItem], counts, tags: [{ tag: "ai", count: 4 }], duplicateTitles: {}, hasMore: false }}
+            initialParams={{ view: "saved", sort: "latest", tag: "ai", readState: "unread" }}
+            initialSources={initialSources}
+          />
+        </ToastProvider>
+      </NuqsTestingAdapter>
+    );
+
+    // Configured RSS count is shown directly on the Left Sidebar RSS & Cron button
+    const rssBtn = screen.getByRole("button", { name: "RSS & Cron (2)" });
+    expect(rssBtn.textContent).toBe("2");
+
+    // Top-right header status switcher mirrors Đã lưu emerald tone & filtered ratio
+    const headerStatusBtn = screen.getByRole("button", { name: "Đang xem: Đã lưu (1/4)" });
+    expect(headerStatusBtn.className).toContain("text-[var(--status-known)]");
+
+    // Filter strip shows removable filter chips and matching status-colored left border without redundant status text
+    const filterStrip = screen.getByLabelText("Bộ lọc đang bật");
+    expect(filterStrip.className).toContain("border-l-[var(--status-known)]");
+    expect(filterStrip.textContent).not.toContain("Đang xem");
+    expect(within(filterStrip).getByRole("button", { name: "Bỏ lọc Chưa đọc" })).toBeTruthy();
+    const removeAiChip = within(filterStrip).getByRole("button", { name: "Bỏ lọc #ai" });
+    fireEvent.click(removeAiChip);
+
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: "Bỏ lọc #ai" })).toBeNull();
+    });
+
+    // Opening header status switcher lets the owner jump straight to Chờ xử lý
+    fireEvent.click(headerStatusBtn);
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Chờ xử lý\s*4$/ }));
+    expect(await screen.findByRole("button", { name: "Đang xem: Chờ xử lý (1/4)" })).toBeTruthy();
+  });
+
+  it("renders the NewsLogo Cat-Ear Stack mark and News wordmark in place of CrisLogo in the feed header", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: true,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    const item = makeItem({ id: "brand-check-1", title: "Brand check item" });
+    const counts = {
+      total: 1, queued: 0, processing: 0, ready: 1, partial: 0, failed: 0,
+      draft: 0, unread: 1, saved: 0, dismissed: 0, queue: 0, inbox: 1, done: 0,
+    };
+
+    render(
+      <NuqsTestingAdapter hasMemory>
+        <ToastProvider>
+          <NewsFeedClient
+            initialData={{ items: [item], counts, tags: [], duplicateTitles: {}, hasMore: false }}
+            initialParams={{ view: "inbox", sort: "latest" }}
+          />
+        </ToastProvider>
+      </NuqsTestingAdapter>
+    );
+
+    const brandLink = screen.getByRole("link", { name: "Về Crisne" });
+    const markSvg = brandLink.querySelector("svg[aria-hidden='true']");
+    expect(markSvg).toBeTruthy();
+    expect(markSvg?.querySelectorAll("path").length).toBe(3);
+    const wordmark = within(brandLink).getByText("News");
+    expect(wordmark.className).toContain("font-news-brand");
+    expect(wordmark.textContent).not.toContain("md");
+    expect(brandLink.textContent?.trim()).toBe("News");
   });
 });

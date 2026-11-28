@@ -13,6 +13,7 @@ import { CreateTopicModal } from "@/components/roadmap/CreateTopicModal";
 import { LectureShell } from "@/components/roadmap/LectureShell";
 import { NewsDecisionBar } from "@/components/news/NewsDecisionBar";
 import { NewsFeedClient } from "@/components/news/NewsFeedClient";
+import { ENABLE_SEARCH_FEATURES } from "@/lib/search/feature-flag";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({
@@ -30,9 +31,11 @@ vi.mock("next/link", () => ({
   }: React.AnchorHTMLAttributes<HTMLAnchorElement> & {
     href: string;
     prefetch?: boolean;
+    transitionTypes?: string[];
   }) => {
     const props = { ...rest };
     delete props.prefetch;
+    delete props.transitionTypes;
     return (
       <a href={href} {...props}>
         {children}
@@ -324,34 +327,32 @@ describe("Behavior Smooth enhancements", () => {
   });
 
   it("shows spinner only on the triggered NewsDecisionBar action while busy", () => {
-    const item = makeNewsItem();
-    const onDismiss = vi.fn();
+    const item = makeNewsItem({ reviewStatus: "dismissed" });
+    const onReopen = vi.fn();
     const { rerender } = render(
       <NewsDecisionBar
         item={item}
         isBusy={false}
         onToggleSave={vi.fn()}
-        onDismiss={onDismiss}
-        onReopen={vi.fn()}
+        onReopen={onReopen}
       />
     );
 
-    const dismissBtn = screen.getByRole("button", { name: "Bỏ qua" });
-    fireEvent.click(dismissBtn);
-    expect(onDismiss).toHaveBeenCalledWith(item);
+    const reopenBtn = screen.getByRole("button", { name: "Đưa lại Chờ xử lý" });
+    fireEvent.click(reopenBtn);
+    expect(onReopen).toHaveBeenCalledWith(item);
 
     rerender(
       <NewsDecisionBar
         item={item}
         isBusy={true}
         onToggleSave={vi.fn()}
-        onDismiss={onDismiss}
-        onReopen={vi.fn()}
+        onReopen={onReopen}
       />
     );
 
     const saveBtn = screen.getByRole("button", { name: "Lưu" });
-    expect(dismissBtn.querySelector(".animate-spin")).toBeTruthy();
+    expect(reopenBtn.querySelector(".animate-spin")).toBeTruthy();
     expect(saveBtn.querySelector(".animate-spin")).toBeNull();
   });
 
@@ -394,11 +395,13 @@ describe("Behavior Smooth enhancements", () => {
       </NuqsTestingAdapter>
     );
 
-    const searchInput = screen.getByLabelText("Tìm kiếm bài tin") as HTMLInputElement;
-    fireEvent.change(searchInput, { target: { value: "agent" } });
-    const clearBtn = screen.getByRole("button", { name: "Xoá từ khoá" });
-    fireEvent.click(clearBtn);
-    expect(searchInput.value).toBe("");
+    if (ENABLE_SEARCH_FEATURES) {
+      const searchInput = screen.getByLabelText("Tìm kiếm bài tin") as HTMLInputElement;
+      fireEvent.change(searchInput, { target: { value: "agent" } });
+      const clearBtn = screen.getByRole("button", { name: "Xoá từ khoá" });
+      fireEvent.click(clearBtn);
+      expect(searchInput.value).toBe("");
+    }
 
     const listEl = container.querySelector('section[aria-label="Danh sách tin"] div.overflow-y-auto') as HTMLDivElement;
     expect(listEl).toBeTruthy();

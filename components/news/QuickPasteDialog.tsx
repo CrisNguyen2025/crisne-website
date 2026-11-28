@@ -2,11 +2,10 @@
 
 import React, { useId, useMemo, useState } from "react";
 import { AlertTriangle, CheckCircle2, Clock, Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import {
-  ROADMAP_GHOST_BTN_CLASS,
   ROADMAP_MODAL_TITLE_CLASS,
-  ROADMAP_PRIMARY_BTN_CLASS,
   ROADMAP_TEXTAREA_CLASS,
   RoadmapFieldLabel,
 } from "@/components/roadmap/RoadmapFormPrimitives";
@@ -137,23 +136,24 @@ export function QuickPasteDialog({ open, onClose, onIngested }: QuickPasteDialog
             <kbd className="font-mono">⌘/Ctrl</kbd>+<kbd className="font-mono">Enter</kbd>
           </span>
           <div className="ml-auto flex items-center gap-2">
-            <button
+            <Button
               type="button"
+              variant="ghost"
               onClick={handleClose}
               disabled={isSubmitting}
-              className={ROADMAP_GHOST_BTN_CLASS}
+              className="h-9 px-3 text-sm font-medium text-muted-foreground hover:text-foreground cursor-pointer"
             >
               Đóng
-            </button>
-            <button
+            </Button>
+            <Button
               type="submit"
               form={formId}
               disabled={isSubmitting || parsedUrls.length === 0}
-              className={ROADMAP_PRIMARY_BTN_CLASS}
+              className="h-9 gap-1.5 px-3.5 text-sm font-medium cursor-pointer"
             >
               {isSubmitting && <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />}
               <span>{isSubmitting ? "Đang đưa vào hàng đợi…" : "Đưa vào hàng đợi"}</span>
-            </button>
+            </Button>
           </div>
         </div>
       }
@@ -186,7 +186,7 @@ export function QuickPasteDialog({ open, onClose, onIngested }: QuickPasteDialog
               }
             }}
             placeholder={"https://www.youtube.com/watch?v=...\nhttps://vt.tiktok.com/..."}
-            className={`${ROADMAP_TEXTAREA_CLASS} min-h-[6.5rem] resize-none font-mono text-base sm:text-[0.8125rem]`}
+            className={`${ROADMAP_TEXTAREA_CLASS} min-h-[6.5rem] resize-none font-mono text-base sm:text-sm`}
           />
         </div>
 
@@ -199,7 +199,7 @@ export function QuickPasteDialog({ open, onClose, onIngested }: QuickPasteDialog
             className="mt-0.5 size-4 shrink-0 rounded border-input accent-[var(--editorial-accent)] cursor-pointer"
           />
           <span className="min-w-0 flex-1">
-            <span className="block text-[0.8125rem] font-medium text-foreground">
+            <span className="block text-sm font-medium text-foreground">
               Phân tích sâu
             </span>
             <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">
@@ -222,7 +222,7 @@ export function QuickPasteDialog({ open, onClose, onIngested }: QuickPasteDialog
                   <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-[var(--status-known)]" aria-hidden="true" />
                 )}
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-mono text-[11px] text-muted-foreground">{row.url}</p>
+                  <p className="truncate font-mono text-xs text-muted-foreground">{row.url}</p>
                   <p
                     className={
                       row.kind === "error"

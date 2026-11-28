@@ -6,6 +6,7 @@ import { computeNewsCounts } from '@/lib/news/queries';
 import { findItemBySlug, resolveTopicGlobal } from '@/lib/roadmap/resolveRoadmap';
 import { getPublicationHomeData } from '@/lib/roadmap/queries';
 import { PublicationHome } from '@/components/roadmap/PublicationHome';
+import { PageViewTransition } from '@/components/ui/page-view-transition';
 import { lessonPath, topicPath } from '@/lib/roadmap/paths';
 
 // Real-time synchronization handled by PublicationHome via "roadmap:updated"
@@ -120,12 +121,15 @@ export default async function Home({ searchParams }: PageProps) {
         suppressHydrationWarning
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
-      <PublicationHome
-        topics={data.topics}
-        recentLessons={data.recentLessons}
-        totalLessons={data.totalLessons}
-        newsMetrics={newsMetrics}
-      />
+      <PageViewTransition>
+        <PublicationHome
+          topics={data.topics}
+          recentLessons={data.recentLessons}
+          totalLessons={data.totalLessons}
+          newsMetrics={newsMetrics}
+          initialCanWrite={isOwner}
+        />
+      </PageViewTransition>
     </>
   );
 }

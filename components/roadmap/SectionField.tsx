@@ -5,6 +5,7 @@ import { Check, ChevronDown, Plus, X } from 'lucide-react';
 import { sectionSpelling } from '@/lib/roadmap/sections';
 import { normalizeTitle } from '@/lib/roadmap/titles';
 import { cn } from '@/lib/utils';
+import { Button } from '@/components/ui/button';
 
 interface SectionFieldProps {
   value: string;
@@ -223,8 +224,10 @@ export function SectionField({ value, onChange, sections, className }: SectionFi
 
         <div className="absolute inset-y-0 right-1.5 flex items-center gap-0.5">
           {value.length > 0 && (
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon-xs"
               tabIndex={-1}
               aria-label="Đặt về mục Chung"
               title="Đặt về mục Chung"
@@ -235,13 +238,15 @@ export function SectionField({ value, onChange, sections, className }: SectionFi
                 setActiveIndex(0);
                 inputRef.current?.focus();
               }}
-              className="flex size-6 items-center justify-center rounded-md text-muted-foreground transition-[background-color,color,transform] duration-150 hover:bg-muted hover:text-foreground active:scale-95 cursor-pointer"
+              className="rounded-md text-muted-foreground hover:text-foreground cursor-pointer"
             >
               <X className="size-3.5" />
-            </button>
+            </Button>
           )}
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="icon-xs"
             tabIndex={-1}
             aria-label={isOpen ? 'Đóng danh sách mục' : 'Mở danh sách mục'}
             onMouseDown={(e) => e.preventDefault()}
@@ -253,12 +258,12 @@ export function SectionField({ value, onChange, sections, className }: SectionFi
                 openListbox();
               }
             }}
-            className="flex size-6 items-center justify-center rounded-md text-muted-foreground transition-[background-color,color,transform] duration-150 hover:bg-muted hover:text-foreground active:scale-95 cursor-pointer"
+            className="rounded-md text-muted-foreground hover:text-foreground cursor-pointer"
           >
             <ChevronDown
               className={cn('size-3.5 transition-transform duration-150 motion-reduce:transition-none', isOpen && 'rotate-180')}
             />
-          </button>
+          </Button>
         </div>
 
         {isOpen && (

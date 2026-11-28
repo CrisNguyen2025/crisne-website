@@ -8,7 +8,17 @@ import React, {
 } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Plus, ArrowUpDown, FolderPlus, Pencil, Trash2, Ungroup } from "lucide-react";
+import {
+  Plus,
+  ArrowUpDown,
+  ChevronDown,
+  Eye,
+  FolderPlus,
+  ListFilter,
+  Pencil,
+  Trash2,
+  Ungroup,
+} from "lucide-react";
 import {
   getDeletedLessonIdsSnapshot,
   getEmptyPendingSet,
@@ -19,7 +29,7 @@ import {
 } from "@/lib/roadmap/pending-write";
 import { splitSectionLabel } from "@/lib/roadmap/section-label";
 import { groupBySection, sectionsInOrder } from "@/lib/roadmap/sections";
-import type { LessonStatus } from "@/lib/roadmap/status";
+import { LESSON_STATUS_LABEL, type LessonStatus } from "@/lib/roadmap/status";
 import type {
   ChecklistItem,
   RoadmapMeta,
@@ -33,11 +43,12 @@ import { useToast } from "@/components/ui/toast";
 import * as roadmapService from "@/logic/roadmap/roadmapService";
 import { cn, getScrollBehavior } from "@/lib/utils";
 import { lessonPath, topicPath } from "@/lib/roadmap/paths";
+import { NAV_BACK, NAV_FORWARD } from "@/lib/navigation/transition-types";
 import { CreateItemModal, type CreateItemOptions } from "./CreateItemModal";
 import { EditSectionModal } from "./EditSectionModal";
 import { EditTopicModal } from "./EditTopicModal";
 import { LectureShell } from "./LectureShell";
-import { LessonStatusBadge } from "./LessonStatus";
+import { STATUS_ICON, STATUS_ICON_TONE } from "./LessonStatus";
 import { RoadmapMap } from "./RoadmapMap";
 import { SECTIONS_ENABLED } from "./sectionsEnabled";
 import { usePendingRoadmapRefresh } from "./usePendingRoadmapRefresh";
@@ -50,11 +61,128 @@ interface TopicEditorialPageProps {
   initialSelectedSection?: string | null | "all";
 }
 
-const STATUS_DOT: Record<LessonStatus, string> = {
-  target: "bg-[var(--status-target)]",
-  learning: "bg-[var(--status-learning)]",
-  known: "",
-};
+const FOCUS_INITIAL_COUNT = 2;
+const FOCUS_STEP_COUNT = 5;
+
+interface LessonStatusIconProps {
+  status: LessonStatus;
+  className?: string;
+}
+
+/** Colored progress icon without text pill clutter (Owner only). */
+function LessonStatusIcon({ status, className }: LessonStatusIconProps) {
+  const Icon = STATUS_ICON[status];
+  const label = LESSON_STATUS_LABEL[status];
+  return (
+    <span title={label} className="inline-flex shrink-0 items-center">
+      <Icon
+        className={cn("size-4 shrink-0", STATUS_ICON_TONE[status], className)}
+        aria-label={label}
+      />
+    </span>
+  );
+}
+
+interface CurriculumLessonListProps {
+  items: ChecklistItem[];
+  topicSlug: string;
+  canWrite: boolean;
+  isHidden?: boolean;
+}
+
+/** Ultra-quiet mobile-first full-row touch list using colored status icons. */
+function CurriculumLessonList({
+  items,
+  topicSlug,
+  canWrite,
+  isHidden = false,
+}: CurriculumLessonListProps) {
+  return (
+    <ul className="divide-y divide-border/50 pt-1">
+      {items.map((item) => (
+        <li key={item.id}>
+          <Link
+            href={lessonPath(topicSlug, item.slug || item.id)}
+            prefetch={true}
+            transitionTypes={NAV_FORWARD}
+            tabIndex={isHidden ? -1 : undefined}
+            className="group flex min-h-11 items-center gap-3 rounded-lg px-1.5 py-2.5 text-sm transition-[background-color,color,transform] duration-150 ease-out hover:bg-secondary/50 active:scale-[0.995] active:bg-secondary"
+          >
+            {canWrite && item.status ? (
+              <LessonStatusIcon status={item.status} />
+            ) : (
+              <span
+                aria-hidden="true"
+                className="size-1.5 shrink-0 rounded-full bg-muted-foreground/45"
+              />
+            )}
+            <div className="min-w-0 flex-1">
+              <p className="font-medium leading-snug text-foreground transition-colors group-hover:text-[var(--editorial-accent)]">
+                {item.title}
+              </p>
+              {item.description && (
+                <p className="mt-0.5 hidden truncate text-xs text-muted-foreground sm:block">
+                  {item.description}
+                </p>
+              )}
+            </div>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+interface FocusItemListProps {
+  items: ChecklistItem[];
+  topicSlug: string;
+  compact?: boolean;
+}
+
+/** Hairline list for active focus lessons (syncs cleanly with Opt 4 curriculum list). */
+function FocusItemList({ items, topicSlug, compact = false }: FocusItemListProps) {
+  return (
+    <ul
+      className={cn(
+        "divide-y divide-border/50 border-y border-border/50",
+        compact ? "mt-2.5" : "mt-3"
+      )}
+    >
+      {items.map((item) => (
+        <li key={item.id} className="motion-safe:animate-in motion-safe:fade-in duration-150">
+          <Link
+            href={lessonPath(topicSlug, item.slug || item.id)}
+            prefetch={true}
+            transitionTypes={NAV_FORWARD}
+            className="group flex min-h-11 items-start gap-2.5 rounded-lg px-1.5 py-2.5 transition-[background-color,color,transform] duration-150 ease-out hover:bg-secondary/50 active:scale-[0.995] active:bg-secondary"
+          >
+            {item.status && (
+              <LessonStatusIcon
+                status={item.status}
+                className={cn("mt-0.5", compact ? "size-3.5" : "size-4")}
+              />
+            )}
+            <div className="min-w-0 flex-1">
+              <p
+                className={cn(
+                  "font-medium leading-snug text-foreground line-clamp-2 transition-colors group-hover:text-[var(--editorial-accent)]",
+                  compact ? "text-xs" : "text-sm"
+                )}
+              >
+                {item.title}
+              </p>
+              {item.section && (
+                <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                  {splitSectionLabel(item.section).primary}
+                </p>
+              )}
+            </div>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 export function TopicEditorialPage({
   topic,
@@ -108,6 +236,19 @@ export function TopicEditorialPage({
   const [isEditTopicOpen, setIsEditTopicOpen] = useState(false);
   const [renamingSection, setRenamingSection] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<"all" | LessonStatus>("all");
+  const [focusLimit, setFocusLimit] = useState(FOCUS_INITIAL_COUNT);
+  const [collapsedSections, setCollapsedSections] = useState<Set<string>>(
+    () => new Set()
+  );
+
+  const toggleSection = (key: string) => {
+    setCollapsedSections((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
 
   const baseKey = useMemo(
     () =>
@@ -155,19 +296,28 @@ export function TopicEditorialPage({
   const ownerTotals = useMemo(() => {
     let learning = 0;
     let target = 0;
+    let known = 0;
     for (const it of items) {
       if (it.status === "learning") learning += 1;
       else if (it.status === "target") target += 1;
+      else if (it.status === "known") known += 1;
     }
-    return { learning, target };
+    return { learning, target, known };
   }, [items]);
 
   const focusItems = useMemo(() => {
     if (!canWrite) return [];
     const learning = flatLessons.filter((it) => it.status === "learning");
     const target = flatLessons.filter((it) => it.status === "target");
-    return [...learning, ...target].slice(0, 6);
+    return [...learning, ...target];
   }, [canWrite, flatLessons]);
+
+  const visibleFocusItems = useMemo(
+    () => focusItems.slice(0, focusLimit),
+    [focusItems, focusLimit]
+  );
+  const remainingFocusCount = Math.max(0, focusItems.length - visibleFocusItems.length);
+  const isFocusExpanded = focusLimit > FOCUS_INITIAL_COUNT;
 
   const isSingleUnscopedGroup =
     siblingGroups.length === 1 && siblingGroups[0].section === null;
@@ -303,6 +453,7 @@ export function TopicEditorialPage({
   const topicActionsMenu = canWrite ? (
     <ActionMenu
       label="Thao tác topic"
+      triggerClassName="size-8 rounded-full"
       items={[
         {
           label: "Thêm bài học",
@@ -312,6 +463,15 @@ export function TopicEditorialPage({
             setIsCreateItemOpen(true);
           },
         },
+        ...(items.length > 0
+          ? [
+              {
+                label: isReorderMode ? "Xong sắp xếp" : "Sắp xếp bài học",
+                icon: ArrowUpDown,
+                onSelect: () => setIsReorderMode((v) => !v),
+              },
+            ]
+          : []),
         {
           label: "Sửa thông tin topic",
           icon: Pencil,
@@ -332,42 +492,46 @@ export function TopicEditorialPage({
     />
   ) : null;
 
+  const focusPagerControls =
+    focusItems.length > FOCUS_INITIAL_COUNT ? (
+      <div className="mt-2.5 flex items-center gap-2">
+        {remainingFocusCount > 0 && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setFocusLimit((n) => n + FOCUS_STEP_COUNT)}
+            className="h-8 gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+          >
+            <ChevronDown className="size-3.5" aria-hidden="true" />
+            <span>Xem thêm ({remainingFocusCount})</span>
+          </Button>
+        )}
+        {isFocusExpanded && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setFocusLimit(FOCUS_INITIAL_COUNT)}
+            className="h-8 px-2.5 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+          >
+            Thu gọn
+          </Button>
+        )}
+      </div>
+    ) : null;
+
   const focusRail =
     !isReorderMode && focusItems.length > 0 ? (
       <nav aria-label="Đang theo dõi">
-        <div className="flex items-center gap-2">
-          <p className="text-[0.8125rem] font-semibold tracking-tight text-foreground">
-            Đang theo dõi 👀
+        <div className="flex items-center gap-1.5">
+          <p className="text-xs font-semibold tracking-tight text-foreground">
+            Đang theo dõi
           </p>
+          <Eye className="size-3.5 text-muted-foreground" aria-hidden="true" />
         </div>
-        <ul className="mt-3 space-y-2.5">
-          {focusItems.map((item) => (
-            <li key={item.id}>
-              <Link
-                href={lessonPath(topic.slug, item.slug || item.id)}
-                prefetch={true}
-                className="group block rounded-xl border border-border bg-card p-3 transition-[border-color,box-shadow,transform] duration-150 ease-out hover:border-[var(--editorial-accent)] hover:shadow-xs active:scale-[0.99]"
-              >
-                <div className="flex items-center justify-between gap-1.5">
-                  {item.status && <LessonStatusBadge status={item.status} />}
-                  {item.section && (
-                    <span className="truncate text-[0.6875rem] text-muted-foreground">
-                      {splitSectionLabel(item.section).primary}
-                    </span>
-                  )}
-                </div>
-                <h3 className="mt-2 text-xs font-semibold leading-snug text-foreground transition-colors group-hover:text-[var(--editorial-accent)]">
-                  {item.title}
-                </h3>
-                {item.description && (
-                  <p className="mt-1 line-clamp-2 text-[0.6875rem] leading-relaxed text-muted-foreground">
-                    {item.description}
-                  </p>
-                )}
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <FocusItemList items={visibleFocusItems} topicSlug={topic.slug} compact />
+        {focusPagerControls}
       </nav>
     ) : undefined;
 
@@ -409,81 +573,55 @@ export function TopicEditorialPage({
             <Link
               href="/"
               prefetch={true}
+              transitionTypes={NAV_BACK}
               className="inline-flex items-center gap-1 font-medium transition-colors hover:text-[var(--editorial-accent)]"
             >
               <span>Topics</span>
             </Link>
           </nav>
 
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums text-muted-foreground">
-              <span>{items.length} bài học</span>
-              {SECTIONS_ENABLED && namedSections.length > 0 && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span>{namedSections.length} mục</span>
-                </>
-              )}
-              {canWrite && ownerTotals.learning > 0 && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="text-[var(--status-learning)]">
-                    {ownerTotals.learning} đang học
-                  </span>
-                </>
-              )}
-              {canWrite && ownerTotals.target > 0 && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="text-[var(--status-target)]">
-                    {ownerTotals.target} mục tiêu
-                  </span>
-                </>
-              )}
-            </div>
-
-            {canWrite && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                {items.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setIsReorderMode((v) => !v)}
-                    className={cn(
-                      "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-[background-color,border-color,color,transform] duration-150 ease-out active:scale-[0.98] cursor-pointer",
-                      isReorderMode
-                        ? "border-[var(--editorial-accent)] bg-[var(--editorial-accent-soft)] text-[var(--editorial-accent)]"
-                        : "border-border bg-card text-muted-foreground hover:border-foreground/30 hover:text-foreground"
-                    )}
-                  >
-                    <ArrowUpDown className="size-3" />
-                    <span>{isReorderMode ? "Xong sắp xếp" : "Sắp xếp"}</span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTargetSection(null);
-                    setIsCreateItemOpen(true);
-                  }}
-                  className="inline-flex items-center gap-1 rounded-lg bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground transition-[background-color,transform] duration-150 ease-out hover:bg-primary/90 active:scale-[0.98] cursor-pointer"
-                >
-                  <Plus className="size-3" />
-                  <span>Thêm bài</span>
-                </button>
+          <div className="flex items-start justify-between gap-3">
+            <h1 className="min-w-0 font-display text-2xl font-semibold leading-tight tracking-tight text-foreground text-balance sm:text-4xl lg:text-5xl">
+              {topic.title}
+            </h1>
+            {topicActionsMenu && (
+              <div className="shrink-0 pt-0.5 sm:pt-1.5">
                 {topicActionsMenu}
               </div>
             )}
           </div>
 
-          <h1 className="mt-4 font-display text-[2rem] font-normal leading-[1.15] tracking-[-0.02em] text-foreground text-balance sm:text-[2.625rem] lg:text-[3rem]">
-            {topic.title}
-          </h1>
-
           {topic.description && (
-            <p className="mt-4 text-[1.0625rem] leading-relaxed text-muted-foreground">
+            <p className="mt-3 text-base leading-relaxed text-muted-foreground sm:text-lg">
               {topic.description}
             </p>
           )}
+
+          <div className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs tabular-nums text-muted-foreground">
+            <span>{items.length} bài học</span>
+            {SECTIONS_ENABLED && namedSections.length > 0 && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span>{namedSections.length} mục</span>
+              </>
+            )}
+            {canWrite && ownerTotals.learning > 0 && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="text-[var(--status-learning)]">
+                  {ownerTotals.learning} đang học
+                </span>
+              </>
+            )}
+            {canWrite && ownerTotals.target > 0 && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="text-[var(--status-target)]">
+                  {ownerTotals.target} mục tiêu
+                </span>
+              </>
+            )}
+          </div>
         </header>
 
         {items.length === 0 && (
@@ -492,17 +630,18 @@ export function TopicEditorialPage({
               Topic này chưa có bài học nào.
             </p>
             {canWrite && (
-              <button
+              <Button
                 type="button"
+                size="sm"
                 onClick={() => {
                   setTargetSection(null);
                   setIsCreateItemOpen(true);
                 }}
-                className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-xs font-medium text-primary-foreground transition-[background-color,transform] duration-150 ease-out hover:bg-primary/90 active:scale-[0.98] cursor-pointer"
+                className="mt-4 h-8 cursor-pointer gap-1.5 px-3.5 text-xs"
               >
-                <Plus className="size-3.5" />
+                <Plus className="size-3.5" aria-hidden="true" />
                 <span>Thêm bài đầu tiên</span>
-              </button>
+              </Button>
             )}
           </div>
         )}
@@ -538,87 +677,93 @@ export function TopicEditorialPage({
         )}
 
         {items.length > 0 && !(isReorderMode && canWrite) && (
-          <div className="mt-8 space-y-10 motion-safe:animate-in motion-safe:fade-in duration-150">
+          <div className="mt-8 space-y-8 motion-safe:animate-in motion-safe:fade-in duration-150">
             {focusItems.length > 0 && (
               <section aria-labelledby="h-focus" className={collapseRightRail ? undefined : "xl:hidden"}>
                 <div className="flex items-center gap-2 border-t border-border pt-6">
                   <h2
                     id="h-focus"
-                    className="scroll-mt-16 font-display text-[1.5rem] font-normal leading-snug tracking-[-0.015em] text-foreground sm:text-[1.75rem]"
+                    className="scroll-mt-16 font-display text-xl font-semibold leading-snug tracking-tight text-foreground sm:text-2xl"
                   >
                     Đang theo dõi
                   </h2>
-                  <LessonStatusBadge status="target" />
+                  <Eye className="size-4 text-muted-foreground" aria-hidden="true" />
                 </div>
-                <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {focusItems.map((item) => (
-                    <Link
-                      key={item.id}
-                      href={lessonPath(topic.slug, item.slug || item.id)}
-                      prefetch={true}
-                      className="group flex flex-col justify-between rounded-xl border border-border bg-card p-4 transition-[border-color,box-shadow,transform] duration-150 ease-out hover:border-[var(--editorial-accent)] hover:shadow-xs active:scale-[0.99]"
-                    >
-                      <div>
-                        <div className="flex items-center justify-between gap-2">
-                          {item.status && (
-                            <LessonStatusBadge status={item.status} />
-                          )}
-                          {item.section && (
-                            <span className="truncate text-[0.6875rem] text-muted-foreground">
-                              {splitSectionLabel(item.section).primary}
-                            </span>
-                          )}
-                        </div>
-                        <h3 className="mt-2.5 text-sm font-semibold leading-snug text-foreground transition-colors group-hover:text-[var(--editorial-accent)]">
-                          {item.title}
-                        </h3>
-                        {item.description && (
-                          <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
-                            {item.description}
-                          </p>
-                        )}
-                      </div>
-                    </Link>
-                  ))}
-                </div>
+                <FocusItemList items={visibleFocusItems} topicSlug={topic.slug} />
+                {focusPagerControls}
               </section>
             )}
 
             <section aria-labelledby="h-curriculum">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-6">
+              <div className="flex items-center justify-between gap-3 border-t border-border pt-6">
                 <h2
                   id="h-curriculum"
-                  className="scroll-mt-16 font-display text-2xl font-normal leading-snug tracking-tight text-foreground"
+                  className="scroll-mt-16 font-display text-xl font-semibold leading-snug tracking-tight text-foreground sm:text-2xl"
                 >
-                  Nội dung lộ trình
+                  Danh sách bài
                 </h2>
-                {canWrite && (
-                  <div
-                    role="group"
-                    aria-label="Lọc bài học theo trạng thái"
-                    className="flex flex-wrap items-center gap-1.5"
-                  >
-                    {(
-                      [
-                        { id: "all", label: `Tất cả (${items.length})` },
-                        { id: "learning", label: `Đang học (${ownerTotals.learning})` },
-                        { id: "target", label: `Mục tiêu (${ownerTotals.target})` },
-                        { id: "known", label: "Đã nắm" },
-                      ] as const
-                    ).map((opt) => (
-                      <Button
-                        key={opt.id}
-                        type="button"
-                        size="sm"
-                        variant={statusFilter === opt.id ? "default" : "outline"}
-                        onClick={() => setStatusFilter(opt.id)}
-                        className="h-7 cursor-pointer rounded-full px-3 text-xs"
-                      >
-                        {opt.label}
-                      </Button>
-                    ))}
-                  </div>
-                )}
+                {canWrite && (() => {
+                  const FilterIcon =
+                    statusFilter === "all" ? ListFilter : STATUS_ICON[statusFilter];
+                  return (
+                    <ActionMenu
+                      label="Lọc bài học theo trạng thái"
+                      align="end"
+                      triggerClassName="h-8 w-auto gap-1.5 rounded-lg border border-border bg-card px-2.5 text-xs font-medium text-foreground shadow-2xs hover:bg-muted/70"
+                      icon={
+                        <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                          <FilterIcon
+                            className={cn(
+                              "size-3.5 shrink-0",
+                              statusFilter === "all"
+                                ? "text-muted-foreground"
+                                : STATUS_ICON_TONE[statusFilter]
+                            )}
+                            aria-hidden={true}
+                          />
+                          <span>
+                            {statusFilter === "all"
+                              ? "Lọc"
+                              : LESSON_STATUS_LABEL[statusFilter]}
+                          </span>
+                          <ChevronDown
+                            className="size-3.5 shrink-0 text-muted-foreground"
+                            aria-hidden={true}
+                          />
+                        </span>
+                      }
+                      items={[
+                        {
+                          label: `Tất cả (${items.length})`,
+                          icon: ListFilter,
+                          active: statusFilter === "all",
+                          onSelect: () => setStatusFilter("all"),
+                        },
+                        {
+                          label: `Đang học (${ownerTotals.learning})`,
+                          icon: STATUS_ICON.learning,
+                          iconClassName: STATUS_ICON_TONE.learning,
+                          active: statusFilter === "learning",
+                          onSelect: () => setStatusFilter("learning"),
+                        },
+                        {
+                          label: `Mục tiêu (${ownerTotals.target})`,
+                          icon: STATUS_ICON.target,
+                          iconClassName: STATUS_ICON_TONE.target,
+                          active: statusFilter === "target",
+                          onSelect: () => setStatusFilter("target"),
+                        },
+                        {
+                          label: `Đã nắm (${ownerTotals.known})`,
+                          icon: STATUS_ICON.known,
+                          iconClassName: STATUS_ICON_TONE.known,
+                          active: statusFilter === "known",
+                          onSelect: () => setStatusFilter("known"),
+                        },
+                      ]}
+                    />
+                  );
+                })()}
               </div>
 
               {filteredGroups.length === 0 && (
@@ -627,168 +772,126 @@ export function TopicEditorialPage({
                 </p>
               )}
               {filteredGroups.length > 0 && isSingleUnscopedGroup && (
-                <ul className="mt-4 divide-y divide-border">
-                  {filteredGroups[0].items.map((item) => {
-                    const dotClass =
-                      canWrite && item.status && item.status !== "known"
-                        ? STATUS_DOT[item.status]
-                        : "";
-                    return (
-                      <li
-                        key={item.id}
-                        className="flex items-baseline justify-between gap-3 py-2.5 text-sm leading-relaxed"
-                      >
-                        <div className="flex min-w-0 items-baseline gap-2.5">
-                          <span
-                            aria-hidden="true"
-                            className={cn(
-                              "mt-2 size-1.5 shrink-0 rounded-full",
-                              dotClass || "bg-muted-foreground/50"
-                            )}
-                          />
-                          <div className="min-w-0">
-                            <Link
-                              href={lessonPath(topic.slug, item.slug || item.id)}
-                              prefetch={true}
-                              className="font-medium text-foreground transition-colors hover:text-[var(--editorial-accent)] hover:underline underline-offset-4"
-                            >
-                              {item.title}
-                            </Link>
-                            {item.description && (
-                              <span className="text-muted-foreground">
-                                {" "}
-                                — {item.description}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                        {canWrite && item.status && item.status !== "known" && (
-                          <LessonStatusBadge status={item.status} />
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
+                <div className="mt-3">
+                  <CurriculumLessonList
+                    items={filteredGroups[0].items}
+                    topicSlug={topic.slug}
+                    canWrite={canWrite}
+                  />
+                </div>
               )}
               {filteredGroups.length > 0 && !isSingleUnscopedGroup && (
-                <div className="mt-5 space-y-8">
+                <div className="mt-5 space-y-5">
                   {filteredGroups.map((group, idx) => {
+                    const sectionKey = group.section ?? "__none__";
+                    const isExpanded =
+                      statusFilter !== "all" || !collapsedSections.has(sectionKey);
                     const { primary, sub } = splitSectionLabel(group.section);
                     return (
                       <section
-                        key={group.section ?? "__none__"}
+                        key={sectionKey}
                         aria-labelledby={`sec-${idx + 1}`}
                       >
-                        <div className="flex items-baseline justify-between gap-3">
-                          <h3
-                            id={`sec-${idx + 1}`}
-                            className="scroll-mt-16 text-base font-semibold tracking-tight text-foreground"
+                        <div className="flex min-h-10 items-center justify-between gap-2 border-b border-border/80 pb-1">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            aria-expanded={isExpanded}
+                            onClick={() => toggleSection(sectionKey)}
+                            className="h-auto min-h-9 min-w-0 flex-1 justify-start gap-2 rounded-lg px-0 py-1 text-left hover:bg-transparent aria-expanded:bg-transparent cursor-pointer"
                           >
-                            <span>{primary}</span>
-                            {sub && (
-                              <span className="ml-1.5 text-xs font-normal text-muted-foreground">
-                                · {sub}
-                              </span>
-                            )}
-                          </h3>
-                          <div className="flex shrink-0 items-center gap-2">
-                            <span className="text-xs tabular-nums text-muted-foreground">
-                              {group.items.length} bài
+                            <ChevronDown
+                              className={cn(
+                                "size-4 shrink-0 text-muted-foreground transition-transform duration-200 ease-out",
+                                !isExpanded && "-rotate-90"
+                              )}
+                              aria-hidden="true"
+                            />
+                            <h3
+                              id={`sec-${idx + 1}`}
+                              className="scroll-mt-16 min-w-0 truncate text-sm font-semibold tracking-tight text-foreground sm:text-base"
+                            >
+                              <span>{primary}</span>
+                              {sub && (
+                                <span className="ml-1.5 text-xs font-normal text-muted-foreground">
+                                  · {sub}
+                                </span>
+                              )}
+                            </h3>
+                            <span className="shrink-0 text-xs font-normal tabular-nums text-muted-foreground">
+                              ({group.items.length})
                             </span>
-                            {canWrite && (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setTargetSection(group.section);
-                                    setIsCreateItemOpen(true);
-                                  }}
-                                  aria-label={`Thêm bài vào ${primary}`}
-                                  title={`Thêm bài vào ${primary}`}
-                                  className="inline-flex size-7 items-center justify-center rounded-lg text-muted-foreground transition-[background-color,color,transform] duration-150 hover:bg-[var(--editorial-sidebar-hover)] hover:text-foreground active:scale-95 cursor-pointer"
-                                >
-                                  <Plus className="size-3.5" />
-                                </button>
-                                {SECTIONS_ENABLED && group.section !== null && (
-                                  <ActionMenu
-                                    label={`Thao tác mục ${primary}`}
-                                    items={[
-                                      {
-                                        label: "Thêm bài vào mục",
-                                        icon: Plus,
-                                        onSelect: () => {
-                                          setTargetSection(group.section);
-                                          setIsCreateItemOpen(true);
-                                        },
-                                      },
-                                      {
-                                        label: "Đổi tên mục",
-                                        icon: Pencil,
-                                        onSelect: () => setRenamingSection(group.section as string),
-                                      },
-                                      {
-                                        label: "Bỏ mục (về Chung)",
-                                        icon: Ungroup,
-                                        confirm: {
-                                          title: `Bỏ mục "${primary}"?`,
-                                          description: `${group.items.length} bài học sẽ chuyển về Chung.`,
-                                          confirmLabel: "Bỏ mục",
-                                        },
-                                        onSelect: () => void handleDissolveSection(group.section as string),
-                                      },
-                                    ]}
-                                  />
-                                )}
-                              </>
-                            )}
-                          </div>
+                          </Button>
+
+                          {canWrite && (
+                            SECTIONS_ENABLED && group.section !== null ? (
+                              <ActionMenu
+                                label={`Thao tác mục ${primary}`}
+                                triggerClassName="size-8 rounded-full"
+                                items={[
+                                  {
+                                    label: "Thêm bài vào mục",
+                                    icon: Plus,
+                                    onSelect: () => {
+                                      setTargetSection(group.section);
+                                      setIsCreateItemOpen(true);
+                                    },
+                                  },
+                                  {
+                                    label: "Đổi tên mục",
+                                    icon: Pencil,
+                                    onSelect: () => setRenamingSection(group.section as string),
+                                  },
+                                  {
+                                    label: "Bỏ mục (về Chung)",
+                                    icon: Ungroup,
+                                    confirm: {
+                                      title: `Bỏ mục "${primary}"?`,
+                                      description: `${group.items.length} bài học sẽ chuyển về Chung.`,
+                                      confirmLabel: "Bỏ mục",
+                                    },
+                                    onSelect: () => void handleDissolveSection(group.section as string),
+                                  },
+                                ]}
+                              />
+                            ) : (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon-sm"
+                                onClick={() => {
+                                  setTargetSection(group.section);
+                                  setIsCreateItemOpen(true);
+                                }}
+                                aria-label={`Thêm bài vào ${primary}`}
+                                title={`Thêm bài vào ${primary}`}
+                                className="size-8 shrink-0 cursor-pointer rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+                              >
+                                <Plus className="size-4" aria-hidden="true" />
+                              </Button>
+                            )
+                          )}
                         </div>
 
-                        <ul className="mt-3 divide-y divide-border">
-                          {group.items.map((item) => {
-                            const dotClass =
-                              canWrite && item.status && item.status !== "known"
-                                ? STATUS_DOT[item.status]
-                                : "";
-                            return (
-                              <li
-                                key={item.id}
-                                className="flex items-baseline justify-between gap-3 py-2.5 text-sm leading-relaxed"
-                              >
-                                <div className="flex min-w-0 items-baseline gap-2.5">
-                                  <span
-                                    aria-hidden="true"
-                                    className={cn(
-                                      "mt-2 size-1.5 shrink-0 rounded-full",
-                                      dotClass || "bg-muted-foreground/50"
-                                    )}
-                                  />
-                                  <div className="min-w-0">
-                                    <Link
-                                      href={lessonPath(
-                                        topic.slug,
-                                        item.slug || item.id
-                                      )}
-                                      prefetch={true}
-                                      className="font-medium text-foreground transition-colors hover:text-[var(--editorial-accent)] hover:underline underline-offset-4"
-                                    >
-                                      {item.title}
-                                    </Link>
-                                    {item.description && (
-                                      <span className="text-muted-foreground">
-                                        {" "}
-                                        — {item.description}
-                                      </span>
-                                    )}
-                                  </div>
-                                </div>
-                                {canWrite && item.status && item.status !== "known" && (
-                                  <LessonStatusBadge status={item.status} />
-                                )}
-                              </li>
-                            );
-                          })}
-                        </ul>
+                        <div
+                          aria-hidden={!isExpanded}
+                          inert={!isExpanded ? true : undefined}
+                          className={cn(
+                            "grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none",
+                            isExpanded
+                              ? "grid-rows-[1fr] opacity-100"
+                              : "grid-rows-[0fr] opacity-0 pointer-events-none"
+                          )}
+                        >
+                          <div className="min-h-0 overflow-hidden">
+                            <CurriculumLessonList
+                              items={group.items}
+                              topicSlug={topic.slug}
+                              canWrite={canWrite}
+                              isHidden={!isExpanded}
+                            />
+                          </div>
+                        </div>
                       </section>
                     );
                   })}

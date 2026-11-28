@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { useMounted, useOverlay } from "@/components/ui/dialog";
 import { LessonStatusBadge } from "@/components/roadmap/LessonStatus";
 import { cn } from "@/lib/utils";
+import { ENABLE_SEARCH_FEATURES } from "@/lib/search/feature-flag";
 import {
   clearGlobalSearchCache,
   closeGlobalSearch,
@@ -82,7 +83,13 @@ function SnippetLine({ snippet }: { snippet: SearchSnippet | null }) {
   );
 }
 
-export function GlobalSearchPalette() {
+interface GlobalSearchPaletteProps {
+  enabled?: boolean;
+}
+
+export function GlobalSearchPalette({
+  enabled = ENABLE_SEARCH_FEATURES,
+}: GlobalSearchPaletteProps = {}) {
   const router = useRouter();
   const pathname = usePathname();
   const canWrite = useCanWrite();
@@ -102,7 +109,7 @@ export function GlobalSearchPalette() {
   const listRef = useRef<HTMLDivElement>(null);
 
   const allowedOnPath = isPaletteAllowedPath(pathname);
-  const effectiveOpen = canWrite && allowedOnPath && isOpen;
+  const effectiveOpen = enabled && canWrite && allowedOnPath && isOpen;
 
   const handleAfterClose = useCallback(() => {
     setQuery("");
@@ -208,7 +215,7 @@ export function GlobalSearchPalette() {
   }, []);
 
   useEffect(() => {
-    if (!canWrite || !allowedOnPath) return;
+    if (!enabled || !canWrite || !allowedOnPath) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.altKey || e.shiftKey) return;
       if (!(e.metaKey || e.ctrlKey)) return;
@@ -218,10 +225,10 @@ export function GlobalSearchPalette() {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [allowedOnPath, canWrite]);
+  }, [allowedOnPath, canWrite, enabled]);
 
   useEffect(() => {
-    if (!canWrite || !allowedOnPath) return;
+    if (!enabled || !canWrite || !allowedOnPath) return;
     return subscribeGlobalSearch(() => {
       if (!getGlobalSearchSnapshot()) return;
       setQuery("");
@@ -230,7 +237,7 @@ export function GlobalSearchPalette() {
       setActiveIndex(0);
       scheduleSearch("", "all", true);
     });
-  }, [allowedOnPath, canWrite, scheduleSearch]);
+  }, [allowedOnPath, canWrite, enabled, scheduleSearch]);
 
   useEffect(() => {
     if (!effectiveOpen) return;

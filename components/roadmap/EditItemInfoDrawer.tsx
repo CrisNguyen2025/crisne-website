@@ -8,6 +8,7 @@ import { normalizeTitle } from '@/lib/roadmap/titles';
 import { ChecklistItem, RoadmapMeta } from '@/lib/roadmap/types';
 import { getScrollBehavior, slugify } from '@/lib/utils';
 import { Sheet } from '@/components/ui/sheet';
+import { Button } from '@/components/ui/button';
 import { useMediaQuery, MOBILE_VIEWPORT_QUERY } from '@/hooks/use-media-query';
 import {
   ROADMAP_GHOST_BTN_CLASS,
@@ -315,26 +316,28 @@ function EditItemInfoForm({
       label="Chỉnh sửa bài học"
       className={isMobile ? 'roadmap-theme max-h-[90dvh]' : 'roadmap-theme sm:max-w-md md:max-w-[27.5rem]'}
     >
-      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border bg-card px-5 py-4">
+      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border bg-card px-4 py-3.5 sm:px-5 sm:py-4">
         <h2 className={`${ROADMAP_MODAL_TITLE_CLASS} truncate`}>Chỉnh sửa bài học</h2>
 
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="icon-sm"
           disabled={isSaving}
           onClick={onClose}
-          className="-mr-1 rounded-lg p-1.5 text-muted-foreground transition-[background-color,color,transform] duration-150 hover:bg-muted hover:text-foreground active:scale-95 disabled:pointer-events-none disabled:opacity-50 cursor-pointer"
+          className="text-muted-foreground hover:text-foreground cursor-pointer"
           title="Đóng (Esc)"
           aria-label="Đóng"
         >
           <X className="size-4" />
-        </button>
+        </Button>
       </div>
 
       <form
         id="edit-item-info-form"
         noValidate
         onSubmit={handleSubmit}
-        className="flex-1 space-y-4 overflow-y-auto overscroll-contain [scrollbar-gutter:stable] p-5 motion-safe:animate-in motion-safe:fade-in duration-200 ease-out"
+        className="flex-1 space-y-4 overflow-y-auto overscroll-contain [scrollbar-gutter:stable] p-4 sm:p-5 motion-safe:animate-in motion-safe:fade-in duration-200 ease-out"
       >
         <RoadmapFormError id={errorId} ref={errorRef} message={error} />
 
@@ -455,7 +458,7 @@ function EditItemInfoForm({
         </div>
       </form>
 
-      <div className="flex shrink-0 items-center justify-end gap-2 border-t border-border bg-muted/10 px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      <div className="flex shrink-0 items-center justify-end gap-2 border-t border-border bg-muted/10 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5">
         <button
           type="button"
           onClick={onClose}

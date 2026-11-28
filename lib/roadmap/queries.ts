@@ -1,3 +1,4 @@
+import { isMissingTableError } from '@/lib/provenance/relations';
 import { prisma } from '@/lib/prisma';
 import {
   contentToHtml,
@@ -217,8 +218,20 @@ export async function getTopicPageData(topicId: string): Promise<TopicPageData |
   };
 }
 
+async function countRelatedLessons(itemId: string): Promise<number> {
+  if (typeof prisma.knowledgeRelation?.count !== 'function') return 0;
+  try {
+    return await prisma.knowledgeRelation.count({
+      where: { OR: [{ fromLessonId: itemId }, { toLessonId: itemId }] },
+    });
+  } catch (error) {
+    if (isMissingTableError(error, 'KnowledgeRelation')) return 0;
+    throw error;
+  }
+}
+
 export async function getLessonPageData(itemId: string): Promise<LessonPageData | null> {
-  const [item, allTopics] = await Promise.all([
+  const [item, allTopics, relatedLessonCount] = await Promise.all([
     prisma.roadmapItem.findUnique({
       where: { id: itemId },
       select: {
@@ -246,6 +259,7 @@ export async function getLessonPageData(itemId: string): Promise<LessonPageData 
       },
     }),
     getAllTopicsMeta(),
+    countRelatedLessons(itemId),
   ]);
 
   if (!item) return null;
@@ -300,6 +314,7 @@ export async function getLessonPageData(itemId: string): Promise<LessonPageData 
     content: item.content || undefined,
     readingMinutes: readingMinutes(item.content),
     hasContent: Boolean(item.content?.trim()),
+    relatedLessonCount,
     roadmapSlug: item.roadmap.slug,
     createdAt: item.createdAt.toISOString(),
     updatedAt: item.updatedAt.toISOString(),

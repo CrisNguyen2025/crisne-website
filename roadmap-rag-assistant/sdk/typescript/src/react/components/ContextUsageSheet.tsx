@@ -99,7 +99,7 @@ export function ContextUsageSheet({
   onClose,
 }: ContextUsageSheetProps) {
   return (
-    <AbotDialog label="Context" size="sm" zIndex={zIndex} onClose={onClose}>
+    <AbotDialog label="Context" size="sm" variant="sheet" zIndex={zIndex} onClose={onClose}>
       <ContextUsageContent
         context={context}
         contextRef={contextRef}

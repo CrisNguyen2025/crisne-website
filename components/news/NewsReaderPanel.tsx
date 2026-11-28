@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import {
   AlertTriangle,
+  BookmarkCheck,
   ExternalLink,
   Loader2,
   Plus,
@@ -11,6 +12,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { useTinderSwipe } from "@/hooks/use-tinder-swipe";
 import { formatNewsContentType } from "@/lib/news/content-type";
 import type { ExtractionMethod, NewsItemDto } from "@/lib/news/schemas";
 import { dayjs } from "@/lib/roadmap/date-utils";
@@ -39,6 +41,12 @@ interface NewsReaderPanelProps {
   onOpenItem?: (itemId: string) => void;
   /** Skip the mount fade-in when hosted inside MobileNewsDrawer so the slide transition stays crisp */
   animateMount?: boolean;
+  /** Optional close button for narrow screens when rendered inside the slide-over drawer. */
+  onCloseDrawer?: () => void;
+  /** TikTok-like double tap save inside the article body (stays on the current post). */
+  onDoubleTapSave?: (item: NewsItemDto) => void;
+  /** Tinder-like swipe right inside the mobile reader to dismiss and advance to next post. */
+  onSwipeDismiss?: (item: NewsItemDto) => void;
 }
 
 const METHOD_LABELS: Record<ExtractionMethod, string> = {
@@ -65,6 +73,236 @@ function toSafeHttpHref(rawUrl: string): string | undefined {
   }
 }
 
+const DOUBLE_TAP_WINDOW_MS = 320;
+const DOUBLE_TAP_MAX_DIST_PX = 40;
+const INTERACTIVE_TAP_SELECTOR =
+  "a, button, input, textarea, select, [role='button'], [contenteditable='true'], [data-no-double-tap]";
+
+function useDoubleTapSave(
+  containerRef: React.RefObject<HTMLElement | null>,
+  enabled: boolean,
+  onTrigger: () => void
+) {
+  const [burst, setBurst] = useState<{ id: number; x: number; y: number } | null>(null);
+  const lastTapRef = useRef<{ t: number; x: number; y: number } | null>(null);
+  const lastBurstAtRef = useRef(0);
+  const burstSeqRef = useRef(0);
+  const clearTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (clearTimerRef.current !== null) {
+        window.clearTimeout(clearTimerRef.current);
+      }
+    };
+  }, []);
+
+  const fireBurst = (clientX: number, clientY: number) => {
+    if (!enabled) return;
+    const now = Date.now();
+    if (now - lastBurstAtRef.current < DOUBLE_TAP_WINDOW_MS) return;
+    lastBurstAtRef.current = now;
+    lastTapRef.current = null;
+    window.getSelection()?.removeAllRanges();
+
+    const box = containerRef.current?.getBoundingClientRect();
+    const hasCoords = clientX !== 0 || clientY !== 0;
+    const rawX = box && hasCoords ? clientX - box.left : (box?.width ?? 320) / 2;
+    const rawY = box && hasCoords ? clientY - box.top : (box?.height ?? 480) * 0.42;
+    const x = box ? Math.min(Math.max(44, rawX), Math.max(44, box.width - 44)) : rawX;
+    const y = box ? Math.min(Math.max(52, rawY), Math.max(52, box.height - 84)) : rawY;
+
+    burstSeqRef.current += 1;
+    setBurst({ id: burstSeqRef.current, x, y });
+    if (clearTimerRef.current !== null) {
+      window.clearTimeout(clearTimerRef.current);
+    }
+    clearTimerRef.current = window.setTimeout(() => {
+      setBurst(null);
+      clearTimerRef.current = null;
+    }, 780);
+
+    onTrigger();
+  };
+
+  const handleClick = (e: React.MouseEvent<HTMLElement>) => {
+    if (!enabled || e.detail === 0) return;
+    if (e.target instanceof Element && e.target.closest(INTERACTIVE_TAP_SELECTOR)) return;
+
+    const now = Date.now();
+    const prev = lastTapRef.current;
+    if (
+      prev &&
+      now - prev.t <= DOUBLE_TAP_WINDOW_MS &&
+      Math.hypot(e.clientX - prev.x, e.clientY - prev.y) <= DOUBLE_TAP_MAX_DIST_PX
+    ) {
+      fireBurst(e.clientX, e.clientY);
+      return;
+    }
+    lastTapRef.current = { t: now, x: e.clientX, y: e.clientY };
+  };
+
+  const handleMouseDown = (e: React.MouseEvent<HTMLElement>) => {
+    if (!enabled || e.detail < 2) return;
+    if (e.target instanceof Element && e.target.closest(INTERACTIVE_TAP_SELECTOR)) return;
+    // Prevent native double-click word highlight flash before our double-tap handler runs
+    e.preventDefault();
+  };
+
+  const handleDoubleClick = (e: React.MouseEvent<HTMLElement>) => {
+    if (!enabled) return;
+    if (e.target instanceof Element && e.target.closest(INTERACTIVE_TAP_SELECTOR)) return;
+    window.getSelection()?.removeAllRanges();
+    fireBurst(e.clientX, e.clientY);
+  };
+
+  return { burst, handleMouseDown, handleClick, handleDoubleClick };
+}
+
+function ReaderGestureOverlays({
+  dismissStampRef,
+  saveBurst,
+}: {
+  dismissStampRef: React.RefObject<HTMLDivElement | null>;
+  saveBurst: { id: number; x: number; y: number } | null;
+}) {
+  return (
+    <>
+      <div
+        ref={dismissStampRef}
+        aria-hidden="true"
+        className="pointer-events-none absolute top-14 right-5 z-20 rounded-xl border-2 border-destructive bg-background/95 px-3.5 py-1 text-sm font-bold uppercase tracking-wider text-destructive opacity-0 shadow-sm"
+      >
+        Bỏ qua
+      </div>
+      {saveBurst && (
+        <div key={saveBurst.id} aria-hidden="true" className="pointer-events-none">
+          <div
+            style={{ left: saveBurst.x, top: saveBurst.y }}
+            className="absolute z-30 size-20 rounded-full border-2 border-[var(--status-known-border)] bg-[var(--status-known-bg)]/40 animate-tiktok-save-ring"
+          />
+          <div
+            style={{ left: saveBurst.x, top: saveBurst.y }}
+            className="absolute z-30 flex flex-col items-center gap-1 animate-tiktok-save-burst"
+          >
+            <span className="flex size-16 items-center justify-center rounded-full border border-[var(--status-known-border)] bg-[var(--status-known-bg)] text-[var(--status-known)] shadow-lg">
+              <BookmarkCheck className="size-8" />
+            </span>
+            <span className="rounded-full bg-[var(--status-known)] px-2 py-0.5 text-xs font-semibold text-white shadow-sm">
+              Đã lưu
+            </span>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+function ReaderMetaBar({
+  item,
+  publishedAt,
+  contentTypeLabel,
+  onCloseDrawer,
+}: {
+  item: NewsItemDto;
+  publishedAt: string;
+  contentTypeLabel: string | null;
+  onCloseDrawer?: () => void;
+}) {
+  return (
+    <div className="flex min-w-0 items-start gap-2">
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
+        <PlatformIcon platform={item.platform} />
+        <span className="truncate">
+          {item.domain}
+          {item.author ? ` · ${item.author}` : ""}
+        </span>
+        <time dateTime={publishedAt}>· {dayjs(publishedAt).format("DD/MM/YYYY HH:mm")}</time>
+        {item.extractionMethod && (
+          <span className="rounded-md bg-muted px-1.5 py-0.5">
+            via {METHOD_LABELS[item.extractionMethod]}
+          </span>
+        )}
+        {contentTypeLabel && (
+          <span className="rounded-md bg-[var(--editorial-accent-soft)] px-1.5 py-0.5 font-medium text-[var(--editorial-accent)]">
+            {contentTypeLabel}
+          </span>
+        )}
+      </div>
+      {onCloseDrawer && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          onClick={onCloseDrawer}
+          aria-label="Đóng bài đọc"
+          title="Đóng bài đọc"
+          className="-mt-1 shrink-0 text-muted-foreground xl:hidden cursor-pointer"
+        >
+          <X className="size-4" aria-hidden="true" />
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function DuplicateAlertBanner({
+  item,
+  possibleDuplicateOfId,
+  duplicateTitle,
+  reviewStatus,
+  isUpdating,
+  isDeleting,
+  onOpenItem,
+  onDismiss,
+}: {
+  item: NewsItemDto;
+  possibleDuplicateOfId: string;
+  duplicateTitle?: string;
+  reviewStatus: NewsItemDto["reviewStatus"];
+  isUpdating: boolean;
+  isDeleting: boolean;
+  onOpenItem?: (itemId: string) => void;
+  onDismiss: (item: NewsItemDto) => void;
+}) {
+  return (
+    <div className="mt-5 flex items-start gap-2 rounded-lg bg-muted px-3 py-2.5 text-sm text-muted-foreground">
+      <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+      <div className="min-w-0 flex-1">
+        <p className="font-medium text-foreground">
+          Bài này có tiêu đề gần giống một bài trong 72h qua
+        </p>
+        {duplicateTitle && onOpenItem && (
+          <Button
+            type="button"
+            variant="link"
+            onClick={() => onOpenItem(possibleDuplicateOfId)}
+            className="mt-0.5 block h-auto whitespace-normal p-0 text-left [overflow-wrap:anywhere] text-sm font-normal text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground cursor-pointer"
+          >
+            {duplicateTitle}
+          </Button>
+        )}
+        {duplicateTitle && !onOpenItem && (
+          <p className="mt-0.5 [overflow-wrap:anywhere]">{duplicateTitle}</p>
+        )}
+        {reviewStatus !== "dismissed" && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={isUpdating || isDeleting}
+            onClick={() => onDismiss(item)}
+            className="mt-2 h-7 gap-1 px-2 text-xs font-medium text-foreground cursor-pointer"
+          >
+            <X className="size-3.5" />
+            Bỏ qua bài này
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 /** Inline reader for the selected item; remount it per item (`key={item.id}`) to reset drafts. */
 export function NewsReaderPanel({
   item,
@@ -82,11 +320,40 @@ export function NewsReaderPanel({
   onOpenItem,
   onRetry,
   animateMount = true,
+  onCloseDrawer,
+  onDoubleTapSave,
+  onSwipeDismiss,
 }: NewsReaderPanelProps) {
   const isSummaryReady = item.ingestStatus === "ready" && item.reviewStatus !== "dismissed";
+  const isDismissed = item.reviewStatus === "dismissed";
+  const isSavedActive = item.isSaved && !isDismissed;
   const [tagInput, setTagInput] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [thumbFailed, setThumbFailed] = useState(false);
+  const [hasSavedTransition, setHasSavedTransition] = useState(false);
+  const articleRef = useRef<HTMLElement>(null);
+  const dismissStampRef = useRef<HTMLDivElement>(null);
+
+  const canTinderDismiss =
+    Boolean(onSwipeDismiss) &&
+    !isDismissed &&
+    !hasSavedTransition &&
+    !isUpdating &&
+    !isDeleting;
+  useTinderSwipe(articleRef, dismissStampRef, canTinderDismiss, () => onSwipeDismiss?.(item));
+
+  const { burst: saveBurst, handleMouseDown, handleClick, handleDoubleClick } = useDoubleTapSave(
+    articleRef,
+    !isUpdating && !isDeleting,
+    () => {
+      if (!isSavedActive) setHasSavedTransition(true);
+      if (onDoubleTapSave) {
+        onDoubleTapSave(item);
+      } else if (!isSavedActive) {
+        onToggleSave(item);
+      }
+    }
+  );
 
   // Feed polling hands us a new `item` object every few seconds; keep the latest values in refs
   // so the auto-read timer below restarts only when the item or its read status really changes.
@@ -137,33 +404,26 @@ export function NewsReaderPanel({
 
   return (
     <article
+      ref={articleRef}
       aria-label={item.title}
-      className={`@container flex min-h-0 min-w-0 flex-1 flex-col bg-background ${
+      className={`@container relative z-10 flex min-h-0 min-w-0 flex-1 origin-bottom flex-col bg-card shadow-sm ${
         animateMount ? "motion-safe:animate-in motion-safe:fade-in duration-150 ease-out" : ""
       }`}
     >
-      <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain">
-        <div className="mx-auto w-full min-w-0 max-w-180 px-4 py-6 sm:px-8 sm:py-8">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
-            <PlatformIcon platform={item.platform} />
-            <span className="truncate">
-              {item.domain}
-              {item.author ? ` · ${item.author}` : ""}
-            </span>
-            <time dateTime={publishedAt}>
-              · {dayjs(publishedAt).format("DD/MM/YYYY HH:mm")}
-            </time>
-            {item.extractionMethod && (
-              <span className="rounded-md bg-muted px-1.5 py-0.5">
-                via {METHOD_LABELS[item.extractionMethod]}
-              </span>
-            )}
-            {contentTypeLabel && (
-              <span className="rounded-md bg-muted px-1.5 py-0.5 font-medium text-foreground">
-                {contentTypeLabel}
-              </span>
-            )}
-          </div>
+      <ReaderGestureOverlays dismissStampRef={dismissStampRef} saveBurst={saveBurst} />
+      <div
+        onMouseDown={handleMouseDown}
+        onClick={handleClick}
+        onDoubleClick={handleDoubleClick}
+        className="min-h-0 flex-1 touch-manipulation overflow-y-auto overflow-x-hidden overscroll-contain"
+      >
+        <div className="mx-auto w-full min-w-0 max-w-180 px-4 pt-[max(1.5rem,env(safe-area-inset-top))] pb-6 sm:px-8 sm:py-8">
+          <ReaderMetaBar
+            item={item}
+            publishedAt={publishedAt}
+            contentTypeLabel={contentTypeLabel}
+            onCloseDrawer={onCloseDrawer}
+          />
 
           <h1
             className={`mt-2.5 [overflow-wrap:anywhere] ${
@@ -175,13 +435,13 @@ export function NewsReaderPanel({
             {formatNewsTitle(item)}
           </h1>
 
-          <div className="mt-4 flex flex-wrap items-center gap-2 border-b border-border pb-4 sm:gap-1">
+          <div className="mt-4 flex flex-wrap items-center gap-1 border-b border-border pb-4 sm:gap-1.5">
             <a
               href={toSafeHttpHref(item.canonicalUrl)}
               target="_blank"
               rel="noopener noreferrer"
               onClick={() => onOpenExternal(item)}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-foreground transition-[background-color,transform] duration-150 hover:bg-accent active:scale-[0.98] sm:h-8 sm:px-2"
+              className="relative inline-flex h-9 items-center gap-1 rounded-lg px-1.5 text-xs font-medium text-foreground transition-[background-color,transform] duration-150 hover:bg-accent active:scale-[0.98] pointer-coarse:after:absolute pointer-coarse:after:-inset-1 pointer-coarse:after:content-[''] sm:h-8 sm:gap-1.5 sm:px-2 sm:text-sm"
             >
               <ExternalLink className="size-4" />
               Mở nguồn gốc
@@ -189,34 +449,40 @@ export function NewsReaderPanel({
             {isSummaryReady && <AddToLessonSheet item={item} isDisabled={isUpdating || isDeleting} />}
             {confirmDelete ? (
               <span className="inline-flex items-center gap-1.5 motion-safe:animate-in motion-safe:fade-in duration-150 sm:gap-1">
-                <button
+                <Button
                   type="button"
+                  variant="destructive"
+                  size="sm"
                   disabled={isDeleting || isUpdating}
                   onClick={() => onDelete(item)}
-                  className="inline-flex h-9 items-center gap-1 rounded-lg bg-destructive px-3 text-xs font-medium text-destructive-foreground transition-[opacity,transform] duration-150 hover:opacity-90 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 cursor-pointer sm:h-8 sm:px-2.5"
+                  className="h-9 bg-destructive px-3 text-xs font-medium text-destructive-foreground hover:bg-destructive/90 hover:text-destructive-foreground cursor-pointer sm:h-8 sm:px-2.5"
                 >
                   {isDeleting ? <Loader2 className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />}
                   Xác nhận xoá
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="sm"
                   disabled={isDeleting}
                   onClick={() => setConfirmDelete(false)}
-                  className="inline-flex h-9 items-center rounded-lg px-2.5 text-xs text-muted-foreground transition-[background-color,color,transform] duration-150 hover:bg-accent hover:text-foreground active:scale-[0.98] disabled:pointer-events-none cursor-pointer sm:h-8 sm:px-2"
+                  className="h-9 px-2.5 text-xs font-normal text-muted-foreground hover:text-foreground cursor-pointer sm:h-8 sm:px-2"
                 >
                   Huỷ
-                </button>
+                </Button>
               </span>
             ) : (
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="sm"
                 disabled={isDeleting || isUpdating}
                 onClick={() => setConfirmDelete(true)}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm text-muted-foreground transition-[background-color,color,transform] duration-150 hover:bg-destructive/10 hover:text-destructive active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 cursor-pointer sm:h-8 sm:px-2"
+                className="ml-auto h-9 gap-1 px-1.5 text-xs font-normal text-muted-foreground hover:bg-destructive/10 hover:text-destructive cursor-pointer sm:ml-0 sm:h-8 sm:gap-1.5 sm:px-2 sm:text-sm"
               >
                 <Trash2 className="size-4" />
                 Xoá
-              </button>
+              </Button>
             )}
           </div>
 
@@ -235,41 +501,20 @@ export function NewsReaderPanel({
               </div>
             )}
             {possibleDuplicateOfId && (
-              <div className="mt-5 flex items-start gap-2 rounded-lg bg-muted px-3 py-2.5 text-sm text-muted-foreground">
-                <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-                <div className="min-w-0 flex-1">
-                  <p className="font-medium text-foreground">
-                    Bài này có tiêu đề gần giống một bài trong 72h qua
-                  </p>
-                  {duplicateTitle && onOpenItem && (
-                    <button
-                      type="button"
-                      onClick={() => onOpenItem(possibleDuplicateOfId)}
-                      className="mt-0.5 [overflow-wrap:anywhere] text-left text-foreground underline decoration-border underline-offset-2 transition-colors duration-150 hover:decoration-foreground cursor-pointer"
-                    >
-                      {duplicateTitle}
-                    </button>
-                  )}
-                  {duplicateTitle && !onOpenItem && (
-                    <p className="mt-0.5 [overflow-wrap:anywhere]">{duplicateTitle}</p>
-                  )}
-                  {reviewStatus !== "dismissed" && (
-                    <button
-                      type="button"
-                      disabled={isUpdating || isDeleting}
-                      onClick={() => onDismiss(item)}
-                      className="mt-2 inline-flex h-7 items-center gap-1 rounded-md border border-border bg-background px-2 text-xs font-medium text-foreground transition-[background-color,transform] duration-150 hover:bg-accent active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 cursor-pointer"
-                    >
-                      <X className="size-3.5" />
-                      Bỏ qua bài này
-                    </button>
-                  )}
-                </div>
-              </div>
+              <DuplicateAlertBanner
+                item={item}
+                possibleDuplicateOfId={possibleDuplicateOfId}
+                duplicateTitle={duplicateTitle}
+                reviewStatus={reviewStatus}
+                isUpdating={isUpdating}
+                isDeleting={isDeleting}
+                onOpenItem={onOpenItem}
+                onDismiss={onDismiss}
+              />
             )}
 
             {item.extractionError && (
-              <div className="mt-5 [overflow-wrap:anywhere] rounded-lg bg-[var(--editorial-accent-soft)] px-3 py-2.5 text-sm text-destructive">
+              <div className="mt-5 [overflow-wrap:anywhere] rounded-lg bg-destructive/10 px-3 py-2.5 text-sm text-destructive">
                 {item.extractionError}
                 {canRetry && (
                   <Button
@@ -297,9 +542,11 @@ export function NewsReaderPanel({
             )}
 
             {item.tldr && (
-              <section className="mt-6 border-l-2 border-[var(--editorial-accent)] pl-4">
-                <h2 className={SECTION_LABEL}>TL;DR</h2>
-                <p className="mt-1.5 [overflow-wrap:anywhere] text-base leading-relaxed text-foreground">
+              <section
+                aria-label="Tóm tắt chính"
+                className="mt-6 border-l-2 border-[var(--editorial-accent)] pl-4"
+              >
+                <p className="[overflow-wrap:anywhere] text-base leading-relaxed text-foreground">
                   {item.tldr}
                 </p>
               </section>
@@ -333,15 +580,17 @@ export function NewsReaderPanel({
                       className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-0.5 text-xs transition-colors duration-150"
                     >
                       #{tag}
-                      <button
+                      <Button
                         type="button"
+                        variant="ghost"
+                        size="icon-xs"
                         disabled={isUpdating}
                         onClick={() => void handleRemoveTag(tag)}
                         aria-label={`Xoá tag ${tag}`}
-                        className="relative -mr-0.5 rounded p-0.5 text-muted-foreground transition-colors duration-150 hover:bg-background/70 hover:text-foreground disabled:pointer-events-none cursor-pointer pointer-coarse:after:absolute pointer-coarse:after:-inset-2 pointer-coarse:after:content-['']"
+                        className="-mr-0.5 size-4 rounded text-muted-foreground hover:bg-background/70 hover:text-foreground cursor-pointer"
                       >
                         <X className="size-3" />
-                      </button>
+                      </Button>
                     </span>
                   ))}
                 </div>
@@ -358,16 +607,18 @@ export function NewsReaderPanel({
                   maxLength={32}
                   className="h-10 min-w-0 flex-1 rounded-lg border border-input bg-card px-3 text-base text-foreground placeholder:text-muted-foreground transition-[border-color,box-shadow] duration-150 focus:outline-none focus:ring-2 focus:ring-ring sm:h-8 sm:px-2.5 sm:text-sm"
                 />
-                <button
+                <Button
                   type="submit"
+                  variant="outline"
+                  size="sm"
                   disabled={
                     isUpdating || !tagInput.trim() || item.tags.length >= 8
                   }
-                  className="inline-flex h-10 items-center gap-1 rounded-lg border border-border px-3 text-sm font-medium text-foreground transition-[background-color,transform] duration-150 hover:bg-accent active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 cursor-pointer sm:h-8 sm:px-2.5 sm:text-xs"
+                  className="h-10 gap-1 px-3 text-sm font-medium text-foreground sm:h-8 sm:px-2.5 sm:text-xs cursor-pointer"
                 >
                   <Plus className="size-3.5" />
                   Thêm
-                </button>
+                </Button>
               </form>
             </section>
           </aside>
@@ -378,7 +629,6 @@ export function NewsReaderPanel({
         item={item}
         isBusy={isUpdating || isDeleting}
         onToggleSave={onToggleSave}
-        onDismiss={onDismiss}
         onReopen={onReopen}
       />
     </article>
@@ -393,7 +643,7 @@ export function NewsReaderSkeleton() {
     <div
       role="status"
       aria-label="Đang tải bài"
-      className="@container hidden min-h-0 min-w-0 flex-1 flex-col bg-background xl:flex"
+      className="@container hidden min-h-0 min-w-0 flex-1 flex-col bg-card xl:flex"
     >
       <div className="min-h-0 flex-1 overflow-hidden">
         <div className="mx-auto w-full max-w-180 px-8 py-8">
@@ -406,7 +656,6 @@ export function NewsReaderSkeleton() {
           </div>
 
           <div className="mt-6 space-y-2.5 border-l-2 border-border pl-4">
-            <div className={`h-3 w-12 ${SKELETON_BAR}`} />
             <div className={`h-3.5 w-full ${SKELETON_BAR}`} />
             <div className={`h-3.5 w-full ${SKELETON_BAR}`} />
             <div className={`h-3.5 w-2/3 ${SKELETON_BAR}`} />

@@ -46,4 +46,9 @@
   .body-sm {
     @apply text-sm leading-relaxed;
   }
+
+  .font-news-brand {
+    font-family: var(--font-news-brand, Georgia, serif);
+    font-variation-settings: "SOFT" 100, "WONK" 1;
+  }
 }

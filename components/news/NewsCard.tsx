@@ -2,15 +2,18 @@
 
 import React from "react";
 import {
+  AlertTriangle,
   BookmarkCheck,
   CircleAlert,
   Clapperboard,
+  EyeOff,
   Globe,
   Loader2,
   Rss,
   Youtube,
 } from "lucide-react";
-import { formatNewsContentType } from "@/lib/news/content-type";
+import { Button } from "@/components/ui/button";
+import { isNewsContentTypeTag } from "@/lib/news/content-type";
 import type { NewsItemDto, NewsPlatform } from "@/lib/news/schemas";
 import { formatFriendlyTime } from "@/lib/roadmap/date-utils";
 import { isNewsItemDone } from "./NewsDecisionBar";
@@ -19,6 +22,37 @@ interface NewsCardProps {
   item: NewsItemDto;
   isSelected?: boolean;
   onSelect: (item: NewsItemDto) => void;
+}
+
+const MAX_CARD_TAGS = 3;
+
+const ERROR_HINT_RULES: { match: (text: string) => boolean; message: string }[] = [
+  {
+    match: (text) => /unsupported url/i.test(text) && /\/photo\//i.test(text),
+    message: "Chưa hỗ trợ link ảnh TikTok (/photo) · Mở nguồn gốc để xem",
+  },
+  {
+    match: (text) => /unsupported url/i.test(text),
+    message: "Link chưa hỗ trợ tự trích xuất · Mở nguồn gốc để xem",
+  },
+  {
+    match: (text) => /command '\[|ffmpeg|timed out/i.test(text),
+    message: "Hết thời gian trích xuất video · Có thể thử lại",
+  },
+  {
+    match: (text) => /ip address is blocked|http error 403|bị chặn/i.test(text),
+    message: "Nguồn chặn bot đọc tự động · Mở nguồn gốc để xem",
+  },
+];
+
+function formatNewsExtractionHint(rawError: string): string {
+  const trimmed = rawError.trim();
+  const matched = ERROR_HINT_RULES.find((rule) => rule.match(trimmed));
+  if (matched) return matched.message;
+  if (/\|\s*(?:Whisper|Vision|Metadata):/i.test(trimmed)) {
+    return "Chưa trích xuất đủ nội dung · Có thể thử lại";
+  }
+  return trimmed.replace(/^(?:Metadata|Whisper|Vision):\s*ERROR:\s*/i, "");
 }
 
 export function PlatformIcon({ platform }: { platform: NewsPlatform }) {
@@ -40,51 +74,69 @@ export function formatNewsTitle(item: NewsItemDto): string {
   return isPendingIngest(item) ? item.title.replace(/^https?:\/\//, "") : item.title;
 }
 
-const BADGE = "inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium";
-
-function renderStatusBadge(item: NewsItemDto): React.ReactNode {
-  if (item.ingestStatus === "queued" || item.ingestStatus === "processing") {
-    return (
-      <span className={`${BADGE} bg-[var(--status-learning-bg)] text-[var(--status-learning)]`}>
-        <Loader2 className="size-3 animate-spin" aria-hidden="true" />
-        {item.ingestStatus === "processing" ? "Đang tóm tắt" : "Trong hàng đợi"}
-      </span>
-    );
-  }
-  if (item.ingestStatus === "failed") {
-    return (
-      <span className={`${BADGE} bg-[var(--editorial-accent-soft)] text-destructive`}>
-        <CircleAlert className="size-3" aria-hidden="true" />
-        Lỗi
-      </span>
-    );
-  }
-  if (item.ingestStatus === "partial") {
-    return <span className={`${BADGE} bg-muted text-muted-foreground`}>Chỉ có tiêu đề</span>;
-  }
-  if (item.reviewStatus === "dismissed") {
-    return <span className={`${BADGE} bg-muted text-muted-foreground`}>Đã bỏ qua</span>;
-  }
-  if (item.isSaved) {
-    return (
-      <span className={`${BADGE} bg-[var(--status-known-bg)] text-[var(--status-known)]`}>
-        <BookmarkCheck className="size-3" aria-hidden="true" />
-        Đã lưu
-      </span>
-    );
-  }
-  if (item.origin === "cron") {
-    return (
-      <span className={`${BADGE} bg-muted text-muted-foreground`}>
-        <Rss className="size-3" aria-hidden="true" />
-        RSS
-      </span>
-    );
-  }
-  return null;
+interface CardStatusMeta {
+  dotClass: string;
+  pill?: {
+    label: string;
+    ariaLabel?: string;
+    className: string;
+    icon?: React.ComponentType<{ className?: string; "aria-hidden"?: boolean | "true" | "false" }>;
+    spin?: boolean;
+  };
 }
 
-/** One row of the News list: meta, title, TL;DR and status; the whole row opens the item. */
+function resolveCardStatusMeta(item: NewsItemDto): CardStatusMeta {
+  if (item.ingestStatus === "failed") {
+    return {
+      dotClass: "bg-destructive",
+      pill: { label: "Lỗi", className: "bg-destructive/10 text-destructive", icon: CircleAlert },
+    };
+  }
+  if (item.ingestStatus === "queued" || item.ingestStatus === "processing") {
+    const label = item.ingestStatus === "processing" ? "Đang tóm tắt" : "Trong hàng đợi";
+    return {
+      dotClass: "bg-[var(--status-learning)]",
+      pill: {
+        label,
+        className: "bg-[var(--status-learning-bg)] text-[var(--status-learning)]",
+        icon: Loader2,
+        spin: true,
+      },
+    };
+  }
+  if (item.ingestStatus === "partial") {
+    return {
+      dotClass: "bg-[var(--status-learning)]",
+      pill: {
+        label: "Thiếu tóm tắt",
+        className: "bg-[var(--status-learning-bg)] text-[var(--status-learning)]",
+        icon: AlertTriangle,
+      },
+    };
+  }
+  if (item.reviewStatus === "dismissed") {
+    return {
+      dotClass: "bg-destructive",
+      pill: { label: "Đã bỏ qua", className: "bg-destructive/10 text-destructive", icon: EyeOff },
+    };
+  }
+  if (item.isSaved) {
+    return {
+      dotClass: "bg-[var(--status-known)]",
+      pill: {
+        label: "Đã lưu",
+        className: "bg-[var(--status-known-bg)] text-[var(--status-known)]",
+        icon: BookmarkCheck,
+      },
+    };
+  }
+  if (item.readState === "unread") {
+    return { dotClass: "bg-[var(--status-target)]" };
+  }
+  return { dotClass: "bg-border" };
+}
+
+/** One row of the News list (Option 2): status dot, clean title, semantic status pill & tags. */
 export const NewsCard = React.memo(function NewsCard({
   item,
   isSelected = false,
@@ -93,62 +145,117 @@ export const NewsCard = React.memo(function NewsCard({
   const isPending = isPendingIngest(item);
   const isUnread = item.readState === "unread" && !isPending;
   const isDone = isNewsItemDone(item);
-  const badge = renderStatusBadge(item);
-  const contentTypeLabel = isPending ? null : formatNewsContentType(item.tags);
+  const statusMeta = resolveCardStatusMeta(item);
+  const StatusPillIcon = statusMeta.pill?.icon;
+  const visibleTags = item.tags.filter((tag) => !isNewsContentTypeTag(tag)).slice(0, MAX_CARD_TAGS);
+
+  let surfaceClass = "bg-background/60 hover:bg-muted/60 active:bg-muted";
+  if (isSelected) {
+    surfaceClass = "editorial-nav-active bg-card";
+  } else if (isUnread) {
+    surfaceClass = "bg-card hover:bg-muted/40 active:bg-muted/60";
+  }
+
+  let titleToneClass = "[overflow-wrap:anywhere] font-sans text-base leading-snug";
+  if (isPending) {
+    titleToneClass = "break-all font-mono text-sm font-normal text-muted-foreground";
+  } else if (isUnread || isSelected) {
+    titleToneClass = `${titleToneClass} font-semibold text-foreground`;
+  } else {
+    titleToneClass = `${titleToneClass} font-normal text-muted-foreground`;
+  }
 
   return (
     <article
       data-news-card-id={item.id}
-      className={`group relative cursor-pointer overflow-hidden border-b border-border px-4 py-4 [contain:layout_style] transition-[background-color,box-shadow,opacity] duration-150 ease-out sm:px-5 ${
-        isSelected
-          ? "editorial-nav-active bg-card"
-          : "hover:bg-[var(--editorial-sidebar-hover)] active:bg-[var(--editorial-sidebar-active)]"
-      } ${isDone ? "opacity-75" : ""}`}
+      className={`group relative cursor-pointer overflow-hidden border-b border-border/80 px-4 py-3.5 [contain:layout_style] transition-colors duration-150 ease-out sm:px-5 sm:py-4 ${surfaceClass}`}
     >
-      <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-        {isUnread && (
-          <span
-            aria-label="Chưa đọc"
-            title="Chưa đọc"
-            className="size-1.5 shrink-0 rounded-full bg-[var(--editorial-accent-rail)]"
-          />
-        )}
+      <div
+        className={`flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground ${
+          (!isUnread && !isPending) || isDone ? "opacity-85" : ""
+        }`}
+      >
+        <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${statusMeta.dotClass}`} />
         <PlatformIcon platform={item.platform} />
         <span className="truncate">
           {item.domain}
           {item.author ? ` · ${item.author}` : ""}
         </span>
         <span className="shrink-0">· {formatFriendlyTime(item.publishedAt ?? item.createdAt)}</span>
+
+        {(item.origin === "cron" || isUnread || statusMeta.pill) && (
+          <span className="ml-auto flex shrink-0 items-center gap-1.5">
+            {item.origin === "cron" && (
+              <span
+                role="img"
+                aria-label="RSS"
+                title="Nguồn RSS"
+                className="inline-flex shrink-0 items-center text-[var(--editorial-accent)]"
+              >
+                <Rss className="size-3.5" aria-hidden="true" />
+              </span>
+            )}
+            {isUnread && (
+              <span
+                aria-label="Chưa đọc"
+                title="Chưa đọc"
+                className="inline-flex shrink-0 items-center rounded-full bg-[var(--status-target-bg)] px-2 py-0.5 text-xs font-semibold leading-none text-[var(--status-target)]"
+              >
+                Mới
+              </span>
+            )}
+            {statusMeta.pill && (
+              <span
+                aria-label={statusMeta.pill.ariaLabel ?? statusMeta.pill.label}
+                className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold leading-none ${statusMeta.pill.className}`}
+              >
+                {StatusPillIcon && (
+                  <StatusPillIcon
+                    className={`size-3 shrink-0 ${statusMeta.pill.spin ? "animate-spin" : ""}`}
+                    aria-hidden="true"
+                  />
+                )}
+                <span>{statusMeta.pill.label}</span>
+              </span>
+            )}
+          </span>
+        )}
       </div>
 
       <h2 className="mt-1.5 min-w-0">
-        <button
+        <Button
           type="button"
+          variant="link"
           onClick={() => onSelect(item)}
           aria-current={isSelected ? "true" : undefined}
-          className={`block w-full min-w-0 touch-manipulation text-left decoration-1 underline-offset-4 transition-colors duration-150 group-hover:underline cursor-pointer after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring ${
-            isPending
-              ? "line-clamp-2 break-all font-mono text-sm text-muted-foreground"
-              : "line-clamp-2 [overflow-wrap:anywhere] font-sans text-base font-semibold leading-snug text-foreground"
-          }`}
+          className="h-auto w-full min-w-0 justify-start whitespace-normal rounded-none border-0 p-0 text-left touch-manipulation decoration-1 underline-offset-4 transition-colors duration-150 hover:no-underline group-hover:underline active:translate-y-0 focus-visible:border-transparent focus-visible:ring-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring cursor-pointer after:absolute after:inset-0 after:content-['']"
         >
-          {formatNewsTitle(item)}
-        </button>
+          <span className={`line-clamp-2 w-full ${titleToneClass}`}>
+            {formatNewsTitle(item)}
+          </span>
+        </Button>
       </h2>
 
       {item.tldr && (
-        <p className="mt-1 line-clamp-2 [overflow-wrap:anywhere] text-sm leading-relaxed text-muted-foreground">{item.tldr}</p>
+        <p className="mt-1 hidden [overflow-wrap:anywhere] text-sm leading-relaxed text-muted-foreground sm:line-clamp-2">
+          {item.tldr}
+        </p>
       )}
       {!item.tldr && item.extractionError && (
-        <p className="mt-1 line-clamp-2 [overflow-wrap:anywhere] text-sm text-muted-foreground">{item.extractionError}</p>
+        <p className="mt-1 line-clamp-1 [overflow-wrap:anywhere] text-xs text-muted-foreground">
+          {formatNewsExtractionHint(item.extractionError)}
+        </p>
       )}
-
-      {(badge || contentTypeLabel) && (
-        <div className="mt-2 flex min-w-0 flex-wrap items-center gap-1.5">
-          {badge}
-          {contentTypeLabel && (
-            <span className={`${BADGE} bg-muted text-muted-foreground`}>{contentTypeLabel}</span>
-          )}
+      {visibleTags.length > 0 && (
+        <div className="mt-1.5 flex flex-wrap gap-1">
+          {visibleTags.map((tag) => (
+            <span
+              key={tag}
+              className="rounded bg-muted px-1.5 py-0.5 text-xs leading-none text-muted-foreground"
+            >
+              #{tag}
+            </span>
+          ))}
         </div>
       )}
     </article>

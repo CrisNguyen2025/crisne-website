@@ -23,6 +23,26 @@ File liên quan: `components/news/NewsFeedClient.tsx`, `NewsCard.tsx`, `NewsRead
 
 ## Ghi kết quả
 
+### Lần chạy 2026-11-28 (lượt 2 — chưa commit, trên `7dbb8d2`, Opt2 Nguồn RSS, Drawer Đưa vào Lesson & Mobile Spacing Sync)
+
+Môi trường: `yarn next dev -p 3334` (`DEV_OWNER_BYPASS=true`), Playwright MCP (`390×844`, `375×667` mobile & `1280×800` desktop). Chỉ kiểm tra UI/layout không ghi DB mới.
+
+| ID / Hạng mục | Kết quả | Ghi chú |
+|---|---|---|
+| Brand, Rail & Spacing (`/news` 390×844 & 375×667) | Pass | `NewsLogo` mới, rail trái `w-15` (`60px`) cân nút tròn/capsule + hit-area `pointer-coarse`, đồng bộ lề ngang `px-4` (`16px`), `NewsActiveFilterStrip` (`pl-3 pr-4` + `border-l-4`) thẳng trục dọc `NewsCard`, `NewsReaderPanel` toolbar (`Mở nguồn gốc`, `Đưa vào Lesson`, `Xoá`) vừa 1 hàng ở `375px` (`allSameRow: true`), `QuickPasteDialog` đồng bộ `px-4` |
+| Opt2 Nguồn RSS & Cron (`SourcesManagerSheet`) | Pass | 2 tab `Danh sách (N) \| + Thêm mới`, thẻ nguồn gọn với nút `History` collapse tại card, ẩn thanh đáy thừa khi bài đã lưu (`NewsDecisionBar` giữ nút `Đã lưu`), mở `AddToLessonSheet` dạng right drawer swipe-to-close |
+| Lesson mobile & Skeleton (`375×667`) | Pass | `LectureShell` đồng bộ `pt-6` & `pb-[calc(9.5rem+env(safe-area-inset-bottom))]` tránh chồng lên `Mục lục` / `Abot` (`pagerClearsBubble: true`, `pagerClearsAbot: true`), `Abot` căn `right-4` trên mobile; `RelatedLessons` chỉ hiện Skeleton khi `relatedLessonCount > 0` |
+
+### Lần chạy 2026-11-28 (chưa commit, trên `7dbb8d2`, News Mobile Refactor Phase 0–4 — đã được thay thế ở lượt 2 cho phần mobile spacing)
+
+Môi trường: `yarn next dev -p 3334` (`DEV_OWNER_BYPASS=true`), Playwright MCP (`390×844` mobile & `1280×800` desktop). Chỉ kiểm tra UI/layout không ghi DB mới.
+
+| ID / Hạng mục | Kết quả | Ghi chú |
+|---|---|---|
+| N1 (1280×800) | Pass | Header E (`Cris News` + nút lọc + `+ Thêm link` + `⋯`), segmented tab icon (`62 / 1 / 10 / 73`) vừa 520px; cột đọc hiện bài, không cuộn ngang, 0 console error |
+| N4 / Refactor mobile (390×844) | Pass | Header gọn (`h-12`), rail status dọc phải 4 nút (`Inbox / Đã lưu / Đã bỏ qua / Tất cả`), card `Mới` vs đã đọc rõ ràng; Bottom Sheet `Bộ lọc tin` mở mượt; reader có nút `✕`, edge-swipe `<=24px` về list, kéo phải thân bài nghiêng hiện stamp `BỎ QUA`, và double tap lưu tại chỗ |
+| Phát hiện & đã sửa trong lần chạy | Pass sau sửa | Sửa lỗi Blink cắt rìa trái ~3px tiêu đề `line-clamp-2` khi đặt trực tiếp trên `<Button>` (chuyển `line-clamp-2` vào `<span>` con trong `NewsCard.tsx`), và cố định nút `Đóng bài đọc` góc trên phải (`NewsReaderPanel.tsx`) |
+
 ### Lần chạy 2026-11-23 (chưa commit, nhánh `feat/owner-only-news` @ `4a3a8a2` + working tree, TASK-owner-only-news-001)
 
 Môi trường: `yarn dev` cổng 3334, `DEV_OWNER_BYPASS`, `TURSO_DATABASE_URL` để trống, SQLite copy trong scratchpad (đã `prisma db push`, 1 bài `ready` có `isPublic=1` để kiểm UI không còn hiện).

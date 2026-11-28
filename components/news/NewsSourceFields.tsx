@@ -2,9 +2,9 @@
 
 import React, { useId, useState } from "react";
 import { AlertTriangle, Loader2, Search } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import {
   ROADMAP_INPUT_CLASS,
-  ROADMAP_SECONDARY_BTN_CLASS,
   RoadmapFieldLabel,
   RoadmapFormError,
 } from "@/components/roadmap/RoadmapFormPrimitives";
@@ -142,17 +142,15 @@ export function FeedLinkField({ link, disabled = false }: FeedLinkFieldProps) {
           className={cn(
             ROADMAP_INPUT_CLASS,
             // flex-1 only in the row layout: in the mobile column it would shrink the input below h-9
-            "min-w-0 shrink-0 font-mono text-base sm:flex-1 sm:shrink sm:text-[0.8125rem]"
+            "min-w-0 shrink-0 font-mono text-base sm:flex-1 sm:shrink sm:text-sm"
           )}
         />
-        <button
+        <Button
           type="button"
+          variant="outline"
           disabled={disabled || link.isPreviewing || !link.value.trim()}
           onClick={() => void link.detect()}
-          className={cn(
-            ROADMAP_SECONDARY_BTN_CLASS,
-            "shrink-0 whitespace-nowrap"
-          )}
+          className="h-9 shrink-0 gap-1.5 bg-card px-3 text-sm font-medium text-foreground cursor-pointer"
         >
           {link.isPreviewing ? (
             <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
@@ -160,7 +158,7 @@ export function FeedLinkField({ link, disabled = false }: FeedLinkFieldProps) {
             <Search className="size-3.5" aria-hidden="true" />
           )}
           <span>Kiểm tra feed</span>
-        </button>
+        </Button>
       </div>
 
       <RoadmapFormError
@@ -171,71 +169,74 @@ export function FeedLinkField({ link, disabled = false }: FeedLinkFieldProps) {
 
       {link.suggestions.length > 0 && (
         <div className="space-y-1.5" role="group" aria-label="Feed gợi ý">
-          <p className="text-[0.6875rem] font-medium text-muted-foreground">
+          <p className="text-xs font-medium text-muted-foreground">
             Feed tìm thấy trên các trang liên quan:
           </p>
           <div className="flex flex-col gap-1.5">
             {link.suggestions.map((suggestion) => (
-              <button
+              <Button
                 key={suggestion.url}
                 type="button"
+                variant="outline"
                 disabled={disabled || link.isPreviewing}
                 onClick={() => {
                   link.change(suggestion.url);
                   void link.detect(suggestion.url);
                 }}
-                className="flex min-w-0 items-baseline gap-2 rounded-md border border-border bg-muted/40 px-2.5 py-1.5 text-left text-xs transition-colors hover:border-foreground/30 hover:bg-muted disabled:pointer-events-none disabled:opacity-50 cursor-pointer"
+                className="h-auto min-w-0 justify-start gap-2 bg-muted/40 px-2.5 py-1.5 text-left text-xs font-normal hover:bg-muted cursor-pointer"
               >
                 <span className="shrink-0 font-medium text-foreground">
                   {suggestion.title || formatFeedUrl(suggestion.url)}
                 </span>
-                <span className="min-w-0 truncate font-mono text-[0.6875rem] text-muted-foreground">
+                <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">
                   {formatFeedUrl(suggestion.url)}
                 </span>
-              </button>
+              </Button>
             ))}
           </div>
         </div>
       )}
 
       {preview && (
-        <div className="space-y-2 rounded-lg border border-border bg-card p-3 text-xs">
+        <div className="space-y-2.5 rounded-xl border border-[var(--editorial-accent)]/35 bg-[var(--editorial-accent-soft)]/30 p-3.5 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-1.5 font-medium text-foreground">
-              <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[0.6875rem] uppercase text-foreground/80">
+            <div className="flex min-w-0 items-center gap-2 font-medium text-foreground">
+              <span className="rounded-md bg-card px-1.5 py-0.5 font-mono text-xs uppercase text-foreground/80 shadow-2xs">
                 {preview.format}
               </span>
               <span className="truncate">
                 {preview.feedTitle || preview.siteHost}
               </span>
             </div>
-            <span className="tabular-nums text-muted-foreground">
-              {preview.itemCount} bài
+            <span className="rounded-full bg-card px-2 py-0.5 text-xs font-medium tabular-nums text-muted-foreground shadow-2xs">
+              {preview.itemCount}
             </span>
           </div>
 
           {preview.candidates.length > 1 && (
             <div className="space-y-1">
-              <p className="text-[0.6875rem] font-medium text-muted-foreground">
+              <p className="text-xs font-medium text-muted-foreground">
                 Chọn một trong {preview.candidates.length} feed tìm thấy:
               </p>
               <div className="flex flex-wrap gap-1.5">
                 {preview.candidates.map((cand) => {
                   const isSelected = cand.url === preview.resolvedFeedUrl;
                   return (
-                    <button
+                    <Button
                       key={cand.url}
                       type="button"
+                      variant="outline"
+                      size="xs"
                       onClick={() => void link.detect(cand.url)}
                       className={cn(
-                        "max-w-full truncate rounded-md border px-2 py-1 text-[0.6875rem] transition-colors cursor-pointer",
+                        "h-auto max-w-full truncate px-2 py-1 text-xs font-normal cursor-pointer",
                         isSelected
                           ? "border-[var(--editorial-accent)] bg-[var(--editorial-accent)]/10 font-medium text-foreground"
-                          : "border-border bg-muted/40 text-muted-foreground hover:text-foreground"
+                          : "bg-muted/40 text-muted-foreground hover:text-foreground"
                       )}
                     >
                       {cand.title || formatFeedUrl(cand.url)}
-                    </button>
+                    </Button>
                   );
                 })}
               </div>
@@ -255,7 +256,7 @@ export function FeedLinkField({ link, disabled = false }: FeedLinkFieldProps) {
           {preview.warnings.map((warning) => (
             <p
               key={warning}
-              className="flex items-start gap-1.5 rounded-md border border-[var(--status-learning-border)] bg-[var(--status-learning-bg)] px-2.5 py-1.5 text-[0.6875rem] leading-relaxed text-[var(--status-learning)]"
+              className="flex items-start gap-1.5 rounded-md border border-[var(--status-learning-border)] bg-[var(--status-learning-bg)] px-2.5 py-1.5 text-xs leading-relaxed text-[var(--status-learning)]"
             >
               <AlertTriangle
                 className="mt-0.5 size-3.5 shrink-0"
@@ -286,32 +287,40 @@ export function FetchScheduleFields({
   onChange,
   disabled = false,
 }: FetchScheduleFieldsProps) {
-  const intervalId = useId();
-
   return (
     <div className="space-y-1.5">
-      <RoadmapFieldLabel htmlFor={intervalId}>
-        Tần suất quét tự động
-      </RoadmapFieldLabel>
-      <select
-        id={intervalId}
-        disabled={disabled}
-        value={value.fetchIntervalDays}
-        onChange={(e) => {
-          const parsed = FetchIntervalDaysSchema.safeParse(
-            Number(e.target.value)
-          );
-          if (parsed.success)
-            onChange({ ...value, fetchIntervalDays: parsed.data });
-        }}
-        className={cn(ROADMAP_INPUT_CLASS, "text-base sm:text-sm")}
+      <RoadmapFieldLabel>Tần suất quét tự động</RoadmapFieldLabel>
+      <div
+        role="radiogroup"
+        aria-label="Tần suất quét tự động"
+        className="grid grid-cols-3 gap-1 rounded-xl border border-input bg-muted/60 p-1"
       >
-        {NEWS_SOURCE_FETCH_INTERVAL_DAYS.map((days) => (
-          <option key={days} value={days}>
-            {formatFetchInterval(days)}
-          </option>
-        ))}
-      </select>
+        {NEWS_SOURCE_FETCH_INTERVAL_DAYS.map((days) => {
+          const parsed = FetchIntervalDaysSchema.safeParse(days);
+          if (!parsed.success) return null;
+          const isSelected = value.fetchIntervalDays === parsed.data;
+          return (
+            <Button
+              key={days}
+              type="button"
+              variant="ghost"
+              size="sm"
+              role="radio"
+              aria-checked={isSelected}
+              disabled={disabled}
+              onClick={() => onChange({ ...value, fetchIntervalDays: parsed.data })}
+              className={cn(
+                "h-8 w-full justify-center whitespace-nowrap rounded-lg px-2 text-xs transition-[background-color,color,box-shadow] duration-150 cursor-pointer",
+                isSelected
+                  ? "bg-card font-medium text-foreground shadow-xs hover:bg-card hover:text-foreground"
+                  : "font-normal text-muted-foreground hover:text-foreground"
+              )}
+            >
+              {formatFetchInterval(days)}
+            </Button>
+          );
+        })}
+      </div>
     </div>
   );
 }

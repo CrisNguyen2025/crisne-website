@@ -14,6 +14,7 @@ import {
 import { listNewsSources } from "@/lib/news/sources";
 import { checkNewsWorkerHealth } from "@/lib/news/worker-health";
 import { NewsFeedClient } from "@/components/news/NewsFeedClient";
+import { PageViewTransition } from "@/components/ui/page-view-transition";
 
 export const dynamic = "force-dynamic";
 
@@ -69,15 +70,17 @@ export default async function FeedIngestionPage({ searchParams }: FeedIngestionP
   ]);
 
   return (
-    <Suspense fallback={null}>
-      <NewsFeedClient
-        initialData={initialData}
-        initialParams={initialParams}
-        initialItemId={sp.item?.trim() || undefined}
-        initialSources={initialSources}
-        initialWorkerHealth={initialWorkerHealth}
-        workerConfigured={initialWorkerHealth.configured}
-      />
-    </Suspense>
+    <PageViewTransition>
+      <Suspense fallback={null}>
+        <NewsFeedClient
+          initialData={initialData}
+          initialParams={initialParams}
+          initialItemId={sp.item?.trim() || undefined}
+          initialSources={initialSources}
+          initialWorkerHealth={initialWorkerHealth}
+          workerConfigured={initialWorkerHealth.configured}
+        />
+      </Suspense>
+    </PageViewTransition>
   );
 }

@@ -332,7 +332,9 @@ describe("Roadmap stale cache & post-delete refresh flows", () => {
         .some((link) => link.getAttribute("href") === "/backend")
     ).toBe(true);
     expect(screen.getByRole("link", { name: /Postgres/ })).toBeTruthy();
-    expect(screen.getByText("1 topics · 2 bài học")).toBeTruthy();
+    const overview = screen.getByRole("region", { name: "Tổng quan" });
+    expect(overview.textContent).toContain("1topics");
+    expect(overview.textContent).toContain("2bài học");
     expect(routerSpies.refresh).toHaveBeenCalledTimes(1);
     homeView.unmount();
   });
@@ -379,7 +381,8 @@ describe("Roadmap stale cache & post-delete refresh flows", () => {
         initialSections={["Nền tảng"]}
       />
     );
-    fireEvent.click(screen.getByRole("button", { name: "Thêm bài" }));
+    fireEvent.click(screen.getByRole("button", { name: "Thao tác topic" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Thêm bài học" }));
     const itemDialog = screen.getByRole("dialog");
     fireEvent.change(within(itemDialog).getByLabelText(/Tên bài/i), {
       target: { value: "Agents" },

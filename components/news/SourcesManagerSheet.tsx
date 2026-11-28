@@ -1,29 +1,29 @@
 "use client";
 
-import React, { useId, useState } from "react";
+import React, { useId, useMemo, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
   Clock,
+  History,
   Loader2,
   Pencil,
   Plus,
   Power,
   PowerOff,
   RefreshCw,
-  History,
   Rss,
   Trash2,
   X,
 } from "lucide-react";
 import { ActionMenu } from "@/components/ui/action-menu";
+import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
 import {
-  ROADMAP_GHOST_BTN_CLASS,
   ROADMAP_INPUT_CLASS,
   ROADMAP_MODAL_TITLE_CLASS,
-  ROADMAP_PRIMARY_BTN_CLASS,
   RoadmapFieldLabel,
   RoadmapFormError,
 } from "@/components/roadmap/RoadmapFormPrimitives";
@@ -36,6 +36,7 @@ import {
   useFeedLink,
 } from "@/components/news/NewsSourceFields";
 import { NewsSourceScanHistory } from "@/components/news/NewsSourceScanHistory";
+import { NEWS_CRON_SCHEDULE } from "@/lib/news/cron-schedule";
 import { FetchIntervalDaysSchema } from "@/lib/news/schemas";
 import type {
   CronSyncSummary,
@@ -43,7 +44,6 @@ import type {
   NewsSourceScanDto,
   UpdateNewsSourceRequest,
 } from "@/lib/news/schemas";
-import { NEWS_CRON_SCHEDULE } from "@/lib/news/cron-schedule";
 import { dayjs, formatFriendlyTime } from "@/lib/roadmap/date-utils";
 import { cn } from "@/lib/utils";
 import * as newsService from "@/logic/news/newsService";
@@ -51,6 +51,17 @@ import * as newsService from "@/logic/news/newsService";
 const DEFAULT_FETCH_SCHEDULE: FetchSchedule = {
   fetchIntervalDays: 1,
 };
+
+const SOURCES_INITIAL_COUNT = 5;
+const SOURCES_STEP = 5;
+
+type SheetTab = "list" | "add";
+
+interface SourceHistoryState {
+  open: boolean;
+  scans: NewsSourceScanDto[] | null;
+  error: string | null;
+}
 
 function getFeedHost(feedUrl: string): string {
   try {
@@ -138,24 +149,288 @@ function NewsSourceEditForm({ source, isSaving, onSave, onCancel }: NewsSourceEd
       <FetchScheduleFields value={schedule} onChange={setSchedule} disabled={isSaving} />
 
       <div className="flex justify-end gap-2 pt-1">
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="sm"
           disabled={isSaving}
           onClick={onCancel}
-          className={cn(ROADMAP_GHOST_BTN_CLASS, "h-8 px-2.5 text-xs")}
+          className="h-8 px-2.5 text-xs font-medium text-muted-foreground hover:text-foreground cursor-pointer"
         >
           Huỷ
-        </button>
-        <button
+        </Button>
+        <Button
           type="submit"
+          size="sm"
           disabled={isBusy || !name.trim() || !link.value.trim()}
-          className={cn(ROADMAP_PRIMARY_BTN_CLASS, "h-8 px-3 text-xs")}
+          className="h-8 gap-1.5 px-3 text-xs font-medium cursor-pointer"
         >
           {isSaving && <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />}
           <span>Lưu</span>
-        </button>
+        </Button>
       </div>
     </form>
+  );
+}
+
+function LastSyncBanner({ summary }: { summary: CronSyncSummary }) {
+  const totalSkipped = summary.results.reduce((sum, r) => sum + r.skippedErrors, 0);
+  const failedSources = summary.results.filter((r) => Boolean(r.error));
+  const notModifiedCount = summary.results.filter((r) => r.notModified).length;
+  const hasOnlyFailures = failedSources.length > 0 && summary.totalQueued === 0;
+
+  return (
+    <div
+      role="status"
+      className={cn(
+        "flex items-start gap-2.5 rounded-xl border px-3.5 py-3 text-xs leading-relaxed motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-1 duration-200",
+        hasOnlyFailures
+          ? "border-destructive/30 bg-destructive/10 text-destructive"
+          : "border-[var(--status-known-border)] bg-[var(--status-known-bg)] text-[var(--status-known)]"
+      )}
+    >
+      {hasOnlyFailures ? (
+        <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+      ) : (
+        <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+      )}
+      <div className="min-w-0 flex-1 space-y-1">
+        <p className="[overflow-wrap:anywhere] font-medium">
+          Đã quét {summary.sourcesProcessed} nguồn: +{summary.totalQueued} bài mới vào Chờ xử lý ·{" "}
+          {summary.totalDuplicates} bài đã tồn tại
+          {notModifiedCount > 0 ? ` · ${notModifiedCount} nguồn chưa đổi` : ""}
+          {totalSkipped > 0 ? ` · ${totalSkipped} link bị bỏ qua` : ""}
+        </p>
+        {failedSources.map((src) => (
+          <p
+            key={src.sourceId}
+            className="flex items-start gap-1.5 [overflow-wrap:anywhere] text-destructive"
+          >
+            <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+            <span>
+              {src.sourceName}: {src.error}
+            </span>
+          </p>
+        ))}
+        {summary.results
+          .filter((r) => (r.skippedReasons?.length ?? 0) > 0)
+          .map((src) => (
+            <p
+              key={`${src.sourceId}-skipped`}
+              className="[overflow-wrap:anywhere] text-xs opacity-90"
+            >
+              {src.sourceName}: bỏ qua {src.skippedErrors} link (
+              {Array.from(new Set(src.skippedReasons?.map((s) => s.code))).join(", ")})
+            </p>
+          ))}
+      </div>
+    </div>
+  );
+}
+
+interface SourceCardProps {
+  source: NewsSourceDto;
+  isBusy: boolean;
+  isEditing: boolean;
+  isSavingEdit: boolean;
+  history: SourceHistoryState | undefined;
+  onStartEdit: () => void;
+  onCancelEdit: () => void;
+  onSaveEdit: (patch: UpdateNewsSourceRequest) => void;
+  onSync: () => void;
+  onToggleHistory: () => void;
+  onCloseHistory: () => void;
+  onToggleEnabled: () => void;
+  onDelete: () => void;
+}
+
+function resolveStatusDotClass(source: NewsSourceDto): string {
+  if (!source.enabled) return "bg-muted-foreground/40";
+  if (source.lastError) return "bg-destructive";
+  return "bg-[var(--status-known)]";
+}
+
+function resolveStatusDotLabel(source: NewsSourceDto): string {
+  if (!source.enabled) return "Đã tắt";
+  if (source.lastError) return "Có lỗi khi quét";
+  return "Đang bật";
+}
+
+function SourceCard({
+  source,
+  isBusy,
+  isEditing,
+  isSavingEdit,
+  history,
+  onStartEdit,
+  onCancelEdit,
+  onSaveEdit,
+  onSync,
+  onToggleHistory,
+  onCloseHistory,
+  onToggleEnabled,
+  onDelete,
+}: SourceCardProps) {
+  const feedHost = getFeedHost(source.feedUrl);
+  const isHistoryOpen = Boolean(history?.open);
+
+  if (isEditing) {
+    return (
+      <div className="rounded-xl border border-[var(--ring)]/40 bg-card px-4 py-3.5 shadow-xs">
+        <NewsSourceEditForm
+          source={source}
+          isSaving={isSavingEdit}
+          onSave={onSaveEdit}
+          onCancel={onCancelEdit}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={cn(
+        "rounded-xl border bg-card px-4 py-3.5 transition-colors duration-150",
+        source.lastError
+          ? "border-destructive/35 hover:border-destructive/50"
+          : "border-border hover:border-foreground/20"
+      )}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <span
+            role="img"
+            aria-label={resolveStatusDotLabel(source)}
+            title={resolveStatusDotLabel(source)}
+            className={cn("size-2 shrink-0 rounded-full", resolveStatusDotClass(source))}
+          />
+          <h4
+            className={cn(
+              "truncate text-sm font-semibold",
+              source.enabled ? "text-foreground" : "text-muted-foreground"
+            )}
+          >
+            {source.name}
+          </h4>
+          <span
+            title={`${source.itemCount} bài đã lấy từ nguồn này`}
+            aria-label={`${source.itemCount} bài`}
+            className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs font-medium tabular-nums text-foreground/80"
+          >
+            {source.itemCount}
+          </span>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1">
+          {isBusy ? (
+            <span className="flex size-7 items-center justify-center text-muted-foreground">
+              <Loader2 className="size-3.5 animate-spin" aria-label="Đang xử lý" />
+            </span>
+          ) : (
+            <ActionMenu
+              label={`Tuỳ chọn nguồn ${source.name}`}
+              items={[
+                {
+                  label: "Chỉnh sửa",
+                  icon: Pencil,
+                  onSelect: onStartEdit,
+                },
+                {
+                  label: "Quét ngay",
+                  icon: RefreshCw,
+                  onSelect: onSync,
+                },
+                {
+                  label: isHistoryOpen ? "Ẩn lịch sử quét" : "Lịch sử quét",
+                  icon: History,
+                  onSelect: onToggleHistory,
+                },
+                {
+                  label: source.enabled ? "Tắt nguồn" : "Bật nguồn",
+                  icon: source.enabled ? PowerOff : Power,
+                  onSelect: onToggleEnabled,
+                },
+                {
+                  label: "Xoá nguồn",
+                  icon: Trash2,
+                  danger: true,
+                  onSelect: onDelete,
+                  confirm: {
+                    title: `Xoá "${source.name}"?`,
+                    description: "Bài đã lấy từ nguồn này vẫn được giữ lại.",
+                    confirmLabel: "Xoá",
+                  },
+                },
+              ]}
+            />
+          )}
+        </div>
+      </div>
+
+      <div
+        className="mt-1.5 flex min-w-0 items-center gap-1.5 pl-4 font-mono text-xs text-muted-foreground"
+        title={source.feedUrl}
+      >
+        <span className="min-w-0 truncate">{formatFeedUrl(source.feedUrl)}</span>
+        {source.domain !== feedHost && (
+          <span
+            title={source.domain}
+            className="min-w-0 max-w-[12rem] shrink-0 truncate rounded bg-muted px-1.5 py-0.5 text-xs text-foreground/80"
+          >
+            → {source.domain}
+          </span>
+        )}
+      </div>
+
+      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 pl-4 text-xs text-muted-foreground">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 leading-relaxed">
+          <span className="rounded-md bg-muted/70 px-1.5 py-0.5 font-medium text-foreground/80">
+            {formatFetchInterval(source.fetchIntervalDays)}
+          </span>
+          <span aria-hidden="true">·</span>
+          <span className="[overflow-wrap:anywhere]">{formatPullTime(source.lastFetchedAt)}</span>
+        </div>
+
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          aria-expanded={isHistoryOpen}
+          aria-label={isHistoryOpen ? `Ẩn History ${source.name}` : `History ${source.name}`}
+          onClick={onToggleHistory}
+          className={cn(
+            "h-7 shrink-0 gap-1 rounded-full px-2 text-xs font-medium cursor-pointer",
+            isHistoryOpen
+              ? "bg-[var(--editorial-accent-soft)] text-[var(--editorial-accent)] hover:bg-[var(--editorial-accent-soft)] hover:text-[var(--editorial-accent)]"
+              : "text-muted-foreground hover:bg-muted hover:text-foreground"
+          )}
+        >
+          <History className="size-3.5" aria-hidden="true" />
+          <span>History</span>
+          <ChevronDown
+            className={cn(
+              "size-3.5 transition-transform duration-150 motion-reduce:transition-none",
+              isHistoryOpen && "rotate-180"
+            )}
+            aria-hidden="true"
+          />
+        </Button>
+      </div>
+
+      {source.lastError && (
+        <p className="mt-2.5 [overflow-wrap:anywhere] rounded-lg border border-destructive/25 bg-destructive/10 px-3 py-2 text-xs leading-relaxed text-destructive">
+          {source.lastError}
+        </p>
+      )}
+
+      {isHistoryOpen && history && (
+        <NewsSourceScanHistory
+          scans={history.scans}
+          error={history.error}
+          onClose={onCloseHistory}
+        />
+      )}
+    </div>
   );
 }
 
@@ -174,6 +449,7 @@ export function SourcesManagerSheet({
 }: SourcesManagerSheetProps) {
   const { toast } = useToast();
   const createErrorId = useId();
+  const createNameId = useId();
 
   const [sources, setSources] = useState<NewsSourceDto[]>(initialSources);
   const [prevInitialSources, setPrevInitialSources] = useState<NewsSourceDto[]>(initialSources);
@@ -181,13 +457,24 @@ export function SourcesManagerSheet({
     setPrevInitialSources(initialSources);
     setSources(initialSources);
   }
+
+  const [activeTab, setActiveTab] = useState<SheetTab>(
+    initialSources.length === 0 ? "add" : "list"
+  );
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setActiveTab(sources.length === 0 ? "add" : "list");
+    }
+  }
+
   const [createName, setCreateName] = useState("");
   // A detected feed fills the name only while the Owner has not typed one
   const createLink = useFeedLink("", {
     onDetected: (preview) =>
       setCreateName((current) => (current.trim() ? current : (preview.feedTitle ?? ""))),
   });
-  const createNameId = useId();
   const [createSchedule, setCreateSchedule] = useState<FetchSchedule>(DEFAULT_FETCH_SCHEDULE);
   const [isCreating, setIsCreating] = useState(false);
   const [isSyncingAll, setIsSyncingAll] = useState(false);
@@ -196,12 +483,30 @@ export function SourcesManagerSheet({
   const [editingSourceId, setEditingSourceId] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [lastSyncSummary, setLastSyncSummary] = useState<CronSyncSummary | null>(null);
-  // Scan history of at most one source at a time; scans is null while loading
-  const [scanHistory, setScanHistory] = useState<{
-    sourceId: string;
-    scans: NewsSourceScanDto[] | null;
-    error: string | null;
-  } | null>(null);
+  const [visibleSourcesCount, setVisibleSourcesCount] = useState(SOURCES_INITIAL_COUNT);
+  const [historyBySourceId, setHistoryBySourceId] = useState<Record<string, SourceHistoryState>>(
+    {}
+  );
+
+  const visibleSourcesLimit = Math.min(visibleSourcesCount, sources.length);
+  const visibleSources = useMemo(() => {
+    const base = sources.slice(0, visibleSourcesLimit);
+    if (editingSourceId && !base.some((source) => source.id === editingSourceId)) {
+      const editingSource = sources.find((source) => source.id === editingSourceId);
+      if (editingSource) return [...base, editingSource];
+    }
+    return base;
+  }, [editingSourceId, sources, visibleSourcesLimit]);
+  const remainingSourcesCount = Math.max(0, sources.length - visibleSourcesLimit);
+
+  const activeCount = useMemo(
+    () => sources.filter((source) => source.enabled).length,
+    [sources]
+  );
+  const errorCount = useMemo(
+    () => sources.filter((source) => Boolean(source.lastError)).length,
+    [sources]
+  );
 
   const reloadSources = async () => {
     const res = await newsService.fetchNewsSources();
@@ -230,11 +535,10 @@ export function SourcesManagerSheet({
       setCreateSchedule(DEFAULT_FETCH_SCHEDULE);
       await reloadSources();
       onChanged();
+      setActiveTab("list");
       toast(`Đã thêm nguồn "${source.name}" (${formatFeedUrl(source.feedUrl)})`, "success");
     } catch (error) {
-      setFormError(
-        error instanceof Error ? error.message : "Không thể thêm nguồn RSS."
-      );
+      setFormError(error instanceof Error ? error.message : "Không thể thêm nguồn RSS.");
     } finally {
       setIsCreating(false);
     }
@@ -297,17 +601,44 @@ export function SourcesManagerSheet({
   };
 
   const loadScanHistory = async (sourceId: string) => {
-    setScanHistory({ sourceId, scans: null, error: null });
+    setHistoryBySourceId((prev) => ({
+      ...prev,
+      [sourceId]: {
+        open: true,
+        scans: prev[sourceId]?.scans ?? null,
+        error: null,
+      },
+    }));
     try {
       const { scans } = await newsService.fetchNewsSourceScans(sourceId);
-      setScanHistory((current) =>
-        current?.sourceId === sourceId ? { sourceId, scans, error: null } : current
-      );
+      setHistoryBySourceId((prev) => {
+        const entry = prev[sourceId];
+        if (!entry?.open) return prev;
+        return { ...prev, [sourceId]: { open: true, scans, error: null } };
+      });
     } catch (error) {
       const message = error instanceof Error ? error.message : "Không tải được lịch sử quét.";
-      setScanHistory((current) =>
-        current?.sourceId === sourceId ? { sourceId, scans: [], error: message } : current
-      );
+      setHistoryBySourceId((prev) => {
+        const entry = prev[sourceId];
+        if (!entry?.open) return prev;
+        return { ...prev, [sourceId]: { open: true, scans: entry.scans ?? [], error: message } };
+      });
+    }
+  };
+
+  const closeScanHistory = (sourceId: string) => {
+    setHistoryBySourceId((prev) => {
+      const entry = prev[sourceId];
+      if (!entry) return prev;
+      return { ...prev, [sourceId]: { ...entry, open: false } };
+    });
+  };
+
+  const toggleScanHistory = (sourceId: string) => {
+    if (historyBySourceId[sourceId]?.open) {
+      closeScanHistory(sourceId);
+    } else {
+      void loadScanHistory(sourceId);
     }
   };
 
@@ -326,9 +657,11 @@ export function SourcesManagerSheet({
       setLastSyncSummary(summary);
       await reloadSources();
       onChanged();
-      // An open history should show the scan that just ran
-      if (scanHistory && (!sourceId || scanHistory.sourceId === sourceId)) {
-        void loadScanHistory(scanHistory.sourceId);
+      // Refresh any currently expanded card histories affected by this sync
+      for (const [id, entry] of Object.entries(historyBySourceId)) {
+        if (entry.open && (!sourceId || id === sourceId)) {
+          void loadScanHistory(id);
+        }
       }
       toast(
         `Đã quét ${summary.sourcesProcessed} nguồn: +${summary.totalQueued} bài vào Chờ xử lý`,
@@ -350,326 +683,279 @@ export function SourcesManagerSheet({
       open={open}
       onClose={onClose}
       side="right"
+      mobileSide="bottom"
       label="Quản lý nguồn RSS & Cron"
-      className="roadmap-theme max-w-xl"
+      className="roadmap-theme sm:max-w-xl"
     >
-      {/* Header */}
-      <div className="flex shrink-0 items-center justify-between gap-2.5 border-b border-border bg-card px-4 py-3.5 sm:gap-3 sm:px-5">
-        <div className="flex min-w-0 flex-1 items-center gap-2">
-          <Rss className="size-4 shrink-0 text-[var(--editorial-accent)]" aria-hidden="true" />
-          <h2 className={cn(ROADMAP_MODAL_TITLE_CLASS, "truncate")}>
-            Nguồn RSS &amp; Cron{" "}
-            <span className="tabular-nums text-muted-foreground">({sources.length})</span>
-          </h2>
-        </div>
+      {/* Header + Option 2 Tab Switcher */}
+      <div className="shrink-0 space-y-3 border-b border-border bg-card px-4 pt-3.5 pb-3 sm:px-5 sm:pt-4">
+        <div className="flex items-start justify-between gap-2.5">
+          <div className="flex min-w-0 flex-1 items-start gap-2.5">
+            <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-[var(--editorial-accent-soft)] text-[var(--editorial-accent)]">
+              <Rss className="size-4" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <h2 className={cn(ROADMAP_MODAL_TITLE_CLASS, "truncate")}>
+                Nguồn RSS &amp; Cron{" "}
+                <span className="font-sans text-sm font-normal tabular-nums text-muted-foreground">
+                  ({sources.length})
+                </span>
+              </h2>
+              <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                <Clock className="size-3.5 shrink-0" aria-hidden="true" />
+                <span>Tự động: {NEWS_CRON_SCHEDULE.label}</span>
+              </p>
+            </div>
+          </div>
 
-        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-          <button
+          <Button
             type="button"
-            disabled={isSyncingAll || Boolean(syncingSourceId) || sources.length === 0}
-            onClick={() => void handleSync()}
-            className={cn(
-              ROADMAP_PRIMARY_BTN_CLASS,
-              "h-8 shrink-0 whitespace-nowrap px-2.5 text-xs sm:px-3"
-            )}
-          >
-            {isSyncingAll ? (
-              <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-            ) : (
-              <RefreshCw className="size-3.5" aria-hidden="true" />
-            )}
-            <span>Quét tất cả ngay</span>
-          </button>
-
-          <button
-            type="button"
+            variant="ghost"
+            size="icon-sm"
             onClick={onClose}
             title="Đóng (Esc)"
             aria-label="Đóng quản lý nguồn"
-            className="-mr-1 shrink-0 rounded-lg p-1.5 text-muted-foreground transition-[background-color,color,transform] duration-150 hover:bg-muted hover:text-foreground active:scale-95 cursor-pointer"
+            className="shrink-0 text-muted-foreground hover:text-foreground cursor-pointer"
           >
             <X className="size-4" aria-hidden="true" />
-          </button>
+          </Button>
+        </div>
+
+        <div
+          role="tablist"
+          aria-label="Chế độ Nguồn RSS"
+          className="grid grid-cols-2 gap-1 rounded-full border border-border bg-muted/70 p-1"
+        >
+          <Button
+            type="button"
+            role="tab"
+            variant="ghost"
+            size="sm"
+            aria-selected={activeTab === "list"}
+            onClick={() => setActiveTab("list")}
+            className={cn(
+              "h-8 w-full justify-center rounded-full px-3 text-xs sm:text-sm transition-[background-color,color,box-shadow] duration-150 cursor-pointer",
+              activeTab === "list"
+                ? "bg-primary font-medium text-primary-foreground shadow-xs hover:bg-primary/95 hover:text-primary-foreground"
+                : "font-normal text-muted-foreground hover:bg-card/60 hover:text-foreground"
+            )}
+          >
+            Danh sách ({sources.length})
+          </Button>
+          <Button
+            type="button"
+            role="tab"
+            variant="ghost"
+            size="sm"
+            aria-selected={activeTab === "add"}
+            onClick={() => setActiveTab("add")}
+            className={cn(
+              "h-8 w-full justify-center gap-1 rounded-full px-3 text-xs sm:text-sm transition-[background-color,color,box-shadow] duration-150 cursor-pointer",
+              activeTab === "add"
+                ? "bg-primary font-medium text-primary-foreground shadow-xs hover:bg-primary/95 hover:text-primary-foreground"
+                : "font-normal text-muted-foreground hover:bg-card/60 hover:text-foreground"
+            )}
+          >
+            <Plus className="size-3.5" aria-hidden="true" />
+            <span>Thêm mới</span>
+          </Button>
         </div>
       </div>
 
       {/* Body */}
-      <div className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain [scrollbar-gutter:stable] px-4 py-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-5">
-        {/* Add Source Form */}
-        <form
-          onSubmit={handleCreate}
-          className="space-y-3.5 rounded-xl border border-border bg-muted/30 p-4"
-        >
-          <h3 className="text-[0.8125rem] font-semibold text-foreground">
-            Thêm nguồn RSS / Atom mới
-          </h3>
-
-          <FeedLinkField link={createLink} disabled={isCreating} />
-          <div className="space-y-1.5">
-            <RoadmapFieldLabel htmlFor={createNameId}>Tên nguồn (tuỳ chọn)</RoadmapFieldLabel>
-            <input
-              id={createNameId}
-              type="text"
-              maxLength={120}
-              disabled={isCreating}
-              value={createName}
-              onChange={(e) => setCreateName(e.target.value)}
-              placeholder={createLink.preview?.feedTitle || "Tự lấy theo tên feed"}
-              className={cn(ROADMAP_INPUT_CLASS, "text-base sm:text-sm")}
-            />
-          </div>
-          <FetchScheduleFields
-            value={createSchedule}
-            onChange={setCreateSchedule}
-            disabled={isCreating}
-          />
-
-          <div className="flex justify-end">
-            <button
-              type="submit"
-              disabled={isCreating || createLink.isPreviewing || !createLink.value.trim()}
-              className={cn(ROADMAP_PRIMARY_BTN_CLASS, "shrink-0 whitespace-nowrap")}
-            >
-              {isCreating ? (
-                <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-              ) : (
-                <Plus className="size-3.5" aria-hidden="true" />
-              )}
-              <span>Thêm nguồn</span>
-            </button>
-          </div>
-
-          <RoadmapFormError
-            id={createErrorId}
-            message={formError ?? ""}
-            className="[overflow-wrap:anywhere]"
-          />
-        </form>
-
-        {/* Sync Summary Banner */}
-        {lastSyncSummary && (() => {
-          const totalSkipped = lastSyncSummary.results.reduce(
-            (sum, r) => sum + r.skippedErrors,
-            0
-          );
-          const failedSources = lastSyncSummary.results.filter((r) => Boolean(r.error));
-          const notModifiedCount = lastSyncSummary.results.filter((r) => r.notModified).length;
-          const hasOnlyFailures = failedSources.length > 0 && lastSyncSummary.totalQueued === 0;
-
-          return (
-            <div
-              role="status"
-              className={cn(
-                "flex items-start gap-2.5 rounded-xl border px-3.5 py-3 text-xs leading-relaxed motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-1 duration-200",
-                hasOnlyFailures
-                  ? "border-destructive/30 bg-destructive/10 text-destructive"
-                  : "border-[var(--status-known-border)] bg-[var(--status-known-bg)] text-[var(--status-known)]"
-              )}
-            >
-              {hasOnlyFailures ? (
-                <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-              ) : (
-                <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-              )}
-              <div className="min-w-0 flex-1 space-y-1">
-                <p className="[overflow-wrap:anywhere] font-medium">
-                  Đã quét {lastSyncSummary.sourcesProcessed} nguồn: +{lastSyncSummary.totalQueued} bài
-                  mới vào Chờ xử lý · {lastSyncSummary.totalDuplicates} bài đã tồn tại
-                  {notModifiedCount > 0 ? ` · ${notModifiedCount} nguồn chưa đổi` : ""}
-                  {totalSkipped > 0 ? ` · ${totalSkipped} link bị bỏ qua` : ""}
-                </p>
-                {failedSources.map((src) => (
-                  <p
-                    key={src.sourceId}
-                    className="flex items-start gap-1.5 [overflow-wrap:anywhere] text-destructive"
-                  >
-                    <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain [scrollbar-gutter:stable] px-4 py-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-5 sm:py-5">
+        {activeTab === "list" && (
+          <>
+            {/* Status Metrics + Global Scan Strip */}
+            <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-border bg-muted/30 px-3.5 py-2.5">
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground tabular-nums">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="size-2 rounded-full bg-[var(--status-known)]" aria-hidden="true" />
+                  <strong className="font-semibold text-foreground">{activeCount}</strong> đang bật
+                </span>
+                {sources.length - activeCount > 0 && (
+                  <>
+                    <span aria-hidden="true">·</span>
                     <span>
-                      {src.sourceName}: {src.error}
+                      <strong className="font-semibold text-foreground">
+                        {sources.length - activeCount}
+                      </strong>{" "}
+                      đã tắt
                     </span>
-                  </p>
-                ))}
-                {lastSyncSummary.results
-                  .filter((r) => (r.skippedReasons?.length ?? 0) > 0)
-                  .map((src) => (
-                    <p
-                      key={`${src.sourceId}-skipped`}
-                      className="[overflow-wrap:anywhere] text-[0.6875rem] opacity-90"
-                    >
-                      {src.sourceName}: bỏ qua {src.skippedErrors} link (
-                      {Array.from(new Set(src.skippedReasons?.map((s) => s.code))).join(", ")})
-                    </p>
-                  ))}
+                  </>
+                )}
+                {errorCount > 0 && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="text-destructive">
+                      <strong className="font-semibold">{errorCount}</strong> lỗi
+                    </span>
+                  </>
+                )}
               </div>
-            </div>
-          );
-        })()}
 
-        {/* Configured Sources List */}
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-            <h3 className="text-[0.8125rem] font-semibold text-foreground">
-              Danh sách nguồn đã cấu hình
-            </h3>
-            <p className="inline-flex min-w-0 items-center gap-1.5 text-xs tabular-nums text-muted-foreground">
-              <Clock className="size-3.5 shrink-0" aria-hidden="true" />
-              <span className="[overflow-wrap:anywhere]">
-                Tự động: {NEWS_CRON_SCHEDULE.label}
-              </span>
-            </p>
-          </div>
-
-          {sources.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-border bg-muted/20 px-4 py-10 text-center text-sm leading-relaxed text-muted-foreground">
-              Chưa có nguồn RSS nào. Thêm một feed ở trên để cron tự lấy bài định kỳ vào Chờ xử lý.
+              <Button
+                type="button"
+                size="sm"
+                disabled={isSyncingAll || Boolean(syncingSourceId) || sources.length === 0}
+                onClick={() => void handleSync()}
+                className="h-8 shrink-0 gap-1.5 px-3 text-xs font-medium cursor-pointer"
+              >
+                {isSyncingAll ? (
+                  <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <RefreshCw className="size-3.5" aria-hidden="true" />
+                )}
+                <span>Quét tất cả ngay</span>
+              </Button>
             </div>
-          ) : (
-            sources.map((source) => {
-              const isBusy =
-                busySourceId === source.id || syncingSourceId === source.id || isSyncingAll;
-              const feedHost = getFeedHost(source.feedUrl);
-              if (editingSourceId === source.id) {
-                return (
-                  <div
-                    key={source.id}
-                    className="rounded-xl border border-[var(--ring)]/40 bg-card px-4 py-3.5 shadow-xs"
-                  >
-                    <NewsSourceEditForm
-                      source={source}
-                      isSaving={busySourceId === source.id}
-                      onSave={(patch) => void handleUpdate(source, patch)}
-                      onCancel={() => setEditingSourceId(null)}
-                    />
-                  </div>
-                );
-              }
-              return (
-                <div
-                  key={source.id}
-                  className="rounded-xl border border-border bg-card px-4 py-3.5 transition-colors duration-150 hover:border-foreground/20"
+
+            {lastSyncSummary && <LastSyncBanner summary={lastSyncSummary} />}
+
+            {sources.length === 0 ? (
+              <div className="space-y-3 rounded-xl border border-dashed border-border bg-muted/20 px-4 py-10 text-center text-sm leading-relaxed text-muted-foreground">
+                <p>Chưa có nguồn RSS nào. Thêm một feed để cron tự lấy bài định kỳ vào Chờ xử lý.</p>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => setActiveTab("add")}
+                  className="h-8 gap-1.5 px-3 text-xs font-medium cursor-pointer"
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex min-w-0 flex-1 items-center gap-2">
-                      <span
-                        role="img"
-                        aria-label={source.enabled ? "Đang bật" : "Đã tắt"}
-                        title={source.enabled ? "Đang bật" : "Đã tắt"}
-                        className={cn(
-                          "size-2 shrink-0 rounded-full",
-                          source.enabled
-                            ? "bg-[var(--status-known)]"
-                            : "bg-muted-foreground/40"
-                        )}
-                      />
-                      <h4
-                        className={cn(
-                          "truncate text-sm font-semibold",
-                          source.enabled ? "text-foreground" : "text-muted-foreground"
-                        )}
-                      >
-                        {source.name}
-                      </h4>
-                      <span
-                        title={`${source.itemCount} bài đã lấy từ nguồn này`}
-                        aria-label={`${source.itemCount} bài`}
-                        className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[0.6875rem] font-medium tabular-nums text-foreground/80"
-                      >
-                        {source.itemCount}
-                      </span>
-                    </div>
+                  <Plus className="size-3.5" aria-hidden="true" />
+                  <span>Thêm nguồn mới</span>
+                </Button>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {visibleSources.map((source) => {
+                  const isBusy =
+                    busySourceId === source.id || syncingSourceId === source.id || isSyncingAll;
+                  return (
+                    <SourceCard
+                      key={source.id}
+                      source={source}
+                      isBusy={isBusy}
+                      isEditing={editingSourceId === source.id}
+                      isSavingEdit={busySourceId === source.id}
+                      history={historyBySourceId[source.id]}
+                      onStartEdit={() => setEditingSourceId(source.id)}
+                      onCancelEdit={() => setEditingSourceId(null)}
+                      onSaveEdit={(patch) => void handleUpdate(source, patch)}
+                      onSync={() => void handleSync(source.id)}
+                      onToggleHistory={() => toggleScanHistory(source.id)}
+                      onCloseHistory={() => closeScanHistory(source.id)}
+                      onToggleEnabled={() => void handleToggleEnabled(source)}
+                      onDelete={() => void handleDelete(source)}
+                    />
+                  );
+                })}
 
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      {isBusy ? (
-                        <span className="flex size-7 items-center justify-center text-muted-foreground">
-                          <Loader2 className="size-3.5 animate-spin" aria-label="Đang xử lý" />
-                        </span>
-                      ) : (
-                        <ActionMenu
-                          label={`Tuỳ chọn nguồn ${source.name}`}
-                          items={[
-                            {
-                              label: "Chỉnh sửa",
-                              icon: Pencil,
-                              onSelect: () => setEditingSourceId(source.id),
-                            },
-                            {
-                              label: "Quét ngay",
-                              icon: RefreshCw,
-                              onSelect: () => void handleSync(source.id),
-                            },
-                            {
-                              label:
-                                scanHistory?.sourceId === source.id
-                                  ? "Ẩn lịch sử quét"
-                                  : "Lịch sử quét",
-                              icon: History,
-                              onSelect: () =>
-                                scanHistory?.sourceId === source.id
-                                  ? setScanHistory(null)
-                                  : void loadScanHistory(source.id),
-                            },
-                            {
-                              label: source.enabled ? "Tắt nguồn" : "Bật nguồn",
-                              icon: source.enabled ? PowerOff : Power,
-                              onSelect: () => void handleToggleEnabled(source),
-                            },
-                            {
-                              label: "Xoá nguồn",
-                              icon: Trash2,
-                              danger: true,
-                              onSelect: () => void handleDelete(source),
-                              confirm: {
-                                title: `Xoá "${source.name}"?`,
-                                description: "Bài đã lấy từ nguồn này vẫn được giữ lại.",
-                                confirmLabel: "Xoá",
-                              },
-                            },
-                          ]}
-                        />
-                      )}
-                    </div>
-                  </div>
-
-                  <div
-                    className="mt-1.5 flex min-w-0 items-center gap-1.5 font-mono text-xs text-muted-foreground"
-                    title={source.feedUrl}
-                  >
-                    <span className="min-w-0 truncate">{formatFeedUrl(source.feedUrl)}</span>
-                    {source.domain !== feedHost && (
-                      <span
-                        title={source.domain}
-                        className="min-w-0 max-w-[12rem] shrink-0 truncate rounded bg-muted px-1.5 py-0.5 text-[11px] text-foreground/80"
+                {sources.length > SOURCES_INITIAL_COUNT && (
+                  <div className="pt-1">
+                    {remainingSourcesCount > 0 ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() =>
+                          setVisibleSourcesCount((prev) =>
+                            Math.min(prev + SOURCES_STEP, sources.length)
+                          )
+                        }
+                        className="w-full cursor-pointer text-xs"
                       >
-                        → {source.domain}
-                      </span>
+                        Xem thêm ({Math.min(remainingSourcesCount, SOURCES_STEP)}/
+                        {remainingSourcesCount} nguồn)
+                      </Button>
+                    ) : (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setVisibleSourcesCount(SOURCES_INITIAL_COUNT)}
+                        className="w-full cursor-pointer text-xs text-muted-foreground hover:text-foreground"
+                      >
+                        Thu gọn
+                      </Button>
                     )}
                   </div>
+                )}
+              </div>
+            )}
+          </>
+        )}
 
-                  <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-relaxed text-muted-foreground">
-                    <span>{formatFetchInterval(source.fetchIntervalDays)}</span>
-                    <span className="[overflow-wrap:anywhere]">
-                      {formatPullTime(source.lastFetchedAt)}
-                    </span>
-                  </div>
+        {activeTab === "add" && (
+          <div className="space-y-4">
+            {sources.length === 0 && (
+              <p className="rounded-xl border border-dashed border-border bg-muted/20 px-4 py-3 text-center text-xs leading-relaxed text-muted-foreground">
+                Chưa có nguồn RSS nào. Thêm một feed bên dưới để cron tự lấy bài định kỳ vào Chờ
+                xử lý.
+              </p>
+            )}
 
-                  {source.lastError && (
-                    <p className="mt-2.5 [overflow-wrap:anywhere] rounded-lg border border-destructive/25 bg-destructive/10 px-3 py-2 text-xs leading-relaxed text-destructive">
-                      {source.lastError}
-                    </p>
+            <form
+              onSubmit={handleCreate}
+              className="space-y-4 rounded-2xl border border-border bg-muted/30 p-4"
+            >
+              <h3 className="text-sm font-semibold text-foreground">Thêm nguồn RSS / Atom mới</h3>
+
+              <FeedLinkField link={createLink} disabled={isCreating} />
+
+              <div className="space-y-1.5">
+                <RoadmapFieldLabel htmlFor={createNameId}>Tên nguồn (tuỳ chọn)</RoadmapFieldLabel>
+                <input
+                  id={createNameId}
+                  type="text"
+                  maxLength={120}
+                  disabled={isCreating}
+                  value={createName}
+                  onChange={(e) => setCreateName(e.target.value)}
+                  placeholder={createLink.preview?.feedTitle || "Tự lấy theo tên feed"}
+                  className={cn(ROADMAP_INPUT_CLASS, "text-base sm:text-sm")}
+                />
+              </div>
+
+              <FetchScheduleFields
+                value={createSchedule}
+                onChange={setCreateSchedule}
+                disabled={isCreating}
+              />
+
+              <div className="flex justify-end gap-2 pt-1">
+                {sources.length > 0 && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    disabled={isCreating}
+                    onClick={() => setActiveTab("list")}
+                    className="h-9 px-3 text-sm font-normal text-muted-foreground hover:text-foreground cursor-pointer"
+                  >
+                    Quay lại
+                  </Button>
+                )}
+                <Button
+                  type="submit"
+                  disabled={isCreating || createLink.isPreviewing || !createLink.value.trim()}
+                  className="h-9 shrink-0 gap-1.5 px-3.5 text-sm font-medium cursor-pointer"
+                >
+                  {isCreating ? (
+                    <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Plus className="size-3.5" aria-hidden="true" />
                   )}
+                  <span>Thêm nguồn</span>
+                </Button>
+              </div>
 
-                  {scanHistory?.sourceId === source.id && (
-                    <NewsSourceScanHistory
-                      scans={scanHistory.scans}
-                      error={scanHistory.error}
-                      onClose={() => setScanHistory(null)}
-                    />
-                  )}
-                </div>
-              );
-            })
-          )}
-        </div>
+              <RoadmapFormError
+                id={createErrorId}
+                message={formError ?? ""}
+                className="[overflow-wrap:anywhere]"
+              />
+            </form>
+          </div>
+        )}
       </div>
     </Sheet>
   );

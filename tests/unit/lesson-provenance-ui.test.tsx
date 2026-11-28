@@ -181,7 +181,7 @@ describe("Provenance on the Lesson page (ADR-0017)", () => {
     await waitFor(() => expect(screen.queryByText("Nguồn tham khảo của bài")).toBeNull());
   });
 
-  it("shows a skeleton for RelatedLessons while provenance is loading and renders links once resolved", async () => {
+  it("shows matching skeleton rows for RelatedLessons only when relatedLessonCount > 0 and renders links once resolved", async () => {
     mockUseCanWrite.mockReturnValue(true);
     let resolveFetch!: (val: LessonProvenanceResponse) => void;
     service.fetchLessonProvenance.mockImplementationOnce(
@@ -191,11 +191,12 @@ describe("Provenance on the Lesson page (ADR-0017)", () => {
         })
     );
 
-    renderReader({ ...LESSON, id: "l-related-loading", content: HTML });
+    renderReader({ ...LESSON, id: "l-related-loading", content: HTML, relatedLessonCount: 1 });
 
     const heading = screen.getByRole("heading", { name: "Bài học liên quan" });
     const section = heading.closest("section");
     expect(section?.getAttribute("aria-busy")).toBe("true");
+    expect(section?.querySelectorAll("li").length).toBe(1);
 
     resolveFetch({
       provenances: [],
@@ -221,7 +222,7 @@ describe("Provenance on the Lesson page (ADR-0017)", () => {
     expect(relatedLink.className).not.toContain("border");
   });
 
-  it("hides RelatedLessons skeleton when resolved with no related lessons", async () => {
+  it("never flashes a RelatedLessons skeleton while loading when relatedLessonCount is 0, yet still renders if relations appear", async () => {
     mockUseCanWrite.mockReturnValue(true);
     let resolveFetch!: (val: LessonProvenanceResponse) => void;
     service.fetchLessonProvenance.mockImplementationOnce(
@@ -231,8 +232,27 @@ describe("Provenance on the Lesson page (ADR-0017)", () => {
         })
     );
 
-    renderReader({ ...LESSON, id: "l-related-empty", content: HTML });
-    expect(screen.getByRole("heading", { name: "Bài học liên quan" })).toBeTruthy();
+    renderReader({ ...LESSON, id: "l-related-empty", content: HTML, relatedLessonCount: 0 });
+    expect(screen.queryByRole("heading", { name: "Bài học liên quan" })).toBeNull();
+
+    resolveFetch({ provenances: [], orphans: [], relations: [] });
+    await waitFor(() => expect(service.fetchLessonProvenance).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("heading", { name: "Bài học liên quan" })).toBeNull();
+  });
+
+  it("hides RelatedLessons skeleton if stale server count resolves to empty relations", async () => {
+    mockUseCanWrite.mockReturnValue(true);
+    let resolveFetch!: (val: LessonProvenanceResponse) => void;
+    service.fetchLessonProvenance.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveFetch = resolve;
+        })
+    );
+
+    renderReader({ ...LESSON, id: "l-related-stale", content: HTML, relatedLessonCount: 2 });
+    const section = screen.getByRole("heading", { name: "Bài học liên quan" }).closest("section");
+    expect(section?.querySelectorAll("li").length).toBe(2);
 
     resolveFetch({ provenances: [], orphans: [], relations: [] });
     await waitFor(() =>

@@ -8,6 +8,7 @@ import { DEFAULT_LESSON_TEMPLATE_HTML } from '@/lib/roadmap/lesson-template';
 import { ChecklistItem } from '@/lib/roadmap/types';
 import { getScrollBehavior } from '@/lib/utils';
 import { Sheet } from '@/components/ui/sheet';
+import { Button } from '@/components/ui/button';
 import { useMediaQuery, MOBILE_VIEWPORT_QUERY } from '@/hooks/use-media-query';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 import {
@@ -183,9 +184,9 @@ function EditItemContentForm({
         onAfterClose={onAfterClose}
         side={isMobile ? 'bottom' : 'right'}
         label={item.title}
-        className={isMobile ? 'roadmap-theme max-h-[92dvh]' : 'roadmap-theme md:max-w-3xl lg:max-w-4xl'}
+        className={isMobile ? 'roadmap-theme h-[92dvh] max-h-[92dvh]' : 'roadmap-theme md:max-w-3xl lg:max-w-4xl'}
       >
-        <div className="flex shrink-0 items-center justify-between gap-4 border-b border-border bg-card px-5 py-4 md:px-7">
+        <div className="flex shrink-0 items-center justify-between gap-4 border-b border-border bg-card px-4 py-3.5 sm:px-5 sm:py-4 md:px-7">
           <div className="flex min-w-0 items-center gap-2.5">
             <h2 className={`${ROADMAP_MODAL_TITLE_CLASS} truncate`}>{item.title}</h2>
             {isDirty && (
@@ -218,25 +219,27 @@ function EditItemContentForm({
                 <span>Chèn mẫu</span>
               </button>
             )}
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon-sm"
               disabled={isSaving}
               onClick={attemptClose}
-              className="-mr-1 rounded-lg p-1.5 text-muted-foreground transition-[background-color,color,transform] duration-150 hover:bg-muted hover:text-foreground active:scale-95 disabled:pointer-events-none disabled:opacity-50 cursor-pointer"
+              className="text-muted-foreground hover:text-foreground cursor-pointer"
               title="Đóng (Esc)"
               aria-label="Đóng"
             >
               <X className="size-4" />
-            </button>
+            </Button>
           </div>
         </div>
 
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain [scrollbar-gutter:stable] bg-background">
-          <div className="flex min-h-0 flex-1 flex-col gap-3 px-5 py-4 md:px-7 md:py-5">
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
+          <div className="flex min-h-0 flex-1 flex-col gap-2.5 px-4 py-3 sm:px-5 sm:py-4 md:px-7 md:py-5">
             <RoadmapFormError ref={errorRef} message={error} />
 
             {isEditorReady ? (
-              <div className="flex min-h-0 flex-1 flex-col motion-safe:animate-in motion-safe:fade-in duration-200 ease-out">
+              <div className="flex min-h-0 flex-1 flex-col overflow-hidden motion-safe:animate-in motion-safe:fade-in duration-200 ease-out">
                 <Editor
                   key={editorSeedVersion}
                   value={content}
@@ -245,7 +248,7 @@ function EditItemContentForm({
                   showTopbar={false}
                   fillHeight={true}
                   placeholder="Viết nội dung bài học..."
-                  contentEditableClassName="post-content-view editorial-prose prose dark:prose-invert max-w-none min-h-[30rem] px-3 py-2 outline-none"
+                  contentEditableClassName="post-content-view editorial-prose prose dark:prose-invert max-w-none min-h-[12rem] sm:min-h-[24rem] px-3 py-2 outline-none"
                 />
               </div>
             ) : (
@@ -254,7 +257,7 @@ function EditItemContentForm({
           </div>
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/15 px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-7">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/15 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5 md:px-7">
           <div className="flex min-w-0 items-center gap-2.5 text-xs tabular-nums text-muted-foreground">
             <span>
               {stats.words} từ · {stats.characters} ký tự

@@ -14,7 +14,7 @@ const SNAP_MAX_MS = 200;
 const RELEASE_EASING = "cubic-bezier(0.22, 1, 0.36, 1)";
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 
-function computeSwipeVelocity(
+export function computeSwipeVelocity(
   now: number,
   startT: number,
   currSampleT: number,
@@ -40,7 +40,7 @@ function prefersReducedMotion(): boolean {
   );
 }
 
-function shouldIgnoreSwipeStart(target: EventTarget | null, panel: HTMLElement): boolean {
+export function shouldIgnoreSwipeStart(target: EventTarget | null, panel: HTMLElement): boolean {
   let el = target instanceof Element ? target : null;
   while (el && el !== panel) {
     if (

@@ -347,6 +347,7 @@ export function ThreadHistorySheet({
     <AbotDialog
       label="Lịch sử chat"
       size="md"
+      variant="sheet"
       zIndex={zIndex}
       onClose={onClose}
       onEscape={handleEscape}

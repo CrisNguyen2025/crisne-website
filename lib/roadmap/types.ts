@@ -14,6 +14,8 @@ export interface ChecklistItem {
   content?: string;
   readingMinutes?: number;
   hasContent?: boolean;
+  /** Related lesson edge count from SSR so client skeleton renders only when links exist */
+  relatedLessonCount?: number;
   roadmapSlug?: string;
   /** Lesson Status (ADR-0010); present only for the Owner */
   status?: LessonStatus;

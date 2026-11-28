@@ -10,6 +10,7 @@ import {
   ListTree,
   MoreHorizontal,
   Pencil,
+  SlidersHorizontal,
   Trash2,
 } from "lucide-react";
 import type { ContentHeading } from "@/lib/roadmap/content-utils";
@@ -144,12 +145,21 @@ function LessonStatusMenu({
 }
 
 interface LessonMoreMenuProps {
+  contentActionLabel: string;
+  onOpenContent: () => void;
+  onPreloadContent: () => void;
   onOpenInfo: () => void;
   onDelete: () => void;
 }
 
-/** Compact "⋯" menu in the Lesson meta row for editing metadata or deleting the lesson. */
-function LessonMoreMenu({ onOpenInfo, onDelete }: LessonMoreMenuProps) {
+/** Compact "⋯" menu in the Lesson top row merging content edit, metadata edit, and delete. */
+function LessonMoreMenu({
+  contentActionLabel,
+  onOpenContent,
+  onPreloadContent,
+  onOpenInfo,
+  onDelete,
+}: LessonMoreMenuProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -192,7 +202,7 @@ function LessonMoreMenu({ onOpenInfo, onDelete }: LessonMoreMenuProps) {
         title="Thao tác bài học"
         onClick={() => setIsOpen((v) => !v)}
         className={cn(
-          "cursor-pointer text-muted-foreground hover:bg-[var(--editorial-sidebar-hover)] hover:text-foreground",
+          "size-8 rounded-full cursor-pointer text-muted-foreground hover:bg-[var(--editorial-sidebar-hover)] hover:text-foreground",
           isOpen && "bg-[var(--editorial-sidebar-hover)] text-foreground"
         )}
       >
@@ -215,13 +225,28 @@ function LessonMoreMenu({ onOpenInfo, onDelete }: LessonMoreMenuProps) {
             <Button
               type="button"
               variant="ghost"
+              onMouseEnter={onPreloadContent}
+              onFocus={onPreloadContent}
+              onClick={() => {
+                setIsOpen(false);
+                onOpenContent();
+              }}
+              className="h-auto min-h-9 w-full justify-start gap-2 rounded-lg px-2.5 py-1.5 text-sm font-medium text-foreground hover:bg-[var(--editorial-sidebar-hover)] cursor-pointer"
+            >
+              <Pencil className="size-4 shrink-0 text-muted-foreground" />
+              <span>{contentActionLabel}</span>
+            </Button>
+
+            <Button
+              type="button"
+              variant="ghost"
               onClick={() => {
                 setIsOpen(false);
                 onOpenInfo();
               }}
               className="h-auto min-h-9 w-full justify-start gap-2 rounded-lg px-2.5 py-1.5 text-sm font-medium text-foreground hover:bg-[var(--editorial-sidebar-hover)] cursor-pointer"
             >
-              <Edit3 className="size-4 shrink-0 text-muted-foreground" />
+              <SlidersHorizontal className="size-4 shrink-0 text-muted-foreground" />
               <span>Sửa bài học</span>
             </Button>
 
@@ -621,33 +646,45 @@ export function LessonEditorialReader({
         }
       >
         <header>
-          <nav
-            aria-label="Breadcrumb"
-            className="mb-3 flex min-w-0 flex-wrap items-center gap-1 text-xs text-muted-foreground"
-          >
-            <Link
-              href={topicPath(topic.slug)}
-              prefetch={true}
-              className="shrink-0 font-medium transition-colors hover:text-[var(--editorial-accent)]"
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <nav
+              aria-label="Breadcrumb"
+              className="flex min-w-0 flex-1 flex-wrap items-center gap-1 text-xs text-muted-foreground"
             >
-              {topic.title}
-            </Link>
-            {lesson.section && (
-              <>
-                <ChevronRight
-                  className="size-3.5 shrink-0 text-muted-foreground/60"
-                  aria-hidden="true"
-                />
-                <Link
-                  href={`${topicPath(topic.slug)}?section=${encodeURIComponent(lesson.section)}`}
-                  prefetch={true}
-                  className="min-w-0 truncate transition-colors hover:text-[var(--editorial-accent)]"
-                >
-                  {lesson.section}
-                </Link>
-              </>
+              <Link
+                href={topicPath(topic.slug)}
+                prefetch={true}
+                className="shrink-0 font-medium transition-colors hover:text-[var(--editorial-accent)]"
+              >
+                {topic.title}
+              </Link>
+              {lesson.section && (
+                <>
+                  <ChevronRight
+                    className="size-3.5 shrink-0 text-muted-foreground/60"
+                    aria-hidden="true"
+                  />
+                  <Link
+                    href={`${topicPath(topic.slug)}?section=${encodeURIComponent(lesson.section)}`}
+                    prefetch={true}
+                    className="min-w-0 truncate transition-colors hover:text-[var(--editorial-accent)]"
+                  >
+                    {lesson.section}
+                  </Link>
+                </>
+              )}
+            </nav>
+
+            {canWrite && (
+              <LessonMoreMenu
+                contentActionLabel={contentActionLabel}
+                onOpenContent={openContentEditor}
+                onPreloadContent={preloadLessonContentEditor}
+                onOpenInfo={() => setIsInfoOpen(true)}
+                onDelete={handleDeleteLesson}
+              />
             )}
-          </nav>
+          </div>
 
           <h1 className="font-sans text-2xl font-semibold leading-tight tracking-tight text-foreground text-balance sm:text-3xl lg:text-4xl">
             {lesson.title}
@@ -659,15 +696,12 @@ export function LessonEditorialReader({
             </p>
           )}
 
-          <div className="mt-5 flex flex-wrap items-center gap-x-2.5 gap-y-2 border-b border-border pb-5 text-xs text-muted-foreground">
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border pb-4 text-xs text-muted-foreground">
             {canWrite && (
-              <>
-                <LessonStatusMenu
-                  currentStatus={currentStatus}
-                  onChangeStatus={handleChangeStatus}
-                />
-                <span aria-hidden="true">·</span>
-              </>
+              <LessonStatusMenu
+                currentStatus={currentStatus}
+                onChangeStatus={handleChangeStatus}
+              />
             )}
 
             <span className="tabular-nums">
@@ -675,28 +709,6 @@ export function LessonEditorialReader({
                 ? `${rendered.readingMinutes} phút đọc, cập nhật ${formatFriendlyTime(lesson.updatedAt)}`
                 : `Cập nhật ${formatFriendlyTime(lesson.updatedAt)}`}
             </span>
-
-            {canWrite && (
-              <div className="ml-auto flex shrink-0 items-center gap-2 whitespace-nowrap sm:gap-1">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  onMouseEnter={preloadLessonContentEditor}
-                  onFocus={preloadLessonContentEditor}
-                  onClick={openContentEditor}
-                  aria-label={contentActionLabel}
-                  title={contentActionLabel}
-                  className="size-9 cursor-pointer text-muted-foreground hover:bg-[var(--editorial-sidebar-hover)] hover:text-foreground sm:size-7"
-                >
-                  <Pencil className="size-4" />
-                </Button>
-                <LessonMoreMenu
-                  onOpenInfo={() => setIsInfoOpen(true)}
-                  onDelete={handleDeleteLesson}
-                />
-              </div>
-            )}
           </div>
         </header>
 
@@ -730,6 +742,7 @@ export function LessonEditorialReader({
               <RelatedLessons
                 relations={provenance.relations ?? []}
                 isLoading={provenance.isLoading}
+                expectedCount={lesson.relatedLessonCount}
               />
               <LessonSources sources={provenance.orphans} />
             </>

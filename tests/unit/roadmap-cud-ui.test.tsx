@@ -30,9 +30,14 @@ vi.mock('next/link', () => ({
     href,
     children,
     ...rest
-  }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string; prefetch?: boolean }) => {
+  }: React.AnchorHTMLAttributes<HTMLAnchorElement> & {
+    href: string;
+    prefetch?: boolean;
+    transitionTypes?: string[];
+  }) => {
     const props = { ...rest };
     delete props.prefetch;
+    delete props.transitionTypes;
     return (
       <a href={href} {...props}>
         {children}
@@ -352,7 +357,8 @@ describe('Roadmap CUD UI/UX upgrades', () => {
     expect(screen.getByRole('menuitem', { name: 'Đổi tên mục' })).toBeTruthy();
     expect(screen.getByRole('menuitem', { name: 'Bỏ mục (về Chung)' })).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Thêm bài' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Thao tác topic' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Thêm bài học' }));
     const dialog = screen.getByRole('dialog');
     fireEvent.change(within(dialog).getByLabelText(/Tên bài/), { target: { value: 'Attention' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Thêm bài' }));

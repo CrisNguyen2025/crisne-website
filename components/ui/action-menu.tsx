@@ -1,13 +1,16 @@
 "use client";
 
-import { ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import { LucideIcon, MoreHorizontal } from "lucide-react";
+import { ComponentType, ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { MoreHorizontal } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAnimatedPresence } from "@/hooks/use-animated-presence";
 
 export interface ActionMenuItem {
   label: string;
-  icon?: LucideIcon;
+  icon?: ComponentType<{ className?: string }>;
+  iconClassName?: string;
+  badge?: ReactNode;
+  active?: boolean;
   onSelect: () => void;
   danger?: boolean;
   /** Asks inside the menu before onSelect runs (deletes) */
@@ -120,6 +123,12 @@ export function ActionMenu({ items, label = "More actions", icon, align = "end",
           ) : (
             items.map((item) => {
               const Icon = item.icon;
+              let toneClass = "text-foreground hover:bg-muted";
+              if (item.danger) {
+                toneClass = "text-destructive hover:bg-destructive/10";
+              } else if (item.active) {
+                toneClass = "bg-muted/80 font-medium text-foreground";
+              }
               return (
                 <button
                   key={item.label}
@@ -128,11 +137,19 @@ export function ActionMenu({ items, label = "More actions", icon, align = "end",
                   onClick={() => run(item)}
                   className={cn(
                     "flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm transition-[background-color,color,transform] duration-150 active:scale-[0.99] cursor-pointer sm:py-1.5",
-                    item.danger ? "text-destructive hover:bg-destructive/10" : "text-foreground hover:bg-muted"
+                    toneClass
                   )}
                 >
-                  {Icon && <Icon className={cn("size-4", !item.danger && "text-muted-foreground")} />}
-                  <span>{item.label}</span>
+                  {Icon && (
+                    <Icon
+                      className={cn(
+                        "size-4 shrink-0",
+                        item.iconClassName ?? (!item.danger && "text-muted-foreground")
+                      )}
+                    />
+                  )}
+                  <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                  {item.badge}
                 </button>
               );
             })

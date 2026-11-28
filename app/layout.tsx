@@ -18,6 +18,7 @@ import { GlobalSearchPalette } from "@/components/search/GlobalSearchPalette";
 import { RoadmapWebMcpRegistrar } from "@/components/roadmap/RoadmapWebMcpRegistrar";
 import { PwaServiceWorkerRegistrar } from "@/components/news/PwaServiceWorkerRegistrar";
 import { ToastProvider } from "@/components/ui/toast";
+import { RouteTopLoader } from "@/components/ui/route-top-loader";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
 import "./styles/globals.css";
 
@@ -179,6 +180,9 @@ export default function RootLayout({
         <link rel="dns-prefetch" href="https://consent.cookiebot.com" />
       </head>
       <body className="min-h-full flex flex-col" suppressHydrationWarning>
+        <Suspense fallback={null}>
+          <RouteTopLoader />
+        </Suspense>
         <SkipLink />
         <WebVitals />
         <JsonLd schemas={["website"]} />

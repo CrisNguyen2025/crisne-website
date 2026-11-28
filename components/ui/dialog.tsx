@@ -252,6 +252,8 @@ interface DialogProps {
   titleClassName?: string;
   hideHeaderTitleOnMobile?: boolean;
   hideCloseOnMobile?: boolean;
+  mobileTitleAlign?: "center" | "left";
+  headerAction?: ReactNode;
   description?: ReactNode;
   icon?: ReactNode;
   children: ReactNode;
@@ -261,9 +263,9 @@ interface DialogProps {
 
 function getHeaderRowPadding(hideTitle: boolean, hideClose: boolean): string {
   if (hideTitle && hideClose) return "py-0 sm:py-4";
-  if (hideTitle) return "py-1";
-  if (hideClose) return "px-5 pt-1 pb-3 sm:py-4";
-  return "px-3 py-2.5 sm:px-5 sm:py-4";
+  if (hideTitle) return "px-4 py-1 sm:px-5";
+  if (hideClose) return "px-4 pt-1 pb-3 sm:px-5 sm:py-4";
+  return "px-4 py-2.5 sm:px-5 sm:py-4";
 }
 
 function getSheetSurfaceClass(isExpanded: boolean, isVisible: boolean): string {
@@ -287,6 +289,8 @@ export function Dialog({
   titleClassName,
   hideHeaderTitleOnMobile = false,
   hideCloseOnMobile = false,
+  mobileTitleAlign = "center",
+  headerAction,
   description,
   icon,
   children,
@@ -357,7 +361,8 @@ export function Dialog({
             {icon && <div className="mt-0.5 hidden shrink-0 text-primary sm:block">{icon}</div>}
             <div
               className={cn(
-                "min-w-0 flex-1 text-center sm:text-left",
+                "min-w-0 flex-1 sm:text-left",
+                mobileTitleAlign === "left" ? "text-left" : "text-center",
                 hideHeaderTitleOnMobile && "sr-only sm:not-sr-only"
               )}
             >
@@ -366,14 +371,19 @@ export function Dialog({
               </h2>
               {description && <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>}
             </div>
-            {!hideHeaderTitleOnMobile && !hideCloseOnMobile && (
-              <span aria-hidden="true" className="size-10 shrink-0 sm:hidden" />
+            {headerAction ? (
+              <div className="shrink-0 sm:hidden">{headerAction}</div>
+            ) : (
+              !hideHeaderTitleOnMobile &&
+              !hideCloseOnMobile && (
+                <span aria-hidden="true" className="size-10 shrink-0 sm:hidden" />
+              )
             )}
           </div>
         </div>
         <div
           className={cn(
-            "flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable] px-5 sm:py-4",
+            "flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable] px-4 sm:px-5 sm:py-4",
             hideHeaderTitleOnMobile ? "pt-1" : "pt-3.5",
             footer ? "pb-4" : "pb-[max(1rem,env(safe-area-inset-bottom))]"
           )}
@@ -381,7 +391,7 @@ export function Dialog({
           {children}
         </div>
         {footer && (
-          <div className="flex items-center justify-end gap-2 border-t border-border px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <div className="flex items-center justify-end gap-2 border-t border-border px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5">
             {footer}
           </div>
         )}

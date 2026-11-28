@@ -27,7 +27,7 @@ function ChatbotInner() {
       position="bottom-right"
       zIndex={60}
       routeKey={pathname ?? undefined}
-      className="max-md:!bottom-[calc(1.25rem+env(safe-area-inset-bottom))]"
+      className="max-md:!right-4 max-md:!bottom-[calc(1.25rem+env(safe-area-inset-bottom))]"
     />
   );
 }

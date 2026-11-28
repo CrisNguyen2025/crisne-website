@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useId, useState } from 'react';
-import { Loader2, Plus, X } from 'lucide-react';
+import { Loader2, Plus } from 'lucide-react';
 import type { CreateRoadmapDto } from '@/lib/roadmap/types';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
@@ -86,6 +86,23 @@ function CreateTopicForm({
       title="Tạo topic"
       titleClassName={cn(ROADMAP_MODAL_TITLE_CLASS, 'font-semibold sm:font-normal')}
       hideCloseOnMobile
+      mobileTitleAlign="left"
+      headerAction={
+        <Button
+          type="submit"
+          form="create-topic-form"
+          size="sm"
+          disabled={isSubmitting}
+          className="h-8 rounded-full px-3.5 text-xs font-semibold cursor-pointer"
+        >
+          {isSubmitting ? (
+            <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+          ) : (
+            <Plus className="size-3.5" aria-hidden="true" />
+          )}
+          <span>{isSubmitting ? 'Đang tạo…' : 'Add'}</span>
+        </Button>
+      }
       className="roadmap-theme"
       footer={
         isMobile ? undefined : (
@@ -108,7 +125,7 @@ function CreateTopicForm({
         autoComplete="off"
         noValidate
         onSubmit={handleSubmit}
-        className="flex min-h-full flex-col gap-3 sm:block sm:space-y-4"
+        className="space-y-4"
       >
         <RoadmapFormError id={errorId} message={error} />
 
@@ -161,36 +178,6 @@ function CreateTopicForm({
             className={cn(ROADMAP_TEXTAREA_CLASS, 'resize-none text-base sm:text-sm')}
           />
         </div>
-
-        {isMobile && (
-          <div className="mt-auto flex items-center justify-between gap-3 pt-3">
-            <Button
-              type="button"
-              variant="secondary"
-              size="icon-lg"
-              disabled={isSubmitting}
-              onClick={onClose}
-              aria-label="Đóng"
-              className="size-10 rounded-full text-muted-foreground hover:text-foreground cursor-pointer"
-            >
-              <X className="size-4" aria-hidden="true" />
-            </Button>
-            <Button
-              type="submit"
-              form="create-topic-form"
-              size="lg"
-              disabled={isSubmitting}
-              className="h-10 rounded-full px-5 text-sm cursor-pointer"
-            >
-              {isSubmitting ? (
-                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-              ) : (
-                <Plus className="size-4" aria-hidden="true" />
-              )}
-              <span>{isSubmitting ? 'Đang tạo…' : 'Add'}</span>
-            </Button>
-          </div>
-        )}
       </form>
     </Dialog>
   );

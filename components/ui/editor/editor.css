@@ -159,11 +159,14 @@
   border: 0;
   border-radius: 0 0 12px 12px;
   background: transparent;
-  overflow: auto;
+  overflow-y: auto;
+  overflow-x: hidden;
+  min-width: 0;
 }
 
 .editor-canvas .post-content-view {
   overflow-x: visible;
+  overflow-wrap: anywhere;
 }
 
 .editor-canvas .editorial-prose {
@@ -380,6 +383,7 @@
 
 .editor-table-scroll {
   margin: 0.75rem 0;
+  width: 100%;
   max-width: 100%;
   overflow-x: auto;
   border: 1px solid var(--border);
@@ -400,11 +404,18 @@
 }
 
 .editor-table-cell {
-  min-width: 9rem;
-  padding: 0.75rem 0.875rem;
+  min-width: 7.5rem;
+  padding: 0.625rem 0.75rem;
   vertical-align: top;
   border: 1px solid var(--border);
   background: color-mix(in srgb, var(--card) 96%, transparent);
+}
+
+@media (min-width: 640px) {
+  .editor-table-cell {
+    min-width: 9rem;
+    padding: 0.75rem 0.875rem;
+  }
 }
 
 .editor-table-cell-header {

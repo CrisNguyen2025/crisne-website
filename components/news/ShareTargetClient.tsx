@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertCircle, Check, Link2, Loader2, Play } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { Button } from "@/components/ui/button";
 import { NEWS_PATH } from "@/lib/news/paths";
 import { ingestNewsUrl } from "@/logic/news/newsService";
 
@@ -133,13 +134,14 @@ export function ShareTargetClient({ url }: ShareTargetClientProps) {
 
         <div className="mt-4 flex gap-2">
           {state.status === "error" && (
-            <button
+            <Button
               type="button"
+              variant="outline"
               onClick={submit}
-              className="h-11 flex-1 cursor-pointer rounded-xl border border-border text-sm font-medium transition-[background-color,transform] duration-150 hover:bg-accent active:scale-[0.98]"
+              className="h-11 flex-1 rounded-xl text-sm font-medium cursor-pointer"
             >
               Thử lại
-            </button>
+            </Button>
           )}
           <Link
             href={NEWS_PATH}

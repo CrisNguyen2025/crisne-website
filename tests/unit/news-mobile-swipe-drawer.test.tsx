@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { MobileNewsDrawer } from "@/components/news/MobileNewsDrawer";
 import { NewsFeedClient } from "@/components/news/NewsFeedClient";
 import { ToastProvider } from "@/components/ui/toast";
 import { useSwipeDrawer } from "@/hooks/use-swipe-drawer";
 import type { NewsItemDto } from "@/lib/news/schemas";
+import * as newsService from "@/logic/news/newsService";
 
 function createTouchEvent(
   type: string,
@@ -483,7 +484,8 @@ describe("MobileNewsDrawer & NewsFeedClient mobile swipe UX", () => {
     const card = container.querySelector('[data-news-card-id="tiktok-photo-1"]') as HTMLElement;
     expect(card.className).toContain("overflow-hidden");
     const cardButton = card.querySelector("h2 button") as HTMLButtonElement;
-    expect(cardButton.className).toContain("break-all");
+    const cardTitle = cardButton.querySelector("span") ?? cardButton;
+    expect(cardTitle.className).toContain("break-all");
     expect(cardButton.textContent).toBe("tiktok.com/@trihuynh.dev2026/photo/7711062589299641621");
 
     const readerHeading = screen.getByRole("heading", {
@@ -497,5 +499,105 @@ describe("MobileNewsDrawer & NewsFeedClient mobile swipe UX", () => {
     const tagAside = screen.getByLabelText("Tag");
     expect(tagAside.className).toContain("border-t");
     expect(tagAside.className).not.toContain("@2xl:border-l");
+  });
+
+  it("swipes right-to-left on mobile reader to dismiss and advance, while left-to-right anywhere closes the drawer", async () => {
+    mockMobileViewport();
+
+    const first = makeItem({ id: "tinder-1", title: "Bài Tinder 1" });
+    const second = makeItem({ id: "tinder-2", title: "Bài Tinder 2" });
+    const counts = {
+      total: 2, queued: 0, processing: 0, ready: 2, partial: 0, failed: 0,
+      draft: 0, unread: 2, saved: 0, dismissed: 0, queue: 0, inbox: 2, done: 0,
+    };
+
+    const updateSpy = vi
+      .spyOn(newsService, "updateNewsItem")
+      .mockResolvedValue({ item: { ...first, reviewStatus: "dismissed", isSaved: false } });
+    vi.spyOn(newsService, "fetchNewsFeed").mockResolvedValue({
+      items: [second],
+      counts: { ...counts, total: 1, ready: 1, unread: 1, dismissed: 1, inbox: 1, done: 1 },
+      tags: [],
+      duplicateTitles: {},
+      hasMore: false,
+    });
+
+    render(
+      <NuqsTestingAdapter hasMemory>
+        <ToastProvider>
+          <NewsFeedClient
+            initialData={{ items: [first, second], counts, tags: [], duplicateTitles: {}, hasMore: false }}
+            initialParams={{ view: "inbox", sort: "latest" }}
+          />
+        </ToastProvider>
+      </NuqsTestingAdapter>
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: first.title }));
+    const dialog = screen.getByRole("dialog", { name: first.title });
+    vi.spyOn(dialog, "getBoundingClientRect").mockReturnValue({
+      width: 390,
+      height: 844,
+      top: 0,
+      left: 0,
+      bottom: 844,
+      right: 390,
+      x: 0,
+      y: 0,
+      toJSON: () => {},
+    });
+    const card = dialog.querySelector("article") as HTMLElement;
+    vi.spyOn(card, "getBoundingClientRect").mockReturnValue({
+      width: 390,
+      height: 844,
+      top: 0,
+      left: 0,
+      bottom: 844,
+      right: 390,
+      x: 0,
+      y: 0,
+      toJSON: () => {},
+    });
+
+    // Swipe right-to-left (dx < 0) tilts left and dismisses to next post
+    act(() => {
+      card.dispatchEvent(createTouchEvent("touchstart", 280, 300, card));
+      card.dispatchEvent(createTouchEvent("touchmove", 130, 306, card));
+    });
+    expect(card.style.transform).toContain("rotate(-");
+
+    act(() => {
+      card.dispatchEvent(createTouchEvent("touchend", 130, 306, card));
+    });
+
+    await waitFor(() => {
+      expect(updateSpy).toHaveBeenCalledWith("tinder-1", {
+        reviewStatus: "dismissed",
+        isSaved: false,
+      });
+    });
+
+    const nextDialog = await screen.findByRole("dialog", { name: second.title });
+    expect(nextDialog).toBeTruthy();
+
+    // Swiping left-to-right anywhere (x = 140 -> 320) closes the drawer without dismissing `second`
+    vi.spyOn(nextDialog, "getBoundingClientRect").mockReturnValue({
+      width: 390,
+      height: 844,
+      top: 0,
+      left: 0,
+      bottom: 844,
+      right: 390,
+      x: 0,
+      y: 0,
+      toJSON: () => {},
+    });
+    act(() => {
+      nextDialog.dispatchEvent(createTouchEvent("touchstart", 140, 300, nextDialog));
+      nextDialog.dispatchEvent(createTouchEvent("touchmove", 320, 304, nextDialog));
+      nextDialog.dispatchEvent(createTouchEvent("touchend", 320, 304, nextDialog));
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(updateSpy).toHaveBeenCalledTimes(1);
   });
 });

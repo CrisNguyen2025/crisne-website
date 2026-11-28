@@ -5,16 +5,32 @@ import type { RelatedLessonDto } from "@/lib/provenance/relations";
 import { lessonPath } from "@/lib/roadmap/paths";
 import { Skeleton } from "@/components/ui/skeleton";
 
+const MAX_SKELETON_ROWS = 4;
+
+const SKELETON_ROWS = [
+  { titleWidth: "w-56", metaWidth: "w-28" },
+  { titleWidth: "w-44", metaWidth: "w-24" },
+  { titleWidth: "w-52", metaWidth: "w-32" },
+  { titleWidth: "w-40", metaWidth: "w-20" },
+] as const;
+
 interface RelatedLessonsProps {
   relations: RelatedLessonDto[];
   isLoading?: boolean;
+  /** Related lesson edge count from SSR; skips the loading skeleton for lessons without links. */
+  expectedCount?: number;
 }
 
 export function RelatedLessons({
   relations,
   isLoading = false,
+  expectedCount = 0,
 }: RelatedLessonsProps) {
+  const skeletonCount = Math.min(Math.max(0, expectedCount), MAX_SKELETON_ROWS);
+
   if (isLoading && relations.length === 0) {
+    if (skeletonCount === 0) return null;
+
     return (
       <section
         aria-labelledby="related-lessons-heading"
@@ -27,15 +43,13 @@ export function RelatedLessons({
         >
           Bài học liên quan
         </h2>
-        <ul className="mt-3 space-y-2.5" aria-hidden="true">
-          <li className="flex items-center gap-2">
-            <Skeleton className="h-4 w-56" />
-            <Skeleton className="h-4 w-28" />
-          </li>
-          <li className="flex items-center gap-2">
-            <Skeleton className="h-4 w-44" />
-            <Skeleton className="h-4 w-24" />
-          </li>
+        <ul className="mt-3 space-y-1.5" aria-hidden="true">
+          {SKELETON_ROWS.slice(0, skeletonCount).map((row, index) => (
+            <li key={index} className="flex items-center gap-2 py-1">
+              <Skeleton className={`h-5 ${row.titleWidth}`} />
+              <Skeleton className={`h-4 ${row.metaWidth}`} />
+            </li>
+          ))}
         </ul>
       </section>
     );
@@ -46,7 +60,7 @@ export function RelatedLessons({
   return (
     <section
       aria-labelledby="related-lessons-heading"
-      className="mt-10 border-t border-border pt-5 motion-safe:animate-in motion-safe:fade-in animation-duration-150"
+      className="mt-10 border-t border-border pt-5 motion-safe:animate-in motion-safe:fade-in duration-150"
     >
       <h2
         id="related-lessons-heading"

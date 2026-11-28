@@ -122,7 +122,7 @@ describe("GlobalSearchPalette", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     mockUseCanWrite.mockReturnValue(false);
-    render(<GlobalSearchPalette />);
+    render(<GlobalSearchPalette enabled />);
     fireEvent.keyDown(window, { key: "k", metaKey: true });
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
@@ -130,8 +130,15 @@ describe("GlobalSearchPalette", () => {
     cleanup();
     mockUseCanWrite.mockReturnValue(true);
     mockPathname.mockReturnValue("/portfolio");
-    render(<GlobalSearchPalette />);
+    render(<GlobalSearchPalette enabled />);
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    cleanup();
+    mockPathname.mockReturnValue("/");
+    render(<GlobalSearchPalette />);
+    fireEvent.keyDown(window, { key: "k", metaKey: true });
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -146,7 +153,7 @@ describe("GlobalSearchPalette", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    render(<GlobalSearchPalette />);
+    render(<GlobalSearchPalette enabled />);
 
     fireEvent.keyDown(window, { key: "k", metaKey: true });
     await waitFor(() => expect(screen.getByRole("dialog")).toBeTruthy());
@@ -175,7 +182,7 @@ describe("GlobalSearchPalette", () => {
       vi.fn(async () => new Response(JSON.stringify(ZERO_QUERY_RESPONSE), { status: 200 }))
     );
 
-    render(<GlobalSearchPalette />);
+    render(<GlobalSearchPalette enabled />);
     act(() => openGlobalSearch());
 
     await waitFor(() => expect(screen.getByRole("dialog")).toBeTruthy());

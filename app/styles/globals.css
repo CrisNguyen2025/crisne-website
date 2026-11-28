@@ -73,6 +73,11 @@
   --color-steel-dark: #4a7a9b;
 }
 
+html {
+  /* Snapshot Fraunces before .roadmap-theme presets (e.g. Apple) override --font-display */
+  --font-news-brand: var(--font-display);
+}
+
 :root {
   --background: oklch(0.97 0.004 240);
   --foreground: oklch(0.2 0.015 240);
@@ -208,6 +213,99 @@ input[type="search"]::-webkit-search-cancel-button {
   mix-blend-mode: normal;
 }
 
+/* Directional GPU-composited route transitions (<PageViewTransition> + Link transitionTypes) */
+@keyframes nav-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes nav-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes nav-slide-out {
+  from {
+    translate: 0 0;
+  }
+  to {
+    translate: var(--nav-slide-offset, -24px) 0;
+  }
+}
+
+@keyframes nav-slide-in {
+  from {
+    translate: var(--nav-slide-offset, 28px) 0;
+  }
+  to {
+    translate: 0 0;
+  }
+}
+
+::view-transition-old(.nav-forward) {
+  --nav-slide-offset: -24px;
+  mix-blend-mode: normal;
+  animation:
+    170ms cubic-bezier(0.32, 0.72, 0, 1) both nav-fade-out,
+    220ms cubic-bezier(0.32, 0.72, 0, 1) both nav-slide-out;
+}
+
+::view-transition-new(.nav-forward) {
+  --nav-slide-offset: 28px;
+  mix-blend-mode: normal;
+  animation:
+    220ms cubic-bezier(0.22, 1, 0.36, 1) both nav-fade-in,
+    240ms cubic-bezier(0.22, 1, 0.36, 1) both nav-slide-in;
+}
+
+::view-transition-old(.nav-back) {
+  --nav-slide-offset: 28px;
+  mix-blend-mode: normal;
+  animation:
+    170ms cubic-bezier(0.32, 0.72, 0, 1) both nav-fade-out,
+    220ms cubic-bezier(0.32, 0.72, 0, 1) both nav-slide-out;
+}
+
+::view-transition-new(.nav-back) {
+  --nav-slide-offset: -24px;
+  mix-blend-mode: normal;
+  animation:
+    220ms cubic-bezier(0.22, 1, 0.36, 1) both nav-fade-in,
+    240ms cubic-bezier(0.22, 1, 0.36, 1) both nav-slide-in;
+}
+
+/* Keep the top progress bar pinned cleanly above route transitions */
+.route-top-loader {
+  view-transition-name: route-top-loader;
+}
+
+::view-transition-group(route-top-loader) {
+  z-index: 9999;
+  animation: none;
+}
+
+::view-transition-old(route-top-loader),
+::view-transition-new(route-top-loader) {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(*),
+  ::view-transition-new(*),
+  ::view-transition-group(*) {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+  }
+}
+
 /* Khi đổi theme sáng/tối: không animate màu của từng element để tránh nháy */
 .theme-switching,
 .theme-switching *,
@@ -300,7 +398,25 @@ input[type="search"]::-webkit-search-cancel-button {
 
 .post-content-view,
 .post-content-view.prose {
+  overflow-x: visible;
+}
+
+.post-content-view :is(a, code:not(.block)) {
+  overflow-wrap: anywhere;
+}
+
+.editorial-table-scroll {
+  width: 100%;
+  max-width: 100%;
   overflow-x: auto;
+  margin: 0.75rem 0;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--card);
+}
+
+.editorial-table-scroll > table {
+  margin: 0 !important;
 }
 
 /*
@@ -535,12 +651,80 @@ input[type="search"]::-webkit-search-cancel-button {
   will-change: transform, opacity;
 }
 
+@keyframes tiktok-save-burst {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.35) rotate(-8deg);
+  }
+  28% {
+    opacity: 1;
+    transform: translate(-50%, -54%) scale(1.18) rotate(3deg);
+  }
+  50% {
+    opacity: 1;
+    transform: translate(-50%, -58%) scale(0.95) rotate(0deg);
+  }
+  74% {
+    opacity: 1;
+    transform: translate(-50%, -62%) scale(1.03) rotate(0deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -84%) scale(1.08);
+  }
+}
+
+@keyframes tiktok-save-ring {
+  0% {
+    opacity: 0.65;
+    transform: translate(-50%, -50%) scale(0.45);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.85);
+  }
+}
+
+@keyframes save-icon-pop {
+  0% {
+    transform: scale(0.7);
+  }
+  50% {
+    transform: scale(1.24);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.animate-tiktok-save-burst {
+  animation: tiktok-save-burst 760ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.animate-tiktok-save-ring {
+  animation: tiktok-save-ring 540ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.animate-save-icon-pop {
+  animation: save-icon-pop 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-pulsating-dot {
     animation-duration: 2s;
   }
   .animate-dot-wave {
     animation-duration: 1.8s;
+  }
+  .animate-tiktok-save-burst,
+  .animate-tiktok-save-ring {
+    animation-duration: 280ms;
+  }
+  .animate-save-icon-pop {
+    animation-duration: 1ms;
   }
 }
 

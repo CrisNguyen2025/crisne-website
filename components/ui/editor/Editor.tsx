@@ -217,7 +217,7 @@ export default function Editor({
 
           <div
             className={cn(
-              'editor-canvas relative w-full overflow-auto',
+              'editor-canvas relative w-full min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain',
               isFullscreen || fillHeight ? 'flex-1 max-h-none' : 'max-h-[520px]',
               className,
             )}

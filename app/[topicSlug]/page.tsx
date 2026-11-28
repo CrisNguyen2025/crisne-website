@@ -3,6 +3,7 @@ import { notFound, permanentRedirect } from 'next/navigation';
 import { resolveTopicGlobal } from '@/lib/roadmap/resolveRoadmap';
 import { getTopicPageData } from '@/lib/roadmap/queries';
 import { TopicEditorialPage } from '@/components/roadmap/TopicEditorialPage';
+import { PageViewTransition } from '@/components/ui/page-view-transition';
 import { lessonPath, topicPath } from '@/lib/roadmap/paths';
 
 const SITE_URL = 'https://crisne.blog';
@@ -104,12 +105,14 @@ export default async function TopicPage({ params, searchParams }: TopicPageProps
         suppressHydrationWarning
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
-      <TopicEditorialPage
-        topic={data.topic}
-        initialItems={data.items}
-        initialSections={data.sections}
-        initialSelectedSection={matchedSection ?? 'all'}
-      />
+      <PageViewTransition>
+        <TopicEditorialPage
+          topic={data.topic}
+          initialItems={data.items}
+          initialSections={data.sections}
+          initialSelectedSection={matchedSection ?? 'all'}
+        />
+      </PageViewTransition>
     </>
   );
 }

@@ -912,6 +912,7 @@ export function OwnerMemorySheet({
     <AbotDialog
       label="Bộ nhớ Abot"
       size="lg"
+      variant="sheet"
       zIndex={zIndex}
       onClose={onClose}
       panelClassName="min-h-[20rem] sm:min-h-[26rem]"

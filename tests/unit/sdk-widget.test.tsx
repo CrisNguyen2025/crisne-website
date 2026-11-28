@@ -51,7 +51,7 @@ describe("RoadmapChatbotWidget", () => {
       expect(screen.getByText("Mã hội thoại")).toBeTruthy();
     });
 
-    it("opens more options items as centered dialogs sized per option and keeps Abot panel open on modal interactions", async () => {
+    it("opens more options items as bottom sheets sized per option and keeps Abot panel open on modal interactions", async () => {
       vi.stubGlobal(
         "fetch",
         vi.fn(async (input: RequestInfo | URL) => {
@@ -91,17 +91,18 @@ describe("RoadmapChatbotWidget", () => {
 
       openWidget(true);
 
-      // 1. Context -> compact centered dialog ("sm")
+      // 1. Context -> compact Bottom Sheet ("sm")
       await openMenu();
       fireEvent.click(screen.getByRole("button", { name: "Context" }));
       const contextDialog = screen.getByRole("dialog", { name: "Context" });
-      expect(contextDialog.parentElement?.className).toContain("items-center");
+      expect(contextDialog.parentElement?.className).toContain("items-end");
       expect(contextDialog.parentElement?.className).toContain("justify-center");
-      expect(contextDialog.className).toContain("rounded-2xl");
-      expect(contextDialog.className).not.toContain("rounded-t-2xl");
+      expect(contextDialog.className).toContain("rounded-t-2xl");
+      expect(contextDialog.className).toContain("rounded-b-none");
       expect(contextDialog.className).toContain("lg:max-w-[32rem]");
+      expect(contextDialog.querySelector("[data-abot-sheet-handle]")).toBeTruthy();
 
-      // Clicking inside or on modal backdrop closes only the dialog, keeping Abot open
+      // Clicking inside or on modal backdrop closes only the sheet, keeping Abot open
       fireEvent.mouseDown(contextDialog);
       expect(screen.getByRole("button", { name: "Đóng Abot" })).toBeTruthy();
       fireEvent.mouseDown(contextDialog.parentElement!);
@@ -109,24 +110,39 @@ describe("RoadmapChatbotWidget", () => {
       await waitFor(() => expect(screen.queryByRole("dialog", { name: "Context" })).toBeNull());
       expect(screen.getByRole("button", { name: "Đóng Abot" })).toBeTruthy();
 
-      // 2. Lịch sử chat -> medium centered dialog ("md")
+      // 2. Lịch sử chat -> medium Bottom Sheet ("md")
       await openMenu();
       fireEvent.click(screen.getByRole("button", { name: "Lịch sử chat" }));
       const historyDialog = screen.getByRole("dialog", { name: "Lịch sử chat" });
-      expect(historyDialog.className).toContain("rounded-2xl");
+      expect(historyDialog.parentElement?.className).toContain("items-end");
+      expect(historyDialog.className).toContain("rounded-t-2xl");
       expect(historyDialog.className).toContain("lg:max-w-[38rem]");
+      expect(historyDialog.querySelector("[data-abot-sheet-handle]")).toBeTruthy();
       fireEvent.keyDown(document, { key: "Escape" });
       await waitFor(() => expect(screen.queryByRole("dialog", { name: "Lịch sử chat" })).toBeNull());
       expect(screen.getByRole("button", { name: "Đóng Abot" })).toBeTruthy();
 
-      // 3. Bộ nhớ -> large centered dialog ("lg")
+      // 3. Bộ nhớ -> large Bottom Sheet ("lg")
       await openMenu();
       fireEvent.click(screen.getByRole("button", { name: /Bộ nhớ/ }));
       const memoryDialog = screen.getByRole("dialog", { name: "Bộ nhớ Abot" });
-      expect(memoryDialog.className).toContain("rounded-2xl");
+      expect(memoryDialog.parentElement?.className).toContain("items-end");
+      expect(memoryDialog.className).toContain("rounded-t-2xl");
       expect(memoryDialog.className).toContain("lg:max-w-[46rem]");
+      expect(memoryDialog.querySelector("[data-abot-sheet-handle]")).toBeTruthy();
       fireEvent.click(screen.getByRole("button", { name: "Đóng bảng bộ nhớ" }));
       await waitFor(() => expect(screen.queryByRole("dialog", { name: "Bộ nhớ Abot" })).toBeNull());
+      expect(screen.getByRole("button", { name: "Đóng Abot" })).toBeTruthy();
+
+      // Swiping down >= 88px on the Bottom Sheet dismisses it smoothly
+      await openMenu();
+      fireEvent.click(screen.getByRole("button", { name: "Context" }));
+      const dragSheet = screen.getByRole("dialog", { name: "Context" });
+      const sheetHeader = dragSheet.children[1] as HTMLElement;
+      fireEvent.touchStart(sheetHeader, { touches: [{ clientX: 0, clientY: 100 }] });
+      fireEvent.touchMove(sheetHeader, { touches: [{ clientX: 0, clientY: 220 }] });
+      fireEvent.touchEnd(sheetHeader);
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "Context" })).toBeNull());
       expect(screen.getByRole("button", { name: "Đóng Abot" })).toBeTruthy();
     });
 

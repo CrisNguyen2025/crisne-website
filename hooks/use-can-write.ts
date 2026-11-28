@@ -33,12 +33,20 @@ function resolveCanWrite(): Promise<boolean> {
 
 /**
  * Whether this reader may change roadmap data. Only hides write controls: every write is still
- * checked on the server. Starts false (fail closed); cached in-memory across navigations.
+ * checked on the server. Starts false (fail closed) unless server passes `initialCanWrite`;
+ * cached in client memory across SPA navigations.
  */
-export function useCanWrite(): boolean {
-  const [canWrite, setCanWrite] = useState<boolean>(() => cachedCanWrite ?? false);
+export function useCanWrite(initialCanWrite?: boolean): boolean {
+  const [canWrite, setCanWrite] = useState<boolean>(
+    () => cachedCanWrite ?? initialCanWrite ?? false
+  );
 
   useEffect(() => {
+    // Only seed client-side module cache inside useEffect so SSR never leaks state across requests
+    if (initialCanWrite !== undefined && cachedCanWrite === null) {
+      cachedCanWrite = initialCanWrite;
+      return;
+    }
     if (cachedCanWrite !== null) {
       return;
     }
@@ -51,7 +59,7 @@ export function useCanWrite(): boolean {
     return () => {
       active = false;
     };
-  }, []);
+  }, [initialCanWrite]);
 
   return canWrite;
 }
