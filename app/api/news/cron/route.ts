@@ -2,6 +2,7 @@ import { timingSafeEqual } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { requireWriteAccess } from "@/lib/auth/write-access";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { purgeExpiredDismissedNewsItems } from "@/lib/news/purge";
 import { syncNewsSourcesCron } from "@/lib/news/rss-fetcher";
 import { CronSyncRequestSchema } from "@/lib/news/schemas";
 
@@ -76,6 +77,14 @@ async function handleCronSync(
       // The daily Vercel Cron honours each source's fetchIntervalDays; "Quét tất cả ngay" from the UI pulls everything
       onlyDue: isScheduled,
     });
+    if (isScheduled && !parsed.data.sourceId) {
+      try {
+        const purgeRes = await purgeExpiredDismissedNewsItems();
+        summary.purgedDismissed = purgeRes.purgedCount;
+      } catch (purgeError) {
+        console.error(`[API ${method} /api/news/cron] Purge error:`, purgeError);
+      }
+    }
     return NextResponse.json(summary, {
       headers: { "Cache-Control": "no-store, max-age=0" },
     });

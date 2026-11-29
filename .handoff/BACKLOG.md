@@ -4,6 +4,8 @@ Chỉ mục việc đang mở. Mỗi dòng trỏ tới nơi chứa chi tiết, k
 
 ## Abot & Knowledge Acquisition
 
+- Vòng đời News Inbox → Process Tuần (`Flow 2+`) → `Lưu trữ (savedArchived)` & Auto-Purge 14 ngày (`Đã bỏ qua`): đã lưu toàn bộ code (5 batch, gồm `Abot gợi ý nhóm` Topic-first + tạo Topic inline + validation tiếng Việt), schema DDL/indexes/tombstone, test tự động, sync `cris-code-intel` và migration Turso (`yarn db:news-process --apply`) trên nhánh **`feat/news-weekly-process`** (chưa merge/push `main`, 2026-11-29). Cần cover tiếp: test browser live luồng `New Group` + tạo Topic inline, chạy full Python `pytest`/evals, deploy `roadmap-rag-assistant` (`/internal/suggest-news-groups`) trước/cùng Next.js, và chạy manual test `N17–N21` trong `tests/manual/news-inbox.md`: `.handoff/PLAN-news-weekly-process.md`.
+
 - Nút `+ Add Context` góc trái Abot (`Actions` Slash kèm `/quiz` suggest `Topic` + kết nối 1 `Gmail Connector` với Agent + cột `ThreadMessage.contextJson`): code, schema, test tự động UI/route/Python và sync map đã hoàn tất (2026-11-27). Còn bước Owner review dry-run rồi chạy `yarn db:abot-context-connector --apply` lên Turso, thêm `CONNECTOR_ENCRYPTION_KEY` + Redirect URI `/api/v1/connectors/gmail/callback` trên Vercel/GCP, và chạy manual test thật `AC-4` trong `tests/manual/abot-add-context.md`: `.handoff/PLAN-abot-add-context.md`, `docs/adr/0021-abot-add-context-slash-actions-and-gmail-connector.md`.
 
 - Rovo Owner Memory (`ADR-0020`): code, schema, evals và test tự động đã hoàn tất (2026-11-26). Còn bước Owner review dry-run rồi chạy `yarn db:rovo-owner-memory --apply` lên Turso và chạy manual test `M14–M17` trong `tests/manual/owner-memory.md`: `docs/adr/0020-rovo-owner-memory-and-observations.md`.

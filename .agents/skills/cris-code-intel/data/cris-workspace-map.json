@@ -296,17 +296,22 @@
         "app/(news)/news/sources/page.tsx",
         "components/news/NewsFeedClient.tsx",
         "components/news/NewsCard.tsx",
+        "components/news/NewsCompactCard.tsx",
         "components/news/NewsReaderPanel.tsx",
         "components/news/NewsDecisionBar.tsx",
         "components/news/QuickPasteDialog.tsx",
         "components/news/SourcesManagerSheet.tsx",
         "components/news/PwaServiceWorkerRegistrar.tsx",
+        "components/news/ProcessNewsSheet.tsx",
+        "components/news/LessonIntegrationFields.tsx",
         "logic/news/newsService.ts",
         "lib/news/paths.ts",
         "lib/news/slug.ts",
         "lib/news/schemas.ts",
         "lib/news/content-type.ts",
         "lib/news/queries.ts",
+        "lib/news/purge.ts",
+        "lib/news/purge-constants.ts",
         "lib/news/sources.ts",
         "lib/news/feed-discovery.ts",
         "lib/news/rss-fetcher.ts",
@@ -326,6 +331,9 @@
         "app/api/news/cron/route.ts",
         "app/api/news/jobs/claim/route.ts",
         "app/api/news/jobs/[id]/complete/route.ts",
+        "app/api/news/process-batch/route.ts",
+        "app/api/news/archive/route.ts",
+        "app/api/news/match-batch/route.ts",
         "news-ingest-worker/news_worker/server.py",
         "news-ingest-worker/news_worker/processor.py",
         "news-ingest-worker/news_worker/extractors/pipeline.py",
@@ -336,12 +344,15 @@
         "public/sw.js",
         "components/news/AddToLessonSheet.tsx",
         "app/api/news/[id]/integrate/route.ts",
-        "lib/provenance/markers.ts"
+        "lib/provenance/markers.ts",
+        "lib/provenance/integrate.ts",
+        "lib/provenance/match-lessons.ts"
       ],
       "dataModels": [
         "NewsItem",
         "NewsSource",
-        "IngestJob"
+        "IngestJob",
+        "NewsDismissedTombstone"
       ]
     }
   ],
@@ -650,7 +661,7 @@
       "method": "GET",
       "authRequirement": "owner_only",
       "domainId": "private-news",
-      "summary": "Trang đọc tin private (/news, noindex; /feed-ingestion redirect 308 sang) bố cục 2 cột danh sách + NewsReaderPanel, 3 tab (Chờ xử lý / Đã xử lý / Tất cả), bộ lọc nuqs và modal dán URL",
+      "summary": "Trang đọc tin private (/news, noindex; /feed-ingestion redirect 308 sang) bố cục 2 cột danh sách + NewsReaderPanel, 5 view (Chờ xử lý / Đã lưu / Lưu trữ (savedArchived) / Đã bỏ qua / Tất cả), bottom bar mobile 50/50, Process tuần Flow 2+, bộ lọc nuqs và modal dán URL",
       "handler": "app/(news)/news/page.tsx#FeedIngestionPage",
       "triggersFlow": "FLOW_NEWS_FEED_BROWSE_AND_STATE"
     },
@@ -699,13 +710,46 @@
       "triggersFlow": "FLOW_NEWS_ADD_TO_LESSON"
     },
     {
+      "id": "EP_API_NEWS_PROCESS_BATCH",
+      "type": "api_route",
+      "path": "/api/news/process-batch",
+      "method": "POST",
+      "authRequirement": "owner_only",
+      "domainId": "private-news",
+      "summary": "Tổng hợp hàng loạt nhiều NewsItem đã lưu vào 1 Lesson mới hoặc có sẵn kèm Provenance, KnowledgeRelation và nén sang savedArchived",
+      "handler": "app/api/news/process-batch/route.ts#POST",
+      "triggersFlow": "FLOW_NEWS_ADD_TO_LESSON"
+    },
+    {
+      "id": "EP_API_NEWS_ARCHIVE",
+      "type": "api_route",
+      "path": "/api/news/archive",
+      "method": "POST",
+      "authRequirement": "owner_only",
+      "domainId": "private-news",
+      "summary": "Nén hàng loạt các bài tham khảo đã lưu thành bản Compact đưa sang savedArchived (Archive-only, không tạo Lesson hay relates)",
+      "handler": "app/api/news/archive/route.ts#POST",
+      "triggersFlow": "FLOW_NEWS_FEED_BROWSE_AND_STATE"
+    },
+    {
+      "id": "EP_API_NEWS_MATCH_BATCH",
+      "type": "api_route",
+      "path": "/api/news/match-batch",
+      "method": "POST",
+      "authRequirement": "owner_only",
+      "domainId": "private-news",
+      "summary": "Gọi Abot Linking Advisor theo batch (concurrency cap) gợi ý gom nhóm Topic/Lesson/relates cho các NewsItem trong Process tuần",
+      "handler": "app/api/news/match-batch/route.ts#POST",
+      "triggersFlow": "FLOW_ABOT_LINKING_AND_PROVENANCE"
+    },
+    {
       "id": "EP_API_NEWS_ITEM_PATCH",
       "type": "api_route",
       "path": "/api/news/[id]",
       "method": "PATCH",
       "authRequirement": "owner_only",
       "domainId": "private-news",
-      "summary": "Cập nhật readState, isSaved, reviewStatus, tags hoặc personalNote của NewsItem",
+      "summary": "Cập nhật readState, isSaved, isArchived, compactSummary, reviewStatus, tags hoặc personalNote và quản lý mốc dismissedAt/archivedAt của NewsItem",
       "handler": "app/api/news/[id]/route.ts#PATCH",
       "triggersFlow": "FLOW_NEWS_FEED_BROWSE_AND_STATE"
     },
@@ -1723,10 +1767,10 @@
     },
     {
       "id": "FLOW_NEWS_FEED_BROWSE_AND_STATE",
-      "name": "Lọc feed, đọc tóm tắt và cập nhật trạng thái NewsItem",
+      "name": "Lọc feed, đọc tóm tắt, cập nhật trạng thái và Lưu trữ Compact NewsItem",
       "domainId": "private-news",
       "actor": "Owner",
-      "trigger": "Owner mở /news (tab Chờ xử lý / Đã xử lý / Tất cả), bấm dòng NewsCard mở NewsReaderPanel, quyết định Bỏ qua trên NewsDecisionBar hoặc Xoá hẳn",
+      "trigger": "Owner mở /news (5 view: Chờ xử lý / Đã lưu / Lưu trữ / Đã bỏ qua / Tất cả), đọc ở NewsReaderPanel, quyết định [Lưu / Đã lưu / Đưa lại Đã lưu] + [Xoá] 50/50 ở NewsDecisionBar hoặc nén Archive-only qua ProcessNewsSheet",
       "preconditions": [
         "Quyền Owner qua Google OAuth session hoặc DEV_OWNER_BYPASS"
       ],
@@ -1735,33 +1779,34 @@
           "order": 1,
           "layer": "Presentation_UI",
           "component": "components/news/NewsFeedClient.tsx",
-          "action": "Đồng bộ bộ lọc view/origin/contentType/readState/tag/q/sort qua nuqs, hỗ trợ Tải thêm và Đọc hết, bỏ response của bộ lọc cũ; từ 1280px danh sách và NewsReaderPanel nằm cạnh nhau; Lưu/Bỏ qua xong tự sang bài kế (S/J/K)",
+          "action": "Đồng bộ bộ lọc view/origin/contentType/readState/tag/q/sort qua nuqs, render NewsCompactCard cho savedArchived; NewsReaderPanel bỏ Đưa vào Lesson/Xoá ở toolbar trên; NewsDecisionBar 50/50 mobile ([Lưu / Đã lưu / Đưa lại Đã lưu] + [Xoá] 2 nhịp); ở Đã lưu mở ProcessNewsSheet nén nhanh (Archive-only) sang Lưu trữ",
           "callsNext": "logic/news/newsService.ts#updateNewsItem",
-          "dataPassed": "{ readState, isSaved, reviewStatus, tags, personalNote }"
+          "dataPassed": "{ readState, isSaved, isArchived, compactSummary, reviewStatus, tags, personalNote }"
         },
         {
           "order": 2,
           "layer": "Routing_Gateway",
           "component": "app/api/news/[id]/route.ts",
           "functionOrMethod": "PATCH",
-          "action": "Kiểm tra requireWriteAccess, validate payload bằng UpdateNewsItemSchema (hoặc DELETE xoá hẳn)",
+          "action": "Kiểm tra requireWriteAccess, validate payload bằng UpdateNewsItemSchema (hoặc DELETE xoá hẳn / POST /api/news/archive nén Archive-only)",
           "callsNext": "lib/news/queries.ts#updateNewsItem",
-          "dataPassed": "Validated UpdateNewsItemRequest"
+          "dataPassed": "Validated UpdateNewsItemRequest | ArchiveNewsBatchRequest"
         },
         {
           "order": 3,
           "layer": "Persistence",
           "component": "lib/news/queries.ts",
           "functionOrMethod": "updateNewsItem",
-          "action": "Cập nhật trạng thái đọc, lưu, duyệt draft/dismissed, tags hoặc personalNote trong Turso",
+          "action": "Cập nhật trạng thái đọc, lưu, archivedAt/compactSummary (tách saved vs savedArchived), dismissedAt (tự xoá sau 14 ngày nếu không Lưu lên Saved), tags hoặc personalNote trong Turso",
           "callsNext": null,
-          "dataPassed": "Serialized NewsItemDto"
+          "dataPassed": "Serialized NewsItemDto (kèm linkedLessons khi view='savedArchived')"
         }
       ],
       "invariants": [
-        "Bài dismissed rời khỏi tab Chờ xử lý nhưng xem lại được ở Đã bỏ qua / Tất cả và giữ canonicalUrl để dedupe; chỉ DELETE mới xoá hẳn",
-        "Đọc tin mới 3s hoặc mở link gốc của bài chưa dismissed tự động chuyển readState sang read",
-        "Tag filter gợi ý tính theo view/origin đang chọn để không hiện tag rỗng"
+        "saved gồm isSaved=true && reviewStatus!='dismissed' && archivedAt=null; savedArchived gồm isSaved=true && reviewStatus!='dismissed' && archivedAt!=null",
+        "Bài dismissed lưu dismissedAt, bấm Lưu chuyển thẳng sang Đã lưu (published, isSaved=true, dismissedAt=null); không còn nút Đưa lại Chờ xử lý",
+        "Bài dismissed quá 14 ngày được cron auto-purge xoá hẳn kèm NewsDismissedTombstone 90 ngày; Archive-only chỉ lưu compactSummary + tags + canonicalUrl, không tạo KnowledgeRelation giả",
+        "Đọc tin mới 3s hoặc mở link gốc của bài chưa dismissed tự động chuyển readState sang read; Tag filter gợi ý tính theo view/origin đang chọn"
       ],
       "failureModes": [
         "Payload rỗng hoặc sai schema (400 Validation failed)",
@@ -1773,40 +1818,40 @@
     },
     {
       "id": "FLOW_NEWS_ADD_TO_LESSON",
-      "name": "Đưa ý của NewsItem vào Lesson kèm Provenance, xem nguồn trên trang Lesson",
+      "name": "Tổng hợp NewsItem vào Lesson (batch hoặc đơn lẻ) kèm Provenance và Lưu trữ Compact",
       "domainId": "private-news",
       "actor": "Owner",
-      "trigger": "Owner bấm 'Đưa vào Lesson' trong NewsReaderPanel ở /news (chỉ với bài ready, chưa dismissed)",
+      "trigger": "Owner mở 'Process tuần' (ProcessNewsSheet) từ Đã lưu ở /news hoặc dùng AddToLessonSheet",
       "preconditions": [
         "Quyền Owner qua Google OAuth session, admin key hoặc DEV_OWNER_BYPASS",
-        "NewsItem ingestStatus='ready' và reviewStatus khác 'dismissed'"
+        "Các NewsItem được chọn đưa vào Lesson có ingestStatus='ready' và reviewStatus khác 'dismissed'"
       ],
       "steps": [
         {
           "order": 1,
           "layer": "Presentation_UI",
-          "component": "components/news/AddToLessonSheet.tsx",
-          "action": "Chọn và sửa takeaways (tối đa 10), chọn Tạo bài mới (Topic, Section, tiêu đề, Lesson Status mặc định target) hoặc Nối vào bài có sẵn, xem trước rồi lưu",
-          "callsNext": "logic/news/newsService.ts#addNewsItemToLesson",
-          "dataPassed": "IntegrateRequest { mode, statements[{ text, excerpt, authorType }] }"
+          "component": "components/news/ProcessNewsSheet.tsx",
+          "action": "Bước 1 chọn bài Đã lưu (tuỳ chọn 'Abot gợi ý nhóm' gọi /api/news/match-batch hoặc xoá nhanh); Bước 2 chọn Tạo/Nối Lesson, sửa các ý Provenance (tối đa 30/batch), gắn relates giữa Lesson và sửa bản nén Compact 2-3 dòng",
+          "callsNext": "logic/news/newsService.ts#processNewsBatch",
+          "dataPassed": "ProcessBatchRequest { mode, sources[], relatedLessonIds[] }"
         },
         {
           "order": 2,
           "layer": "Routing_Gateway",
-          "component": "app/api/news/[id]/integrate/route.ts",
+          "component": "app/api/news/process-batch/route.ts",
           "functionOrMethod": "POST",
-          "action": "requireWriteAccess, validate IntegrateRequestSchema, kiểm NewsItem ready/không dismissed, sinh claimRefKey và HTML có marker",
+          "action": "requireWriteAccess, validate ProcessBatchRequestSchema (hỗ trợ cả route đơn lẻ /api/news/[id]/integrate), kiểm ready/không dismissed, sinh claimRefKey + HTML marker dùng chung lib/provenance/integrate.ts",
           "callsNext": "lib/roadmap/create-lesson.ts#createLesson",
-          "dataPassed": "Statements đã gắn claimRefKey"
+          "dataPassed": "Sources & Statements đã gắn claimRefKey"
         },
         {
           "order": 3,
           "layer": "Persistence",
           "component": "lib/roadmap/create-lesson.ts",
           "functionOrMethod": "createLesson",
-          "action": "Trong một transaction: tạo Lesson (chặn trùng title, slug toàn cục) hoặc nối HTML vào Lesson có sẵn, rồi ghi KnowledgeProvenance",
+          "action": "Trong transaction tạo/nối Lesson + ghi KnowledgeProvenance, gắn KnowledgeRelation đối xứng (relatedLessonIds), rồi đóng dấu archivedAt + compactSummary cho từng NewsItem nguồn và gọi notifyRoadmapChanged()",
           "callsNext": "lib/roadmap/rag-reindex.ts#notifyRoadmapChanged",
-          "dataPassed": "{ lesson, provenanceCount }"
+          "dataPassed": "{ lesson, provenanceCount, archivedCount }"
         },
         {
           "order": 4,
@@ -1861,7 +1906,7 @@
           "layer": "Routing_Gateway",
           "component": "app/api/news/cron/route.ts",
           "functionOrMethod": "POST",
-          "action": "Kiểm tra CRON_SECRET (rate-limit khi sai) hoặc requireWriteAccess, validate bằng CronSyncRequestSchema",
+          "action": "GET/POST kiểm tra CRON_SECRET (rate-limit khi sai) hoặc requireWriteAccess, validate bằng CronSyncRequestSchema; khi scheduled sync chạy đồng thời purgeExpiredDismissedNewsItems (> 14 ngày + tombstone 90 ngày)",
           "callsNext": "lib/news/rss-fetcher.ts#syncNewsSourcesCron",
           "dataPassed": "{ sourceId, maxItemsPerSource }"
         },
@@ -1877,7 +1922,8 @@
       ],
       "invariants": [
         "Bài mới từ cron luôn có reviewStatus='draft'",
-        "Bài đã có canonicalUrl (kể cả đã dismissed) không bị kéo lại",
+        "Bài đã có canonicalUrl hoặc đang có NewsDismissedTombstone còn hạn không bị cron kéo lại (manual/share re-add tự xoá tombstone)",
+        "Cron purge bài dismissed quá 14 ngày vẫn giữ an toàn KnowledgeProvenance nhờ onDelete: SetNull",
         "Lỗi ở một feed RSS chỉ ghi vào NewsSource.lastError, không làm gãy các nguồn khác"
       ],
       "failureModes": [
@@ -2080,7 +2126,7 @@
       "name": "Gợi ý liên kết Lesson (relates) và Abot truy ngược Provenance nguồn ngoài (Phase 3)",
       "domainId": "roadmap-assistant-abot",
       "actor": "Owner",
-      "trigger": "Owner bấm 'Gợi ý từ Abot' trong AddToLessonSheet hoặc hỏi Abot về bài học có Provenance",
+      "trigger": "Owner bấm 'Abot gợi ý nhóm' trong ProcessNewsSheet (hoặc 'Gợi ý từ Abot' trong AddToLessonSheet), hay hỏi Abot về bài học có Provenance",
       "preconditions": [
         "Actor là Owner (requireWriteAccess / is_owner())",
         "Service Abot và RAG_INTERNAL_KEY / ADMIN_API_KEY đã cấu hình"
@@ -2089,10 +2135,10 @@
         {
           "order": 1,
           "layer": "Presentation_UI",
-          "component": "components/news/AddToLessonSheet.tsx",
-          "action": "Owner bấm 'Gợi ý từ Abot' để đối chiếu NewsItem với kho Lesson trước khi lưu",
-          "callsNext": "logic/news/newsService.ts#matchNewsItemLessons",
-          "dataPassed": "newsItemId"
+          "component": "components/news/ProcessNewsSheet.tsx",
+          "action": "Owner bấm 'Abot gợi ý nhóm' ở Bước 1 Process tuần (hoặc trong AddToLessonSheet) để đối chiếu batch/single NewsItem với kho Lesson",
+          "callsNext": "logic/news/newsService.ts#matchNewsBatchLessons",
+          "dataPassed": "newsItemIds[] | newsItemId"
         },
         {
           "order": 2,
@@ -2579,6 +2625,9 @@
         "personalNote",
         "ingestStatus",
         "reviewStatus",
+        "dismissedAt",
+        "archivedAt",
+        "compactSummary",
         "readState",
         "isSaved",
         "isPublic",
@@ -2600,9 +2649,27 @@
       "invariants": [
         "canonicalUrl là duy nhất để dedupe ở mức URL",
         "Chỉ bài origin='cron' vào draft; share và manual vào published",
+        "dismissedAt đánh dấu lúc reviewStatus='dismissed' (cron xoá sau 14 ngày); archivedAt + compactSummary tách Đã lưu sang Lưu trữ (savedArchived)",
         "slug duy nhất toàn cục, cấp một lần từ tiêu đề (fallback domain/'news') khi complete và giữ nguyên qua reingest (chưa có route dùng slug sau ADR-0019)",
         "isPublic/publicAt còn trong schema nhưng app không đọc hay ghi (ADR-0019); giữ để không phải migration",
         "extractedAt do Next.js đóng dấu khi job complete ready/partial"
+      ]
+    },
+    {
+      "id": "MODEL_NEWS_DISMISSED_TOMBSTONE",
+      "name": "NewsDismissedTombstone",
+      "source": "prisma",
+      "table": "NewsDismissedTombstone",
+      "domainId": "private-news",
+      "fields": [
+        "canonicalUrl",
+        "sourceId",
+        "expiresAt",
+        "createdAt"
+      ],
+      "relations": [],
+      "invariants": [
+        "Lưu canonicalUrl đã auto-purge để cron RSS không nạp lại trong 90 ngày; manual/share tự xoá tombstone khi re-add"
       ]
     },
     {

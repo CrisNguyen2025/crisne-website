@@ -60,6 +60,10 @@ const SAMPLE_RSS_XML = `<?xml version="1.0" encoding="UTF-8"?>
 </rss>`;
 
 async function cleanNewsTables() {
+  await prisma.knowledgeProvenance.deleteMany();
+  await prisma.roadmapItem.deleteMany();
+  await prisma.roadmap.deleteMany();
+  await prisma.newsDismissedTombstone.deleteMany();
   await prisma.newsSourceScan.deleteMany();
   await prisma.ingestJob.deleteMany();
   await prisma.newsItem.deleteMany();
@@ -477,5 +481,87 @@ describe("news sources CRUD & cron RSS sync routes", () => {
     const updated = (await patchRes.json()).source;
     expect(updated.feedUrl).toBe("https://atom-blog.dev/atom.xml");
     expect(updated.domain).toBe("atom-blog.dev");
+  });
+
+  it("purges dismissed items older than 14 days during scheduled cron, preserves provenance, and blocks RSS re-ingest", async () => {
+    vi.stubEnv("CRON_SECRET", "super-cron-secret");
+    const sourceRes = await sourcesPost(
+      jsonRequest("http://localhost/api/news/sources", "POST", {
+        name: "Custom Eng Blog",
+        feedUrl: "https://custom-eng.blog/feed.xml",
+      })
+    );
+    const source = (await sourceRes.json()).source;
+
+    const now = Date.now();
+    const oldDismissedAt = new Date(now - 15 * 86_400_000);
+    const recentDismissedAt = new Date(now - 5 * 86_400_000);
+
+    const roadmap = await prisma.roadmap.create({ data: { slug: "sec", title: "Security" } });
+    const lesson = await prisma.roadmapItem.create({
+      data: { roadmapId: roadmap.id, slug: "sec-1", title: "Sec 1", status: "target" },
+    });
+
+    const expiredCron = await prisma.newsItem.create({
+      data: {
+        sourceUrl: "https://custom-eng.blog/posts/post-1",
+        canonicalUrl: "https://custom-eng.blog/posts/post-1",
+        domain: "custom-eng.blog",
+        platform: "article",
+        origin: "cron",
+        sourceId: source.id,
+        title: "Old dismissed cron post",
+        reviewStatus: "dismissed",
+        dismissedAt: oldDismissedAt,
+      },
+    });
+    await prisma.knowledgeProvenance.create({
+      data: {
+        lessonId: lesson.id,
+        claimRefKey: "claim-keep-1",
+        newsItemId: expiredCron.id,
+        sourceName: "Custom Eng Blog",
+        sourceUrl: expiredCron.canonicalUrl,
+        sourceTitle: expiredCron.title,
+        excerpt: "Keep provenance after purge",
+        authorType: "ai_generated",
+        collectedAt: expiredCron.createdAt,
+      },
+    });
+
+    const recentDismissed = await prisma.newsItem.create({
+      data: {
+        sourceUrl: "https://custom-eng.blog/posts/post-2",
+        canonicalUrl: "https://custom-eng.blog/posts/post-2",
+        domain: "custom-eng.blog",
+        platform: "article",
+        origin: "cron",
+        sourceId: source.id,
+        title: "Recent dismissed cron post",
+        reviewStatus: "dismissed",
+        dismissedAt: recentDismissedAt,
+      },
+    });
+
+    const cronRes = await cronGet(
+      jsonRequest("http://localhost/api/news/cron", "GET", undefined, {
+        authorization: "Bearer super-cron-secret",
+      })
+    );
+    expect(cronRes.status).toBe(200);
+    const summary = await cronRes.json();
+    expect(summary.purgedDismissed).toBe(1);
+    // post-1 in RSS XML was skipped via tombstone, post-2 already exists -> 0 queued
+    expect(summary.totalQueued).toBe(0);
+    expect(summary.totalDuplicates).toBe(2);
+
+    expect(await prisma.newsItem.findUnique({ where: { id: expiredCron.id } })).toBeNull();
+    expect(await prisma.newsItem.findUnique({ where: { id: recentDismissed.id } })).not.toBeNull();
+    // KnowledgeProvenance survives with newsItemId = null
+    const prov = await prisma.knowledgeProvenance.findUniqueOrThrow({
+      where: { claimRefKey: "claim-keep-1" },
+    });
+    expect(prov.newsItemId).toBeNull();
+    expect(await prisma.newsDismissedTombstone.count()).toBe(1);
   });
 });

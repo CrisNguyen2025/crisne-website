@@ -1,6 +1,17 @@
 import type { EnqueueNewsResult } from "@/lib/news/ingest";
 import type { MatchLessonsResponseDto } from "@/lib/provenance/relations";
-import type { IntegrateRequest, IntegrateResponse } from "@/lib/provenance/schemas";
+import {
+  type ArchiveNewsBatchResponse,
+  type IntegrateRequest,
+  type IntegrateResponse,
+  MAX_ARCHIVE_BATCH_IDS,
+  MAX_BATCH_SOURCES,
+  MAX_COMPACT_SUMMARY_LENGTH,
+  MAX_MATCH_BATCH_IDS,
+  MAX_STATEMENTS_PER_BATCH,
+  type ProcessBatchRequest,
+  type ProcessBatchResponse,
+} from "@/lib/provenance/schemas";
 import type {
   CreateNewsSourceRequest,
   CronSyncSummary,
@@ -23,12 +34,59 @@ export interface IngestApiError {
   code?: string;
 }
 
+interface ValidationIssueLike {
+  path?: unknown[];
+  code?: string;
+  maximum?: number;
+  message?: string;
+}
+
+const VALIDATION_KEY_LABELS: Record<string, (issue: ValidationIssueLike) => string> = {
+  newsItemIds: (issue) =>
+    issue.code === "too_big"
+      ? `Tối đa ${issue.maximum ?? MAX_MATCH_BATCH_IDS} bài mỗi lần đối chiếu Abot.`
+      : "Danh sách bài đối chiếu chưa hợp lệ.",
+  sources: (issue) => {
+    if (issue.message?.includes("statements")) {
+      return `Tối đa ${MAX_STATEMENTS_PER_BATCH} ý mỗi lần tổng hợp Lesson.`;
+    }
+    return issue.code === "too_big"
+      ? `Chỉ gom tối đa ${issue.maximum ?? MAX_BATCH_SOURCES} bài vào 1 Lesson mỗi lượt.`
+      : "Danh sách bài nguồn chưa hợp lệ.";
+  },
+  compactSummary: () => `Bản nén Compact tối đa ${MAX_COMPACT_SUMMARY_LENGTH} ký tự.`,
+  title: () => "Tiêu đề Lesson cần từ 1 đến 240 ký tự.",
+  roadmapSlug: () => "Hãy chọn Topic đích.",
+  newTopicTitle: () => "Tên Topic mới cần từ 1 đến 120 ký tự.",
+  lessonId: () => "Hãy chọn Lesson đích.",
+  statements: () => "Chọn ít nhất 1 ý và không quá 10 ý mỗi bài.",
+  text: () => "Mỗi ý đưa vào cần từ 1 đến 1000 ký tự.",
+  excerpt: () => "Đoạn trích gốc không hợp lệ (tối đa 1000 ký tự).",
+};
+
+function formatValidationIssues(rawIssues: unknown): string {
+  if (!Array.isArray(rawIssues) || rawIssues.length === 0) {
+    return "Dữ liệu gửi lên chưa hợp lệ. Kiểm tra lại các mục đang chọn.";
+  }
+  const first = rawIssues[0] as ValidationIssueLike;
+  const pathKeys = Array.isArray(first.path) ? first.path.map(String) : [];
+  for (let i = pathKeys.length - 1; i >= 0; i--) {
+    const formatter = VALIDATION_KEY_LABELS[pathKeys[i]];
+    if (formatter) return formatter(first);
+  }
+  return "Dữ liệu gửi lên chưa hợp lệ. Kiểm tra lại các mục đang chọn.";
+}
+
 async function parseErrorMessage(res: Response, fallback: string): Promise<IngestApiError> {
   try {
-    const data = (await res.json()) as Partial<IngestApiError>;
+    const data = (await res.json()) as Partial<IngestApiError> & { issues?: unknown };
+    const code = typeof data.code === "string" ? data.code : undefined;
+    if (data.error === "Validation failed") {
+      return { error: formatValidationIssues(data.issues), code };
+    }
     return {
       error: typeof data.error === "string" && data.error ? data.error : fallback,
-      code: typeof data.code === "string" ? data.code : undefined,
+      code,
     };
   } catch {
     return { error: fallback };
@@ -140,6 +198,108 @@ export async function matchNewsItemLessons(id: string): Promise<MatchLessonsResp
     throw new Error(err.error);
   }
   return (await res.json()) as MatchLessonsResponseDto;
+}
+
+export interface MatchBatchLessonsResponse {
+  results: Record<string, MatchLessonsResponseDto>;
+  failedIds: string[];
+}
+
+const MATCH_BATCH_CHUNK_SIZE = 20;
+
+function chunkList<T>(items: T[], size: number): T[][] {
+  const chunks: T[][] = [];
+  for (let i = 0; i < items.length; i += size) {
+    chunks.push(items.slice(i, i + size));
+  }
+  return chunks;
+}
+
+export async function matchNewsBatchLessons(
+  newsItemIds: string[]
+): Promise<MatchBatchLessonsResponse> {
+  const uniqueIds = Array.from(new Set(newsItemIds));
+  if (uniqueIds.length === 0) return { results: {}, failedIds: [] };
+
+  const chunks = chunkList(uniqueIds, MATCH_BATCH_CHUNK_SIZE);
+  const results: Record<string, MatchLessonsResponseDto> = {};
+  const failedIds: string[] = [];
+  let lastErrorMessage: string | null = null;
+
+  for (const chunk of chunks) {
+    const res = await fetch("/api/news/match-batch", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ newsItemIds: chunk }),
+    });
+    if (!res.ok) {
+      const err = await parseErrorMessage(res, "Không thể lấy gợi ý nhóm từ Abot.");
+      lastErrorMessage = err.error;
+      failedIds.push(...chunk);
+      continue;
+    }
+    const payload = (await res.json()) as MatchBatchLessonsResponse;
+    Object.assign(results, payload.results);
+    failedIds.push(...payload.failedIds);
+  }
+
+  if (Object.keys(results).length === 0 && lastErrorMessage) {
+    throw new Error(lastErrorMessage);
+  }
+  return { results, failedIds };
+}
+
+export async function archiveNewsItems(
+  items: { newsItemId: string; compactSummary?: string | null }[]
+): Promise<ArchiveNewsBatchResponse> {
+  let archivedCount = 0;
+  for (const chunk of chunkList(items, MAX_ARCHIVE_BATCH_IDS)) {
+    const res = await fetch("/api/news/archive", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ items: chunk }),
+    });
+    if (!res.ok) {
+      const err = await parseErrorMessage(res, "Không thể lưu trữ các bài đã chọn.");
+      throw new Error(err.error);
+    }
+    const data = (await res.json()) as ArchiveNewsBatchResponse;
+    archivedCount += data.archivedCount;
+  }
+  return { archivedCount };
+}
+
+export type ProcessBatchResult =
+  | ({ kind: "created" } & ProcessBatchResponse)
+  | { kind: "duplicate"; existing: { id: string; title: string } }
+  | { kind: "already_integrated" }
+  | { kind: "error"; message: string };
+
+export async function processNewsBatch(
+  payload: ProcessBatchRequest
+): Promise<ProcessBatchResult> {
+  const res = await fetch("/api/news/process-batch", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (res.status === 201) {
+    return { kind: "created", ...((await res.json()) as ProcessBatchResponse) };
+  }
+  if (res.status === 409) {
+    const data = (await res.json().catch(() => ({}))) as {
+      code?: string;
+      error?: string;
+      existing?: { id: string; title: string };
+    };
+    if (data.code === "DUPLICATE" && data.existing) {
+      return { kind: "duplicate", existing: data.existing };
+    }
+    if (data.code === "ALREADY_INTEGRATED") return { kind: "already_integrated" };
+    return { kind: "error", message: data.error || "Có bài chưa sẵn sàng để tổng hợp." };
+  }
+  const err = await parseErrorMessage(res, "Không thể tổng hợp các bài đã chọn.");
+  return { kind: "error", message: err.error };
 }
 
 export async function reingestNewsItem(

@@ -1,0 +1,2 @@
+export const DISMISSED_PURGE_DAYS = 14;
+export const DISMISSED_TOMBSTONE_DAYS = 90;

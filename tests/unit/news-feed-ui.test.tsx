@@ -38,6 +38,9 @@ function makeItem(overrides: Partial<NewsItemDto> = {}): NewsItemDto {
     extractionError: null,
     possibleDuplicateOfId: null,
     publishedAt: "2026-11-22T07:00:00.000Z",
+    dismissedAt: null,
+    archivedAt: null,
+    compactSummary: null,
     createdAt: "2026-11-22T07:00:00.000Z",
     updatedAt: "2026-11-22T07:00:00.000Z",
     ...overrides,
@@ -133,8 +136,8 @@ describe("news feed UI components", () => {
       item,
       onToggleRead: vi.fn(),
       onToggleSave: vi.fn(),
+      onUnarchive: vi.fn(),
       onDismiss: vi.fn(),
-      onReopen: vi.fn(),
       onDelete: vi.fn(),
       onUpdateTags: vi.fn(async () => {}),
       onOpenExternal: vi.fn(),
@@ -229,19 +232,23 @@ describe("news feed UI components", () => {
       expect(onUpdateTags).toHaveBeenCalledWith(item, ["tutorial", "ai", "architecture", "llm"]);
     });
 
-    // 2-step delete confirmation
+    // 2-step delete confirmation in bottom bar (Huỷ + Xác nhận xoá)
     fireEvent.click(screen.getByRole("button", { name: "Xoá" }));
     expect(onDelete).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Huỷ" }));
+    expect(screen.queryByRole("button", { name: "Xác nhận xoá" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Xoá" }));
     fireEvent.click(screen.getByRole("button", { name: "Xác nhận xoá" }));
     expect(onDelete).toHaveBeenCalledWith(item);
   });
 
-  it("offers Lưu for inbox, omits Đưa lại Chờ xử lý for saved items, and keeps Đưa lại Chờ xử lý for dismissed items without Bỏ qua", () => {
+  it("renders 50/50 bottom bar without Đưa lại Chờ xử lý or Đưa vào Lesson, and supports Lưu from dismissed and Đưa lại Đã lưu from archived", () => {
     const inboxItem = makeItem();
     const { props: inboxProps } = renderPanel(inboxItem);
     fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
     expect(inboxProps.onToggleSave).toHaveBeenCalledWith(inboxItem);
     expect(screen.queryByRole("button", { name: "Bỏ qua" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Đưa vào Lesson" })).toBeNull();
     cleanup();
 
     const savedItem = makeItem({ isSaved: true });
@@ -255,8 +262,16 @@ describe("news feed UI components", () => {
     const dismissedItem = makeItem({ reviewStatus: "dismissed" });
     const { props: dismissedProps } = renderPanel(dismissedItem);
     expect(screen.queryByRole("button", { name: "Bỏ qua" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Đưa lại Chờ xử lý" }));
-    expect(dismissedProps.onReopen).toHaveBeenCalledWith(dismissedItem);
+    expect(screen.queryByRole("button", { name: "Đưa lại Chờ xử lý" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
+    expect(dismissedProps.onToggleSave).toHaveBeenCalledWith(dismissedItem);
+    cleanup();
+
+    const archivedItem = makeItem({ isSaved: true, archivedAt: "2026-11-28T10:00:00.000Z", compactSummary: "Tóm tắt nén" });
+    const { props: archivedProps } = renderPanel(archivedItem);
+    expect(screen.getByText("Tóm tắt nén")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Đưa lại Đã lưu" }));
+    expect(archivedProps.onUnarchive).toHaveBeenCalledWith(archivedItem);
   });
 
   it("auto-marks an item read after 3s even when polling re-renders it with new objects", () => {
@@ -268,10 +283,9 @@ describe("news feed UI components", () => {
         onToggleRead: (item: NewsItemDto, next: "read" | "unread") => onToggleRead(item, next),
         onToggleSave: vi.fn(),
         onDismiss: vi.fn(),
-        onReopen: vi.fn(),
         onDelete: vi.fn(),
         onUpdateTags: vi.fn(async () => {}),
-          onOpenExternal: vi.fn(),
+        onOpenExternal: vi.fn(),
       });
 
       const { rerender } = render(<NewsReaderPanel {...panelProps("Bản 1")} />);
@@ -297,7 +311,7 @@ describe("news feed UI components", () => {
     const next = makeItem({ id: "news-2", title: "Bài kế tiếp" });
     const counts = {
       total: 3, queued: 0, processing: 0, ready: 3, partial: 0, failed: 0,
-      draft: 1, unread: 2, saved: 0, dismissed: 0, queue: 0, inbox: 3, done: 0,
+      draft: 1, unread: 2, saved: 0, savedArchived: 0, dismissed: 0, queue: 0, inbox: 3, done: 0,
     };
     // jsdom has no matchMedia; report a wide screen so list and reader render side by side
     vi.stubGlobal("matchMedia", (query: string) => ({
@@ -353,7 +367,7 @@ describe("news feed UI components", () => {
     const saved = makeItem({ id: "saved-1", title: "Bài đã lưu", isSaved: true });
     const counts = {
       total: 2, queued: 0, processing: 0, ready: 2, partial: 0, failed: 0,
-      draft: 0, unread: 2, saved: 0, dismissed: 0, queue: 0, inbox: 1, done: 0,
+      draft: 0, unread: 2, saved: 0, savedArchived: 0, dismissed: 0, queue: 0, inbox: 1, done: 0,
     };
     const feedOf = (items: NewsItemDto[], nextCounts = counts) => ({
       items,
@@ -409,7 +423,7 @@ describe("news feed UI components", () => {
     const pending = makeItem({ id: "pending-1", title: "Bài chờ xử lý" });
     const counts = {
       total: 2, queued: 0, processing: 0, ready: 2, partial: 0, failed: 0,
-      draft: 0, unread: 2, saved: 1, dismissed: 0, queue: 0, inbox: 1, done: 1,
+      draft: 0, unread: 2, saved: 1, savedArchived: 0, dismissed: 0, queue: 0, inbox: 1, done: 1,
     };
     vi.spyOn(newsService, "fetchNewsFeed").mockRejectedValue(new Error("Mạng gián đoạn"));
 
@@ -701,7 +715,7 @@ describe("news feed UI components", () => {
     }));
     const emptyCounts = {
       total: 0, queued: 0, processing: 0, ready: 0, partial: 0, failed: 0,
-      draft: 0, unread: 0, saved: 0, dismissed: 0, queue: 0, inbox: 0, done: 0,
+      draft: 0, unread: 0, saved: 0, savedArchived: 0, dismissed: 0, queue: 0, inbox: 0, done: 0,
     };
     const healthSpy = vi
       .spyOn(newsService, "fetchNewsWorkerHealth")
@@ -1056,7 +1070,7 @@ describe("news feed UI components", () => {
     }));
     const emptyCounts = {
       total: 0, queued: 0, processing: 0, ready: 0, partial: 0, failed: 0,
-      draft: 0, unread: 0, saved: 0, dismissed: 0, queue: 0, inbox: 0, done: 0,
+      draft: 0, unread: 0, saved: 0, savedArchived: 0, dismissed: 0, queue: 0, inbox: 0, done: 0,
     };
 
     render(
@@ -1177,7 +1191,7 @@ describe("news feed UI components", () => {
     const second = makeItem({ id: "inbox-tt-2", title: "Bài kế tiếp" });
     const counts = {
       total: 2, queued: 0, processing: 0, ready: 2, partial: 0, failed: 0,
-      draft: 0, unread: 2, saved: 0, dismissed: 0, queue: 0, inbox: 2, done: 0,
+      draft: 0, unread: 2, saved: 0, savedArchived: 0, dismissed: 0, queue: 0, inbox: 2, done: 0,
     };
 
     let resolveUpdate!: (value: { item: NewsItemDto }) => void;
@@ -1255,7 +1269,7 @@ describe("news feed UI components", () => {
     const second = makeItem({ id: "inbox-opt-2", title: "Bài kế tiếp sau save" });
     const counts = {
       total: 2, queued: 0, processing: 0, ready: 2, partial: 0, failed: 0,
-      draft: 0, unread: 2, saved: 0, dismissed: 0, queue: 0, inbox: 2, done: 0,
+      draft: 0, unread: 2, saved: 0, savedArchived: 0, dismissed: 0, queue: 0, inbox: 2, done: 0,
     };
 
     let resolveUpdate!: (value: { item: NewsItemDto }) => void;
@@ -1315,7 +1329,7 @@ describe("news feed UI components", () => {
     const second = makeItem({ id: "inbox-nav-2", title: "Bài hai chuyển mượt" });
     const counts = {
       total: 2, queued: 0, processing: 0, ready: 2, partial: 0, failed: 0,
-      draft: 0, unread: 2, saved: 0, dismissed: 0, queue: 0, inbox: 2, done: 0,
+      draft: 0, unread: 2, saved: 0, savedArchived: 0, dismissed: 0, queue: 0, inbox: 2, done: 0,
     };
 
     let rejectFirstSave!: (reason?: unknown) => void;
@@ -1384,7 +1398,7 @@ describe("news feed UI components", () => {
     const savedItem = makeItem({ id: "saved-filter-1", title: "Bài đã lưu lọc AI", isSaved: true });
     const counts = {
       total: 10, queued: 0, processing: 0, ready: 10, partial: 0, failed: 0,
-      draft: 0, unread: 3, saved: 4, dismissed: 2, queue: 0, inbox: 4, done: 6,
+      draft: 0, unread: 3, saved: 4, savedArchived: 0, dismissed: 2, queue: 0, inbox: 4, done: 6,
     };
     const initialSources = [makeSource({ id: "s1" }), makeSource({ id: "s2", name: "Next.js Blog" })];
 
@@ -1444,7 +1458,7 @@ describe("news feed UI components", () => {
     const item = makeItem({ id: "brand-check-1", title: "Brand check item" });
     const counts = {
       total: 1, queued: 0, processing: 0, ready: 1, partial: 0, failed: 0,
-      draft: 0, unread: 1, saved: 0, dismissed: 0, queue: 0, inbox: 1, done: 0,
+      draft: 0, unread: 1, saved: 0, savedArchived: 0, dismissed: 0, queue: 0, inbox: 1, done: 0,
     };
 
     render(
@@ -1511,7 +1525,7 @@ describe("news feed UI components", () => {
 
       const countsPending = {
         total: 2, queued: 0, processing: 1, ready: 1, partial: 0, failed: 0,
-        draft: 0, unread: 2, saved: 0, dismissed: 0, queue: 1, inbox: 2, done: 0,
+        draft: 0, unread: 2, saved: 0, savedArchived: 0, dismissed: 0, queue: 1, inbox: 2, done: 0,
       };
       const countsDone = {
         ...countsPending,
@@ -1590,7 +1604,7 @@ describe("news feed UI components", () => {
     const second = makeItem({ id: "dup-desktop-2", title: "Bài tiếp theo desktop" });
     const counts = {
       total: 2, queued: 0, processing: 0, ready: 2, partial: 0, failed: 0,
-      draft: 0, unread: 2, saved: 0, dismissed: 0, queue: 0, inbox: 2, done: 0,
+      draft: 0, unread: 2, saved: 0, savedArchived: 0, dismissed: 0, queue: 0, inbox: 2, done: 0,
     };
 
     let resolveDismiss!: (value: { item: NewsItemDto }) => void;
@@ -1647,7 +1661,7 @@ describe("news feed UI components", () => {
   it("centers the empty inbox state across the workspace on desktop and inside the scroll pane on mobile", () => {
     const emptyCounts = {
       total: 0, queued: 0, processing: 0, ready: 0, partial: 0, failed: 0,
-      draft: 0, unread: 0, saved: 0, dismissed: 0, queue: 0, inbox: 0, done: 0,
+      draft: 0, unread: 0, saved: 0, savedArchived: 0, dismissed: 0, queue: 0, inbox: 0, done: 0,
     };
 
     vi.stubGlobal("matchMedia", (query: string) => ({

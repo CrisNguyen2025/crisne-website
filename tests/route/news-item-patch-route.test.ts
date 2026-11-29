@@ -386,4 +386,44 @@ describe("news feed query & item [id] GET/PATCH routes", () => {
     expect(stored.isPublic).toBe(false);
     expect(stored.publicAt).toBeNull();
   });
+
+  it("tracks dismissedAt, clears it when saved directly, and toggles isArchived/compactSummary", async () => {
+    const item = await prisma.newsItem.create({
+      data: {
+        sourceUrl: "https://github.com/vercel/ai-lifecycle",
+        canonicalUrl: "https://github.com/vercel/ai-lifecycle",
+        domain: "github.com",
+        platform: "article",
+        origin: "share",
+        title: "Lifecycle test",
+        ingestStatus: "ready",
+        reviewStatus: "published",
+      },
+    });
+    const patch = (body: unknown) =>
+      newsItemPatch(jsonRequest(`http://localhost/api/news/${item.id}`, "PATCH", body), idContext(item.id));
+
+    const dismissRes = await patch({ reviewStatus: "dismissed", isSaved: false });
+    expect(dismissRes.status).toBe(200);
+    const dismissedDto = (await dismissRes.json()).item;
+    expect(dismissedDto.dismissedAt).toBeTruthy();
+
+    // Saving directly from dismissed clears dismissedAt and moves straight to saved
+    const rescueRes = await patch({ reviewStatus: "published", isSaved: true });
+    expect(rescueRes.status).toBe(200);
+    const rescuedDto = (await rescueRes.json()).item;
+    expect(rescuedDto.dismissedAt).toBeNull();
+    expect(rescuedDto.isSaved).toBe(true);
+
+    // Archiving sets archivedAt and compactSummary; un-archiving returns it to saved
+    const archRes = await patch({ isArchived: true, compactSummary: "  Tóm tắt gọn  " });
+    expect(archRes.status).toBe(200);
+    const archivedDto = (await archRes.json()).item;
+    expect(archivedDto.archivedAt).toBeTruthy();
+    expect(archivedDto.compactSummary).toBe("Tóm tắt gọn");
+
+    const unarchRes = await patch({ isArchived: false });
+    expect(unarchRes.status).toBe(200);
+    expect((await unarchRes.json()).item.archivedAt).toBeNull();
+  });
 });

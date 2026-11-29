@@ -49,6 +49,9 @@ function makeItem(overrides: Partial<NewsItemDto> = {}): NewsItemDto {
     extractionError: null,
     possibleDuplicateOfId: null,
     publishedAt: "2026-11-22T07:00:00.000Z",
+    dismissedAt: null,
+    archivedAt: null,
+    compactSummary: null,
     createdAt: "2026-11-22T07:00:00.000Z",
     updatedAt: "2026-11-22T07:00:00.000Z",
     ...overrides,
@@ -282,6 +285,7 @@ describe("MobileNewsDrawer & NewsFeedClient mobile swipe UX", () => {
       draft: 0,
       unread: 2,
       saved: 0,
+      savedArchived: 0,
       dismissed: 0,
       queue: 0,
       inbox: 2,
@@ -410,6 +414,7 @@ describe("MobileNewsDrawer & NewsFeedClient mobile swipe UX", () => {
       draft: 0,
       unread: 0,
       saved: 0,
+      savedArchived: 0,
       dismissed: 0,
       queue: 0,
       inbox: 0,
@@ -464,6 +469,7 @@ describe("MobileNewsDrawer & NewsFeedClient mobile swipe UX", () => {
       draft: 0,
       unread: 1,
       saved: 0,
+      savedArchived: 0,
       dismissed: 0,
       queue: 1,
       inbox: 1,
@@ -508,7 +514,7 @@ describe("MobileNewsDrawer & NewsFeedClient mobile swipe UX", () => {
     const second = makeItem({ id: "tinder-2", title: "Bài Tinder 2" });
     const counts = {
       total: 2, queued: 0, processing: 0, ready: 2, partial: 0, failed: 0,
-      draft: 0, unread: 2, saved: 0, dismissed: 0, queue: 0, inbox: 2, done: 0,
+      draft: 0, unread: 2, saved: 0, savedArchived: 0, dismissed: 0, queue: 0, inbox: 2, done: 0,
     };
 
     const updateSpy = vi
@@ -626,7 +632,7 @@ describe("MobileNewsDrawer & NewsFeedClient mobile swipe UX", () => {
     try {
       const counts = {
         total: 2, queued: 0, processing: 0, ready: 2, partial: 0, failed: 0,
-        draft: 0, unread: 2, saved: 0, dismissed: 0, queue: 0, inbox: 2, done: 0,
+        draft: 0, unread: 2, saved: 0, savedArchived: 0, dismissed: 0, queue: 0, inbox: 2, done: 0,
       };
 
       let resolveFirst!: (value: { item: NewsItemDto }) => void;
@@ -755,7 +761,7 @@ describe("MobileNewsDrawer & NewsFeedClient mobile swipe UX", () => {
     const third = makeItem({ id: "fast-3", title: "Bài Fast 3" });
     const counts = {
       total: 3, queued: 0, processing: 0, ready: 3, partial: 0, failed: 0,
-      draft: 0, unread: 3, saved: 0, dismissed: 0, queue: 0, inbox: 3, done: 0,
+      draft: 0, unread: 3, saved: 0, savedArchived: 0, dismissed: 0, queue: 0, inbox: 3, done: 0,
     };
 
     const updateSpy = vi

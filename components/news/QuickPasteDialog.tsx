@@ -73,7 +73,7 @@ export function QuickPasteDialog({ open, onClose, onIngested }: QuickPasteDialog
             kind: "duplicate",
             message: `Đã có sẵn: ${res.item.title}`,
           });
-        } else {
+        } else if (res.status === "queued") {
           batchResults.push({
             url,
             kind: "queued",

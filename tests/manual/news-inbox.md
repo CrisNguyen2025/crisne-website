@@ -1,25 +1,30 @@
 # Feed Ingestion: hộp chờ xử lý (bố cục A+B) và luồng thêm link
 
-Phạm vi: `/news` (ADR-0019, TASK-owner-only-news-001: inbox về lại `/news`, `/feed-ingestion` redirect sang; trước đó TASK-news-inbox-ui-001 đổi `/news` → `/feed-ingestion`). Gồm danh sách bên trái, panel xử lý bên phải, các tab Chờ xử lý / Để sau / Bỏ qua / Tất cả, và luồng Thêm link → worker → tóm tắt.
+Phạm vi: `/news` (ADR-0019, TASK-owner-only-news-001: inbox về lại `/news`, `/feed-ingestion` redirect sang; mở rộng vòng đời `Chờ xử lý / Đã lưu / Lưu trữ / Đã bỏ qua / Tất cả`, Process tuần Flow 2+ và bottom bar 50/50 theo `.handoff/PLAN-news-weekly-process.md`).
 
-File liên quan: `components/news/NewsFeedClient.tsx`, `NewsCard.tsx`, `NewsReaderPanel.tsx`, `NewsDecisionBar.tsx`, `lib/news/queries.ts`, `lib/news/schemas.ts`, `lib/news/paths.ts`.
+File liên quan: `components/news/NewsFeedClient.tsx`, `NewsCard.tsx`, `NewsCompactCard.tsx`, `NewsReaderPanel.tsx`, `NewsDecisionBar.tsx`, `ProcessNewsSheet.tsx`, `lib/news/queries.ts`, `lib/news/purge.ts`, `lib/news/schemas.ts`, `lib/news/paths.ts`.
 
 ## Case
 
 | ID | Bước | Kỳ vọng |
 |---|---|---|
-| N1 | Mở `/news` ở 1280px | Danh sách 520px bên trái, panel bài đầu tiên bên phải, thanh Bỏ qua / Để sau ở đáy panel, không cuộn ngang |
-| N2 | Trong panel bấm Để sau | PATCH `{ isSaved: true }`, bài sang tab Để sau, panel tự chuyển sang bài kế |
-| N3 | Tab Để sau → Đưa lại Chờ xử lý | PATCH `{ isSaved: false }`, số đếm về như cũ |
-| N4 | Mở `/news` ở 375px, chạm một bài | Danh sách ẩn, màn xử lý có "← Danh sách", nút quyết định nằm một hàng |
+| N1 | Mở `/news` ở 1280px | Danh sách 520px bên trái, panel bài đầu tiên bên phải, bottom bar quyết định ở đáy panel, không cuộn ngang |
+| N2 | Trong panel bấm Lưu | PATCH `{ isSaved: true }`, bài sang tab Đã lưu, panel tự chuyển sang bài kế |
+| N3 | Tab Đã lưu → Xoá (xác nhận 2 nhịp) | Nhịp 1 đổi nút thành "Xác nhận xoá?" (tự reset sau 4s nếu không bấm); nhịp 2 gọi `DELETE /api/news/<id>` và chuyển bài kế |
+| N4 | Mở `/news` ở 375px, chạm một bài | Danh sách ẩn, reader có nút đóng `✕`; toolbar trên chỉ giữ "Mở nguồn gốc"; bottom bar chia đều 50/50 `[Lưu / Đã lưu]` + `[Xoá]` vừa 1 hàng, không còn nút "Đưa vào Lesson" ở toolbar hay "Đưa lại Chờ xử lý" |
 | N5 | Thêm link `https://www.tiktok.com/@hudesign/video/7709495044721462536?is_from_webapp=1&sender_device=pc` | `/api/ingest` 202; bài hiện đầu danh sách với nhãn Trong hàng đợi → Đang tóm tắt; dải "1 link đang được tóm tắt"; xong thì có tiêu đề, TL;DR, ý chính, tag |
-| N6 | Bấm Để sau ngay khi vừa mở bài (trong 3s đầu) | Nút không bị khoá vì auto-read |
+| N6 | Bấm Lưu ngay khi vừa mở bài (trong 3s đầu) | Nút không bị khoá vì auto-read |
 | N11 | Mở `/feed-ingestion?view=saved` và `/feed-ingestion/sources` | 308 sang `/news?view=saved` và `/news/sources`, giữ query |
 | N12 | Mở `/news`, `/news/sources`, `/news/<slug-bất-kỳ>` khi chưa đăng nhập (cửa sổ ẩn danh) | 307 về `/login?callbackUrl=<đường dẫn>`, không còn trang tin công khai |
-| N13 | Reader của một bài `ready` | Không còn nút "Public"/"Đang public", danh sách không còn badge Public; "Đưa vào Lesson" vẫn có |
+| N13 | Reader của một bài `ready` (cũ: có Đưa vào Lesson trên toolbar) | Không còn nút "Public"/"Đang public"; toolbar trên chỉ còn "Mở nguồn gốc" (+ chip Lesson nếu đang ở Lưu trữ); đưa vào Lesson chuyển sang "Process tuần" trong Đã lưu |
 | N14 | Shortcut PWA (cài lại app trên Android) "Feed Ingestion" và "RSS Sources" | Mở đúng `/news` và `/news/sources` |
 | N15 | Thêm link bài ảnh TikTok `https://www.tiktok.com/@trihuynh.dev2026/photo/7712881150922247445`, sau đó chạy lại với "Đọc sâu" (`forceDeep`) | Lần đầu: `extractionMethod` là `description` (caption 1051 ký tự), có tiêu đề, TL;DR, ý chính, tag, không còn lỗi `Unsupported URL`. Đọc sâu: `vision`, nội dung có chữ đọc từ slide ("Ảnh 1: ..."). Không lấy được ảnh thì lỗi có tiền tố `[PHOTO_POST]` (TASK-tiktok-photo-post-001) |
 | N16 | Mở một bài đang lỗi (`partial`/`failed`, có dòng lỗi đỏ) trong panel đọc, bấm Thử lại | Nút nằm dưới dòng lỗi, đổi thành "Đang gửi lại" và bị khoá khi đang gửi; `POST /api/news/<id>/reingest` body `{"forceDeep":false}` trả 202; toast "Đã đưa bài vào hàng đợi tóm tắt lại"; bài chuyển sang Trong hàng đợi → Đang tóm tắt. Bài `ready` không có lỗi thì không hiện nút |
+| N17 | Trên mobile `390×844`, mở view `Đã bỏ qua` → mở một bài, bấm `Lưu` ở bottom bar 50/50 | `PATCH /api/news/<id>` `{ isSaved: true, reviewStatus: "published" }` (xoá `dismissedAt`), bài nhảy thẳng sang `Đã lưu`; card trong `Đã bỏ qua` trước khi bấm có pill đếm ngược 14 ngày |
+| N18 | Ở view `Đã lưu`, bấm `Process tuần` → Bước 1 bấm `Abot gợi ý nhóm`, chọn 1 bài `Archive-only` → bấm `Lưu trữ (1)` → chỉnh tóm tắt → `Đẩy vào Lưu trữ` | `POST /api/news/archive` đóng dấu `archivedAt` + `compactSummary`; bài chuyển từ `Đã lưu` sang `Lưu trữ` dạng `NewsCompactCard` kèm `#tag · Tham khảo`, không tạo Lesson/KnowledgeRelation |
+| N19 | Ở view `Đã lưu`, mở `Process tuần` → chọn 2 bài `ready` → `Vào Lesson (2)` → chọn Topic/Section/Tiêu đề (hoặc Lesson cũ), chỉnh ý Provenance, gắn chip `relates`, bấm `Chốt → Lesson & Lưu trữ` | `POST /api/news/process-batch` tạo/nối Lesson + ghi Provenance cho cả 2 nguồn + gắn `KnowledgeRelation` + đóng dấu `archivedAt` + reindex Abot; sang tab `Lưu trữ` thấy 2 `NewsCompactCard` có chip `→ <Lesson>` |
+| N20 | Mở 1 bài từ `Lưu trữ` (`savedArchived`) ở 390px, kiểm tra bottom bar | Toolbar hiện pill Lesson liên kết; bottom bar 50/50 hiện `[Đưa lại Đã lưu]` + `[Xoá]`; bấm `Đưa lại Đã lưu` gửi `{ isArchived: false }` đưa bài về lại `Đã lưu` |
+| N21 | Cron purge 14 ngày (`GET/POST /api/news/cron` với `CRON_SECRET`, không có `sourceId`) | Các bài `dismissed` có `dismissedAt <= now - 14d` bị xoá hẳn kèm ghi `NewsDismissedTombstone` 90 ngày; RSS cron chạy lại không kéo lại URL đã purge, nhưng dán link thủ công vẫn nhận lại |
 
 ## Ghi kết quả
 

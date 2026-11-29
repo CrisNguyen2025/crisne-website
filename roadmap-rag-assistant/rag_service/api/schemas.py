@@ -167,3 +167,27 @@ class MatchLessonsResponse(BaseModel):
     suggested_section: Optional[str] = None
     matches: list[MatchedLessonItem] = Field(default_factory=list)
 
+
+class SuggestNewsGroupItemInput(BaseModel):
+    news_item_id: str = Field(min_length=1, max_length=128)
+    title: str = Field(min_length=1, max_length=300)
+    tldr: str = Field(default="", max_length=1000)
+    tags: list[Annotated[str, Field(max_length=64)]] = Field(default_factory=list, max_length=15)
+
+
+class SuggestNewsGroupsRequest(BaseModel):
+    items: list[SuggestNewsGroupItemInput] = Field(min_length=1, max_length=50)
+
+
+class SuggestedNewGroup(BaseModel):
+    kind: Literal["new_section", "new_topic"]
+    group_key: str
+    group_label: str
+    topic_slug: Optional[str] = None
+    topic_title: Optional[str] = None
+    section: Optional[str] = None
+
+
+class SuggestNewsGroupsResponse(BaseModel):
+    groups_by_item_id: dict[str, SuggestedNewGroup] = Field(default_factory=dict)
+
