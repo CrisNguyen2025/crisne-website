@@ -40,7 +40,6 @@ export function QuickPasteDialog({ open, onClose, onIngested }: QuickPasteDialog
   const formId = useId();
   const textareaId = useId();
   const [urlsText, setUrlsText] = useState("");
-  const [forceDeep, setForceDeep] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [results, setResults] = useState<PasteResultRow[]>([]);
 
@@ -66,7 +65,6 @@ export function QuickPasteDialog({ open, onClose, onIngested }: QuickPasteDialog
         const res = await newsService.ingestNewsUrl({
           url,
           origin: "manual",
-          forceDeep,
         });
         anyAccepted = true;
         if (res.status === "duplicate") {
@@ -100,7 +98,6 @@ export function QuickPasteDialog({ open, onClose, onIngested }: QuickPasteDialog
     const allSucceeded = batchResults.length > 0 && batchResults.every((r) => r.kind !== "error");
     if (allSucceeded) {
       setUrlsText("");
-      setForceDeep(false);
       setResults([]);
       setIsSubmitting(false);
       toast(
@@ -126,10 +123,9 @@ export function QuickPasteDialog({ open, onClose, onIngested }: QuickPasteDialog
     <Dialog
       open={open}
       onClose={handleClose}
-      title="Thêm link vào kho tin"
+      title="Thêm link"
       titleClassName={ROADMAP_MODAL_TITLE_CLASS}
-      description="Dán một hoặc nhiều URL, mỗi dòng một link."
-      className="roadmap-theme sm:max-w-lg"
+      className="roadmap-theme"
       footer={
         <div className="flex w-full items-center justify-between gap-2">
           <span className="hidden text-xs text-muted-foreground sm:inline">
@@ -152,21 +148,19 @@ export function QuickPasteDialog({ open, onClose, onIngested }: QuickPasteDialog
               className="h-9 gap-1.5 px-3.5 text-sm font-medium cursor-pointer"
             >
               {isSubmitting && <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />}
-              <span>{isSubmitting ? "Đang đưa vào hàng đợi…" : "Đưa vào hàng đợi"}</span>
+              <span>{isSubmitting ? "Đang gửi…" : "Đưa vào hàng đợi"}</span>
             </Button>
           </div>
         </div>
       }
     >
-      <form id={formId} noValidate onSubmit={handleSubmit} className="space-y-4">
+      <form id={formId} noValidate onSubmit={handleSubmit} className="space-y-3">
         <div className="space-y-1.5">
           <RoadmapFieldLabel
             htmlFor={textareaId}
             trailing={
               <span className="text-xs tabular-nums text-muted-foreground">
-                {parsedUrls.length > 0
-                  ? `${parsedUrls.length} link`
-                  : "YouTube, TikTok, GitHub, Substack…"}
+                {parsedUrls.length > 0 ? `${parsedUrls.length} link` : "Mỗi dòng 1 link"}
               </span>
             }
           >
@@ -174,7 +168,7 @@ export function QuickPasteDialog({ open, onClose, onIngested }: QuickPasteDialog
           </RoadmapFieldLabel>
           <textarea
             id={textareaId}
-            rows={4}
+            rows={3}
             required
             disabled={isSubmitting}
             value={urlsText}
@@ -186,32 +180,14 @@ export function QuickPasteDialog({ open, onClose, onIngested }: QuickPasteDialog
               }
             }}
             placeholder={"https://www.youtube.com/watch?v=...\nhttps://vt.tiktok.com/..."}
-            className={`${ROADMAP_TEXTAREA_CLASS} min-h-[6.5rem] resize-none font-mono text-base sm:text-sm`}
+            className={`${ROADMAP_TEXTAREA_CLASS} min-h-20 resize-none font-mono text-base sm:text-sm`}
           />
         </div>
-
-        <label className="flex items-start gap-3 rounded-xl border border-border bg-muted/30 px-3.5 py-2.5 transition-colors duration-150 hover:bg-muted/50 cursor-pointer select-none">
-          <input
-            type="checkbox"
-            checked={forceDeep}
-            disabled={isSubmitting}
-            onChange={(e) => setForceDeep(e.target.checked)}
-            className="mt-0.5 size-4 shrink-0 rounded border-input accent-[var(--editorial-accent)] cursor-pointer"
-          />
-          <span className="min-w-0 flex-1">
-            <span className="block text-sm font-medium text-foreground">
-              Phân tích sâu
-            </span>
-            <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">
-              Bỏ qua mô tả ngắn, dùng Whisper / Vision nếu cần.
-            </span>
-          </span>
-        </label>
 
         {results.length > 0 && (
           <ul className="divide-y divide-border/70 rounded-xl border border-border bg-background text-xs motion-safe:animate-in motion-safe:fade-in duration-150">
             {results.map((row) => (
-              <li key={row.url} className="flex items-start gap-2.5 px-3.5 py-2.5">
+              <li key={row.url} className="flex items-start gap-2.5 px-3 py-2">
                 {row.kind === "error" && (
                   <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-destructive" aria-hidden="true" />
                 )}

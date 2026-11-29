@@ -444,6 +444,8 @@ describe("news feed UI components", () => {
 
     const dialog = screen.getByRole("dialog");
     expect(dialog.className).toContain("roadmap-theme");
+    expect(screen.queryByText("Phân tích sâu")).toBeNull();
+    expect(screen.queryByRole("checkbox")).toBeNull();
 
     const textarea = screen.getByLabelText("Danh sách URL");
     fireEvent.change(textarea, {
@@ -456,7 +458,6 @@ describe("news feed UI components", () => {
       expect(ingestSpy).toHaveBeenCalledWith({
         url: "https://github.com/vercel/next.js",
         origin: "manual",
-        forceDeep: false,
       });
     });
 
@@ -1641,5 +1642,62 @@ describe("news feed UI components", () => {
     const secondArticle = screen.getByRole("article", { name: second.title });
     expect(secondArticle.getAttribute("data-dismiss-enter")).toBe("true");
     expect(screen.queryByText("Đã bỏ qua bài")).toBeNull();
+  });
+
+  it("centers the empty inbox state across the workspace on desktop and inside the scroll pane on mobile", () => {
+    const emptyCounts = {
+      total: 0, queued: 0, processing: 0, ready: 0, partial: 0, failed: 0,
+      draft: 0, unread: 0, saved: 0, dismissed: 0, queue: 0, inbox: 0, done: 0,
+    };
+
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("min-width"),
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+
+    const { rerender } = render(
+      <NuqsTestingAdapter hasMemory>
+        <ToastProvider>
+          <NewsFeedClient
+            initialData={{ items: [], counts: emptyCounts, tags: [], duplicateTitles: {}, hasMore: false }}
+            initialParams={{ view: "inbox", sort: "latest" }}
+          />
+        </ToastProvider>
+      </NuqsTestingAdapter>
+    );
+
+    const desktopListSection = screen.getByLabelText("Danh sách tin");
+    expect(desktopListSection.className).toContain("flex-1");
+    expect(desktopListSection.className).not.toContain("xl:w-120");
+    const emptyHeading = screen.getByRole("heading", { level: 2, name: "Hộp đã trống" });
+    const emptyWrapper = emptyHeading.parentElement as HTMLElement;
+    expect(emptyWrapper.className).toContain("flex-1");
+    expect(emptyWrapper.className).toContain("justify-center");
+    expect(emptyWrapper.className).toContain("items-center");
+    expect(emptyWrapper.parentElement?.className).toContain("flex-col");
+
+    // Re-check mobile (< xl) preserves vertical centering inside list pane
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: false,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    rerender(
+      <NuqsTestingAdapter hasMemory>
+        <ToastProvider>
+          <NewsFeedClient
+            initialData={{ items: [], counts: emptyCounts, tags: [], duplicateTitles: {}, hasMore: false }}
+            initialParams={{ view: "inbox", sort: "latest" }}
+          />
+        </ToastProvider>
+      </NuqsTestingAdapter>
+    );
+
+    expect(screen.getByRole("heading", { level: 2, name: "Hộp đã trống" }).parentElement?.className).toContain(
+      "justify-center"
+    );
   });
 });

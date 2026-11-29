@@ -1132,12 +1132,14 @@ function NewsFeedMainState({
 
   if (displayData.items.length === 0) {
     return (
-      <div className="flex flex-col items-center px-4 py-16 text-center sm:px-6 motion-safe:animate-in motion-safe:fade-in duration-150">
-        <div className="mb-4 flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground">
-          <Inbox className="size-5" />
+      <div className="flex flex-1 flex-col items-center justify-center px-4 py-8 text-center sm:px-6 motion-safe:animate-in motion-safe:fade-in duration-150">
+        <div className="mb-3.5 flex size-11 items-center justify-center rounded-full bg-muted text-muted-foreground">
+          <Inbox className="size-5" aria-hidden="true" />
         </div>
         <h2 className="text-base font-semibold text-foreground">{emptyMessage.title}</h2>
-        <p className="mt-1 max-w-xs text-sm text-muted-foreground">{emptyMessage.hint}</p>
+        <p className="mt-1.5 max-w-sm text-sm text-balance text-muted-foreground">
+          {emptyMessage.hint}
+        </p>
         <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
           {hasClearableFilters && (
             <Button
@@ -2102,6 +2104,12 @@ export function NewsFeedClient({
 
   const isTabView = TAB_VIEWS.some((tab) => tab.id === view);
   const emptyMessage = resolveEmptyMessage(view, Boolean(q || activeFilterCount > 0));
+  const isFeedEmpty =
+    !loadError &&
+    !isLoading &&
+    !isSwitchingView &&
+    !selectedItem &&
+    displayData.items.length === 0;
 
   const clearFilters = useCallback(() => {
     setLimit(DEFAULT_PAGE_LIMIT);
@@ -2289,15 +2297,24 @@ export function NewsFeedClient({
           aria-label="Danh sách tin"
           inert={isNarrowDrawerOpen || undefined}
           aria-hidden={isNarrowDrawerOpen || undefined}
-          className="flex w-full min-w-0 flex-1 flex-col border-r border-border/80 bg-card xl:w-120 xl:flex-none"
+          className={cn(
+            "flex w-full min-w-0 flex-1 flex-col bg-card",
+            !isFeedEmpty && "border-r border-border/80 xl:w-120 xl:flex-none"
+          )}
         >
           <NewsActiveFilterStrip
             chips={activeFilterChips}
             leftBorderClass={currentTab?.leftBorderClass ?? "border-l-[var(--editorial-accent)]"}
           />
-          <div ref={listScrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+          <div
+            ref={listScrollRef}
+            className={cn(
+              "min-h-0 flex-1 overflow-y-auto overscroll-contain",
+              isFeedEmpty && "flex flex-col"
+            )}
+          >
             {!isTabView && (
-              <div className="flex items-center justify-between gap-2 px-4 pt-3 text-sm sm:px-5">
+              <div className="flex shrink-0 items-center justify-between gap-2 px-4 pt-3 text-sm sm:px-5">
                 <span className="font-medium text-foreground">{EXTRA_VIEW_LABELS[view] ?? view}</span>
                 <Button
                   type="button"
@@ -2313,7 +2330,7 @@ export function NewsFeedClient({
             )}
 
             {activeJobsCount > 0 && view !== "queue" && (
-              <div className="px-4 pt-3 sm:px-5 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-1 duration-200">
+              <div className="shrink-0 px-4 pt-3 sm:px-5 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-1 duration-200">
                 <div className="flex items-center gap-2 rounded-lg bg-[var(--status-learning-bg)] px-3 py-2 text-xs text-[var(--status-learning)]">
                   <Loader2 className="size-3.5 animate-spin" />
                   <span>{activeJobsCount} link đang được tóm tắt</span>
@@ -2355,15 +2372,17 @@ export function NewsFeedClient({
           </div>
         </section>
 
-        <NewsReaderSlot
-          isWide={isWide}
-          isSwitchingView={isSwitchingView}
-          selectedItem={selectedItem}
-          hasItems={displayData.items.length > 0}
-          hasLoadError={Boolean(loadError)}
-          isLoading={isLoading}
-          renderReaderPanel={renderReaderPanel}
-        />
+        {!isFeedEmpty && (
+          <NewsReaderSlot
+            isWide={isWide}
+            isSwitchingView={isSwitchingView}
+            selectedItem={selectedItem}
+            hasItems={displayData.items.length > 0}
+            hasLoadError={Boolean(loadError)}
+            isLoading={isLoading}
+            renderReaderPanel={renderReaderPanel}
+          />
+        )}
       </div>
 
       <MobileNewsDrawer
