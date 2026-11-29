@@ -4,6 +4,14 @@ import path from "path";
 
 const isProduction = process.env.NODE_ENV === "production";
 
+const PWA_REVALIDATE_PATHS = [
+  "/manifest.webmanifest",
+  "/pwa-icon-192.png",
+  "/pwa-icon-512.png",
+  "/pwa-icon-maskable-512.png",
+  "/apple-icon.png",
+];
+
 const nextConfig: NextConfig = {
   // Lets a phone on the same Wi-Fi load dev assets (HMR, JS chunks) from the LAN IP; any host on 192.168.1.x,
   // since the Mac's DHCP address changes
@@ -106,6 +114,16 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      // Revalidate PWA manifest & install icons so updated branding isn't trapped in browser/CDN cache
+      ...PWA_REVALIDATE_PATHS.map((source) => ({
+        source,
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=0, must-revalidate",
+          },
+        ],
+      })),
       // API routes default cache settings (allow custom route-level Cache-Control headers)
       {
         source: "/api/((?!v1/roadmaps).*)*",

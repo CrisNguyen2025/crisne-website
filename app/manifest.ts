@@ -1,5 +1,13 @@
 import type { MetadataRoute } from "next";
 
+const PWA_ICON_VERSION = "2";
+const pwaIcon192 = `/pwa-icon-192.png?v=${PWA_ICON_VERSION}`;
+const pwaIcon512 = `/pwa-icon-512.png?v=${PWA_ICON_VERSION}`;
+const pwaIconMaskable512 = `/pwa-icon-maskable-512.png?v=${PWA_ICON_VERSION}`;
+const shortcutIcons = [
+  { src: pwaIcon192, sizes: "192x192", type: "image/png" },
+];
+
 export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Cris Nguyen — Frontend Developer Portfolio",
@@ -14,22 +22,22 @@ export default function manifest(): MetadataRoute.Manifest {
     orientation: "portrait",
     scope: "/",
     lang: "en",
-    // Real PNGs at the declared sizes, including a dedicated full-bleed maskable asset
+    // Full-bleed opaque PNGs at declared sizes, with a dedicated safe-zoned maskable asset
     icons: [
       {
-        src: "/pwa-icon-192.png",
+        src: pwaIcon192,
         sizes: "192x192",
         type: "image/png",
         purpose: "any",
       },
       {
-        src: "/pwa-icon-512.png",
+        src: pwaIcon512,
         sizes: "512x512",
         type: "image/png",
         purpose: "any",
       },
       {
-        src: "/pwa-icon-maskable-512.png",
+        src: pwaIconMaskable512,
         sizes: "512x512",
         type: "image/png",
         purpose: "maskable",
@@ -51,35 +59,35 @@ export default function manifest(): MetadataRoute.Manifest {
         short_name: "News",
         description: "Open private news inbox",
         url: "/news",
-        icons: [{ src: "/pwa-icon-192.png", sizes: "192x192", type: "image/png" }],
+        icons: shortcutIcons,
       },
       {
         name: "RSS Sources",
         short_name: "Sources",
         description: "Manage RSS & Atom news sources",
         url: "/news/sources",
-        icons: [{ src: "/pwa-icon-192.png", sizes: "192x192", type: "image/png" }],
+        icons: shortcutIcons,
       },
       {
         name: "View Projects",
         short_name: "Projects",
         description: "View my portfolio projects",
         url: "/#projects",
-        icons: [{ src: "/pwa-icon-192.png", sizes: "192x192", type: "image/png" }],
+        icons: shortcutIcons,
       },
       {
         name: "Contact Me",
         short_name: "Contact",
         description: "Get in touch with me",
         url: "/#contact",
-        icons: [{ src: "/pwa-icon-192.png", sizes: "192x192", type: "image/png" }],
+        icons: shortcutIcons,
       },
       {
         name: "Download CV",
         short_name: "CV",
         description: "Download my resume",
         url: "/cris-nguyen-cv.pdf",
-        icons: [{ src: "/pwa-icon-192.png", sizes: "192x192", type: "image/png" }],
+        icons: shortcutIcons,
       },
     ],
     related_applications: [],
