@@ -7,12 +7,6 @@ import type { NewsItemDto } from "@/lib/news/schemas";
 import * as newsService from "@/logic/news/newsService";
 import { ShareTargetClient } from "@/components/news/ShareTargetClient";
 
-// Mock next/navigation
-const mockReplace = vi.fn();
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: mockReplace }),
-}));
-
 function makeNewsItem(overrides: Partial<NewsItemDto> = {}): NewsItemDto {
   return {
     id: "news-1",
@@ -58,7 +52,7 @@ function makeResult(overrides: Partial<EnqueueNewsResult> = {}): EnqueueNewsResu
 
 describe("ShareTargetClient", () => {
   beforeEach(() => {
-    mockReplace.mockReset();
+    vi.spyOn(window, "close").mockImplementation(() => {});
   });
   afterEach(() => {
     vi.restoreAllMocks();
@@ -103,17 +97,28 @@ describe("ShareTargetClient", () => {
     );
   });
 
-  it("redirects to /news after 2.5s on success", async () => {
-    const setTimeoutSpy = vi.spyOn(global, "setTimeout");
+  it("closes the window shortly after saving instead of navigating to /news", async () => {
     vi.spyOn(newsService, "ingestNewsUrl").mockResolvedValue(makeResult());
     render(<ShareTargetClient url="https://youtube.com/watch?v=abc" />);
-    await waitFor(() =>
-      expect(screen.getByText(/Đã thêm/i)).toBeTruthy()
-    );
-    const timerCall = setTimeoutSpy.mock.calls.find((call) => call[1] === 2500);
-    expect(timerCall).toBeDefined();
-    (timerCall![0] as () => void)();
-    expect(mockReplace).toHaveBeenCalledWith("/news");
+    await waitFor(() => expect(screen.getByText(/Đã thêm/i)).toBeTruthy());
+
+    await waitFor(() => expect(window.close).toHaveBeenCalledTimes(1), { timeout: 1500 });
+  });
+
+  it("shows the Back hint when the browser refuses to close the window", async () => {
+    vi.spyOn(newsService, "ingestNewsUrl").mockResolvedValue(makeResult());
+    render(<ShareTargetClient url="https://youtube.com/watch?v=abc" />);
+
+    expect(await screen.findByText(/vuốt Back để quay lại/i, {}, { timeout: 2000 })).toBeTruthy();
+  });
+
+  it("does not try to close the window when saving fails", async () => {
+    vi.spyOn(newsService, "ingestNewsUrl").mockRejectedValue(new Error("Lỗi mạng"));
+    render(<ShareTargetClient url="https://youtube.com/watch?v=abc" />);
+    await waitFor(() => expect(screen.getByText(/Lỗi mạng/i)).toBeTruthy());
+
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    expect(window.close).not.toHaveBeenCalled();
   });
 
   it("shows error state on reject with retry button", async () => {

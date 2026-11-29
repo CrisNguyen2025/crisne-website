@@ -2,7 +2,7 @@
 
 Phạm vi: `/news` (ADR-0019, TASK-owner-only-news-001: inbox về lại `/news`, `/feed-ingestion` redirect sang; mở rộng vòng đời `Chờ xử lý / Đã lưu / Lưu trữ / Đã bỏ qua / Tất cả`, Process tuần Flow 2+ và bottom bar 50/50 theo `.handoff/PLAN-news-weekly-process.md`).
 
-File liên quan: `components/news/NewsFeedClient.tsx`, `NewsCard.tsx`, `NewsCompactCard.tsx`, `NewsReaderPanel.tsx`, `NewsDecisionBar.tsx`, `ProcessNewsSheet.tsx`, `lib/news/queries.ts`, `lib/news/purge.ts`, `lib/news/schemas.ts`, `lib/news/paths.ts`.
+File liên quan: `components/news/NewsFeedClient.tsx`, `NewsCard.tsx`, `NewsCompactCard.tsx`, `NewsReaderPanel.tsx`, `NewsDecisionBar.tsx`, `ProcessNewsSheet.tsx`, `lib/news/queries.ts`, `lib/news/purge.ts`, `lib/news/schemas.ts`, `lib/news/paths.ts`. Quick share (N22–N26): `app/manifest.ts`, `public/sw.js`, `app/(news)/share/quick/route.ts`, `components/news/ShareTargetClient.tsx`, `middleware.ts`.
 
 ## Case
 
@@ -25,8 +25,24 @@ File liên quan: `components/news/NewsFeedClient.tsx`, `NewsCard.tsx`, `NewsComp
 | N19 | Ở view `Đã lưu`, mở `Process tuần` → chọn 2 bài `ready` → `Vào Lesson (2)` → chọn Topic/Section/Tiêu đề (hoặc Lesson cũ), chỉnh ý Provenance, gắn chip `relates`, bấm `Chốt → Lesson & Lưu trữ` | `POST /api/news/process-batch` tạo/nối Lesson + ghi Provenance cho cả 2 nguồn + gắn `KnowledgeRelation` + đóng dấu `archivedAt` + reindex Abot; sang tab `Lưu trữ` thấy 2 `NewsCompactCard` có chip `→ <Lesson>` |
 | N20 | Mở 1 bài từ `Lưu trữ` (`savedArchived`) ở 390px, kiểm tra bottom bar | Toolbar hiện pill Lesson liên kết; bottom bar 50/50 hiện `[Đưa lại Đã lưu]` + `[Xoá]`; bấm `Đưa lại Đã lưu` gửi `{ isArchived: false }` đưa bài về lại `Đã lưu` |
 | N21 | Cron purge 14 ngày (`GET/POST /api/news/cron` với `CRON_SECRET`, không có `sourceId`) | Các bài `dismissed` có `dismissedAt <= now - 14d` bị xoá hẳn kèm ghi `NewsDismissedTombstone` 90 ngày; RSS cron chạy lại không kéo lại URL đã purge, nhưng dán link thủ công vẫn nhận lại |
+| N22 | Android thật, PWA cài qua Chrome (đã gỡ cài lại hoặc chờ Chrome cập nhật manifest): TikTok → Share → Khác → Crisne News | Không có màn chào; sheet nhỏ "Đang lưu…" → ✓ "Đã lưu" trong ~1s; cửa sổ tự đóng về TikTok, hoặc hiện "Đã xong · vuốt Back để quay lại" và 1 lần Back về đúng video; bài có ở `/news` với origin `share` |
+| N23 | Như N22 nhưng vuốt Back ngay khi sheet vừa hiện (chưa thấy ✓) | Vẫn về TikTok; bài vẫn vào `/news` (request chạy tiếp trong service worker) |
+| N24 | Bật chế độ máy bay → share như N22 → tắt chế độ máy bay | Sheet báo "Đã giữ link · sẽ tự gửi lại khi có mạng" rồi đóng; có mạng lại thì bài tự xuất hiện ở `/news` (Background Sync) |
+| N25 | Share lại đúng link vừa lưu | "Đã có trong News", không tạo bài trùng |
+| N26 | Đăng xuất trên PWA rồi share | Sheet báo "Cần đăng nhập" kèm nút; đăng nhập xong quay về `/share?url=...` và lưu được bài |
 
 ## Ghi kết quả
+
+### Lần chạy 2026-11-29 (chưa commit, nhánh `feat/pwa-quick-share` từ `f1d4628`, quick share PWA qua service worker)
+
+Môi trường: `npm run dev` cổng 3334 (`DEV_OWNER_BYPASS=true`, DB Turso nên không share link hợp lệ để tránh tạo bài thật), Browser pane của Claude Code (desktop và `375×812`), `curl`. Chưa có Android thật.
+
+| ID / Hạng mục | Kết quả | Ghi chú |
+|---|---|---|
+| Service worker bắt POST `/share/quick` | Pass | Form multipart giả lập share với `text="Xem nè http://localhost/private-test"`: trang tĩnh "Lưu vào News" hiện, không tải script `_next`; link tách từ `text`; gọi `/api/ingest` thật, server từ chối → "Chưa lưu được · Domain \"localhost\" chưa nằm trong whitelist." |
+| Share không có link (`375×812`) | Pass | "Không thấy link", không gọi API |
+| Fallback không có service worker | Pass | `curl` POST multipart `/share/quick` không cookie → 303 `/share?title=Test&text=...`; `GET /share/quick/status` không có SW → 404 |
+| N22–N26 | Chưa chạy | Cần Android thật và deploy lên production |
 
 ### Lần chạy 2026-11-28 (lượt 2 — chưa commit, trên `7dbb8d2`, Opt2 Nguồn RSS, Drawer Đưa vào Lesson & Mobile Spacing Sync)
 

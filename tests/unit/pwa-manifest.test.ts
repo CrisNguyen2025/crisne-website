@@ -36,6 +36,16 @@ describe("PWA manifest & icon assets", () => {
     }
   });
 
+  it("posts the share target to /share/quick so the service worker can answer it", () => {
+    const shareTarget = manifest().share_target;
+    expect(shareTarget).toMatchObject({
+      action: "/share/quick",
+      method: "POST",
+      enctype: "multipart/form-data",
+      params: { url: "url", title: "title", text: "text" },
+    });
+  });
+
   it("keeps app/icon.png and public/apple-icon.png without duplicate public/icon.png", () => {
     expect(existsSync(path.join(process.cwd(), "app", "icon.png"))).toBe(true);
     expect(existsSync(path.join(process.cwd(), "public", "apple-icon.png"))).toBe(true);

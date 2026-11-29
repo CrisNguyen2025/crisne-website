@@ -183,6 +183,18 @@ describe("PwaWelcomeSplash", () => {
     expect(screen.queryByTestId("pwa-welcome-splash")).toBeNull();
   });
 
+  it("skips the splash on share target launches so saving stays instant", () => {
+    mockMedia({ standalone: true });
+
+    for (const path of ["/share?url=https%3A%2F%2Fexample.com", "/share/quick"]) {
+      window.history.replaceState({}, "", path);
+      render(<PwaWelcomeSplash />);
+      expect(screen.queryByTestId("pwa-welcome-splash")).toBeNull();
+      cleanup();
+    }
+    expect(window.sessionStorage.getItem(WELCOME_SEEN_KEY)).toBeNull();
+  });
+
   it("detects iOS Safari navigator.standalone cold launches", () => {
     setIosStandalone(true);
 

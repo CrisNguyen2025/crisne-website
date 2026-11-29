@@ -4,7 +4,7 @@ branch: "feat/android-quick-share"
 version: "3.0.0"
 type: "implement"
 priority: "P1"
-status: "READY"
+status: "ABORTED" # 2026-11-29 Owner chọn quick share bằng PWA, app Android hoãn (PLAN-android-quick-share.md quyết định #7)
 assigned_executor: "antigravity"
 max_attempts: 3
 current_attempt: 0
@@ -54,7 +54,7 @@ verification_gate:
 
 # TASK: `NEWS_SHARE_TOKEN` cho `POST /api/ingest` (Phase A của quick share Android)
 
-> **Trạng thái hiện tại** (cập nhật mỗi khi dừng): READY, chưa giao.
+> **Trạng thái hiện tại** (cập nhật mỗi khi dừng): ABORTED 2026-11-29, chưa giao. Owner chọn PWA quick share thay app; chỉ mở lại nếu làm app Android.
 
 ## 1. Context & Architectural Intent
 

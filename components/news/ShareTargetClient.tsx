@@ -3,12 +3,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertCircle, Check, Link2, Loader2, Play } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { NEWS_PATH } from "@/lib/news/paths";
 import { ingestNewsUrl } from "@/logic/news/newsService";
 
-const REDIRECT_DELAY_MS = 2500;
+/** Show "Đã lưu" briefly, then hand control back to the app the Owner shared from. */
+const CLOSE_DELAY_MS = 700;
+/** window.close() is ignored when the window has history; after this the Back hint appears. */
+const CLOSE_FALLBACK_MS = 300;
 
 type ShareState =
   | { status: "loading" }
@@ -42,24 +44,33 @@ function describeSource(url: string): { label: string; host: string; isVideo: bo
 }
 
 export function ShareTargetClient({ url }: ShareTargetClientProps) {
-  const router = useRouter();
   const [state, setState] = useState<ShareState>({ status: "loading" });
+  const [isCloseBlocked, setIsCloseBlocked] = useState(false);
   const hasFired = useRef(false);
-  const redirectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const closeTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const source = describeSource(url);
+
+  const closeWindowSoon = useCallback(() => {
+    closeTimers.current.push(
+      setTimeout(() => {
+        window.close();
+        closeTimers.current.push(setTimeout(() => setIsCloseBlocked(true), CLOSE_FALLBACK_MS));
+      }, CLOSE_DELAY_MS)
+    );
+  }, []);
 
   const submit = useCallback(() => {
     setState({ status: "loading" });
     ingestNewsUrl({ url, origin: "share" })
       .then((result) => {
         setState({ status: "success", isDuplicate: result.status === "duplicate" });
-        redirectTimer.current = setTimeout(() => router.replace(NEWS_PATH), REDIRECT_DELAY_MS);
+        closeWindowSoon();
       })
       .catch((err: unknown) => {
         const message = err instanceof Error ? err.message : "Không thêm được vào hàng đợi.";
         setState({ status: "error", message });
       });
-  }, [url, router]);
+  }, [url, closeWindowSoon]);
 
   useEffect(() => {
     if (hasFired.current) return;
@@ -69,7 +80,7 @@ export function ShareTargetClient({ url }: ShareTargetClientProps) {
 
   useEffect(
     () => () => {
-      if (redirectTimer.current) clearTimeout(redirectTimer.current);
+      closeTimers.current.forEach(clearTimeout);
     },
     []
   );
@@ -126,13 +137,7 @@ export function ShareTargetClient({ url }: ShareTargetClientProps) {
           </div>
         </div>
 
-        <div aria-hidden className="mt-5 h-0.5 overflow-hidden rounded-full bg-muted">
-          {state.status === "success" && (
-            <div className="h-full origin-left bg-primary motion-safe:animate-[share-redirect_2500ms_linear_forwards]" />
-          )}
-        </div>
-
-        <div className="mt-4 flex gap-2">
+        <div className="mt-5 flex gap-2">
           {state.status === "error" && (
             <Button
               type="button"
@@ -151,6 +156,10 @@ export function ShareTargetClient({ url }: ShareTargetClientProps) {
             {state.status === "success" ? "Mở ngay" : "Về News"}
           </Link>
         </div>
+
+        {isCloseBlocked && (
+          <p className="mt-3 text-center text-sm text-muted-foreground">Đã xong · vuốt Back để quay lại</p>
+        )}
       </section>
     </div>
   );

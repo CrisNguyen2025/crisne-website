@@ -958,8 +958,19 @@
       "method": "GET",
       "authRequirement": "owner_only",
       "domainId": "private-news",
-      "summary": "PWA Share Target — Android chia sẻ URL vào app, auto-ingest với origin='share'",
+      "summary": "PWA Share Target dự phòng (GET) — bản cài cũ, sau đăng nhập lại, hoặc khi service worker chưa chạy; auto-ingest với origin='share' rồi thử tự đóng cửa sổ",
       "handler": "app/(news)/share/page.tsx",
+      "triggersFlow": "FLOW_NEWS_PWA_SHARE_TARGET"
+    },
+    {
+      "id": "EP_SHARE_QUICK",
+      "type": "api_route",
+      "path": "/share/quick",
+      "method": "POST",
+      "authRequirement": "none",
+      "domainId": "private-news",
+      "summary": "share_target POST của PWA. Bình thường public/sw.js tự trả lời; route này chỉ là fallback 303 sang GET /share?url=... (trang /share vẫn kiểm quyền Owner)",
+      "handler": "app/(news)/share/quick/route.ts#POST",
       "triggersFlow": "FLOW_NEWS_PWA_SHARE_TARGET"
     },
     {
@@ -1938,64 +1949,89 @@
       "name": "Android PWA Share Target — chia sẻ URL vào News",
       "domainId": "private-news",
       "actor": "Owner (trên Android)",
-      "trigger": "Owner bấm 'Share' trên Chrome/YouTube/TikTok → chọn app → Android gọi GET /share?url=...&title=...&text=...",
+      "trigger": "Owner bấm 'Share' trên TikTok/Chrome/YouTube → Khác → Crisne News → Android POST multipart /share/quick (url, title, text)",
       "preconditions": [
-        "App đã được cài làm PWA (Add to Home Screen) với public/sw.js đăng ký scope /",
-        "manifest.webmanifest có share_target.action=/share",
-        "Owner đã đăng nhập (cookie session)"
+        "App đã được cài làm PWA qua Chrome (WebAPK) với public/sw.js đăng ký scope /",
+        "manifest share_target: action=/share/quick, method=POST, enctype=multipart/form-data",
+        "Owner đã đăng nhập (cookie session dùng cho fetch /api/ingest từ service worker)"
       ],
       "steps": [
         {
           "order": 1,
           "layer": "OS_PWA",
           "component": "app/manifest.ts",
-          "action": "Android intercept share intent, build GET /share?url=&title=&text= và mở PWA window",
-          "callsNext": "middleware.ts",
-          "dataPassed": "?url=<encoded>&title=<encoded>&text=<encoded>"
+          "action": "Android nhận share intent, mở cửa sổ PWA bằng POST /share/quick (multipart: url, title, text)",
+          "callsNext": "public/sw.js",
+          "dataPassed": "FormData { url, title, text }"
         },
         {
           "order": 2,
-          "layer": "Routing_Gateway",
-          "component": "middleware.ts",
-          "action": "Giữ public manifest.webmanifest và sw.js; kiểm tra auth cho /share, nếu chưa đăng nhập redirect /login?callbackUrl=/share%3Furl%3D...",
-          "callsNext": "app/(news)/share/page.tsx",
-          "dataPassed": "searchParams { url, title, text }"
-        },
-        {
-          "order": 3,
-          "layer": "Presentation_Server",
-          "component": "app/(news)/share/page.tsx",
-          "action": "Xác thực owner, resolve URL an toàn (http/https, không chứa credentials) từ params, render ShareTargetClient",
-          "callsNext": "components/news/ShareTargetClient.tsx",
-          "dataPassed": "url: string"
-        },
-        {
-          "order": 4,
-          "layer": "Presentation_UI",
-          "component": "components/news/ShareTargetClient.tsx",
-          "action": "On mount gọi ingestNewsUrl với origin='share', spinner→thành công→redirect /news sau 2.5s",
-          "callsNext": "logic/news/newsService.ts#ingestNewsUrl",
+          "layer": "OS_PWA",
+          "component": "public/sw.js",
+          "functionOrMethod": "handleQuickShare",
+          "action": "Tách link (url rồi text), gọi fetch POST /api/ingest kèm cookie ngay trong waitUntil, trả trang HTML tĩnh (không Next.js, không splash); trang hỏi GET /share/quick/status?id= rồi thử window.close()",
+          "callsNext": "app/api/ingest/route.ts",
           "dataPassed": "{ url, origin: 'share' }"
         },
         {
-          "order": 5,
+          "order": 3,
           "layer": "Routing_Gateway",
           "component": "app/api/ingest/route.ts",
           "functionOrMethod": "POST",
           "action": "requireWriteAccess, validate URL qua url-guard, enqueue vào IngestJob",
           "callsNext": "lib/news/ingest.ts#enqueueNewsUrl",
           "dataPassed": "{ url, origin: 'share' }"
+        },
+        {
+          "order": 4,
+          "layer": "Persistence",
+          "component": "public/sw.js",
+          "functionOrMethod": "flushQueue",
+          "action": "Mất mạng hoặc 5xx: lưu link vào IndexedDB 'crisne-share', đăng ký Background Sync 'crisne-share-retry'; sync event (hoặc lần share sau) gửi lại",
+          "callsNext": "app/api/ingest/route.ts",
+          "dataPassed": "{ url }"
+        },
+        {
+          "order": 5,
+          "layer": "Routing_Gateway",
+          "component": "app/(news)/share/quick/route.ts",
+          "functionOrMethod": "POST",
+          "action": "Fallback khi service worker chưa điều khiển trang: middleware cho /share/quick qua không cần session, route 303 sang GET /share?url=&title=&text=",
+          "callsNext": "app/(news)/share/page.tsx",
+          "dataPassed": "searchParams { url, title, text }"
+        },
+        {
+          "order": 6,
+          "layer": "Presentation_Server",
+          "component": "app/(news)/share/page.tsx",
+          "action": "Kiểm Owner (chưa đăng nhập → /login?callbackUrl=/share?...), resolve URL an toàn, render ShareTargetClient",
+          "callsNext": "components/news/ShareTargetClient.tsx",
+          "dataPassed": "url: string"
+        },
+        {
+          "order": 7,
+          "layer": "Presentation_UI",
+          "component": "components/news/ShareTargetClient.tsx",
+          "action": "Gọi ingestNewsUrl origin='share'; thành công thì sau 0.7s thử window.close(), không đóng được thì hiện gợi ý vuốt Back",
+          "callsNext": "logic/news/newsService.ts#ingestNewsUrl",
+          "dataPassed": "{ url, origin: 'share' }"
         }
       ],
       "invariants": [
         "URL phải thuộc whitelist domain hoặc NewsSource domains",
-        "Bài từ share luôn có origin='share' và reviewStatus='published'",
+        "Bài từ share luôn có origin='share'",
+        "Service worker không cache trang /news hay response /api; chỉ giữ link chờ gửi trong IndexedDB",
+        "Middleware chỉ miễn auth cho đúng /share/quick (chỉ redirect), /share và /share/quick/status vẫn cần Owner",
+        "Mở từ share không chạy PwaWelcomeSplash",
         "callbackUrl trong redirect phải encode đầy đủ query string của /share"
       ],
       "failureModes": [
-        "URL trong ?text= không parse được → trang hiển thị fallback paste",
-        "Domain không thuộc whitelist → 403 DOMAIN_NOT_ALLOWED, hiển thị error + retry",
-        "Session hết hạn → redirect /login, callback về /share?url=... nguyên vẹn"
+        "Nội dung share không có link http(s) → trang báo 'Không thấy link', không gọi API",
+        "Domain không thuộc whitelist → 4xx, trang hiện lý do từ server",
+        "Session hết hạn → /api/ingest 401, trang hiện nút đăng nhập với callbackUrl=/share?url=...",
+        "Mất mạng / 5xx → link nằm trong IndexedDB, Background Sync gửi lại",
+        "Chrome từ chối window.close() (cửa sổ có history) → hiện gợi ý vuốt Back",
+        "Service worker chưa chạy → fallback POST /share/quick → GET /share"
       ],
       "relatedAdrs": [
         "ADR-0005"

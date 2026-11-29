@@ -49,6 +49,20 @@ describe("Private App Middleware Auth Guard", () => {
     expect(await res.json()).toEqual({ error: "Unauthorized" });
   });
 
+  it("lets the share target POST fallback through without a session so the shared link is not dropped", async () => {
+    const res = (await middleware(createRequest("/share/quick"), {} as never)) as Response;
+    expect(res.status).toBe(200);
+    expect(res.headers.get("location")).toBeNull();
+  });
+
+  it("still guards the GET /share page and anything under /share/quick", async () => {
+    for (const pathname of ["/share?url=https%3A%2F%2Fexample.com", "/share/quick/status"]) {
+      const res = (await middleware(createRequest(pathname), {} as never)) as Response;
+      expect(res.status).toBe(307);
+      expect(res.headers.get("location")).toContain("/login?callbackUrl=");
+    }
+  });
+
   it("allows unauthenticated access to /login", async () => {
     const req = createRequest("/login");
     const res = (await middleware(req, {} as never)) as Response;

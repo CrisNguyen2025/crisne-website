@@ -1,6 +1,6 @@
 # PLAN: Quick Share TikTok bằng bong bóng nổi (Android companion app)
 
-- **Trạng thái:** `DRAFT` *(Phase A có spec `READY`; Phase B đã chốt wireframe Option A v2 + icon "Brand · giấy", chưa viết spec)*
+- **Trạng thái:** `ARCHIVED` *(2026-11-29 Owner chọn làm quick share bằng PWA trước: service worker nhận share POST, không cần app. App Android (Phase A token + Phase B app/bong bóng) hoãn, chỉ quay lại nếu dùng thật thấy PWA vẫn chậm. Thiết kế bong bóng giữ ở mục 6 để dùng lại.)*
 - **Ngày lập:** `2026-11-29` · **Cập nhật:** `2026-11-29`
 - **Mốc codebase đối chiếu:** `main` @ `46db8fe`
 - **Phạm vi liên quan:** `knowledge-acquisition`, `auth-security`, `tooling`
@@ -71,6 +71,7 @@ Kết luận: 🟡 **CẢI THIỆN** — được làm, kèm các điều kiện
 | 3 | Auth của app | Token riêng `NEWS_SHARE_TOKEN`, chỉ nhận ở `/api/ingest`, không dùng `ADMIN_API_KEY` | `2026-11-29` — giảm blast radius khi mất máy |
 | 4 | Phân phối | Sideload APK, build tại máy (`./gradlew assembleDebug`); CI hiện tại không build Android | `2026-11-29` |
 | 5 | Kiểu bong bóng | Option A (chấm tròn nép mép), bản v2: phản hồi gọn bằng vòng viền, ✓, badge, chip nhỏ; kéo tự do có quán tính | `2026-11-29` — wireframe `android-quick-share-bubble-wireframe.html` |
+| 7 | Làm app hay PWA | Làm PWA trước, không cài app: `share_target` POST `/share/quick` do `public/sw.js` trả trang tĩnh, gửi `/api/ingest` bằng cookie trong `waitUntil`, thử `window.close()`, mất mạng thì IndexedDB + Background Sync. Còn lại 1 lần vuốt Back nếu Chrome không cho đóng | `2026-11-29` — tránh sideload APK, token mới và Android SDK |
 | 6 | Icon bong bóng | "Brand · giấy": giống icon PWA (nền giấy `#f7f7f5`, quầng `#d6eee4`, mark Cat-Ear của `NewsLogo` gradient `#0daf7a → #2cc777`) | `2026-11-29` — dễ nhận ra app khi đang xem video tối |
 
 ---

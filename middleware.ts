@@ -1,6 +1,7 @@
 import { auth } from "@/auth";
 import { NextResponse } from "next/server";
 import { hasValidAdminKey, isOwnerEmail } from "@/lib/auth/owner-access";
+import { SHARE_QUICK_PATH } from "@/lib/news/paths";
 
 function isDevOwnerBypass(): boolean {
   return process.env.NODE_ENV === "development" && process.env.DEV_OWNER_BYPASS === "true";
@@ -14,6 +15,12 @@ export default auth((req) => {
     if (isAuthed) {
       return NextResponse.redirect(new URL("/", req.nextUrl.origin));
     }
+    return NextResponse.next();
+  }
+
+  // Share target POST fallback only rewrites the form into GET /share?url=..., which stays guarded below.
+  // Redirecting it to /login here would drop the POST body and lose the shared link.
+  if (pathname === SHARE_QUICK_PATH) {
     return NextResponse.next();
   }
 

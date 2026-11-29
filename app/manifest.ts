@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { SHARE_QUICK_PATH } from "@/lib/news/paths";
 
 const PWA_ICON_VERSION = "2";
 const pwaIcon192 = `/pwa-icon-192.png?v=${PWA_ICON_VERSION}`;
@@ -93,11 +94,13 @@ export default function manifest(): MetadataRoute.Manifest {
     ],
     related_applications: [],
     prefer_related_applications: false,
-    // Android PWA Share Target — receives URLs shared from Chrome/YouTube/TikTok
+    // Android PWA Share Target — receives URLs shared from Chrome/YouTube/TikTok.
+    // POST so public/sw.js can answer it offline-fast and keep the ingest request alive after the window closes;
+    // app/(news)/share/quick/route.ts redirects to the GET /share page when the service worker is not running yet.
     share_target: {
-      action: "/share",
-      method: "GET",
-      enctype: "application/x-www-form-urlencoded",
+      action: SHARE_QUICK_PATH,
+      method: "POST",
+      enctype: "multipart/form-data",
       params: {
         url: "url",
         title: "title",

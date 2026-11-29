@@ -10,6 +10,7 @@ import {
 } from "react";
 import { Button } from "@/components/ui/button";
 import { useReducedMotion } from "@/hooks/use-reduced-motion";
+import { SHARE_PATH } from "@/lib/news/paths";
 
 const WELCOME_SEEN_KEY = "crisne:welcome-seen";
 const WELCOME_AUTO_EXIT_MS = 1000;
@@ -78,8 +79,19 @@ function markWelcomeSeenInSession(): void {
   }
 }
 
+/** Share target launches should save and get out of the way, so they never play the welcome splash. */
+function isShareLaunch(): boolean {
+  try {
+    const { pathname } = window.location;
+    return pathname === SHARE_PATH || pathname.startsWith(`${SHARE_PATH}/`);
+  } catch {
+    return false;
+  }
+}
+
 function getShouldShowSnapshot(): boolean {
   if (typeof window === "undefined") return false;
+  if (isShareLaunch()) return false;
   const prePaintState = document.documentElement.dataset.pwaWelcome;
   if (prePaintState === "pending" || prePaintState === "playing") {
     return true;
