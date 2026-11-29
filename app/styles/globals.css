@@ -712,6 +712,195 @@ input[type="search"]::-webkit-search-cancel-button {
   will-change: transform;
 }
 
+@keyframes tinder-stamp-pop {
+  0% {
+    transform: scale(0.9);
+  }
+  55% {
+    transform: scale(1.1);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes tinder-arrow-whoosh {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  45% {
+    transform: translate3d(-0.75rem, 0, 0) scale(1.14);
+  }
+  100% {
+    transform: translate3d(-0.25rem, 0, 0) scale(1);
+  }
+}
+
+@keyframes tinder-dismiss-ring {
+  0% {
+    opacity: 0.7;
+    transform: scale(0.65);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.9);
+  }
+}
+
+@keyframes tinder-spark-fan {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.5);
+  }
+  45% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--spark-x, -1.5rem), var(--spark-y, -1rem), 0) scale(1.1);
+  }
+}
+
+.tinder-card-veil {
+  opacity: calc(var(--tinder-p, 0) * 0.08);
+  transition: opacity 160ms ease-out;
+}
+
+.tinder-edge-glow {
+  opacity: var(--tinder-p, 0);
+  background: linear-gradient(
+    to right,
+    color-mix(in srgb, var(--destructive) 24%, transparent),
+    color-mix(in srgb, var(--status-learning) 14%, transparent) 55%,
+    transparent
+  );
+  transition: opacity 160ms ease-out;
+}
+
+.tinder-center-scrim {
+  background: radial-gradient(
+    circle at 50% 48%,
+    color-mix(in srgb, var(--card) 92%, transparent) 0%,
+    color-mix(in srgb, var(--background) 74%, transparent) 52%,
+    transparent 100%
+  );
+  backdrop-filter: blur(2px);
+}
+
+.tinder-dismiss-aura {
+  opacity: calc(var(--tinder-p, 0) * 0.85);
+  transform: scale(calc(0.65 + var(--tinder-p, 0) * 0.5));
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--destructive) 22%, transparent) 0%,
+    color-mix(in srgb, var(--status-learning) 16%, transparent) 48%,
+    transparent 74%
+  );
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease-out;
+}
+
+.tinder-dismiss-ring {
+  opacity: 0;
+  border: 2px solid color-mix(in srgb, var(--destructive) 65%, var(--status-learning));
+}
+
+[data-tinder-ready="true"] .tinder-dismiss-ring {
+  animation: tinder-dismiss-ring 540ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.tinder-spark {
+  opacity: 0;
+}
+
+.tinder-spark-1 {
+  --spark-x: -2.5rem;
+  --spark-y: -1.5rem;
+  background-color: var(--destructive);
+}
+
+.tinder-spark-2 {
+  --spark-x: -3rem;
+  --spark-y: 0.75rem;
+  background-color: var(--status-learning);
+}
+
+.tinder-spark-3 {
+  --spark-x: 1.75rem;
+  --spark-y: -1.75rem;
+  background-color: var(--editorial-accent);
+}
+
+[data-tinder-ready="true"] .tinder-spark {
+  animation: tinder-spark-fan 520ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.tinder-fluid-group {
+  transform: scale(calc(0.86 + var(--tinder-p, 0) * 0.14));
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+[data-tinder-ready="true"] .tinder-fluid-group {
+  animation: tinder-stamp-pop 240ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.tinder-fluid-arrow {
+  transform: translate3d(calc(var(--tinder-p, 0) * -0.625rem), 0, 0);
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), color 160ms ease-out;
+}
+
+[data-tinder-ready="true"] .tinder-fluid-arrow {
+  animation: tinder-arrow-whoosh 340ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.tinder-fluid-label {
+  color: var(--destructive);
+  transition: color 150ms ease-out;
+}
+
+[data-tinder-ready="true"] .tinder-fluid-label {
+  background-image: linear-gradient(135deg, var(--destructive) 0%, var(--status-learning) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.tinder-hint-ready {
+  display: none;
+}
+
+[data-tinder-ready="true"] .tinder-hint-idle {
+  display: none;
+}
+
+[data-tinder-ready="true"] .tinder-hint-ready {
+  display: inline-flex;
+}
+
+[data-tinder-dragging="true"] .tinder-card-veil,
+[data-tinder-dragging="true"] .tinder-edge-glow,
+[data-tinder-dragging="true"] .tinder-dismiss-aura,
+[data-tinder-dragging="true"] .tinder-fluid-group,
+[data-tinder-dragging="true"] .tinder-fluid-arrow,
+[data-tinder-dragging="true"] .tinder-deck-preview {
+  transition: none;
+}
+
+.tinder-deck-preview {
+  transform: translate3d(0, calc((1 - var(--tinder-p, 0)) * 0.75rem), 0)
+    scale(calc(0.94 + var(--tinder-p, 0) * 0.06));
+  opacity: calc(0.6 + var(--tinder-p, 0) * 0.4);
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms ease-out;
+  will-change: transform, opacity;
+}
+
+[data-tinder-processing="true"] .tinder-deck-preview {
+  transform: translate3d(0, 0, 0) scale(0.985);
+  opacity: 0.72;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-pulsating-dot {
     animation-duration: 2s;
@@ -723,8 +912,20 @@ input[type="search"]::-webkit-search-cancel-button {
   .animate-tiktok-save-ring {
     animation-duration: 280ms;
   }
-  .animate-save-icon-pop {
+  .animate-save-icon-pop,
+  [data-tinder-ready="true"] .tinder-fluid-group,
+  [data-tinder-ready="true"] .tinder-fluid-arrow,
+  [data-tinder-ready="true"] .tinder-dismiss-ring,
+  [data-tinder-ready="true"] .tinder-spark {
     animation-duration: 1ms;
+  }
+  .tinder-deck-preview,
+  .tinder-card-veil,
+  .tinder-edge-glow,
+  .tinder-dismiss-aura,
+  .tinder-fluid-group,
+  .tinder-fluid-arrow {
+    transition-duration: 1ms;
   }
 }
 

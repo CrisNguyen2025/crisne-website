@@ -1418,4 +1418,20 @@ describe("news feed UI components", () => {
     expect(wordmark.textContent).not.toContain("md");
     expect(brandLink.textContent?.trim()).toBe("News");
   });
+
+  it("shows desktop processing status and disables duplicate dismiss button while dismissing", () => {
+    const duplicateItem = makeItem({
+      id: "dup-loading-1",
+      possibleDuplicateOfId: "orig-1",
+    });
+    renderPanel(duplicateItem, {
+      duplicateTitle: "Bài gốc tương tự",
+      isDismissing: true,
+    });
+
+    const status = screen.getByRole("status");
+    expect(status.textContent).toContain("Đang bỏ qua...");
+    const dupBtn = screen.getByRole("button", { name: "Đang bỏ qua..." }) as HTMLButtonElement;
+    expect(dupBtn.disabled).toBe(true);
+  });
 });

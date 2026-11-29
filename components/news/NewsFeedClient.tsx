@@ -10,7 +10,7 @@ import React, {
   useSyncExternalStore,
 } from "react";
 import Link from "next/link";
-import { cn } from "@/lib/utils";
+import { cn, prefersReducedMotion } from "@/lib/utils";
 import { debounce, parseAsString, parseAsStringLiteral, useQueryState } from "nuqs";
 import {
   Activity,
@@ -52,10 +52,15 @@ import { useToast } from "@/components/ui/toast";
 import { DesignMenu } from "@/components/design-menu";
 import { ENABLE_DESIGN_SWITCHER } from "@/hooks/use-design";
 import { SwipeBackNavigator } from "@/components/ui/swipe-back-navigator";
-import { MobileNewsDrawer } from "./MobileNewsDrawer";
-import { NewsCard } from "./NewsCard";
+import { MobileNewsDrawer, type MobileDismissDeckState } from "./MobileNewsDrawer";
+import { NewsCard, PlatformIcon, formatNewsTitle } from "./NewsCard";
 import { NewsLogo } from "./NewsLogo";
-import { NewsReaderPanel, NewsReaderSkeleton } from "./NewsReaderPanel";
+import {
+  EXTRACTION_METHOD_LABELS,
+  NewsReaderPanel,
+  NewsReaderSkeleton,
+  toSafeHttpHref,
+} from "./NewsReaderPanel";
 import { QuickPasteDialog } from "./QuickPasteDialog";
 import { SourcesManagerSheet } from "./SourcesManagerSheet";
 
@@ -78,6 +83,14 @@ interface NewsFeedClientProps {
 }
 
 const DEFAULT_PAGE_LIMIT = 60;
+const DISMISS_FLIGHT_MS = 160;
+
+function waitForDismissFlight(): Promise<void> {
+  if (prefersReducedMotion()) return Promise.resolve();
+  return new Promise((resolve) => {
+    window.setTimeout(resolve, DISMISS_FLIGHT_MS);
+  });
+}
 const VIEW_VALUES = ["inbox", "saved", "dismissed", "all", "done", "unread", "draft", "queue"] as const;
 const SORT_VALUES = ["latest", "curated_first"] as const;
 const ORIGIN_OPTIONS: { value: "" | NewsOrigin; label: string }[] = [
@@ -1218,6 +1231,8 @@ export function NewsFeedClient({
   const [isFilterOpen, setIsFilterOpen] = useState(false);
 
   const [busyItemId, setBusyItemId] = useState<string | null>(null);
+  const [dismissingId, setDismissingId] = useState<string | null>(null);
+  const dismissingIdRef = useRef<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [retryingId, setRetryingId] = useState<string | null>(null);
   const [workerHealth, setWorkerHealth] = useState<NewsWorkerHealthDto | null>(() =>
@@ -1614,9 +1629,69 @@ export function NewsFeedClient({
   );
 
   const handleDismiss = useCallback(
-    (item: NewsItemDto) =>
-      void decide(item, { reviewStatus: "dismissed", isSaved: false }, "Đã bỏ qua bài"),
-    [decide]
+    async (item: NewsItemDto) => {
+      if (dismissingIdRef.current === item.id) return;
+      cancelPendingSaveAdvance();
+      const neighbour =
+        findNeighbourItem(displayData.items, item.id) ??
+        (pinnedReaderItem?.id === item.id ? (displayData.items[0] ?? null) : null);
+      const wasSelected = selectedItem?.id === item.id;
+      const nextSelectedId = neighbour?.id ?? null;
+      const snapshotKey = filterKey;
+      const prevPinned = pinnedReaderItem;
+
+      if (wasSelected) {
+        latestSelectedIdRef.current = item.id;
+        setPinnedReaderItem(item);
+        setSelectedItemId(item.id);
+      }
+      dismissingIdRef.current = item.id;
+      setDismissingId(item.id);
+
+      try {
+        await Promise.all([
+          newsService.updateNewsItem(item.id, { reviewStatus: "dismissed", isSaved: false }),
+          waitForDismissFlight(),
+        ]);
+        // Update feed silently once confirmed; only failures show a toast
+        optimisticallyPatchFeed(item, { reviewStatus: "dismissed", isSaved: false });
+        void refreshFeed({ invalidateCache: true });
+
+        const stillViewingItem =
+          latestFilterKeyRef.current === snapshotKey &&
+          latestSelectedIdRef.current === item.id;
+        if (wasSelected && stillViewingItem) {
+          pendingScrollItemIdRef.current = nextSelectedId;
+          latestSelectedIdRef.current = nextSelectedId;
+          setPinnedReaderItem(null);
+          setSelectedItemId(nextSelectedId);
+          if (!neighbour) setIsPanelOpenOnNarrow(false);
+        }
+      } catch (error) {
+        if (wasSelected && latestSelectedIdRef.current === item.id) {
+          setPinnedReaderItem(prevPinned);
+        }
+        toast(
+          error instanceof Error ? error.message : "Không thể bỏ qua bài tin.",
+          "error"
+        );
+      } finally {
+        if (dismissingIdRef.current === item.id) {
+          dismissingIdRef.current = null;
+        }
+        setDismissingId((current) => (current === item.id ? null : current));
+      }
+    },
+    [
+      cancelPendingSaveAdvance,
+      displayData.items,
+      filterKey,
+      optimisticallyPatchFeed,
+      pinnedReaderItem,
+      refreshFeed,
+      selectedItem,
+      toast,
+    ]
   );
 
   const handleReopen = useCallback(
@@ -1692,7 +1767,7 @@ export function NewsFeedClient({
   useFeedKeyboardShortcuts({
     isModalOpen: isPasteOpen || isSourcesOpen,
     selectedItem,
-    busyItemId,
+    busyItemId: busyItemId ?? dismissingId,
     onOpenPaste: handleOpenPaste,
     onNavigate: selectByOffset,
     onToggleSave: handleToggleSave,
@@ -1865,9 +1940,10 @@ export function NewsFeedClient({
         isUpdating={busyItemId === item.id}
         isDeleting={deletingId === item.id}
         isRetrying={retryingId === item.id}
+        isDismissing={dismissingId === item.id}
         onToggleRead={handleToggleRead}
         onToggleSave={handleToggleSave}
-        onDismiss={handleDismiss}
+        onDismiss={(target) => void handleDismiss(target)}
         onReopen={handleReopen}
         onDelete={handleDelete}
         onUpdateTags={handleUpdateTags}
@@ -1879,6 +1955,7 @@ export function NewsFeedClient({
     [
       busyItemId,
       deletingId,
+      dismissingId,
       displayData.duplicateTitles,
       handleDelete,
       handleDismiss,
@@ -1898,10 +1975,50 @@ export function NewsFeedClient({
     (item: NewsItemDto) =>
       renderReaderPanel(item, false, {
         onCloseDrawer: handleCloseNarrowDrawer,
-        onSwipeDismiss: handleDismiss,
+        onSwipeDismiss: (target) => void handleDismiss(target),
       }),
     [handleCloseNarrowDrawer, handleDismiss, renderReaderPanel]
   );
+
+  const nextDrawerItem = useMemo(() => {
+    if (!selectedItem || selectedItem.reviewStatus === "dismissed") return null;
+    return findNeighbourItem(displayData.items, selectedItem.id);
+  }, [displayData.items, selectedItem]);
+
+  const preloadedThumbsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!nextDrawerItem?.thumbnailUrl || typeof window === "undefined") return;
+    const safeUrl = toSafeHttpHref(nextDrawerItem.thumbnailUrl);
+    if (!safeUrl || preloadedThumbsRef.current.has(safeUrl)) return;
+    preloadedThumbsRef.current.add(safeUrl);
+    const img = new window.Image();
+    img.src = safeUrl;
+  }, [nextDrawerItem?.thumbnailUrl]);
+
+  const mobileDismissDeck = useMemo<MobileDismissDeckState | undefined>(() => {
+    if (!selectedItem || selectedItem.reviewStatus === "dismissed") return undefined;
+    const safeThumb = nextDrawerItem?.thumbnailUrl
+      ? toSafeHttpHref(nextDrawerItem.thumbnailUrl)
+      : undefined;
+    return {
+      nextItem: nextDrawerItem
+        ? {
+            title: formatNewsTitle(nextDrawerItem),
+            domain: nextDrawerItem.domain,
+            author: nextDrawerItem.author,
+            tldr: nextDrawerItem.tldr,
+            takeaways: nextDrawerItem.takeaways,
+            thumbnailUrl: safeThumb ?? null,
+            extractionMethodLabel: nextDrawerItem.extractionMethod
+              ? EXTRACTION_METHOD_LABELS[nextDrawerItem.extractionMethod]
+              : null,
+            icon: <PlatformIcon platform={nextDrawerItem.platform} />,
+          }
+        : null,
+      remainingCount: displayData.items.length,
+      isProcessing: dismissingId === selectedItem.id,
+    };
+  }, [dismissingId, displayData.items.length, nextDrawerItem, selectedItem]);
 
   const getItemLabel = useCallback((item: NewsItemDto) => item.title, []);
 
@@ -2026,6 +2143,7 @@ export function NewsFeedClient({
         item={selectedItem}
         label={getItemLabel}
         showDismissDeck={Boolean(selectedItem && selectedItem.reviewStatus !== "dismissed")}
+        dismissDeck={mobileDismissDeck}
         onClose={handleCloseNarrowDrawer}
       >
         {renderDrawerReader}

@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import {
   AlertTriangle,
+  ArrowLeft,
   BookmarkCheck,
   ExternalLink,
   Loader2,
@@ -28,6 +29,7 @@ interface NewsReaderPanelProps {
   isUpdating?: boolean;
   isDeleting?: boolean;
   isRetrying?: boolean;
+  isDismissing?: boolean;
   onToggleRead: (item: NewsItemDto, nextState: "read" | "unread") => void;
   onToggleSave: (item: NewsItemDto) => void;
   onDismiss: (item: NewsItemDto) => void;
@@ -49,7 +51,7 @@ interface NewsReaderPanelProps {
   onSwipeDismiss?: (item: NewsItemDto) => void;
 }
 
-const METHOD_LABELS: Record<ExtractionMethod, string> = {
+export const EXTRACTION_METHOD_LABELS: Record<ExtractionMethod, string> = {
   captions: "Captions",
   description: "Description",
   article: "Article",
@@ -62,7 +64,7 @@ const AUTO_READ_DELAY_MS = 3_000;
 const SECTION_LABEL =
   "text-xs font-medium uppercase tracking-wide text-muted-foreground";
 
-function toSafeHttpHref(rawUrl: string): string | undefined {
+export function toSafeHttpHref(rawUrl: string): string | undefined {
   try {
     const parsed = new URL(rawUrl);
     return parsed.protocol === "http:" || parsed.protocol === "https:"
@@ -162,19 +164,59 @@ function useDoubleTapSave(
 function ReaderGestureOverlays({
   dismissStampRef,
   saveBurst,
+  showDesktopProcessing = false,
 }: {
   dismissStampRef: React.RefObject<HTMLDivElement | null>;
   saveBurst: { id: number; x: number; y: number } | null;
+  showDesktopProcessing?: boolean;
 }) {
   return (
     <>
       <div
+        aria-hidden="true"
+        className="tinder-card-veil pointer-events-none absolute inset-0 z-10 bg-destructive"
+      />
+      <div
+        aria-hidden="true"
+        className="tinder-edge-glow pointer-events-none absolute inset-y-0 left-0 z-10 w-24"
+      />
+      <div
         ref={dismissStampRef}
         aria-hidden="true"
-        className="pointer-events-none absolute top-14 right-5 z-20 rounded-xl border-2 border-destructive bg-background/95 px-3.5 py-1 text-sm font-bold uppercase tracking-wider text-destructive opacity-0 shadow-sm"
+        className="tinder-center-scrim pointer-events-none absolute inset-0 z-20 flex items-center justify-center opacity-0"
       >
-        Bỏ qua
+        <div className="relative flex flex-col items-center justify-center gap-2">
+          <div className="tinder-dismiss-aura pointer-events-none absolute size-36 rounded-full" />
+          <div className="tinder-dismiss-ring pointer-events-none absolute size-20 rounded-full" />
+          <span className="tinder-spark tinder-spark-1 pointer-events-none absolute size-2 rounded-full" />
+          <span className="tinder-spark tinder-spark-2 pointer-events-none absolute size-2.5 rounded-full" />
+          <span className="tinder-spark tinder-spark-3 pointer-events-none absolute size-2 rounded-full" />
+          <div className="tinder-fluid-group relative flex items-center gap-2.5">
+            <ArrowLeft className="tinder-fluid-arrow size-6 text-destructive" aria-hidden="true" />
+            <span className="tinder-fluid-label text-2xl font-semibold tracking-tight">
+              Bỏ qua
+            </span>
+          </div>
+          <span className="tinder-hint-idle relative text-xs font-medium text-muted-foreground">
+            Kéo sang trái
+          </span>
+          <span className="tinder-hint-ready relative items-center rounded-full bg-destructive px-2.5 py-0.5 text-xs font-semibold text-primary-foreground shadow-xs">
+            Thả để bỏ qua
+          </span>
+        </div>
       </div>
+      {showDesktopProcessing && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-background/45 backdrop-blur-xs"
+        >
+          <div className="inline-flex items-center gap-2.5 rounded-2xl border border-border bg-card px-4 py-3 text-sm font-medium text-foreground shadow-lg">
+            <Loader2 className="size-4 animate-spin text-destructive" aria-hidden="true" />
+            <span>Đang bỏ qua...</span>
+          </div>
+        </div>
+      )}
       {saveBurst && (
         <div key={saveBurst.id} aria-hidden="true" className="pointer-events-none">
           <div
@@ -220,7 +262,7 @@ function ReaderMetaBar({
         <time dateTime={publishedAt}>· {dayjs(publishedAt).format("DD/MM/YYYY HH:mm")}</time>
         {item.extractionMethod && (
           <span className="rounded-md bg-muted px-1.5 py-0.5">
-            via {METHOD_LABELS[item.extractionMethod]}
+            via {EXTRACTION_METHOD_LABELS[item.extractionMethod]}
           </span>
         )}
         {contentTypeLabel && (
@@ -253,6 +295,7 @@ function DuplicateAlertBanner({
   reviewStatus,
   isUpdating,
   isDeleting,
+  isDismissing,
   onOpenItem,
   onDismiss,
 }: {
@@ -262,6 +305,7 @@ function DuplicateAlertBanner({
   reviewStatus: NewsItemDto["reviewStatus"];
   isUpdating: boolean;
   isDeleting: boolean;
+  isDismissing: boolean;
   onOpenItem?: (itemId: string) => void;
   onDismiss: (item: NewsItemDto) => void;
 }) {
@@ -290,12 +334,16 @@ function DuplicateAlertBanner({
             type="button"
             variant="outline"
             size="sm"
-            disabled={isUpdating || isDeleting}
+            disabled={isUpdating || isDeleting || isDismissing}
             onClick={() => onDismiss(item)}
             className="mt-2 h-7 gap-1 px-2 text-xs font-medium text-foreground cursor-pointer"
           >
-            <X className="size-3.5" />
-            Bỏ qua bài này
+            {isDismissing ? (
+              <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+            ) : (
+              <X className="size-3.5" aria-hidden="true" />
+            )}
+            {isDismissing ? "Đang bỏ qua..." : "Bỏ qua bài này"}
           </Button>
         )}
       </div>
@@ -310,6 +358,7 @@ export function NewsReaderPanel({
   isUpdating = false,
   isDeleting = false,
   isRetrying = false,
+  isDismissing = false,
   onToggleRead,
   onToggleSave,
   onDismiss,
@@ -327,6 +376,7 @@ export function NewsReaderPanel({
   const isSummaryReady = item.ingestStatus === "ready" && item.reviewStatus !== "dismissed";
   const isDismissed = item.reviewStatus === "dismissed";
   const isSavedActive = item.isSaved && !isDismissed;
+  const isActionBusy = isUpdating || isDeleting || isDismissing;
   const [tagInput, setTagInput] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [thumbFailed, setThumbFailed] = useState(false);
@@ -340,11 +390,17 @@ export function NewsReaderPanel({
     !hasSavedTransition &&
     !isUpdating &&
     !isDeleting;
-  useTinderSwipe(articleRef, dismissStampRef, canTinderDismiss, () => onSwipeDismiss?.(item));
+  useTinderSwipe(
+    articleRef,
+    dismissStampRef,
+    canTinderDismiss,
+    () => onSwipeDismiss?.(item),
+    isDismissing
+  );
 
   const { burst: saveBurst, handleMouseDown, handleClick, handleDoubleClick } = useDoubleTapSave(
     articleRef,
-    !isUpdating && !isDeleting,
+    !isActionBusy,
     () => {
       if (!isSavedActive) setHasSavedTransition(true);
       if (onDoubleTapSave) {
@@ -410,7 +466,11 @@ export function NewsReaderPanel({
         animateMount ? "motion-safe:animate-in motion-safe:fade-in duration-150 ease-out" : ""
       }`}
     >
-      <ReaderGestureOverlays dismissStampRef={dismissStampRef} saveBurst={saveBurst} />
+      <ReaderGestureOverlays
+        dismissStampRef={dismissStampRef}
+        saveBurst={saveBurst}
+        showDesktopProcessing={isDismissing && !onSwipeDismiss}
+      />
       <div
         onMouseDown={handleMouseDown}
         onClick={handleClick}
@@ -446,14 +506,14 @@ export function NewsReaderPanel({
               <ExternalLink className="size-4" />
               Mở nguồn gốc
             </a>
-            {isSummaryReady && <AddToLessonSheet item={item} isDisabled={isUpdating || isDeleting} />}
+            {isSummaryReady && <AddToLessonSheet item={item} isDisabled={isActionBusy} />}
             {confirmDelete ? (
               <span className="inline-flex items-center gap-1.5 motion-safe:animate-in motion-safe:fade-in duration-150 sm:gap-1">
                 <Button
                   type="button"
                   variant="destructive"
                   size="sm"
-                  disabled={isDeleting || isUpdating}
+                  disabled={isActionBusy}
                   onClick={() => onDelete(item)}
                   className="h-9 bg-destructive px-3 text-xs font-medium text-destructive-foreground hover:bg-destructive/90 hover:text-destructive-foreground cursor-pointer sm:h-8 sm:px-2.5"
                 >
@@ -464,7 +524,7 @@ export function NewsReaderPanel({
                   type="button"
                   variant="ghost"
                   size="sm"
-                  disabled={isDeleting}
+                  disabled={isDeleting || isDismissing}
                   onClick={() => setConfirmDelete(false)}
                   className="h-9 px-2.5 text-xs font-normal text-muted-foreground hover:text-foreground cursor-pointer sm:h-8 sm:px-2"
                 >
@@ -476,7 +536,7 @@ export function NewsReaderPanel({
                 type="button"
                 variant="ghost"
                 size="sm"
-                disabled={isDeleting || isUpdating}
+                disabled={isActionBusy}
                 onClick={() => setConfirmDelete(true)}
                 className="ml-auto h-9 gap-1 px-1.5 text-xs font-normal text-muted-foreground hover:bg-destructive/10 hover:text-destructive cursor-pointer sm:ml-0 sm:h-8 sm:gap-1.5 sm:px-2 sm:text-sm"
               >
@@ -508,6 +568,7 @@ export function NewsReaderPanel({
                 reviewStatus={reviewStatus}
                 isUpdating={isUpdating}
                 isDeleting={isDeleting}
+                isDismissing={isDismissing}
                 onOpenItem={onOpenItem}
                 onDismiss={onDismiss}
               />
@@ -584,7 +645,7 @@ export function NewsReaderPanel({
                         type="button"
                         variant="ghost"
                         size="icon-xs"
-                        disabled={isUpdating}
+                        disabled={isActionBusy}
                         onClick={() => void handleRemoveTag(tag)}
                         aria-label={`Xoá tag ${tag}`}
                         className="-mr-0.5 size-4 rounded text-muted-foreground hover:bg-background/70 hover:text-foreground cursor-pointer"
@@ -605,6 +666,7 @@ export function NewsReaderPanel({
                   onChange={(e) => setTagInput(e.target.value)}
                   placeholder="Thêm tag (vd: ai, nextjs)..."
                   maxLength={32}
+                  disabled={isActionBusy}
                   className="h-10 min-w-0 flex-1 rounded-lg border border-input bg-card px-3 text-base text-foreground placeholder:text-muted-foreground transition-[border-color,box-shadow] duration-150 focus:outline-none focus:ring-2 focus:ring-ring sm:h-8 sm:px-2.5 sm:text-sm"
                 />
                 <Button
@@ -612,7 +674,7 @@ export function NewsReaderPanel({
                   variant="outline"
                   size="sm"
                   disabled={
-                    isUpdating || !tagInput.trim() || item.tags.length >= 8
+                    isActionBusy || !tagInput.trim() || item.tags.length >= 8
                   }
                   className="h-10 gap-1 px-3 text-sm font-medium text-foreground sm:h-8 sm:px-2.5 sm:text-xs cursor-pointer"
                 >
@@ -627,7 +689,7 @@ export function NewsReaderPanel({
 
       <NewsDecisionBar
         item={item}
-        isBusy={isUpdating || isDeleting}
+        isBusy={isActionBusy}
         onToggleSave={onToggleSave}
         onReopen={onReopen}
       />

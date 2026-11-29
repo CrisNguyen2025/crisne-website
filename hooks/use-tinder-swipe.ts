@@ -13,10 +13,32 @@ const EXIT_MS = 160;
 const SNAP_MS = 180;
 const RELEASE_EASING = "cubic-bezier(0.22, 1, 0.36, 1)";
 
+function syncTinderStageVars(
+  card: HTMLElement,
+  progress: number,
+  ready: boolean,
+  dragging: boolean
+) {
+  const progressStr = progress.toFixed(4);
+  const readyStr = ready ? "true" : "false";
+  const draggingStr = dragging ? "true" : "false";
+  card.style.setProperty("--tinder-p", progressStr);
+  card.dataset.tinderReady = readyStr;
+  card.dataset.tinderDragging = draggingStr;
+  const stage = card.closest<HTMLElement>("[data-tinder-stage]");
+  if (stage) {
+    stage.style.setProperty("--tinder-p", progressStr);
+    stage.dataset.tinderReady = readyStr;
+    stage.dataset.tinderDragging = draggingStr;
+  }
+}
+
 function clearTinderStyles(card: HTMLElement, stamp: HTMLElement | null) {
   card.style.transition = "";
   card.style.transform = "";
   card.style.opacity = "";
+  card.style.pointerEvents = "";
+  syncTinderStageVars(card, 0, false, false);
   if (stamp) {
     stamp.style.transition = "";
     stamp.style.opacity = "0";
@@ -30,39 +52,98 @@ function applyTinderDrag(
   dragX: number,
   dragY: number,
   width: number
-) {
+): boolean {
   const rotateDeg = Math.min(9, (dragX / Math.max(240, width)) * 12);
   const progress = Math.min(1, dragX / Math.max(1, width * DISMISS_RATIO));
+  const ready = progress >= 1;
   card.style.transition = "none";
   card.style.transform = `translate3d(-${dragX}px, ${dragY}px, 0) rotate(-${rotateDeg}deg)`;
+  syncTinderStageVars(card, progress, ready, true);
   if (stamp) {
     stamp.style.transition = "none";
-    stamp.style.opacity = String(progress);
-    stamp.style.transform = `scale(${0.86 + 0.14 * progress}) rotate(12deg)`;
+    stamp.style.opacity = String(Math.min(1, progress * 1.15));
   }
+  return ready;
+}
+
+function springCardBack(
+  card: HTMLElement,
+  stamp: HTMLElement | null,
+  onSettled: () => void
+): number {
+  const reduced = prefersReducedMotion();
+  if (!reduced) card.getBoundingClientRect();
+  syncTinderStageVars(card, 0, false, false);
+  card.style.transition = reduced
+    ? "none"
+    : `transform ${SNAP_MS}ms ${RELEASE_EASING}, opacity ${SNAP_MS}ms ease-out`;
+  card.style.transform = "translate3d(0px, 0px, 0px) rotate(0deg)";
+  card.style.opacity = "1";
+  card.style.pointerEvents = "";
+  if (stamp) {
+    stamp.style.transition = reduced ? "none" : "opacity 140ms ease-out";
+    stamp.style.opacity = "0";
+  }
+  return window.setTimeout(onSettled, reduced ? 0 : SNAP_MS + 32);
 }
 
 /**
  * Right-to-left Tinder swipe gesture for News reader cards: tilts and stamps "Bỏ qua" while
- * dragging left, then flings off-screen left and advances cleanly to the next article.
+ * dragging left, reveals the deck underlay, and awaits dismiss completion before advancing.
  */
 export function useTinderSwipe(
   cardRef: React.RefObject<HTMLElement | null>,
   stampRef: React.RefObject<HTMLElement | null>,
   enabled: boolean,
-  onDismiss: () => void
+  onDismiss: () => void,
+  isDismissing = false
 ) {
   const onDismissRef = useRef(onDismiss);
+  const isDismissingRef = useRef(isDismissing);
+  const exitedBySwipeRef = useRef(false);
+  const wasDismissingRef = useRef(isDismissing);
+  const recoveryTimerRef = useRef(0);
 
   useEffect(() => {
     onDismissRef.current = onDismiss;
   });
 
   useEffect(() => {
+    isDismissingRef.current = isDismissing;
+    const card = cardRef.current;
+    if (!card) {
+      wasDismissingRef.current = isDismissing;
+      return;
+    }
+
+    if (isDismissing) {
+      if (recoveryTimerRef.current) {
+        window.clearTimeout(recoveryTimerRef.current);
+        recoveryTimerRef.current = 0;
+      }
+      wasDismissingRef.current = true;
+      return;
+    }
+
+    if (wasDismissingRef.current && exitedBySwipeRef.current) {
+      exitedBySwipeRef.current = false;
+      recoveryTimerRef.current = springCardBack(card, stampRef.current, () => {
+        recoveryTimerRef.current = 0;
+        clearTinderStyles(card, stampRef.current);
+      });
+    }
+
+    wasDismissingRef.current = false;
+  }, [cardRef, stampRef, isDismissing]);
+
+  useEffect(() => {
     const card = cardRef.current;
     if (!enabled || !card) return;
 
-    const clear = () => clearTinderStyles(card, stampRef.current);
+    const clear = () => {
+      exitedBySwipeRef.current = false;
+      clearTinderStyles(card, stampRef.current);
+    };
     clear();
 
     let startX = 0;
@@ -76,6 +157,7 @@ export function useTinderSwipe(
     let dragY = 0;
     let cardWidth = 0;
     let resetTimer = 0;
+    let wasThresholdReady = false;
     let mode: "idle" | "pending" | "drag" | "ignore" = "idle";
 
     const cancelTimer = () => {
@@ -87,39 +169,36 @@ export function useTinderSwipe(
 
     const snapBack = () => {
       cancelTimer();
-      const reduced = prefersReducedMotion();
-      if (!reduced) card.getBoundingClientRect();
-      card.style.transition = reduced ? "none" : `transform ${SNAP_MS}ms ${RELEASE_EASING}`;
-      card.style.transform = "translate3d(0px, 0px, 0px) rotate(0deg)";
-      if (stampRef.current) {
-        stampRef.current.style.transition = reduced ? "none" : "opacity 140ms ease-out";
-        stampRef.current.style.opacity = "0";
-      }
-      resetTimer = window.setTimeout(() => {
+      resetTimer = springCardBack(card, stampRef.current, () => {
         if (mode === "idle") clear();
-      }, reduced ? 0 : SNAP_MS + 32);
+      });
     };
 
     const animateDismiss = () => {
       cancelTimer();
+      exitedBySwipeRef.current = true;
       const reduced = prefersReducedMotion();
       const width = cardWidth || window.innerWidth || 360;
       if (!reduced) card.getBoundingClientRect();
+      syncTinderStageVars(card, 1, true, false);
+      card.style.pointerEvents = "none";
       card.style.transition = reduced
         ? "none"
         : `transform ${EXIT_MS}ms ${RELEASE_EASING}, opacity ${EXIT_MS}ms ease-out`;
       card.style.transform = `translate3d(-${width + 80}px, ${dragY + 24}px, 0) rotate(-14deg)`;
       card.style.opacity = "0";
       onDismissRef.current();
-      // Fallback cleanup in case the item stays mounted (e.g. failed update)
+      // Fallback cleanup only when caller never enters an async `isDismissing` state
       resetTimer = window.setTimeout(() => {
-        if (mode === "idle") clear();
+        if (mode === "idle" && !isDismissingRef.current && !exitedBySwipeRef.current) {
+          clear();
+        }
       }, 650);
     };
 
     const onStart = (e: TouchEvent) => {
       cancelTimer();
-      if (e.touches.length !== 1) {
+      if (isDismissingRef.current || exitedBySwipeRef.current || e.touches.length !== 1) {
         mode = "ignore";
         return;
       }
@@ -137,6 +216,7 @@ export function useTinderSwipe(
       currSampleT = startT;
       dragX = 0;
       dragY = 0;
+      wasThresholdReady = false;
       cardWidth = card.getBoundingClientRect().width || window.innerWidth || 360;
       mode = "pending";
     };
@@ -164,7 +244,11 @@ export function useTinderSwipe(
       if (e.cancelable) e.preventDefault();
       dragX = Math.max(0, leftDx - COMMIT_PX);
       dragY = dy * 0.14;
-      applyTinderDrag(card, stampRef.current, dragX, dragY, cardWidth || 360);
+      const ready = applyTinderDrag(card, stampRef.current, dragX, dragY, cardWidth || 360);
+      if (ready && !wasThresholdReady && typeof navigator !== "undefined") {
+        navigator.vibrate?.(8);
+      }
+      wasThresholdReady = ready;
     };
 
     const onEnd = () => {
@@ -202,6 +286,10 @@ export function useTinderSwipe(
 
     return () => {
       cancelTimer();
+      if (recoveryTimerRef.current) {
+        window.clearTimeout(recoveryTimerRef.current);
+        recoveryTimerRef.current = 0;
+      }
       card.removeEventListener("touchstart", onStart);
       card.removeEventListener("touchmove", onMove);
       card.removeEventListener("touchend", onEnd);
