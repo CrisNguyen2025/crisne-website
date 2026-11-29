@@ -1,6 +1,7 @@
 /*
- * Opt 3D · Gradient Ripple — Mobile PWA Welcome Splash
- * GPU-only keyframes (transform, opacity, stroke-dashoffset) for 60fps mobile launch.
+ * PWA Welcome Splash (Option B — Logo flight to News header)
+ * GPU-only keyframes (transform, opacity) for 60fps mobile launch.
+ * Always light (#f7f7f5) in both themes to match the OS splash from manifest background_color.
  */
 
 html[data-pwa-welcome="pending"],
@@ -16,12 +17,17 @@ html[data-pwa-welcome="pending"] body::before {
   position: fixed;
   inset: 0;
   z-index: 9998;
-  background: #f7f7f5;
+  background-color: #f7f7f5;
+  background-image: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 30" fill="none"><defs><linearGradient id="g" x1="3.5" y1="4.2" x2="32" y2="25.4" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="%23059669"/><stop offset="0.5" stop-color="%2310B981"/><stop offset="1" stop-color="%2384CC16"/></linearGradient></defs><path d="M3.5 11.2L8.2 4.2L13.2 8.8C16 8.2 19.5 8.2 22.3 8.8L27.3 4.2L32 11.2" stroke="url(%23g)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M3.5 18H21.5" stroke="url(%23g)" stroke-width="3" stroke-linecap="round"/><path d="M3.5 25.4H13" stroke="url(%23g)" stroke-width="3" stroke-linecap="round"/></svg>');
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 76px 63px;
   pointer-events: none;
 }
 
-html.dark[data-pwa-welcome="pending"] body::before {
-  background: #070709;
+/* Hide target logo in header while splash exists */
+html[data-pwa-welcome] [data-splash-target] {
+  opacity: 0;
 }
 
 .welcome-splash {
@@ -29,45 +35,38 @@ html.dark[data-pwa-welcome="pending"] body::before {
   --welcome-ink: #0e1014;
   --welcome-muted: #5d6068;
   --welcome-accent: #157a36;
-  --welcome-ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
-  --welcome-ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
-  --welcome-ease-ink: cubic-bezier(0.65, 0, 0.35, 1);
+  --welcome-ease-inout: cubic-bezier(0.4, 0, 0.2, 1);
+  --welcome-ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --welcome-ease-bloom: cubic-bezier(0.16, 1, 0.3, 1);
+  --welcome-ease-flight: cubic-bezier(0.2, 0, 0, 1);
 
   position: fixed;
   inset: 0;
   z-index: 9999;
-  display: flex;
-  flex-direction: column;
-  padding: max(1.5rem, env(safe-area-inset-top)) 1.5rem
-    max(1.25rem, env(safe-area-inset-bottom));
-  background: var(--welcome-bg);
+  background: transparent;
   color: var(--welcome-ink);
   user-select: none;
-  opacity: 1;
-  transform: translate3d(0, 0, 0) scale(1);
-  will-change: opacity, transform;
+  pointer-events: auto;
 }
 
-html.dark .welcome-splash {
-  --welcome-bg: #070709;
-  --welcome-ink: #f4f4f5;
-  --welcome-muted: #a1a1aa;
-  --welcome-accent: #dceeb1;
-}
-
-.welcome-splash[data-stage="exiting"] {
-  opacity: 0;
-  transform: translate3d(0, -10px, 0) scale(1.03);
+.welcome-splash-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: var(--welcome-bg);
   pointer-events: none;
-  transition:
-    opacity 380ms var(--welcome-ease-spring),
-    transform 420ms var(--welcome-ease-spring);
+  opacity: 1;
+  will-change: opacity;
+}
+
+.welcome-splash[data-stage="exiting"] .welcome-splash-backdrop {
+  animation: welcomeBackdropFadeOut 420ms var(--welcome-ease-inout) 120ms forwards;
 }
 
 .welcome-splash-skip {
   position: fixed;
   inset: 0;
-  z-index: 1;
+  z-index: 2;
   width: 100%;
   height: 100%;
   border: 0;
@@ -77,162 +76,128 @@ html.dark .welcome-splash {
   cursor: pointer;
 }
 
-.welcome-splash-skip:hover,
-.welcome-splash-skip:active {
-  background: transparent;
-}
-
-.welcome-splash-content {
-  position: relative;
-  z-index: 2;
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
+.welcome-splash[data-stage="exiting"] .welcome-splash-skip {
   pointer-events: none;
 }
 
-.welcome-splash-stage {
-  position: relative;
-  width: 7rem;
-  height: 6rem;
-  display: grid;
-  place-items: center;
-}
-
-.welcome-splash-shadow {
-  position: absolute;
-  bottom: 0.25rem;
-  width: 3.125rem;
-  height: 0.5rem;
-  border-radius: 9999px;
-  background: radial-gradient(
-    ellipse at center,
-    rgba(16, 185, 129, 0.28) 0%,
-    transparent 72%
-  );
-  opacity: 0;
-  transform: scaleX(0.4);
-  will-change: transform, opacity;
-}
-
-html.dark .welcome-splash-shadow {
-  background: radial-gradient(
-    ellipse at center,
-    rgba(132, 204, 22, 0.28) 0%,
-    transparent 72%
-  );
-}
-
-.welcome-splash-ring {
-  position: absolute;
-  width: 5.375rem;
-  height: 5.375rem;
-  border-radius: 9999px;
-  border: 1.5px solid #10b981;
-  opacity: 0;
-  transform: scale(0.35);
-  will-change: transform, opacity;
-}
-
-.welcome-splash-ring-outer {
-  border-color: #84cc16;
-  border-width: 1px;
-}
-
 .welcome-splash-aura {
-  position: absolute;
-  width: 7rem;
-  height: 7rem;
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  width: 120px;
+  height: 120px;
+  margin-left: -60px;
+  margin-top: -60px;
   border-radius: 9999px;
   background: radial-gradient(
     circle,
-    rgba(16, 185, 129, 0.22) 0%,
+    rgba(16, 185, 129, 0.24) 0%,
     rgba(132, 204, 22, 0.1) 48%,
     transparent 74%
   );
   opacity: 0;
-  transform: scale(0.4);
+  transform: scale(0.82);
   will-change: transform, opacity;
+  pointer-events: none;
+  z-index: 3;
 }
 
-.welcome-splash-bouncer {
-  position: relative;
-  z-index: 2;
-  transform-origin: center 80%;
+.welcome-splash-ring {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  width: 90px;
+  height: 90px;
+  margin-left: -45px;
+  margin-top: -45px;
+  border-radius: 9999px;
+  border: 1.5px solid #10b981;
+  opacity: 0;
+  transform: scale(0.72);
   will-change: transform, opacity;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.welcome-splash[data-stage="playing"] .welcome-splash-aura {
+  animation: welcomeAuraBloom 810ms var(--welcome-ease-bloom) 0ms forwards;
+}
+
+.welcome-splash[data-stage="playing"] .welcome-splash-ring {
+  animation: welcomeRingBloom 990ms var(--welcome-ease-bloom) 60ms forwards;
+}
+
+.welcome-splash[data-stage="exiting"] .welcome-splash-aura {
+  animation: welcomeAuraLeaving 240ms var(--welcome-ease-in) 0ms forwards;
+}
+
+.welcome-splash[data-stage="exiting"] .welcome-splash-ring {
   opacity: 0;
 }
 
-.welcome-ce-ears {
-  stroke-dasharray: 85;
-  stroke-dashoffset: 85;
+.welcome-splash-bouncer {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  width: 76px;
+  height: 63px;
+  margin-left: -38px;
+  margin-top: -31.5px;
+  z-index: 10;
+  transform-origin: 50% 50%;
+  will-change: transform, opacity;
+  pointer-events: none;
 }
 
-.welcome-ce-l1 {
-  stroke-dasharray: 28;
-  stroke-dashoffset: 28;
-  transform-origin: left center;
+.welcome-logo-grad,
+.welcome-logo-solid {
+  position: absolute;
+  inset: 0;
+  width: 76px;
+  height: 63px;
+  display: block;
 }
 
-.welcome-ce-l2 {
-  stroke-dasharray: 18;
-  stroke-dashoffset: 18;
-  transform-origin: left center;
+.welcome-logo-grad {
+  opacity: 1;
+  will-change: opacity;
 }
 
-.welcome-splash[data-stage="playing"] .welcome-splash-bouncer,
-.welcome-splash[data-stage="exiting"] .welcome-splash-bouncer {
-  animation: welcomeBounceElastic 960ms forwards;
+.welcome-logo-solid {
+  opacity: 0;
+  color: var(--welcome-fly-color, var(--editorial-accent-rail, #157a36));
+  will-change: opacity;
 }
 
-.welcome-splash[data-stage="playing"] .welcome-splash-shadow,
-.welcome-splash[data-stage="exiting"] .welcome-splash-shadow {
-  animation: welcomeShadowBounce 960ms forwards;
+/* Flight */
+.welcome-splash[data-stage="exiting"][data-exit="flight"] .welcome-splash-bouncer {
+  animation: welcomeLogoFlight 600ms var(--welcome-ease-flight) 60ms forwards;
 }
 
-.welcome-splash[data-stage="playing"] .welcome-splash-aura,
-.welcome-splash[data-stage="exiting"] .welcome-splash-aura {
-  animation: welcomeAuraPop 1000ms var(--welcome-ease-spring) 220ms forwards;
+.welcome-splash[data-stage="exiting"][data-exit="flight"] .welcome-logo-grad {
+  animation: welcomeLogoGradToSolid 360ms var(--welcome-ease-inout) 260ms forwards;
 }
 
-.welcome-splash[data-stage="playing"] .welcome-splash-ring-inner,
-.welcome-splash[data-stage="exiting"] .welcome-splash-ring-inner {
-  animation: welcomeRingExpandInner 880ms var(--welcome-ease-spring) 380ms
-    forwards;
+.welcome-splash[data-stage="exiting"][data-exit="flight"] .welcome-logo-solid {
+  animation: welcomeLogoSolidIn 360ms var(--welcome-ease-inout) 260ms forwards;
 }
 
-.welcome-splash[data-stage="playing"] .welcome-splash-ring-outer,
-.welcome-splash[data-stage="exiting"] .welcome-splash-ring-outer {
-  animation: welcomeRingExpandOuter 940ms var(--welcome-ease-spring) 520ms
-    forwards;
-}
-
-.welcome-splash[data-stage="playing"] .welcome-ce-ears,
-.welcome-splash[data-stage="exiting"] .welcome-ce-ears {
-  animation: welcomeDrawStroke 460ms var(--welcome-ease-ink) 40ms forwards;
-}
-
-.welcome-splash[data-stage="playing"] .welcome-ce-l1,
-.welcome-splash[data-stage="exiting"] .welcome-ce-l1 {
-  animation: welcomeDrawStroke 280ms var(--welcome-ease-bounce) 300ms forwards;
-}
-
-.welcome-splash[data-stage="playing"] .welcome-ce-l2,
-.welcome-splash[data-stage="exiting"] .welcome-ce-l2 {
-  animation: welcomeDrawStroke 260ms var(--welcome-ease-bounce) 380ms forwards;
+/* Fallback fade (Option A) */
+.welcome-splash[data-stage="exiting"][data-exit="fade"] .welcome-splash-bouncer {
+  animation: welcomeLogoFadeCenter 340ms var(--welcome-ease-inout) 40ms forwards;
 }
 
 .welcome-splash-slogan {
-  margin-top: 1.5rem;
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: calc(50% + 44px);
+  margin-inline: auto;
   max-width: 20rem;
-}
-
-.welcome-splash-line-mask {
-  overflow: hidden;
-  padding: 0.125rem 0;
+  padding-inline: 1rem;
+  text-align: center;
+  z-index: 4;
+  pointer-events: none;
 }
 
 .welcome-splash-line1,
@@ -240,8 +205,9 @@ html.dark .welcome-splash-shadow {
   font-family: var(--font-welcome-serif), Georgia, serif;
   font-weight: 500;
   letter-spacing: -0.02em;
-  transform: translate3d(0, 112%, 0);
-  will-change: transform;
+  opacity: 0;
+  transform: translate3d(0, 10px, 0);
+  will-change: transform, opacity;
 }
 
 .welcome-splash-line1 {
@@ -267,14 +233,14 @@ html.dark .welcome-splash-shadow {
   text-transform: uppercase;
   color: var(--welcome-muted);
   opacity: 0;
-  transform: translate3d(0, 6px, 0);
+  will-change: opacity;
 }
 
 .welcome-splash-footer {
-  position: relative;
-  z-index: 2;
-  margin-top: auto;
-  padding-top: 0.75rem;
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: max(1.25rem, env(safe-area-inset-bottom));
   display: flex;
   align-items: center;
   justify-content: center;
@@ -284,149 +250,160 @@ html.dark .welcome-splash-shadow {
   letter-spacing: 0.08em;
   color: var(--welcome-muted);
   opacity: 0;
-  transform: translate3d(0, 6px, 0);
+  z-index: 4;
   pointer-events: none;
+  will-change: opacity;
 }
 
-.welcome-splash[data-stage="playing"] .welcome-splash-line1,
-.welcome-splash[data-stage="exiting"] .welcome-splash-line1 {
-  animation: welcomeMaskUp 540ms var(--welcome-ease-spring) 480ms forwards;
+/* Playing animations */
+.welcome-splash[data-stage="playing"] .welcome-splash-line1 {
+  animation: welcomeSloganLineIn 520ms var(--welcome-ease-bloom) 126ms forwards;
 }
 
-.welcome-splash[data-stage="playing"] .welcome-splash-line2,
-.welcome-splash[data-stage="exiting"] .welcome-splash-line2 {
-  animation: welcomeMaskUp 560ms var(--welcome-ease-spring) 600ms forwards;
+.welcome-splash[data-stage="playing"] .welcome-splash-line2 {
+  animation: welcomeSloganLineIn 520ms var(--welcome-ease-bloom) 207ms forwards;
 }
 
-.welcome-splash[data-stage="playing"] .welcome-splash-eyebrow,
-.welcome-splash[data-stage="exiting"] .welcome-splash-eyebrow {
-  animation: welcomeRiseFade 420ms var(--welcome-ease-spring) 740ms forwards;
+.welcome-splash[data-stage="playing"] .welcome-splash-eyebrow {
+  animation: welcomeFadeIn 400ms var(--welcome-ease-bloom) 297ms forwards;
 }
 
-.welcome-splash[data-stage="playing"] .welcome-splash-footer,
+.welcome-splash[data-stage="playing"] .welcome-splash-footer {
+  animation: welcomeFadeIn 400ms var(--welcome-ease-bloom) 297ms forwards;
+}
+
+/* Exiting animations */
+.welcome-splash[data-stage="exiting"] .welcome-splash-slogan,
 .welcome-splash[data-stage="exiting"] .welcome-splash-footer {
-  animation: welcomeRiseFade 420ms var(--welcome-ease-spring) 680ms forwards;
+  animation: welcomeLeavingFade 180ms var(--welcome-ease-in) 0ms forwards;
 }
 
-@keyframes welcomeBounceElastic {
+@keyframes welcomeBackdropFadeOut {
   0% {
-    opacity: 0;
-    transform: translate3d(0, 18px, 0) scale3d(0.75, 0.75, 1);
-  }
-  22% {
     opacity: 1;
-    transform: translate3d(0, 3px, 0) scale3d(1.12, 0.86, 1);
-  }
-  46% {
-    opacity: 1;
-    transform: translate3d(0, -14px, 0) scale3d(0.92, 1.14, 1) rotate(-3.5deg);
-  }
-  68% {
-    opacity: 1;
-    transform: translate3d(0, 2px, 0) scale3d(1.06, 0.94, 1) rotate(2deg);
-  }
-  84% {
-    opacity: 1;
-    transform: translate3d(0, -3px, 0) scale3d(0.98, 1.03, 1) rotate(-0.6deg);
   }
   100% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) scale3d(1, 1, 1) rotate(0deg);
+    opacity: 0;
   }
 }
 
-@keyframes welcomeShadowBounce {
+@keyframes welcomeAuraBloom {
   0% {
     opacity: 0;
-    transform: scaleX(0.3);
-  }
-  25% {
-    opacity: 0.9;
-    transform: scaleX(1.12);
-  }
-  48% {
-    opacity: 0.35;
-    transform: scaleX(0.65);
-  }
-  70% {
-    opacity: 0.78;
-    transform: scaleX(1.02);
+    transform: scale(0.82);
   }
   100% {
-    opacity: 0.65;
-    transform: scaleX(0.92);
-  }
-}
-
-@keyframes welcomeAuraPop {
-  0% {
-    opacity: 0;
-    transform: scale(0.4);
-  }
-  45% {
-    opacity: 1;
-    transform: scale(1.16);
-  }
-  100% {
-    opacity: 0.68;
+    opacity: 0.55;
     transform: scale(1);
   }
 }
 
-@keyframes welcomeRingExpandInner {
+@keyframes welcomeRingBloom {
   0% {
-    opacity: 0.85;
-    transform: scale(0.42);
+    opacity: 0;
+    transform: scale(0.72);
+  }
+  14% {
+    opacity: 0.5;
+    transform: scale(0.95);
   }
   100% {
     opacity: 0;
-    transform: scale(1.9);
+    transform: scale(2);
   }
 }
 
-@keyframes welcomeRingExpandOuter {
+@keyframes welcomeSloganLineIn {
   0% {
-    opacity: 0.7;
-    transform: scale(0.5);
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
   }
   100% {
-    opacity: 0;
-    transform: scale(2.25);
-  }
-}
-
-@keyframes welcomeDrawStroke {
-  to {
-    stroke-dashoffset: 0;
-  }
-}
-
-@keyframes welcomeRiseFade {
-  to {
     opacity: 1;
     transform: translate3d(0, 0, 0);
   }
 }
 
-@keyframes welcomeMaskUp {
-  to {
-    transform: translate3d(0, 0, 0);
+@keyframes welcomeFadeIn {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes welcomeLeavingFade {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes welcomeAuraLeaving {
+  0% {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.06);
+  }
+}
+
+@keyframes welcomeLogoFlight {
+  0% {
+    transform: none;
+  }
+  100% {
+    transform: translate(var(--welcome-fly-x, 0px), var(--welcome-fly-y, 0px))
+      scale(var(--welcome-fly-s, 1));
+  }
+}
+
+@keyframes welcomeLogoGradToSolid {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes welcomeLogoSolidIn {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes welcomeLogoFadeCenter {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.96);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .welcome-splash,
+  .welcome-splash-backdrop,
   .welcome-splash-bouncer,
-  .welcome-splash-shadow,
   .welcome-splash-aura,
   .welcome-splash-ring,
-  .welcome-ce-ears,
-  .welcome-ce-l1,
-  .welcome-ce-l2,
   .welcome-splash-line1,
   .welcome-splash-line2,
   .welcome-splash-eyebrow,
-  .welcome-splash-footer {
+  .welcome-splash-footer,
+  .welcome-logo-grad,
+  .welcome-logo-solid {
     animation-duration: 0.01ms !important;
     animation-delay: 0ms !important;
     transition-duration: 0.01ms !important;
@@ -442,11 +419,11 @@ html.dark .welcome-splash-shadow {
   .welcome-splash-line1,
   .welcome-splash-line2 {
     transform: none;
+    opacity: 1;
   }
 
-  .welcome-ce-ears,
-  .welcome-ce-l1,
-  .welcome-ce-l2 {
-    stroke-dashoffset: 0;
+  .welcome-splash-aura,
+  .welcome-splash-ring {
+    display: none !important;
   }
 }

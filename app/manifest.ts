@@ -14,7 +14,8 @@ export default function manifest(): MetadataRoute.Manifest {
     short_name: "Crisne News",
     description:
       "Portfolio of Cris Nguyen featuring scalable, high-performance web solutions built with React, Next.js, and TypeScript for SaaS products, enterprise CMS, CRM, HRM, and booking systems.",
-    start_url: "/",
+    id: "/",
+    start_url: "/news",
     display: "standalone",
     // Match warm editorial paper background (#f7f7f5) so Android status/nav bars and splash blend smoothly
     background_color: "#f7f7f5",

@@ -1,0 +1,519 @@
+<title>Welcome → Home Transitions</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@1,9..144,600&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,500;1,6..72,500&display=swap" rel="stylesheet">
+<style>
+/* Layout: control bar on top, a row of phones (one per option) running the same OS → Welcome → Home sequence, then diagnosis + notes. */
+:root {
+  --bg: #eceeec;
+  --surface: #fbfbfa;
+  --ink: #121714;
+  --muted: #5b625e;
+  --line: #d4d9d6;
+  --accent: #157a36;
+  --accent-soft: #dcefe2;
+  --warn: #a14d07;
+  --warn-soft: #fbead8;
+  --seg-os: #a3aaa6;
+  --seg-wel: #10b981;
+  --seg-exit: #d97706;
+  --seg-home: #64748b;
+  --bezel: #1b1f1d;
+
+  /* product palette inside the phones (fixed: the splash is always light) */
+  --p-bg: #f7f7f5;
+  --p-ink: #0e1014;
+  --p-muted: #5d6068;
+  --p-accent: #157a36;
+  --p-card: #ffffff;
+  --p-line: #e4e5e1;
+
+  --font-ui: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-serif: "Newsreader", Georgia, "Times New Roman", serif;
+  --font-brand: "Fraunces", Georgia, serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1311; --surface: #171c19; --ink: #e7ece9; --muted: #9aa39e; --line: #2b322e;
+    --accent: #4ade80; --accent-soft: #173424; --warn: #f5a35c; --warn-soft: #3a2410;
+    --seg-os: #5d6561; --seg-home: #8796ab; --bezel: #000000;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1311; --surface: #171c19; --ink: #e7ece9; --muted: #9aa39e; --line: #2b322e;
+  --accent: #4ade80; --accent-soft: #173424; --warn: #f5a35c; --warn-soft: #3a2410;
+  --seg-os: #5d6561; --seg-home: #8796ab; --bezel: #000000;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.wrap {
+  max-width: 1320px;
+  margin: 0 auto;
+  padding-block: 28px 56px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+h1 { font-size: 26px; line-height: 1.15; margin: 0; letter-spacing: -0.02em; text-wrap: balance; }
+h2 { font-size: 17px; margin: 0; letter-spacing: -0.01em; text-wrap: balance; }
+p { margin: 0; }
+.lede { color: var(--muted); max-width: 68ch; margin-top: 6px; }
+
+/* controls */
+.controls {
+  display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center;
+  padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface);
+}
+.btn {
+  font: 600 13px/1 var(--font-ui);
+  padding: 9px 14px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--surface); color: var(--ink); cursor: pointer;
+}
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--surface); }
+.btn:focus-visible, .seg button:focus-visible, .toggle input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg button {
+  font: 500 12px/1 var(--font-mono); padding: 8px 10px; border: 0; background: transparent; color: var(--muted); cursor: pointer;
+}
+.seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--ink); }
+.ctl-label { font-size: 12px; color: var(--muted); margin-right: 6px; }
+.toggle { display: inline-flex; gap: 8px; align-items: center; font-size: 13px; cursor: pointer; }
+.toggle input { accent-color: var(--accent); width: 16px; height: 16px; }
+
+/* option grid */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(236px, 1fr));
+  gap: 18px;
+}
+.opt {
+  min-width: 0;
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface);
+}
+.opt.pick { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.opt-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.opt-key { font: 500 11px/1 var(--font-mono); color: var(--muted); letter-spacing: 0.06em; text-transform: uppercase; }
+.badge { font: 600 10px/1 var(--font-ui); padding: 4px 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); white-space: nowrap; }
+.badge.warn { background: var(--warn-soft); color: var(--warn); }
+.opt-desc { color: var(--muted); font-size: 13px; min-height: 5.6em; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font: 500 11px/1 var(--font-mono); padding: 5px 7px; border-radius: 6px; border: 1px solid var(--line); color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* phone */
+.phone {
+  align-self: center;
+  width: 228px; max-width: 100%;
+  padding: 6px; border-radius: 32px; background: var(--bezel);
+  cursor: pointer; border: 0;
+}
+.screen {
+  position: relative; height: 460px; border-radius: 26px; overflow: hidden;
+  background: var(--p-bg); isolation: isolate;
+}
+.layer { position: absolute; inset: 0; pointer-events: none; }
+
+/* Home (news inbox) */
+.home { background: var(--p-bg); padding: 30px 12px 12px; display: flex; flex-direction: column; gap: 8px; z-index: 1; transform-origin: 50% 40%; }
+.h-bar { display: flex; align-items: center; gap: 7px; height: 32px; padding-bottom: 6px; border-bottom: 1px solid var(--p-line); }
+.h-logo { display: block; width: 17px; height: 14px; color: var(--p-accent); }
+.h-logo svg { display: block; width: 17px; height: 14px; }
+.h-word { font: italic 600 15px/1 var(--font-brand); color: var(--p-ink); letter-spacing: -0.01em; }
+.h-sp { flex: 1; }
+.h-av { width: 18px; height: 18px; border-radius: 50%; background: #d9e6dd; }
+.h-tabs { display: flex; gap: 5px; }
+.h-tab { font: 500 8.5px/1 var(--font-ui); padding: 5px 8px; border-radius: 999px; border: 1px solid var(--p-line); color: var(--p-muted); background: var(--p-card); }
+.h-tab.on { background: var(--p-ink); color: var(--p-bg); border-color: var(--p-ink); }
+.h-card { background: var(--p-card); border: 1px solid var(--p-line); border-radius: 10px; padding: 8px 9px; display: flex; flex-direction: column; gap: 4px; }
+.h-src { font: 400 7.5px/1 var(--font-mono); color: var(--p-muted); letter-spacing: 0.04em; text-transform: uppercase; }
+.h-ttl { font: 600 10px/1.3 var(--font-ui); color: var(--p-ink); }
+.h-bar2 { height: 4px; width: 70%; border-radius: 2px; background: #ecedea; }
+.dim { background: #0e1014; opacity: 0; z-index: 5; }
+
+/* Welcome */
+.welcome { background: var(--p-bg); z-index: 2; box-shadow: 0 18px 40px rgba(14, 16, 20, 0.18); }
+.w-aura, .w-ring, .w-logo { position: absolute; left: 50%; top: 50%; }
+.w-aura {
+  width: 96px; height: 96px; margin: -48px 0 0 -48px; border-radius: 50%; opacity: 0;
+  background: radial-gradient(circle, rgba(16,185,129,.24) 0%, rgba(132,204,22,.1) 48%, transparent 74%);
+}
+.w-ring { width: 74px; height: 74px; margin: -37px 0 0 -37px; border-radius: 50%; border: 1.5px solid #10b981; opacity: 0; }
+.w-ring.r2 { border-color: #84cc16; border-width: 1px; }
+.w-slogan { position: absolute; left: 0; right: 0; top: calc(50% + 40px); text-align: center; }
+.m { padding: 2px 0; }
+.p-base .m { overflow: hidden; }
+.l1 { font: 500 22px/1.12 var(--font-serif); letter-spacing: -0.02em; color: var(--p-ink); opacity: 0; }
+.l2 { font: italic 500 23px/1.14 var(--font-serif); letter-spacing: -0.02em; color: var(--p-accent); opacity: 0; }
+.ey { margin-top: 9px; font: 500 8px/1 var(--font-mono); letter-spacing: 0.16em; color: var(--p-muted); opacity: 0; }
+.w-foot { position: absolute; left: 0; right: 0; bottom: 16px; text-align: center; font: 500 8.5px/1 var(--font-mono); letter-spacing: 0.08em; color: var(--p-muted); opacity: 0; }
+
+/* Flying logo layer (kept outside .welcome so it can travel on its own) */
+.fly { z-index: 3; }
+.w-logo { width: 54px; height: 45px; margin: -22.5px 0 0 -27px; }
+.w-logo svg { position: absolute; inset: 0; width: 54px; height: 45px; }
+.w-logo .solid { opacity: 0; color: var(--p-accent); }
+
+/* OS splash */
+.os { background: var(--p-bg); z-index: 4; }
+.os-logo { position: absolute; left: 50%; top: 50%; width: 54px; height: 45px; margin: -22.5px 0 0 -27px; }
+.os-logo svg { width: 54px; height: 45px; display: block; }
+.mismatch .os-logo { transform: translateY(-16px) scale(1.4); }
+.os-cap { position: absolute; left: 0; right: 0; bottom: 16px; text-align: center; font: 500 7.5px/1 var(--font-mono); letter-spacing: 0.1em; color: #b2b5b0; }
+
+/* timeline bar */
+.tl { display: flex; flex-direction: column; gap: 5px; }
+.tl-track { position: relative; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; display: flex; }
+.tl-seg { height: 100%; }
+.tl-prog { position: absolute; inset: 0; background: var(--ink); opacity: 0.28; transform-origin: 0 50%; transform: scaleX(0); }
+.tl-legend { display: flex; justify-content: space-between; font: 400 10.5px/1 var(--font-mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+.key { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; color: var(--muted); }
+.key span { display: inline-flex; align-items: center; gap: 6px; }
+.key i { width: 14px; height: 8px; border-radius: 2px; display: inline-block; }
+
+/* text sections */
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
+.panel { min-width: 0; padding: 18px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); display: flex; flex-direction: column; gap: 12px; }
+.panel ol, .panel ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; max-width: 68ch; }
+.panel li { color: var(--ink); }
+.panel li b { font-weight: 600; }
+.panel .sub { color: var(--muted); font-size: 13px; }
+code { font: 400 12px/1.4 var(--font-mono); background: var(--accent-soft); padding: 1px 5px; border-radius: 4px; }
+.rec { border-color: var(--accent); }
+
+@media (prefers-reduced-motion: reduce) {
+  .rm-note { display: block !important; }
+}
+.rm-note { display: none; font-size: 12px; color: var(--warn); }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Welcome → Home: 4 cách chuyển cảnh</h1>
+    <p class="lede">Mỗi máy chạy cùng một chuỗi: OS splash, màn pending (chỉ có logo), Welcome, rồi vào Home. Cột đầu là bản Ideal hiện tại của Antigravity để so. Bấm vào máy để chạy lại riêng máy đó, hạ tốc độ xuống 0.25× để soi từng khung.</p>
+    <p class="rm-note">Máy bạn đang bật Reduce motion. Mock vẫn chạy animation để so sánh.</p>
+  </header>
+
+  <div class="controls">
+    <button class="btn primary" id="run-all" type="button">▶ Chạy tất cả cùng lúc</button>
+    <div>
+      <span class="ctl-label">Tốc độ</span>
+      <span class="seg" role="group" aria-label="Tốc độ phát">
+        <button type="button" data-rate="1" aria-pressed="true">1×</button>
+        <button type="button" data-rate="0.5" aria-pressed="false">0.5×</button>
+        <button type="button" data-rate="0.25" aria-pressed="false">0.25×</button>
+      </span>
+    </div>
+    <label class="toggle" for="mismatch"><input type="checkbox" id="mismatch"> OS splash lệch cỡ và vị trí (giống Android thật)</label>
+  </div>
+
+  <div class="key" aria-hidden="true">
+    <span><i style="background:var(--seg-os)"></i>OS splash + pending</span>
+    <span><i style="background:var(--seg-wel)"></i>Welcome</span>
+    <span><i style="background:var(--seg-exit)"></i>Thoát sang Home</span>
+  </div>
+
+  <div class="grid" id="grid"></div>
+
+  <div class="cols">
+    <section class="panel">
+      <h2>Vì sao bản Ideal vẫn thấy giật</h2>
+      <ol>
+        <li><b>Logo nhịp bằng 2 transition nối nhau.</b> Lượt về (1.04 → 1) bắt đầu ở 220ms khi lượt lên chưa dừng hẳn, mỗi lượt lại có ease spring tăng tốc rất gắt ở đầu, nên logo đổi hướng đột ngột.</li>
+        <li><b>Tám thứ bật trong cùng ~180ms</b> (logo, aura, 2 ring, 2 dòng slogan, eyebrow, footer). Mắt không có chỗ bám, và trên máy thật lúc này React đang hydrate nên timer dễ trễ.</li>
+        <li><b>Fade thoát dùng ease spring.</b> Với <code>cubic-bezier(0.22,1,0.36,1)</code>, khoảng 60% độ mờ mất trong 80ms đầu, nên trông như bị cắt chứ không phải mờ dần.</li>
+        <li><b>Home đã nằm sẵn bên dưới</b>, chỉ scale 0.985 → 1, gần như không thấy. Người xem thấy Welcome biến mất chứ không thấy Home đi vào.</li>
+        <li class="sub">Riêng trong file mock: <code>hide()</code> đặt opacity 0 ngay lập tức và <code>transition: all</code> làm vài bước bị cắt cứng. Lỗi này không có trong code thật.</li>
+      </ol>
+    </section>
+
+    <section class="panel rec">
+      <h2>Đề xuất</h2>
+      <ul>
+        <li><b>B (Logo về header)</b> nếu PWA mở thẳng vào <code>/news</code>. Header ở đó có đúng logo cat-ear (<code>NewsLogo</code>), nên logo trên splash trở thành logo của app, không có khung nào bị cắt.</li>
+        <li>Hiện <code>start_url</code> là <code>/</code>, header ở đó là mascot + <code>CrisLogo</code>, không phải cat-ear. Giữ nguyên thì chọn <b>A (Giữ tâm)</b>.</li>
+        <li><b>D (Gọn)</b> dùng làm bản cho người bật Reduce motion, bất kể chọn A hay B.</li>
+        <li><b>C (Kéo màn)</b> dứt khoát nhất nhưng chuyển động lớn nhất, hợp nếu bạn muốn cảm giác app native hơn là editorial.</li>
+      </ul>
+    </section>
+
+    <section class="panel">
+      <h2>Khi đưa vào code thật</h2>
+      <ul>
+        <li>Toàn bộ chuỗi là CSS keyframes với <code>animation-delay</code> tính từ một mốc (<code>data-stage</code>). React chỉ giữ một timer đổi stage. CSS animation trên transform/opacity chạy trên compositor nên vẫn mượt khi main thread đang hydrate.</li>
+        <li>Mờ dần dùng ease-in-out <code>cubic-bezier(0.4,0,0.2,1)</code>. Ease-out mạnh chỉ dùng cho chuyển động vị trí và scale.</li>
+        <li>Giữ ý của Antigravity: màn pending vẽ logo bằng SVG data-URI đúng chỗ và đúng cỡ của logo Welcome.</li>
+        <li>OS splash không khớp pixel được vì Android tự quyết cỡ icon. Bật toggle phía trên để xem: Android tự fade splash nên chỗ lệch chỉ thấy thoáng qua ở mọi option.</li>
+        <li>B cần đo vị trí logo header bằng <code>getBoundingClientRect()</code> lúc bắt đầu thoát, nên header phải render sẵn dưới splash.</li>
+      </ul>
+    </section>
+  </div>
+</div>
+
+<template id="phone-tpl">
+  <div class="screen">
+    <div class="layer home">
+      <div class="h-bar">
+        <span class="h-logo"><svg viewBox="0 0 36 30" fill="none" aria-hidden="true"><path d="M3.5 11.2L8.2 4.2L13.2 8.8C16 8.2 19.5 8.2 22.3 8.8L27.3 4.2L32 11.2" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M3.5 18H21.5" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/><path d="M3.5 25.4H13" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/></svg></span>
+        <span class="h-word">News</span>
+        <span class="h-sp"></span>
+        <span class="h-av"></span>
+      </div>
+      <div class="h-tabs"><span class="h-tab on">Inbox 12</span><span class="h-tab">Đã lưu</span><span class="h-tab">Tuần này</span></div>
+      <div class="h-card c1"><span class="h-src">react.dev · 2h</span><span class="h-ttl">React Compiler bật mặc định trong Next.js canary</span><span class="h-bar2"></span></div>
+      <div class="h-card c2"><span class="h-src">python.org · 5h</span><span class="h-ttl">Free-threaded CPython: ghi chú hiệu năng mới</span><span class="h-bar2"></span></div>
+      <div class="h-card c3"><span class="h-src">web.dev · 1d</span><span class="h-ttl">View Transitions cho multi-page app</span><span class="h-bar2"></span></div>
+      <div class="layer dim"></div>
+    </div>
+
+    <div class="layer welcome">
+      <span class="w-aura"></span>
+      <span class="w-ring r1"></span>
+      <span class="w-ring r2"></span>
+      <div class="w-slogan">
+        <div class="m"><p class="l1">Filter the noise.</p></div>
+        <div class="m"><p class="l2">Keep what stays.</p></div>
+        <p class="ey">CRISNE</p>
+      </div>
+      <div class="w-foot">@2026</div>
+    </div>
+
+    <div class="layer fly">
+      <div class="w-logo">
+        <svg class="grad" viewBox="0 0 36 30" fill="none" aria-hidden="true"><defs><linearGradient id="GID" x1="3.5" y1="4.2" x2="32" y2="25.4" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#059669"/><stop offset="50%" stop-color="#10B981"/><stop offset="100%" stop-color="#84CC16"/></linearGradient></defs><path d="M3.5 11.2L8.2 4.2L13.2 8.8C16 8.2 19.5 8.2 22.3 8.8L27.3 4.2L32 11.2" stroke="url(#GID)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M3.5 18H21.5" stroke="url(#GID)" stroke-width="3" stroke-linecap="round"/><path d="M3.5 25.4H13" stroke="url(#GID)" stroke-width="3" stroke-linecap="round"/></svg>
+        <svg class="solid" viewBox="0 0 36 30" fill="none" aria-hidden="true"><path d="M3.5 11.2L8.2 4.2L13.2 8.8C16 8.2 19.5 8.2 22.3 8.8L27.3 4.2L32 11.2" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M3.5 18H21.5" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/><path d="M3.5 25.4H13" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/></svg>
+      </div>
+    </div>
+
+    <div class="layer os">
+      <div class="os-logo"><svg viewBox="0 0 36 30" fill="none" aria-hidden="true"><defs><linearGradient id="GID-os" x1="3.5" y1="4.2" x2="32" y2="25.4" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#059669"/><stop offset="50%" stop-color="#10B981"/><stop offset="100%" stop-color="#84CC16"/></linearGradient></defs><path d="M3.5 11.2L8.2 4.2L13.2 8.8C16 8.2 19.5 8.2 22.3 8.8L27.3 4.2L32 11.2" stroke="url(#GID-os)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M3.5 18H21.5" stroke="url(#GID-os)" stroke-width="3" stroke-linecap="round"/><path d="M3.5 25.4H13" stroke="url(#GID-os)" stroke-width="3" stroke-linecap="round"/></svg></div>
+      <div class="os-cap">OS SPLASH</div>
+    </div>
+  </div>
+</template>
+
+<script>
+(() => {
+  const SPRING = "cubic-bezier(0.22,1,0.36,1)";   // current welcome.css spring
+  const OUT = "cubic-bezier(0.16,1,0.3,1)";       // soft decelerate for blooms
+  const INOUT = "cubic-bezier(0.4,0,0.2,1)";      // crossfades
+  const IN = "cubic-bezier(0.4,0,1,1)";           // leaving elements
+  const EMPH = "cubic-bezier(0.2,0,0,1)";         // shared-element flight
+  const CURTAIN = "cubic-bezier(0.55,0,0.2,1)";
+
+  const OS_FADE_AT = 450, OS_FADE = 200, W = 650; // W = Welcome mounts (pending → playing)
+  let rate = 1;
+
+  // Shared bloom for A / B / C: still logo, one ring, staggered slogan.
+  function bloom(c, k = 1) {
+    c.a(".w-aura", [{ opacity: 0, transform: "scale(.82)" }, { opacity: .55, transform: "scale(1)" }], W, 900 * k, OUT);
+    c.a(".r1", [
+      { opacity: 0, transform: "scale(.72)" },
+      { opacity: .5, transform: "scale(.95)", offset: .14 },
+      { opacity: 0, transform: "scale(2)" }
+    ], W + 60, 1100 * k, OUT);
+    c.a(".l1", [{ opacity: 0, transform: "translateY(10px)" }, { opacity: 1, transform: "none" }], W + 140 * k, 520, OUT);
+    c.a(".l2", [{ opacity: 0, transform: "translateY(10px)" }, { opacity: 1, transform: "none" }], W + 230 * k, 520, OUT);
+    c.a(".ey", [{ opacity: 0 }, { opacity: 1 }], W + 330 * k, 400, OUT);
+    c.a(".w-foot", [{ opacity: 0 }, { opacity: 1 }], W + 330 * k, 400, OUT);
+  }
+  function fadeBloomOut(c, at, dur) {
+    c.a(".w-slogan", [{ opacity: 1 }, { opacity: 0 }], at, dur, IN);
+    c.a(".w-foot", [{ opacity: 1 }, { opacity: 0 }], at, dur, IN);
+    c.a(".w-aura", [{ opacity: .55, transform: "scale(1)" }, { opacity: 0, transform: "scale(1.06)" }], at, dur + 60, IN);
+  }
+  function homeItemsIn(c, at, sels) {
+    sels.forEach((sel, i) => {
+      c.a(sel, [{ opacity: 0, transform: "translateY(12px)" }, { opacity: 1, transform: "none" }], at + i * 45, 460, OUT, "both");
+    });
+  }
+  const HOME_ALL = [".h-bar", ".h-tabs", ".c1", ".c2", ".c3"];
+  const HOME_BODY = HOME_ALL.slice(1);
+
+  const OPTIONS = [
+    {
+      id: "base", key: "Hiện tại", name: "Ideal (Antigravity)", badge: "để so", warn: true,
+      desc: "Logo nhịp 1 → 1.04 → 1, aura + 2 ring + slogan bật gần như cùng lúc. Welcome mờ và nhấc lên 8px, Home bên dưới scale 0.985 → 1.",
+      chips: ["~2.1s", "ease spring cho cả fade"],
+      exit: W + 1000, total: W + 1400,
+      run(c) {
+        c.a(".w-logo", [{ transform: "scale(1)" }, { transform: "scale(1.04)" }], W, 260, SPRING);
+        c.a(".w-logo", [{ transform: "scale(1.039)" }, { transform: "scale(1)" }], W + 220, 360, SPRING);
+        c.a(".w-aura", [{ opacity: 0, transform: "scale(.4)" }, { opacity: .68, transform: "scale(1)" }], W, 720, SPRING);
+        c.a(".r1", [{ opacity: .85, transform: "scale(.42)" }, { opacity: 0, transform: "scale(1.9)" }], W, 760, SPRING);
+        c.a(".r2", [{ opacity: .7, transform: "scale(.5)" }, { opacity: 0, transform: "scale(2.25)" }], W + 120, 820, SPRING);
+        c.a(".l1", [{ opacity: 1, transform: "translateY(112%)" }, { opacity: 1, transform: "none" }], W + 40, 440, SPRING);
+        c.a(".l2", [{ opacity: 1, transform: "translateY(112%)" }, { opacity: 1, transform: "none" }], W + 110, 460, SPRING);
+        c.a(".ey", [{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], W + 180, 380, SPRING);
+        c.a(".w-foot", [{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], W + 180, 380, SPRING);
+        const E = this.exit;
+        const out = [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(-8px) scale(1.01)" }];
+        c.a(".welcome", out, E, 380, SPRING);
+        c.a(".fly", out, E, 380, SPRING);
+        c.a(".home", [{ transform: "scale(.985)" }, { transform: "none" }], E, 400, SPRING, "both");
+      }
+    },
+    {
+      id: "a", key: "Option A", name: "Giữ tâm", badge: "sửa ít nhất",
+      desc: "Logo đứng im tuyệt đối. Aura và một vòng ring nở chậm, slogan hiện từng dòng. Khi thoát: chữ lui trước, nền Welcome mờ dần, item Home trồi lên so le.",
+      chips: ["~2.6s", "chỉ opacity + transform"],
+      exit: W + 1150, total: W + 1150 + 780,
+      run(c) {
+        bloom(c);
+        const E = this.exit;
+        fadeBloomOut(c, E, 200);
+        c.a(".welcome", [{ opacity: 1 }, { opacity: 0 }], E + 80, 420, INOUT);
+        c.a(".fly", [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(.96)" }], E + 40, 340, INOUT);
+        homeItemsIn(c, E + 140, HOME_ALL);
+      }
+    },
+    {
+      id: "b", key: "Option B", name: "Logo về header", badge: "mượt nhất",
+      desc: "Slogan lui trước, logo bay và thu nhỏ đúng vào chỗ logo trên header, đổi từ gradient sang màu accent rồi trở thành logo thật. Mắt bám theo logo nên không có điểm cắt.",
+      chips: ["~2.5s", "cần header có logo cat-ear"],
+      exit: W + 1000, total: W + 1000 + 820,
+      run(c) {
+        bloom(c, 0.9);
+        const E = this.exit;
+        fadeBloomOut(c, E, 180);
+        const { dx, dy, s } = c.flight();
+        c.a(".fly", [{ transform: "none" }, { transform: `translate(${dx}px, ${dy}px) scale(${s})` }], E + 60, 600, EMPH);
+        c.a(".w-logo .grad", [{ opacity: 1 }, { opacity: 0 }], E + 260, 360, INOUT);
+        c.a(".w-logo .solid", [{ opacity: 0 }, { opacity: 1 }], E + 260, 360, INOUT);
+        c.a(".fly", [{ opacity: 1 }, { opacity: 0 }], E + 660, 1, "linear");
+        c.a(".h-logo", [{ opacity: 0 }, { opacity: 1 }], E + 659, 1, "linear", "both");
+        c.a(".welcome", [{ opacity: 1 }, { opacity: 0 }], E + 120, 420, INOUT);
+        c.a(".h-word", [{ opacity: 0, transform: "translateX(-6px)" }, { opacity: 1, transform: "none" }], E + 420, 320, OUT, "both");
+        c.a(".h-av", [{ opacity: 0 }, { opacity: 1 }], E + 300, 300, INOUT, "both");
+        homeItemsIn(c, E + 220, HOME_BODY);
+      }
+    },
+    {
+      id: "c", key: "Option C", name: "Kéo màn lên", badge: "dứt khoát",
+      desc: "Welcome trượt lên như tấm rèm, mang theo logo. Home bên dưới tiến lại gần (scale 0.95 → 1) và sáng dần. Cảm giác giống chuyển màn native.",
+      chips: ["~2.4s", "chuyển động lớn"],
+      exit: W + 1100, total: W + 1100 + 700,
+      run(c) {
+        bloom(c);
+        const E = this.exit;
+        const up = [{ transform: "none" }, { transform: `translateY(-${c.h}px)` }];
+        c.a(".welcome", up, E, 620, CURTAIN);
+        c.a(".fly", up, E, 620, CURTAIN);
+        c.a(".home", [{ transform: "translateY(18px) scale(.95)" }, { transform: "none" }], E, 700, "cubic-bezier(0.2,0.7,0.2,1)", "both");
+        c.a(".dim", [{ opacity: .14 }, { opacity: 0 }], E, 600, INOUT, "both");
+      }
+    },
+    {
+      id: "d", key: "Option D", name: "Gọn", badge: "hợp reduce motion",
+      desc: "Không aura, không ring, logo đứng im. Slogan hiện một lần, giữ ngắn, rồi crossfade 320ms sang Home. Ít thứ chạy nhất nên khó giật nhất.",
+      chips: ["~1.8s", "ít layer nhất"],
+      exit: W + 850, total: W + 850 + 320,
+      run(c) {
+        [".l1", ".l2", ".ey", ".w-foot"].forEach(sel => c.a(sel, [{ opacity: 0 }, { opacity: 1 }], W + 60, 380, OUT));
+        const E = this.exit;
+        c.a(".welcome", [{ opacity: 1 }, { opacity: 0 }], E, 320, INOUT);
+        c.a(".fly", [{ opacity: 1 }, { opacity: 0 }], E, 320, INOUT);
+      }
+    }
+  ];
+
+  const MAX = Math.max(...OPTIONS.map(o => o.total));
+  const grid = document.getElementById("grid");
+  const tpl = document.getElementById("phone-tpl");
+  const cards = [];
+
+  OPTIONS.forEach((opt) => {
+    const card = document.createElement("article");
+    card.className = "opt" + (opt.id === "b" ? " pick" : "");
+    const exitPct = ((opt.exit - W) / MAX) * 100;
+    const endPct = ((opt.total - opt.exit) / MAX) * 100;
+    card.innerHTML = `
+      <div class="opt-head"><span class="opt-key">${opt.key}</span><span class="badge${opt.warn ? " warn" : ""}">${opt.badge}</span></div>
+      <h2>${opt.name}</h2>
+      <p class="opt-desc">${opt.desc}</p>
+      <button class="phone p-${opt.id}" type="button" aria-label="Chạy lại ${opt.name}"></button>
+      <div class="tl">
+        <div class="tl-track">
+          <span class="tl-seg" style="width:${(W / MAX) * 100}%;background:var(--seg-os)"></span>
+          <span class="tl-seg" style="width:${exitPct}%;background:var(--seg-wel)"></span>
+          <span class="tl-seg" style="width:${endPct}%;background:var(--seg-exit)"></span>
+          <span class="tl-prog"></span>
+        </div>
+        <div class="tl-legend"><span>0</span><span>Home sau ${(opt.total / 1000).toFixed(2)}s</span></div>
+      </div>
+      <div class="chips">${opt.chips.map(t => `<span class="chip">${t}</span>`).join("")}</div>`;
+    const phone = card.querySelector(".phone");
+    const frag = tpl.content.cloneNode(true);
+    frag.querySelectorAll("[id='GID'],[id='GID-os']").forEach(g => { g.id = g.id + "-" + opt.id; });
+    frag.querySelectorAll("path[stroke^='url(#GID']").forEach(p => {
+      const ref = p.getAttribute("stroke").includes("GID-os") ? "GID-os" : "GID";
+      p.setAttribute("stroke", `url(#${ref}-${opt.id})`);
+    });
+    phone.appendChild(frag);
+    grid.appendChild(card);
+    const screen = phone.querySelector(".screen");
+    const prog = card.querySelector(".tl-prog");
+    const entry = { opt, screen, prog };
+    phone.addEventListener("click", () => play(entry));
+    cards.push(entry);
+  });
+
+  function play({ opt, screen, prog }) {
+    screen.getAnimations({ subtree: true }).forEach(a => a.cancel());
+    prog.getAnimations().forEach(a => a.cancel());
+    const q = sel => screen.querySelectorAll(sel);
+    const c = {
+      h: screen.clientHeight,
+      a(sel, keyframes, delay, duration, easing, fill = "forwards") {
+        q(sel).forEach(el => {
+          const an = el.animate(keyframes, { delay, duration, easing, fill });
+          an.playbackRate = rate;
+        });
+      },
+      flight() {
+        const from = screen.querySelector(".w-logo").getBoundingClientRect();
+        const to = screen.querySelector(".h-logo").getBoundingClientRect();
+        return {
+          dx: (to.left + to.width / 2) - (from.left + from.width / 2),
+          dy: (to.top + to.height / 2) - (from.top + from.height / 2),
+          s: to.height / from.height
+        };
+      }
+    };
+    // Shared prologue: Android fades its own splash once the page paints.
+    c.a(".os", [{ opacity: 1 }, { opacity: 0 }], OS_FADE_AT, OS_FADE, "ease-out", "both");
+    opt.run(c);
+    const p = prog.animate([{ transform: "scaleX(0)" }, { transform: `scaleX(${opt.total / MAX})` }], { duration: opt.total, easing: "linear", fill: "forwards" });
+    p.playbackRate = rate;
+  }
+  function playAll() { cards.forEach(play); }
+
+  document.getElementById("run-all").addEventListener("click", playAll);
+  document.querySelectorAll(".seg button").forEach(b => {
+    b.addEventListener("click", () => {
+      rate = Number(b.dataset.rate);
+      document.querySelectorAll(".seg button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+      document.getAnimations().forEach(a => a.updatePlaybackRate(rate));
+    });
+  });
+  document.getElementById("mismatch").addEventListener("change", e => {
+    document.body.classList.toggle("mismatch", e.target.checked);
+    playAll();
+  });
+
+  const start = () => setTimeout(playAll, 300);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(start); else start();
+})();
+</script>

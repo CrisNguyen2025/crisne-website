@@ -15,7 +15,7 @@ export default function NewsLoading() {
   return (
     <div className="flex h-dvh min-h-0 flex-col overflow-x-hidden">
       <header className="shrink-0 border-b border-border/80 bg-background">
-        <div className="flex h-12 items-center gap-2.5 px-3 sm:h-13 sm:px-5">
+        <div className="flex h-12 items-center gap-2.5 px-4 sm:h-13 sm:px-5">
           <Link
             href="/"
             aria-label="Về Crisne"

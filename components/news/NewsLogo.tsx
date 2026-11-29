@@ -11,6 +11,7 @@ export function NewsLogo({ className }: NewsLogoProps) {
   return (
     <span className={cn("inline-flex select-none items-center gap-2", className)}>
       <svg
+        data-splash-target=""
         aria-hidden="true"
         viewBox="0 0 36 30"
         fill="none"

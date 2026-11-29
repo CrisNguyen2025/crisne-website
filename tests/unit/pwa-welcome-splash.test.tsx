@@ -89,17 +89,90 @@ describe("PwaWelcomeSplash", () => {
     expect(footer.children.length).toBe(0);
 
     act(() => {
-      vi.advanceTimersByTime(1450);
+      vi.advanceTimersByTime(1000);
     });
     expect(screen.getByTestId("pwa-welcome-splash").getAttribute("data-stage")).toBe(
       "exiting",
     );
 
     act(() => {
-      vi.advanceTimersByTime(420);
+      vi.advanceTimersByTime(660);
     });
     expect(screen.queryByTestId("pwa-welcome-splash")).toBeNull();
     expect(document.documentElement.dataset.pwaWelcome).toBeUndefined();
+  });
+
+  it("uses flight exit when [data-splash-target] exists with valid geometry", () => {
+    mockMedia({ standalone: true });
+    const targetSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    targetSvg.setAttribute("data-splash-target", "");
+    document.body.appendChild(targetSvg);
+
+    vi.spyOn(targetSvg, "getBoundingClientRect").mockReturnValue({
+      top: 14,
+      left: 16,
+      width: 24,
+      height: 20,
+      right: 40,
+      bottom: 34,
+      x: 16,
+      y: 14,
+      toJSON: () => {},
+    });
+
+    render(<PwaWelcomeSplash />);
+    const splash = screen.getByTestId("pwa-welcome-splash");
+    expect(splash.getAttribute("data-stage")).toBe("playing");
+
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+
+    expect(splash.getAttribute("data-stage")).toBe("exiting");
+    expect(splash.getAttribute("data-exit")).toBe("flight");
+
+    const style = splash.getAttribute("style") ?? "";
+    expect(style).toContain("--welcome-fly-x");
+    expect(style).toContain("--welcome-fly-y");
+    expect(style).toContain("--welcome-fly-s");
+    expect(style).toContain("--welcome-fly-color");
+
+    const flyX = splash.style.getPropertyValue("--welcome-fly-x");
+    const flyY = splash.style.getPropertyValue("--welcome-fly-y");
+    const flyS = splash.style.getPropertyValue("--welcome-fly-s");
+    const flyColor = splash.style.getPropertyValue("--welcome-fly-color");
+
+    expect(flyX).not.toBe("");
+    expect(flyY).not.toBe("");
+    expect(flyS).not.toBe("");
+    expect(flyColor).not.toBe("");
+
+    act(() => {
+      vi.advanceTimersByTime(660);
+    });
+    expect(screen.queryByTestId("pwa-welcome-splash")).toBeNull();
+
+    document.body.removeChild(targetSvg);
+  });
+
+  it("falls back to fade exit when no [data-splash-target] exists", () => {
+    mockMedia({ standalone: true });
+
+    render(<PwaWelcomeSplash />);
+    const splash = screen.getByTestId("pwa-welcome-splash");
+    expect(splash.getAttribute("data-stage")).toBe("playing");
+
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+
+    expect(splash.getAttribute("data-stage")).toBe("exiting");
+    expect(splash.getAttribute("data-exit")).toBe("fade");
+
+    act(() => {
+      vi.advanceTimersByTime(660);
+    });
+    expect(screen.queryByTestId("pwa-welcome-splash")).toBeNull();
   });
 
   it("does not replay within the same standalone session after already seen", () => {
@@ -136,7 +209,7 @@ describe("PwaWelcomeSplash", () => {
     );
 
     act(() => {
-      vi.advanceTimersByTime(420);
+      vi.advanceTimersByTime(660);
     });
     expect(screen.queryByTestId("pwa-welcome-splash")).toBeNull();
     unmount();

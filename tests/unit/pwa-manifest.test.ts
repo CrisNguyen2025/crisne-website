@@ -9,8 +9,11 @@ function publicPathFromUrl(url: string): string {
 }
 
 describe("PWA manifest & icon assets", () => {
-  it("declares cache-busted any and maskable icons backed by real files in public/", () => {
+  it("declares start_url, id, scope and cache-busted any/maskable icons backed by real files in public/", () => {
     const m = manifest();
+    expect(m.id).toBe("/");
+    expect(m.start_url).toBe("/news");
+    expect(m.scope).toBe("/");
     expect(m.background_color).toBe("#f7f7f5");
     expect(m.theme_color).toBe("#f7f7f5");
 
