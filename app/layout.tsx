@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
 import Script from "next/script";
-import { Inter, JetBrains_Mono, Fraunces, IBM_Plex_Serif } from "next/font/google";
+import { Inter, JetBrains_Mono, Fraunces, IBM_Plex_Serif, Newsreader } from "next/font/google";
 import { ThemeProvider } from "@/components/theme-provider";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { JsonLd } from "@/components/json-ld";
@@ -17,6 +17,7 @@ import { SiteChatbot } from "@/components/site-chatbot";
 import { GlobalSearchPalette } from "@/components/search/GlobalSearchPalette";
 import { RoadmapWebMcpRegistrar } from "@/components/roadmap/RoadmapWebMcpRegistrar";
 import { PwaServiceWorkerRegistrar } from "@/components/news/PwaServiceWorkerRegistrar";
+import { PwaWelcomeSplash } from "@/components/pwa/PwaWelcomeSplash";
 import { ToastProvider } from "@/components/ui/toast";
 import { RouteTopLoader } from "@/components/ui/route-top-loader";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
@@ -58,6 +59,16 @@ const ibmPlexSerif = IBM_Plex_Serif({
   preload: false,
   fallback: ["Georgia", "serif"],
   weight: ["400", "500"],
+});
+
+const newsreader = Newsreader({
+  variable: "--font-welcome-serif",
+  subsets: ["latin", "vietnamese"],
+  display: "swap",
+  preload: false,
+  fallback: ["Georgia", "serif"],
+  style: ["normal", "italic"],
+  weight: ["500"],
 });
 
 const SITE_URL = "https://crisne.blog";
@@ -163,7 +174,7 @@ export default function RootLayout({
     <html
       lang="en"
       data-design="apple"
-      className={`${inter.variable} ${jetbrainsMono.variable} ${fraunces.variable} ${ibmPlexSerif.variable} h-full antialiased`}
+      className={`${inter.variable} ${jetbrainsMono.variable} ${fraunces.variable} ${ibmPlexSerif.variable} ${newsreader.variable} h-full antialiased`}
       suppressHydrationWarning
     >
       <head>
@@ -199,9 +210,13 @@ export default function RootLayout({
               </Suspense>
               <RoadmapWebMcpRegistrar />
               <PwaServiceWorkerRegistrar />
+              <PwaWelcomeSplash />
             </ToastProvider>
           </TooltipProvider>
         </ThemeProvider>
+        <Script id="pwa-welcome-init" strategy="beforeInteractive">
+          {`(function(){try{var p=new URLSearchParams(window.location.search).get("welcome");var s=(window.matchMedia&&window.matchMedia("(display-mode: standalone)").matches)||window.navigator.standalone===true;var seen=false;try{seen=window.sessionStorage.getItem("crisne:welcome-seen")==="1";}catch(e){}if(p==="1"||(s&&!seen)){document.documentElement.dataset.pwaWelcome="pending";}}catch(e){}})();`}
+        </Script>
         <Script
           id="Cookiebot"
           src="https://consent.cookiebot.com/uc.js"

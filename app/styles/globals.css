@@ -4,6 +4,7 @@
 @import "./typography.css";
 @import "./spacing.css";
 @import "./font-optimization.css";
+@import "./welcome.css";
 @import "./roadmap-theme.css";
 /* Temporarily hidden alternate themes — kept in app/styles/*-theme.css while Apple is the active default */
 /* @import "./perplexity-theme.css"; */

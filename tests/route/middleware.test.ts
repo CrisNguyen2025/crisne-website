@@ -151,6 +151,7 @@ describe("Private App Middleware Auth Guard", () => {
       expect(runsMiddleware("/sw.js")).toBe(false);
       expect(runsMiddleware("/pwa-icon-192.png")).toBe(false);
       expect(runsMiddleware("/pwa-icon-512.png")).toBe(false);
+      expect(runsMiddleware("/pwa-icon-maskable-512.png")).toBe(false);
     });
 
     it("still guards private pages and the share target", () => {

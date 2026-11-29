@@ -8,13 +8,13 @@ export default function manifest(): MetadataRoute.Manifest {
       "Portfolio of Cris Nguyen featuring scalable, high-performance web solutions built with React, Next.js, and TypeScript for SaaS products, enterprise CMS, CRM, HRM, and booking systems.",
     start_url: "/",
     display: "standalone",
-    // Match --background of .roadmap-theme (light) so Android status/nav bars blend with the app
-    background_color: "#faf9f5",
-    theme_color: "#faf9f5",
+    // Match warm editorial paper background (#f7f7f5) so Android status/nav bars and splash blend smoothly
+    background_color: "#f7f7f5",
+    theme_color: "#f7f7f5",
     orientation: "portrait",
     scope: "/",
     lang: "en",
-    // Real PNGs at the declared sizes; /icon.png is a 640px JPEG and Chrome may reject it
+    // Real PNGs at the declared sizes, including a dedicated full-bleed maskable asset
     icons: [
       {
         src: "/pwa-icon-192.png",
@@ -29,7 +29,7 @@ export default function manifest(): MetadataRoute.Manifest {
         purpose: "any",
       },
       {
-        src: "/pwa-icon-512.png",
+        src: "/pwa-icon-maskable-512.png",
         sizes: "512x512",
         type: "image/png",
         purpose: "maskable",
