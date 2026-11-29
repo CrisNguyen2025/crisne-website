@@ -14,10 +14,12 @@ import { cn, prefersReducedMotion } from "@/lib/utils";
 import { debounce, parseAsString, parseAsStringLiteral, useQueryState } from "nuqs";
 import {
   Activity,
+  Archive,
   ArrowUpDown,
   BookmarkCheck,
   ChevronDown,
   CircleAlert,
+  Clock,
   EyeOff,
   Inbox,
   Layers,
@@ -27,6 +29,7 @@ import {
   Rss,
   Search,
   SlidersHorizontal,
+  Sparkles,
   X,
 } from "lucide-react";
 import { NEWS_CONTENT_TYPE_TAGS } from "@/lib/news/content-type";
@@ -54,9 +57,11 @@ import { ENABLE_DESIGN_SWITCHER } from "@/hooks/use-design";
 import { SwipeBackNavigator } from "@/components/ui/swipe-back-navigator";
 import { MobileNewsDrawer } from "./MobileNewsDrawer";
 import { NewsCard } from "./NewsCard";
+import { NewsCompactCard } from "./NewsCompactCard";
 import type { NewsDismissStage, NewsSaveStage } from "./NewsDecisionBar";
 import { NewsLogo } from "./NewsLogo";
 import { NewsReaderPanel, NewsReaderSkeleton, toSafeHttpHref } from "./NewsReaderPanel";
+import { ProcessNewsSheet } from "./ProcessNewsSheet";
 import { QuickPasteDialog } from "./QuickPasteDialog";
 import { SourcesManagerSheet } from "./SourcesManagerSheet";
 
@@ -92,7 +97,17 @@ function waitForSaveStep(ms: number): Promise<void> {
     window.setTimeout(resolve, ms);
   });
 }
-const VIEW_VALUES = ["inbox", "saved", "dismissed", "all", "done", "unread", "draft", "queue"] as const;
+const VIEW_VALUES = [
+  "inbox",
+  "saved",
+  "savedArchived",
+  "dismissed",
+  "all",
+  "done",
+  "unread",
+  "draft",
+  "queue",
+] as const;
 const SORT_VALUES = ["latest", "curated_first"] as const;
 const ORIGIN_OPTIONS: { value: "" | NewsOrigin; label: string }[] = [
   { value: "", label: "Tất cả nguồn" },
@@ -101,7 +116,7 @@ const ORIGIN_OPTIONS: { value: "" | NewsOrigin; label: string }[] = [
   { value: "cron", label: "RSS" },
 ];
 
-/** Views rendered in the 4-segment vertical capsule rail and header switcher. */
+/** Views rendered in the 5-segment vertical capsule rail and header switcher. */
 const TAB_VIEWS: {
   id: NewsFeedView;
   label: string;
@@ -132,6 +147,16 @@ const TAB_VIEWS: {
     leftBorderClass: "border-l-[var(--status-known)]",
   },
   {
+    id: "savedArchived",
+    label: "Lưu trữ",
+    countKey: "savedArchived",
+    icon: Archive,
+    iconClass: "text-[var(--editorial-accent)]",
+    activeSegmentClass:
+      "bg-[var(--editorial-accent-soft)] font-semibold text-[var(--editorial-accent)] ring-1 ring-[var(--editorial-accent)]/30 hover:bg-[var(--editorial-accent-soft)] hover:text-[var(--editorial-accent)]",
+    leftBorderClass: "border-l-[var(--editorial-accent)]",
+  },
+  {
     id: "dismissed",
     label: "Đã bỏ qua",
     countKey: "dismissed",
@@ -146,10 +171,10 @@ const TAB_VIEWS: {
     label: "Tất cả",
     countKey: "total",
     icon: Layers,
-    iconClass: "text-[var(--editorial-accent)]",
+    iconClass: "text-muted-foreground",
     activeSegmentClass:
-      "bg-[var(--editorial-accent)]/12 font-semibold text-[var(--editorial-accent)] ring-1 ring-[var(--editorial-accent)]/30 hover:bg-[var(--editorial-accent)]/15 hover:text-[var(--editorial-accent)]",
-    leftBorderClass: "border-l-[var(--editorial-accent)]",
+      "bg-muted font-semibold text-foreground ring-1 ring-border hover:bg-muted hover:text-foreground",
+    leftBorderClass: "border-l-border",
   },
 ];
 
@@ -167,11 +192,15 @@ const EMPTY_MESSAGES: Partial<Record<NewsFeedView, { title: string; hint: string
   },
   saved: {
     title: "Chưa lưu bài nào",
-    hint: "Bấm Lưu ở bài viết để giữ lại đọc sau hoặc tham khảo lâu dài.",
+    hint: "Bấm Lưu ở bài viết để giữ lại đọc sau hoặc tổng hợp cuối tuần.",
+  },
+  savedArchived: {
+    title: "Chưa có bài lưu trữ",
+    hint: "Process các bài Đã lưu cuối tuần để tổng hợp vào Lesson hoặc nén gọn vào đây.",
   },
   dismissed: {
     title: "Chưa bỏ qua bài nào",
-    hint: "Các bài đã bỏ qua vẫn giữ URL chống trùng và có thể đưa lại Chờ xử lý tại đây.",
+    hint: "Bài đã bỏ qua tự xoá sau 14 ngày. Mở bài và bấm Lưu để giữ thẳng vào Đã lưu.",
   },
   queue: { title: "Hàng đợi đang trống", hint: "Mọi link đã được xử lý xong." },
 };
@@ -344,14 +373,18 @@ function detectFeedArrivals(
   };
 }
 
-function classifyTriageBucket(item: NewsItemDto): "inbox" | "saved" | "dismissed" {
+function classifyTriageBucket(
+  item: NewsItemDto
+): "inbox" | "saved" | "savedArchived" | "dismissed" {
   if (item.reviewStatus === "dismissed") return "dismissed";
-  return item.isSaved ? "saved" : "inbox";
+  if (!item.isSaved) return "inbox";
+  return item.archivedAt ? "savedArchived" : "saved";
 }
 
 function itemMatchesView(item: NewsItemDto, view: NewsFeedView): boolean {
   if (view === "inbox") return classifyTriageBucket(item) === "inbox";
   if (view === "saved") return classifyTriageBucket(item) === "saved";
+  if (view === "savedArchived") return classifyTriageBucket(item) === "savedArchived";
   if (view === "dismissed") return classifyTriageBucket(item) === "dismissed";
   if (view === "done") return item.isSaved || item.reviewStatus === "dismissed";
   if (view === "unread") return item.reviewStatus === "published" && item.readState === "unread";
@@ -372,7 +405,13 @@ function applyOptimisticFeedPatch(
     (fallbackItem?.id === itemId ? fallbackItem : undefined);
   if (!existing) return prev;
 
-  const updated: NewsItemDto = { ...existing, ...patch };
+  let nextArchivedAt = existing.archivedAt;
+  if (patch.isArchived !== undefined) {
+    nextArchivedAt = patch.isArchived ? existing.archivedAt ?? new Date().toISOString() : null;
+  } else if (patch.isSaved === false || patch.reviewStatus === "dismissed") {
+    nextArchivedAt = null;
+  }
+  const updated: NewsItemDto = { ...existing, ...patch, archivedAt: nextArchivedAt };
   const nextItems = itemMatchesView(updated, view)
     ? prev.items.map((row) => (row.id === itemId ? updated : row))
     : prev.items.filter((row) => row.id !== itemId);
@@ -383,7 +422,7 @@ function applyOptimisticFeedPatch(
   if (prevBucket !== nextBucket) {
     nextCounts[prevBucket] = Math.max(0, nextCounts[prevBucket] - 1);
     nextCounts[nextBucket] += 1;
-    nextCounts.done = nextCounts.saved + nextCounts.dismissed;
+    nextCounts.done = nextCounts.saved + nextCounts.savedArchived + nextCounts.dismissed;
   }
   if (existing.readState !== updated.readState && updated.reviewStatus === "published") {
     const unreadDelta = updated.readState === "unread" ? 1 : -1;
@@ -610,6 +649,58 @@ function buildActiveFilterChips({
     chips.push({ key: "sort", label: "Ưu tiên tự chọn", onClear: () => onClearField("sort") });
   }
   return chips;
+}
+
+function NewsViewContextStrip({
+  view,
+  savedCount,
+  hasItems,
+  onOpenProcess,
+}: {
+  view: NewsFeedView;
+  savedCount: number;
+  hasItems: boolean;
+  onOpenProcess: () => void;
+}) {
+  if (view === "saved" && savedCount > 0) {
+    return (
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--editorial-accent)]/25 bg-[var(--editorial-accent-soft)] px-4 py-2.5 sm:px-5">
+        <div className="min-w-0">
+          <p className="text-xs font-semibold text-[var(--editorial-accent)]">
+            Hàng đợi cuối tuần · {savedCount} bài
+          </p>
+          <p className="truncate text-xs text-muted-foreground">
+            Gom vào Lesson hoặc nén Lưu trữ
+          </p>
+        </div>
+        <Button
+          type="button"
+          size="sm"
+          onClick={onOpenProcess}
+          className="h-9 shrink-0 gap-1.5 rounded-full px-3.5 text-xs font-semibold cursor-pointer"
+        >
+          <Sparkles className="size-3.5" aria-hidden="true" />
+          <span>Process tuần</span>
+        </Button>
+      </div>
+    );
+  }
+  if (view === "savedArchived" && hasItems) {
+    return (
+      <div className="shrink-0 border-b border-border/80 bg-muted/40 px-4 py-2 text-xs text-muted-foreground sm:px-5">
+        Bản nén Compact · Giữ ý cốt lõi &amp; liên kết Lesson
+      </div>
+    );
+  }
+  if (view === "dismissed" && hasItems) {
+    return (
+      <div className="flex shrink-0 items-center gap-1.5 border-b border-destructive/20 bg-destructive/10 px-4 py-2 text-xs text-destructive sm:px-5">
+        <Clock className="size-3.5 shrink-0" aria-hidden="true" />
+        <span>Tự động xoá sau 14 ngày · Mở bài bấm Lưu để giữ thẳng sang Đã lưu</span>
+      </div>
+    );
+  }
+  return null;
 }
 
 function NewsActiveFilterStrip({
@@ -1013,6 +1104,7 @@ function NewsFilterBottomSheet({
 }
 
 function NewsFeedCardsSection({
+  view,
   items,
   hasMore,
   isPanelVisible,
@@ -1021,8 +1113,10 @@ function NewsFeedCardsSection({
   readyCardIds = EMPTY_ID_SET,
   isLoadingMore,
   onSelectItem,
+  onOpenExternal,
   onLoadMore,
 }: {
+  view: NewsFeedView;
   items: NewsItemDto[];
   hasMore: boolean;
   isPanelVisible: boolean;
@@ -1031,20 +1125,31 @@ function NewsFeedCardsSection({
   readyCardIds?: Set<string>;
   isLoadingMore: boolean;
   onSelectItem: (item: NewsItemDto) => void;
+  onOpenExternal: (item: NewsItemDto) => void;
   onLoadMore: () => void;
 }) {
   return (
     <>
-      {items.map((item) => (
-        <NewsCard
-          key={item.id}
-          item={item}
-          isSelected={isPanelVisible && selectedItemId === item.id}
-          isFresh={freshCardIds.has(item.id)}
-          justReady={readyCardIds.has(item.id)}
-          onSelect={onSelectItem}
-        />
-      ))}
+      {items.map((item) =>
+        view === "savedArchived" ? (
+          <NewsCompactCard
+            key={item.id}
+            item={item}
+            isSelected={isPanelVisible && selectedItemId === item.id}
+            onSelect={onSelectItem}
+            onOpenExternal={onOpenExternal}
+          />
+        ) : (
+          <NewsCard
+            key={item.id}
+            item={item}
+            isSelected={isPanelVisible && selectedItemId === item.id}
+            isFresh={freshCardIds.has(item.id)}
+            justReady={readyCardIds.has(item.id)}
+            onSelect={onSelectItem}
+          />
+        )
+      )}
       {hasMore && (
         <div className="flex justify-center border-b border-border py-4">
           <Button
@@ -1065,6 +1170,7 @@ function NewsFeedCardsSection({
 }
 
 function NewsFeedMainState({
+  view,
   loadError,
   isLoading,
   isSwitchingView,
@@ -1080,8 +1186,10 @@ function NewsFeedMainState({
   onResetFilters,
   onOpenPaste,
   onSelectItem,
+  onOpenExternal,
   onLoadMore,
 }: {
+  view: NewsFeedView;
   loadError: string | null;
   isLoading: boolean;
   isSwitchingView: boolean;
@@ -1097,6 +1205,7 @@ function NewsFeedMainState({
   onResetFilters: () => void;
   onOpenPaste: () => void;
   onSelectItem: (item: NewsItemDto) => void;
+  onOpenExternal: (item: NewsItemDto) => void;
   onLoadMore: () => void;
 }) {
   if (loadError) {
@@ -1169,6 +1278,7 @@ function NewsFeedMainState({
 
   return (
     <NewsFeedCardsSection
+      view={view}
       items={displayData.items}
       hasMore={Boolean(displayData.hasMore)}
       isPanelVisible={isPanelVisible}
@@ -1177,6 +1287,7 @@ function NewsFeedMainState({
       readyCardIds={readyCardIds}
       isLoadingMore={isLoadingMore}
       onSelectItem={onSelectItem}
+      onOpenExternal={onOpenExternal}
       onLoadMore={onLoadMore}
     />
   );
@@ -1272,6 +1383,7 @@ export function NewsFeedClient({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isPasteOpen, setIsPasteOpen] = useState(false);
   const [isSourcesOpen, setIsSourcesOpen] = useState(initialSourcesOpen);
+  const [isProcessOpen, setIsProcessOpen] = useState(false);
   const [prevItemParam, setPrevItemParam] = useState(itemParam);
   const [selectedItemId, setSelectedItemId] = useState<string | null>(() => initialItemId ?? null);
   const [pinnedReaderItem, setPinnedReaderItem] = useState<NewsItemDto | null>(null);
@@ -1940,13 +2052,9 @@ export function NewsFeedClient({
     ]
   );
 
-  const handleReopen = useCallback(
+  const handleUnarchive = useCallback(
     (item: NewsItemDto) => {
-      const patch =
-        item.reviewStatus === "dismissed"
-          ? { isSaved: false, reviewStatus: "published" as const }
-          : { isSaved: false };
-      void decide(item, patch, "Đã đưa lại Chờ xử lý");
+      void decide(item, { isArchived: false }, "Đã đưa lại Đã lưu");
     },
     [decide]
   );
@@ -2011,7 +2119,7 @@ export function NewsFeedClient({
   const handleOpenPaste = useCallback(() => setIsPasteOpen(true), []);
   // Keyboard shortcuts: 'N' quick paste, 'J'/'K' navigate, 'S' toggle save
   useFeedKeyboardShortcuts({
-    isModalOpen: isPasteOpen || isSourcesOpen,
+    isModalOpen: isPasteOpen || isSourcesOpen || isProcessOpen,
     selectedItem,
     busyItemId: busyItemId ?? dismissAction?.id ?? saveAction?.id ?? null,
     onOpenPaste: handleOpenPaste,
@@ -2200,8 +2308,8 @@ export function NewsFeedClient({
         animateDismissEnter={enteredItem?.id === item.id && enteredItem.mode === "dismiss"}
         onToggleRead={handleToggleRead}
         onToggleSave={handleToggleSave}
+        onUnarchive={handleUnarchive}
         onDismiss={(target) => void handleDismiss(target)}
-        onReopen={handleReopen}
         onDelete={handleDelete}
         onUpdateTags={handleUpdateTags}
         onOpenExternal={handleOpenExternal}
@@ -2219,11 +2327,11 @@ export function NewsFeedClient({
       handleDismiss,
       handleOpenExternal,
       handleOpenItem,
-      handleReopen,
       handleRetry,
       handleStaySave,
       handleToggleRead,
       handleToggleSave,
+      handleUnarchive,
       handleUpdateTags,
       retryingId,
       saveAction,
@@ -2260,7 +2368,7 @@ export function NewsFeedClient({
     <div className="flex h-dvh min-h-0 flex-col overflow-x-hidden">
       <SwipeBackNavigator
         href="/"
-        enabled={!isNarrowDrawerOpen && !isPasteOpen && !isSourcesOpen && !isFilterOpen}
+        enabled={!isNarrowDrawerOpen && !isPasteOpen && !isSourcesOpen && !isFilterOpen && !isProcessOpen}
         label="Về Crisne"
       />
       <NewsFeedHeader
@@ -2306,6 +2414,12 @@ export function NewsFeedClient({
             chips={activeFilterChips}
             leftBorderClass={currentTab?.leftBorderClass ?? "border-l-[var(--editorial-accent)]"}
           />
+          <NewsViewContextStrip
+            view={view}
+            savedCount={displayData.counts.saved}
+            hasItems={displayData.items.length > 0}
+            onOpenProcess={() => setIsProcessOpen(true)}
+          />
           <div
             ref={listScrollRef}
             className={cn(
@@ -2349,6 +2463,7 @@ export function NewsFeedClient({
             )}
 
             <NewsFeedMainState
+              view={view}
               loadError={loadError}
               isLoading={isLoading}
               isSwitchingView={isSwitchingView}
@@ -2364,6 +2479,7 @@ export function NewsFeedClient({
               onResetFilters={resetAllFiltersAndSearch}
               onOpenPaste={handleOpenPaste}
               onSelectItem={handleSelectItem}
+              onOpenExternal={handleOpenExternal}
               onLoadMore={() => {
                 setIsLoadingMore(true);
                 setLimit((prev) => Math.min(prev + DEFAULT_PAGE_LIMIT, 300));
@@ -2399,6 +2515,24 @@ export function NewsFeedClient({
         open={isPasteOpen}
         onClose={() => setIsPasteOpen(false)}
         onIngested={() => void refreshFeed({ invalidateCache: true })}
+      />
+
+      <ProcessNewsSheet
+        open={isProcessOpen}
+        items={displayData.items}
+        onClose={() => setIsProcessOpen(false)}
+        onDeleteItem={async (target) => {
+          await newsService.deleteNewsItem(target.id);
+          await refreshFeed({ invalidateCache: true });
+          toast("Đã xoá bài", "success");
+        }}
+        onCompleted={({ viewAfter, message }) => {
+          void refreshFeed({ invalidateCache: true });
+          toast(message, "success");
+          if (viewAfter) {
+            handleSelectView(viewAfter);
+          }
+        }}
       />
 
       <SourcesManagerSheet

@@ -7,6 +7,10 @@ import { queryNewsFeed } from "@/lib/news/queries";
 const BASE_TIME = Date.parse("2026-11-01T00:00:00.000Z");
 
 async function cleanNewsTables() {
+  await prisma.knowledgeProvenance.deleteMany();
+  await prisma.roadmapItem.deleteMany();
+  await prisma.roadmap.deleteMany();
+  await prisma.newsDismissedTombstone.deleteMany();
   await prisma.ingestJob.deleteMany();
   await prisma.newsItem.deleteMany();
   await prisma.newsSource.deleteMany();
@@ -122,6 +126,84 @@ describe("queryNewsFeed filtering beyond the newest 500 rows", () => {
       "Bản tin số 521",
       "Bản tin số 520",
       "Bản tin số 519",
+    ]);
+  });
+
+  it("separates saved from savedArchived and hydrates linkedLessons on archived items", async () => {
+    const roadmap = await prisma.roadmap.create({ data: { slug: "rag-arch", title: "RAG Architecture" } });
+    const lesson = await prisma.roadmapItem.create({
+      data: {
+        roadmapId: roadmap.id,
+        slug: "hybrid-rag",
+        title: "Hybrid RAG Search",
+        status: "target",
+      },
+    });
+    const archivedTime = new Date("2026-11-28T10:00:00Z");
+
+    await seedItems([
+      { index: 1, title: "Bài chờ process tuần", origin: "share" },
+      { index: 2, title: "Bài đã nén kèm Lesson", origin: "manual" },
+      { index: 3, title: "Bài tham khảo nén thuần", origin: "share" },
+    ]);
+    await prisma.newsItem.updateMany({
+      where: { title: "Bài chờ process tuần" },
+      data: { isSaved: true },
+    });
+    await prisma.newsItem.updateMany({
+      where: { title: "Bài đã nén kèm Lesson" },
+      data: {
+        isSaved: true,
+        archivedAt: archivedTime,
+        compactSummary: "Tóm tắt gọn 2 dòng cho Hybrid RAG.",
+      },
+    });
+    await prisma.newsItem.updateMany({
+      where: { title: "Bài tham khảo nén thuần" },
+      data: {
+        isSaved: true,
+        archivedAt: new Date(archivedTime.getTime() + 1000),
+        compactSummary: "Ghi chú tham khảo UI.",
+      },
+    });
+
+    const linkedRow = await prisma.newsItem.findFirstOrThrow({
+      where: { title: "Bài đã nén kèm Lesson" },
+    });
+    await prisma.knowledgeProvenance.create({
+      data: {
+        lessonId: lesson.id,
+        claimRefKey: "claim-arch-1",
+        newsItemId: linkedRow.id,
+        sourceName: "github.com",
+        sourceUrl: linkedRow.canonicalUrl,
+        sourceTitle: linkedRow.title,
+        excerpt: "Excerpt test",
+        authorType: "ai_generated",
+        collectedAt: linkedRow.createdAt,
+      },
+    });
+
+    const savedFeed = await queryNewsFeed({ view: "saved", limit: 10 });
+    expect(savedFeed.items.map((item) => item.title)).toEqual(["Bài chờ process tuần"]);
+    expect(savedFeed.counts.saved).toBe(1);
+    expect(savedFeed.counts.savedArchived).toBe(2);
+    expect(savedFeed.counts.done).toBe(3);
+
+    const archivedFeed = await queryNewsFeed({ view: "savedArchived", limit: 10 });
+    expect(archivedFeed.items.map((item) => item.title)).toEqual([
+      "Bài tham khảo nén thuần",
+      "Bài đã nén kèm Lesson",
+    ]);
+    expect(archivedFeed.items[0].linkedLessons).toEqual([]);
+    expect(archivedFeed.items[1].compactSummary).toBe("Tóm tắt gọn 2 dòng cho Hybrid RAG.");
+    expect(archivedFeed.items[1].linkedLessons).toEqual([
+      {
+        lessonId: lesson.id,
+        lessonSlug: "hybrid-rag",
+        roadmapSlug: "rag-arch",
+        title: "Hybrid RAG Search",
+      },
     ]);
   });
 });

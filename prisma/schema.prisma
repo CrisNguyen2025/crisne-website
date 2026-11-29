@@ -216,6 +216,10 @@ model NewsItem {
   publishedAt           DateTime?
   // When the worker finished extracting content; stamped by Next.js on job completion
   extractedAt           DateTime?
+  // Lifecycle timestamps for 14-day dismissed auto-purge & weekly savedArchived compact view
+  dismissedAt           DateTime?
+  archivedAt            DateTime?
+  compactSummary        String?
 
   createdAt             DateTime    @default(now())
   updatedAt             DateTime    @updatedAt
@@ -224,7 +228,9 @@ model NewsItem {
   provenances           KnowledgeProvenance[]
 
   @@index([reviewStatus, readState, createdAt])
+  @@index([reviewStatus, dismissedAt])
   @@index([isSaved, reviewStatus, createdAt])
+  @@index([isSaved, archivedAt, createdAt])
   @@index([isSaved, createdAt])
   @@index([origin, createdAt])
   @@index([createdAt])
@@ -232,6 +238,16 @@ model NewsItem {
   @@index([ingestStatus])
   @@index([normalizedTitle])
   @@index([isPublic, publicAt])
+}
+
+// Prevents RSS cron from re-queuing a dismissed URL after 14-day auto-purge deletes the NewsItem row.
+model NewsDismissedTombstone {
+  canonicalUrl String   @id
+  sourceId     String?
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+
+  @@index([expiresAt])
 }
 
 // Provenance (ADR-0017): where one sentence of a Lesson came from. Owner-only; the Lesson content

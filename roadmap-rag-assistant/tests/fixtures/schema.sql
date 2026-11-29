@@ -159,9 +159,20 @@ CREATE TABLE "NewsItem" (
     "possibleDuplicateOfId" TEXT,
     "publishedAt" DATETIME,
     "extractedAt" DATETIME,
+    "dismissedAt" DATETIME,
+    "archivedAt" DATETIME,
+    "compactSummary" TEXT,
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" DATETIME NOT NULL,
     CONSTRAINT "NewsItem_sourceId_fkey" FOREIGN KEY ("sourceId") REFERENCES "NewsSource" ("id") ON DELETE SET NULL ON UPDATE CASCADE
+);
+
+-- CreateTable
+CREATE TABLE "NewsDismissedTombstone" (
+    "canonicalUrl" TEXT NOT NULL PRIMARY KEY,
+    "sourceId" TEXT,
+    "expiresAt" DATETIME NOT NULL,
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 -- CreateTable
@@ -287,7 +298,13 @@ CREATE UNIQUE INDEX "NewsItem_slug_key" ON "NewsItem"("slug");
 CREATE INDEX "NewsItem_reviewStatus_readState_createdAt_idx" ON "NewsItem"("reviewStatus", "readState", "createdAt");
 
 -- CreateIndex
+CREATE INDEX "NewsItem_reviewStatus_dismissedAt_idx" ON "NewsItem"("reviewStatus", "dismissedAt");
+
+-- CreateIndex
 CREATE INDEX "NewsItem_isSaved_reviewStatus_createdAt_idx" ON "NewsItem"("isSaved", "reviewStatus", "createdAt");
+
+-- CreateIndex
+CREATE INDEX "NewsItem_isSaved_archivedAt_createdAt_idx" ON "NewsItem"("isSaved", "archivedAt", "createdAt");
 
 -- CreateIndex
 CREATE INDEX "NewsItem_isSaved_createdAt_idx" ON "NewsItem"("isSaved", "createdAt");
@@ -309,6 +326,9 @@ CREATE INDEX "NewsItem_normalizedTitle_idx" ON "NewsItem"("normalizedTitle");
 
 -- CreateIndex
 CREATE INDEX "NewsItem_isPublic_publicAt_idx" ON "NewsItem"("isPublic", "publicAt");
+
+-- CreateIndex
+CREATE INDEX "NewsDismissedTombstone_expiresAt_idx" ON "NewsDismissedTombstone"("expiresAt");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "KnowledgeProvenance_claimRefKey_key" ON "KnowledgeProvenance"("claimRefKey");

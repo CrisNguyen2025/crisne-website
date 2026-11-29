@@ -5,8 +5,8 @@ import { Button } from "@/components/ui/button";
 import { useReducedMotion } from "@/hooks/use-reduced-motion";
 
 const WELCOME_SEEN_KEY = "crisne:welcome-seen";
-const WELCOME_AUTO_EXIT_MS = 1450;
-const WELCOME_EXIT_DURATION_MS = 420;
+const WELCOME_AUTO_EXIT_MS = 950;
+const WELCOME_EXIT_DURATION_MS = 340;
 const WELCOME_REDUCED_HOLD_MS = 450;
 const WELCOME_REDUCED_EXIT_MS = 80;
 

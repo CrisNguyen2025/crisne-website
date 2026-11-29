@@ -22,6 +22,7 @@ export type NewsContentTypeTag = z.infer<typeof NewsContentTypeTagSchema>;
 export const NewsFeedViewSchema = z.enum([
   "inbox",
   "saved",
+  "savedArchived",
   "dismissed",
   "done",
   "unread",
@@ -151,6 +152,8 @@ export const UpdateNewsItemSchema = z
   .object({
     readState: ReadStateSchema.optional(),
     isSaved: z.boolean().optional(),
+    isArchived: z.boolean().optional(),
+    compactSummary: z.string().trim().max(320).nullable().optional(),
     reviewStatus: ReviewStatusSchema.optional(),
     tags: z.array(z.string().trim().min(1).max(32)).max(8).optional(),
     personalNote: z.string().max(4000).nullable().optional(),
@@ -200,6 +203,13 @@ export const JobCompleteRequestSchema = z.discriminatedUnion("outcome", [
 ]);
 export type JobCompleteRequest = z.infer<typeof JobCompleteRequestSchema>;
 
+export interface NewsLinkedLessonDto {
+  lessonId: string;
+  lessonSlug: string;
+  roadmapSlug: string;
+  title: string;
+}
+
 export interface NewsItemDto {
   id: string;
   sourceUrl: string;
@@ -224,6 +234,10 @@ export interface NewsItemDto {
   extractionError: string | null;
   possibleDuplicateOfId: string | null;
   publishedAt: string | null;
+  dismissedAt: string | null;
+  archivedAt: string | null;
+  compactSummary: string | null;
+  linkedLessons?: NewsLinkedLessonDto[];
   createdAt: string;
   updatedAt: string;
 }
@@ -238,6 +252,7 @@ export interface NewsCountsDto {
   draft: number;
   unread: number;
   saved: number;
+  savedArchived: number;
   dismissed: number;
   queue: number;
   inbox: number;
@@ -361,6 +376,7 @@ export interface CronSyncSummary {
   sourcesProcessed: number;
   totalQueued: number;
   totalDuplicates: number;
+  purgedDismissed?: number;
   results: CronSyncSourceResult[];
 }
 
@@ -388,7 +404,10 @@ export function normalizeTagList(tags: string[], maxTags = 5): string[] {
   return result;
 }
 
-export function serializeNewsItem(row: NewsItem): NewsItemDto {
+export function serializeNewsItem(
+  row: NewsItem,
+  linkedLessons?: NewsLinkedLessonDto[]
+): NewsItemDto {
   return {
     id: row.id,
     sourceUrl: row.sourceUrl,
@@ -413,6 +432,10 @@ export function serializeNewsItem(row: NewsItem): NewsItemDto {
     extractionError: row.extractionError,
     possibleDuplicateOfId: row.possibleDuplicateOfId,
     publishedAt: row.publishedAt ? row.publishedAt.toISOString() : null,
+    dismissedAt: row.dismissedAt ? row.dismissedAt.toISOString() : null,
+    archivedAt: row.archivedAt ? row.archivedAt.toISOString() : null,
+    compactSummary: row.compactSummary ?? null,
+    ...(linkedLessons !== undefined ? { linkedLessons } : {}),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };

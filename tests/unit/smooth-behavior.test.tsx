@@ -69,6 +69,9 @@ function makeNewsItem(overrides: Partial<NewsItemDto> = {}): NewsItemDto {
     extractionError: null,
     possibleDuplicateOfId: null,
     publishedAt: "2026-11-22T07:00:00.000Z",
+    dismissedAt: null,
+    archivedAt: null,
+    compactSummary: null,
     createdAt: "2026-11-22T07:00:00.000Z",
     updatedAt: "2026-11-22T07:00:00.000Z",
     ...overrides,
@@ -328,32 +331,31 @@ describe("Behavior Smooth enhancements", () => {
 
   it("shows spinner only on the triggered NewsDecisionBar action while busy", () => {
     const item = makeNewsItem({ reviewStatus: "dismissed" });
-    const onReopen = vi.fn();
+    const onToggleSave = vi.fn();
     const { rerender } = render(
       <NewsDecisionBar
         item={item}
         isBusy={false}
-        onToggleSave={vi.fn()}
-        onReopen={onReopen}
+        onToggleSave={onToggleSave}
+        onDelete={vi.fn()}
       />
     );
 
-    const reopenBtn = screen.getByRole("button", { name: "Đưa lại Chờ xử lý" });
-    fireEvent.click(reopenBtn);
-    expect(onReopen).toHaveBeenCalledWith(item);
+    const saveBtn = screen.getByRole("button", { name: "Lưu" });
+    fireEvent.click(saveBtn);
+    expect(onToggleSave).toHaveBeenCalledWith(item);
 
     rerender(
       <NewsDecisionBar
         item={item}
         isBusy={true}
-        onToggleSave={vi.fn()}
-        onReopen={onReopen}
+        onToggleSave={onToggleSave}
+        onDelete={vi.fn()}
       />
     );
 
-    const saveBtn = screen.getByRole("button", { name: "Lưu" });
-    expect(reopenBtn.querySelector(".animate-spin")).toBeTruthy();
-    expect(saveBtn.querySelector(".animate-spin")).toBeNull();
+    expect(saveBtn.querySelector(".animate-spin")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Xoá" }).querySelector(".animate-spin")).toBeNull();
   });
 
   it("restores narrow list scroll position when returning from News reader and clears search with X", () => {
@@ -378,6 +380,7 @@ describe("Behavior Smooth enhancements", () => {
       draft: 0,
       unread: 2,
       saved: 0,
+      savedArchived: 0,
       dismissed: 0,
       queue: 0,
       inbox: 2,

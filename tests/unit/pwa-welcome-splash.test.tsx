@@ -89,14 +89,14 @@ describe("PwaWelcomeSplash", () => {
     expect(footer.children.length).toBe(0);
 
     act(() => {
-      vi.advanceTimersByTime(1450);
+      vi.advanceTimersByTime(950);
     });
     expect(screen.getByTestId("pwa-welcome-splash").getAttribute("data-stage")).toBe(
       "exiting",
     );
 
     act(() => {
-      vi.advanceTimersByTime(420);
+      vi.advanceTimersByTime(340);
     });
     expect(screen.queryByTestId("pwa-welcome-splash")).toBeNull();
     expect(document.documentElement.dataset.pwaWelcome).toBeUndefined();
@@ -136,7 +136,7 @@ describe("PwaWelcomeSplash", () => {
     );
 
     act(() => {
-      vi.advanceTimersByTime(420);
+      vi.advanceTimersByTime(340);
     });
     expect(screen.queryByTestId("pwa-welcome-splash")).toBeNull();
     unmount();

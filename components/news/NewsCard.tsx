@@ -14,8 +14,9 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { isNewsContentTypeTag } from "@/lib/news/content-type";
+import { DISMISSED_PURGE_DAYS } from "@/lib/news/purge-constants";
 import type { NewsItemDto, NewsPlatform } from "@/lib/news/schemas";
-import { formatFriendlyTime } from "@/lib/roadmap/date-utils";
+import { dayjs, formatFriendlyTime } from "@/lib/roadmap/date-utils";
 import { isNewsItemDone } from "./NewsDecisionBar";
 
 interface NewsCardProps {
@@ -87,6 +88,13 @@ interface CardStatusMeta {
   };
 }
 
+function resolveDismissedCountdownLabel(item: NewsItemDto): string {
+  const anchor = item.dismissedAt ?? item.updatedAt;
+  const elapsedDays = Math.max(0, dayjs().diff(dayjs(anchor), "day"));
+  const daysLeft = Math.max(0, DISMISSED_PURGE_DAYS - elapsedDays);
+  return daysLeft === 0 ? "Sắp xoá" : `Còn ${daysLeft}d`;
+}
+
 function resolveCardStatusMeta(item: NewsItemDto): CardStatusMeta {
   if (item.ingestStatus === "failed") {
     return {
@@ -119,7 +127,12 @@ function resolveCardStatusMeta(item: NewsItemDto): CardStatusMeta {
   if (item.reviewStatus === "dismissed") {
     return {
       dotClass: "bg-destructive",
-      pill: { label: "Đã bỏ qua", className: "bg-destructive/10 text-destructive", icon: EyeOff },
+      pill: {
+        label: resolveDismissedCountdownLabel(item),
+        ariaLabel: "Đã bỏ qua",
+        className: "bg-destructive/10 text-destructive",
+        icon: EyeOff,
+      },
     };
   }
   if (item.isSaved) {

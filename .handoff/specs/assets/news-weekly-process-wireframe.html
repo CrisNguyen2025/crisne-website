@@ -1,0 +1,1686 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>News Process Tuần · Mobile Mock (Apple Theme)</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    /* Standalone browser defaults when opened directly outside Antigravity host */
+    :root {
+      --background: #f5f5f7;
+      --foreground: #1d1d1f;
+      --card: #ffffff;
+      --border: #e0e0e0;
+      --primary: #0066cc;
+      --muted-foreground: #6e6e73;
+      --accent: #eaeae6;
+    }
+    /* Scoped Apple theme tokens matching app/styles/apple-theme.css
+    .apple-news-scope {
+      --a-bg: #ffffff;
+      --a-card: #ffffff;
+      --a-muted: #f5f5f7;
+      --a-ink: #1d1d1f;
+      --a-muted-ink: #6e6e73;
+      --a-border: #e0e0e0;
+      --a-primary: #0066cc;
+      --a-primary-soft: rgb(0 102 204 / 9%);
+      --a-primary-border: rgb(0 102 204 / 26%);
+      --a-destructive: #c83e32;
+      --a-destructive-soft: rgb(200 62 50 / 10%);
+      --a-destructive-border: rgb(200 62 50 / 28%);
+      --a-known: #157a36;
+      --a-known-bg: #edf7f1;
+      --a-known-border: #bfe3ce;
+      --a-target: #1858a8;
+      --a-target-bg: #eef4fc;
+      --a-target-border: #bfd5f3;
+      --a-learning: #9a5b13;
+      --a-learning-bg: #fdf5e7;
+      --a-learning-border: #edd3a6;
+
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+      letter-spacing: -0.01em;
+      color: var(--a-ink);
+      background-color: var(--a-bg);
+    }
+
+    .no-scrollbar {
+      scrollbar-width: none;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+
+    .line-clamp-2 {
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .line-clamp-3 {
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    @keyframes slideInRight {
+      from { transform: translateX(100%); }
+      to { transform: translateX(0); }
+    }
+    @keyframes slideInUp {
+      from { transform: translateY(100%); }
+      to { transform: translateY(0); }
+    }
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .anim-slide-right {
+      animation: slideInRight 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    .anim-slide-up {
+      animation: slideInUp 240ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    .anim-toast {
+      animation: fadeUp 180ms ease-out forwards;
+    }
+    .anim-spin {
+      animation: spin 800ms linear infinite;
+    }
+
+    .phone-frame {
+      width: 390px;
+      height: 844px;
+      max-width: 100%;
+      border-radius: 42px;
+      box-shadow:
+        0 24px 60px -16px rgb(0 0 0 / 0.25),
+        0 0 0 10px #1d1d1f,
+        0 0 0 11px rgb(255 255 255 / 0.14);
+      overflow: hidden;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .phone-frame.full-mobile {
+      width: 100%;
+      max-width: 440px;
+      height: calc(100vh - 110px);
+      min-height: 620px;
+      border-radius: 16px;
+      box-shadow: 0 12px 32px -12px rgb(0 0 0 / 0.18), 0 0 0 1px var(--border);
+    }
+
+    @media (max-width: 520px) {
+      .phone-frame {
+        width: 100%;
+        height: 100dvh;
+        border-radius: 0;
+        box-shadow: none;
+      }
+      .control-dock {
+        border-radius: 0;
+      }
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0 min-h-screen flex flex-col">
+
+  <!-- Top Review Control Bar (Host surface) -->
+  <header class="control-dock shrink-0 border-b border-[var(--border)] bg-[var(--card)] px-3 py-2.5">
+    <div class="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <span class="inline-flex items-center rounded-full bg-[var(--primary)]/10 px-2.5 py-1 text-xs font-semibold text-[var(--primary)]">
+          Mobile Mock · 390×844
+        </span>
+        <span class="hidden text-xs text-[var(--muted-foreground)] sm:inline">
+          Flow 2+ · Bottom Bar 50/50 · Compact Archive · Auto-Purge 14d
+        </span>
+      </div>
+
+      <div id="scenario-pills" class="flex flex-wrap items-center gap-1.5">
+        <button type="button" data-jump="saved" class="jump-btn rounded-full border border-[var(--border)] bg-[var(--background)] px-2.5 py-1 text-xs font-medium hover:bg-[var(--accent)] cursor-pointer">
+          1. Đã lưu + CTA
+        </button>
+        <button type="button" data-jump="reader-5050" class="jump-btn rounded-full border border-[var(--border)] bg-[var(--background)] px-2.5 py-1 text-xs font-medium hover:bg-[var(--accent)] cursor-pointer">
+          2. Reader 50/50
+        </button>
+        <button type="button" data-jump="process-step1" class="jump-btn rounded-full border border-[var(--border)] bg-[var(--background)] px-2.5 py-1 text-xs font-medium hover:bg-[var(--accent)] cursor-pointer">
+          3. Process B1
+        </button>
+        <button type="button" data-jump="process-step2" class="jump-btn rounded-full border border-[var(--border)] bg-[var(--background)] px-2.5 py-1 text-xs font-medium hover:bg-[var(--accent)] cursor-pointer">
+          4. Process B2
+        </button>
+        <button type="button" data-jump="archived" class="jump-btn rounded-full border border-[var(--border)] bg-[var(--background)] px-2.5 py-1 text-xs font-medium hover:bg-[var(--accent)] cursor-pointer">
+          5. Lưu trữ
+        </button>
+        <button type="button" data-jump="dismissed" class="jump-btn rounded-full border border-[var(--border)] bg-[var(--background)] px-2.5 py-1 text-xs font-medium hover:bg-[var(--accent)] cursor-pointer">
+          6. Bỏ qua (14d)
+        </button>
+      </div>
+
+      <div class="flex items-center gap-1.5">
+        <button type="button" id="toggle-frame-btn" class="rounded-full border border-[var(--border)] bg-[var(--background)] px-2.5 py-1 text-xs font-medium hover:bg-[var(--accent)] cursor-pointer">
+          Khung 390px
+        </button>
+        <button type="button" id="reset-demo-btn" class="rounded-full border border-[var(--border)] bg-[var(--background)] px-2.5 py-1 text-xs font-medium hover:bg-[var(--accent)] cursor-pointer">
+          Reset
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Preview Stage -->
+  <main class="flex-1 flex flex-col lg:flex-row items-center lg:items-start justify-center gap-6 p-0 sm:p-5 overflow-y-auto">
+
+    <!-- iPhone 390x844 Apple Theme Frame -->
+    <div id="phone-frame" class="phone-frame apple-news-scope shrink-0">
+      <!-- Dynamic Island Status Bar (visual context for mobile ergonomics) -->
+      <div class="hidden sm:flex items-center justify-between px-6 pt-2.5 pb-1 text-xs font-semibold shrink-0" style="background: var(--a-bg); color: var(--a-ink);">
+        <span>9:41</span>
+        <span class="h-5 w-24 rounded-full bg-[#1d1d1f]"></span>
+        <span class="flex items-center gap-1 text-xs">5G · 92%</span>
+      </div>
+
+      <!-- App Header (mirrors NewsFeedHeader h-12) -->
+      <div id="app-header" class="shrink-0 flex h-12 items-center gap-2 px-3 border-b" style="background: var(--a-bg); border-color: var(--a-border);">
+        <div class="flex items-center gap-1.5 shrink-0">
+          <span class="inline-flex size-6 items-center justify-center rounded-lg text-white text-xs font-bold" style="background: var(--a-primary);">
+            N
+          </span>
+          <span class="text-sm font-semibold tracking-tight" style="color: var(--a-ink);">News</span>
+        </div>
+
+        <label class="flex h-8 min-w-0 flex-1 items-center rounded-full border px-2.5 gap-1.5" style="background: var(--a-muted); border-color: transparent;">
+          <span id="icon-search" class="shrink-0 flex" style="color: var(--a-muted-ink);"></span>
+          <input
+            id="search-input"
+            type="search"
+            placeholder="Tìm trong News..."
+            class="w-full min-w-0 bg-transparent text-xs outline-none"
+            style="color: var(--a-ink);"
+          />
+        </label>
+
+        <button
+          type="button"
+          id="header-view-pill"
+          class="inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-2.5 text-xs font-semibold cursor-pointer"
+        ></button>
+      </div>
+
+      <!-- App Body: w-15 (60px) Left Rail + List Column -->
+      <div class="relative flex min-h-0 flex-1 overflow-hidden">
+        <!-- Left Rail (60px) matching NewsLeftSidebar -->
+        <aside
+          aria-label="Công cụ và chế độ xem"
+          class="flex w-[60px] shrink-0 flex-col items-center justify-between gap-2 overflow-y-auto no-scrollbar border-r px-1.5 py-2.5"
+          style="background: var(--a-muted); border-color: var(--a-border);"
+        >
+          <!-- Top Utility Capsule -->
+          <div class="flex w-full flex-col items-center gap-1 rounded-full border p-1" style="background: var(--a-card); border-color: var(--a-border);">
+            <button type="button" id="rail-add-btn" title="Thêm link" class="flex size-9 items-center justify-center rounded-full text-white cursor-pointer" style="background: var(--a-primary);"></button>
+            <button type="button" id="rail-filter-btn" title="Lọc" class="flex size-9 items-center justify-center rounded-full cursor-pointer" style="color: var(--a-muted-ink);"></button>
+            <button type="button" id="rail-rss-btn" title="RSS Sources" class="flex min-h-10 w-full flex-col items-center justify-center gap-0.5 rounded-full py-1 text-xs cursor-pointer" style="color: var(--a-muted-ink);"></button>
+          </div>
+
+          <!-- Bottom View Capsule (5 segments: Chờ xử lý · Đã lưu · Lưu trữ · Đã bỏ qua · Tất cả) -->
+          <nav id="left-rail-nav" aria-label="Chế độ xem" class="flex w-full flex-col items-center gap-1 rounded-full border p-1" style="background: var(--a-card); border-color: var(--a-border);"></nav>
+        </aside>
+
+        <!-- Main Feed List -->
+        <section class="flex min-w-0 flex-1 flex-col overflow-hidden" style="background: var(--a-bg);">
+          <!-- Dynamic Context Strip (Process CTA on Đã lưu / 14d notice on Đã bỏ qua / Hint on Lưu trữ) -->
+          <div id="view-context-strip" class="shrink-0"></div>
+
+          <!-- Scrollable List -->
+          <div id="feed-list" class="min-h-0 flex-1 overflow-y-auto overscroll-contain"></div>
+        </section>
+
+        <!-- Overlay 1: Mobile Reader Drawer (Rule 1: Clean Top + 50/50 Bottom Bar) -->
+        <div id="reader-drawer" class="hidden absolute inset-0 z-30 flex flex-col anim-slide-right" style="background: var(--a-bg);"></div>
+
+        <!-- Overlay 2: Process News Sheet (Flow 2+ Step 1 & Step 2) -->
+        <div id="process-sheet" class="hidden absolute inset-0 z-40 flex flex-col anim-slide-up" style="background: var(--a-bg);"></div>
+
+        <!-- Overlay 3: Quick Archive Confirm Modal (Archive-only) -->
+        <div id="archive-modal" class="hidden absolute inset-0 z-50 flex items-end justify-center bg-black/35 p-3"></div>
+
+        <!-- Toast Container -->
+        <div id="toast-area" class="pointer-events-none absolute inset-x-3 bottom-20 z-50 flex flex-col items-center gap-2"></div>
+      </div>
+
+      <!-- Home Indicator (iPhone ergonomic guide) -->
+      <div class="hidden sm:flex shrink-0 items-center justify-center py-1.5" style="background: var(--a-bg);">
+        <span class="h-1 w-32 rounded-full opacity-25" style="background: var(--a-ink);"></span>
+      </div>
+    </div>
+
+    <!-- Side Annotation Panel (visible on desktop next to phone frame) -->
+    <aside class="hidden lg:block w-full max-w-sm rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 space-y-4">
+      <div>
+        <h2 class="text-sm font-semibold text-[var(--foreground)]">Kiểm chứng từng Rule trên Mock</h2>
+        <p class="mt-1 text-xs text-[var(--muted-foreground)] leading-relaxed">
+          Bấm trực tiếp trong khung điện thoại 390×844 bên trái hoặc dùng thanh nhảy nhanh phía trên để thử toàn bộ kịch bản.
+        </p>
+      </div>
+
+      <div class="space-y-2.5 text-xs">
+        <div class="rounded-xl border border-[var(--border)] bg-[var(--background)] p-3 space-y-1">
+          <div class="font-semibold text-[var(--foreground)]">1. Reader & Bottom Bar 50/50</div>
+          <p class="text-[var(--muted-foreground)] leading-relaxed">
+            Mở bất kỳ bài nào: toolbar trên chỉ còn <strong>Mở nguồn gốc</strong>. Đáy màn chia đúng 50/50 <strong>[Lưu / Đã lưu]</strong> + <strong>[Xoá]</strong> (nhấn 2 nhịp để tránh bấm nhầm ngón cái). Ở tab <strong>Đã bỏ qua</strong> không còn nút <em>Đưa lại Chờ xử lý</em>; bấm <strong>Lưu</strong> đưa thẳng sang <strong>Đã lưu</strong>.
+          </p>
+        </div>
+
+        <div class="rounded-xl border border-[var(--border)] bg-[var(--background)] p-3 space-y-1">
+          <div class="font-semibold text-[var(--foreground)]">2. Process Tuần (Flow 2+)</div>
+          <p class="text-[var(--muted-foreground)] leading-relaxed">
+            Vào <strong>Đã lưu</strong> → bấm <strong>Process tuần</strong>:
+            <br />• <strong>Bước 1:</strong> Tick chọn nhiều bài, xoá bài hết hợp, hoặc bấm <strong>Abot gợi ý nhóm</strong> (tuỳ chọn) để gắn badge <em>→ Lesson</em> dự kiến.
+            <br />• <strong>Lưu trữ nhanh:</strong> Nén bài tham khảo thuần vào <strong>Lưu trữ</strong> không cần ghép Lesson.
+            <br />• <strong>Bước 2:</strong> Chỉnh các ý (<em>KnowledgeProvenance</em>), gắn <em>relates</em> giữa các Lesson, duyệt bản Compact 2–3 dòng → <strong>Chốt</strong>.
+          </p>
+        </div>
+
+        <div class="rounded-xl border border-[var(--border)] bg-[var(--background)] p-3 space-y-1">
+          <div class="font-semibold text-[var(--foreground)]">3. Lưu trữ (Compact) & Bỏ qua (14 ngày)</div>
+          <p class="text-[var(--muted-foreground)] leading-relaxed">
+            Tab <strong>Lưu trữ</strong> hiển thị dense compact card (Tiêu đề + nguồn/link gốc + tóm tắt 2–3 dòng + 1 chip <em>→ Lesson</em> hoặc <em>#tag</em>). Tab <strong>Đã bỏ qua</strong> hiển thị đếm ngược 14 ngày trước khi cron auto-purge.
+          </p>
+        </div>
+      </div>
+
+      <div id="live-state-inspector" class="rounded-xl border border-[var(--border)] bg-[var(--background)] p-3 text-xs space-y-1.5">
+        <div class="font-semibold text-[var(--foreground)]">Trạng thái Mock DB hiện tại</div>
+        <div id="state-counts-text" class="font-mono text-xs text-[var(--muted-foreground)]"></div>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    // ---------- Crisp inline Lucide-compatible SVG icons ----------
+    const ICONS = {
+      inbox: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>`,
+      saved: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2Z"/><path d="m9 10 2 2 4-4"/></svg>`,
+      bookmark: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg>`,
+      archive: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg>`,
+      dismissed: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/></svg>`,
+      all: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></svg>`,
+      plus: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>`,
+      filter: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/></svg>`,
+      rss: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1"/></svg>`,
+      search: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>`,
+      chevronDown: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>`,
+      chevronLeft: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>`,
+      sparkles: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/></svg>`,
+      external: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>`,
+      trash: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>`,
+      x: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>`,
+      globe: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>`,
+      youtube: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 17a24.12 24.12 0 0 1 0-10 2 2 0 0 1 1.4-1.4 49.56 49.56 0 0 1 16.2 0A2 2 0 0 1 21.5 7a24.12 24.12 0 0 1 0 10 2 2 0 0 1-1.4 1.4 49.55 49.55 0 0 1-16.2 0A2 2 0 0 1 2.5 17"/><path d="m10 15 5-3-5-3v6Z"/></svg>`,
+      clock: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`,
+      arrowRight: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>`,
+      check: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>`,
+      loader: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="anim-spin"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>`
+    };
+
+    const INITIAL_ITEMS = [
+      // INBOX (2)
+      {
+        id: "in-1",
+        bucket: "inbox",
+        unread: true,
+        platform: "article",
+        domain: "vercel.com",
+        dateLabel: "2 giờ trước",
+        title: "Next.js 16.2 Caching & Server Action Streaming Patterns",
+        tldr: "Tổng hợp pattern mới cho cacheLife profile theo từng route và tối ưu streaming RSC trên edge.",
+        takeaways: [
+          "Tách cache tag theo user scope thay vì invalidate toàn layout.",
+          "Dùng after() cho các tác vụ reindex nền để giảm TTFB."
+        ],
+        tags: ["nextjs", "caching"],
+        url: "https://vercel.com/blog",
+        abotCluster: { id: "c-next", label: "→ Lesson: Next.js Caching", topic: "Frontend & Next.js", section: "App Router", isVersionUpdate: true }
+      },
+      {
+        id: "in-2",
+        bucket: "inbox",
+        unread: false,
+        platform: "youtube",
+        domain: "youtube.com",
+        dateLabel: "Hôm qua",
+        title: "Why Hybrid BM25 + Vector Beats Pure Dense Search in Small KBs",
+        tldr: "So sánh benchmark cho kho tài liệu kỹ thuật < 5.000 bài: RRF giữa BM25 và embedding giảm miss từ khoá API chính xác.",
+        takeaways: [
+          "BM25 giữ chính xác tên hàm và mã lỗi, Dense bắt ngữ nghĩa.",
+          "RRF (k=60) ổn định hơn weighted sum khi đổi model embedding."
+        ],
+        tags: ["rag", "search"],
+        url: "https://youtube.com",
+        abotCluster: { id: "c-rag", label: "→ Lesson: Hybrid Vector + BM25", topic: "AI & LLM Architecture", section: "Retrieval & RAG" }
+      },
+
+      // SAVED (6) — Weekly queue waiting for Process
+      {
+        id: "sv-1",
+        bucket: "saved",
+        unread: false,
+        platform: "article",
+        domain: "anthropic.com",
+        dateLabel: "2 ngày trước",
+        title: "Contextual Retrieval: Giảm 49% lỗi mất ngữ cảnh khi chunk tài liệu dài",
+        tldr: "Gắn 1–2 câu ngữ cảnh tổng quan của Lesson vào đầu mỗi chunk trước khi tạo embedding và BM25 index.",
+        takeaways: [
+          "Tiền tố ngữ cảnh ngắn (50–80 token) giúp chunk đứng độc lập không mất chủ ngữ.",
+          "Kết hợp Contextual BM25 + Contextual Embeddings cho kết quả tốt nhất trước bước rerank."
+        ],
+        tags: ["rag", "chunking"],
+        url: "https://anthropic.com/news/contextual-retrieval",
+        abotCluster: { id: "c-rag", label: "→ RAG Hybrid Chunking", topic: "AI & LLM Architecture", section: "Retrieval & RAG", existingLesson: "Hybrid Vector + BM25 Search" }
+      },
+      {
+        id: "sv-2",
+        bucket: "saved",
+        unread: false,
+        platform: "youtube",
+        domain: "youtube.com",
+        dateLabel: "3 ngày trước",
+        title: "Fold Chunk Hits Back to Parent Lesson Without Diluting Ranking",
+        tldr: "Kỹ thuật gộp các chunk hit cùng thuộc một Lesson về lại tài liệu cha theo điểm hit cao nhất (max-passage folding).",
+        takeaways: [
+          "Lấy pool rộng gấp 3 lần trước khi fold về tài liệu cha để tránh thiếu đa dạng.",
+          "Giữ lại top 2–3 passage khớp từ khoá nhất để đưa vào prompt trả lời."
+        ],
+        tags: ["rag", "retrieval"],
+        url: "https://youtube.com",
+        abotCluster: { id: "c-rag", label: "→ RAG Hybrid Chunking", topic: "AI & LLM Architecture", section: "Retrieval & RAG", existingLesson: "Hybrid Vector + BM25 Search" }
+      },
+      {
+        id: "sv-3",
+        bucket: "saved",
+        unread: false,
+        platform: "article",
+        domain: "turso.tech",
+        dateLabel: "4 ngày trước",
+        title: "LibSQL Embedded Replicas & Partial Indexes cho SQLite Production",
+        tldr: "Dùng partial index trên cột nullable (WHERE dismissedAt IS NOT NULL) giúp cron quét purge nhanh mà không phình index.",
+        takeaways: [
+          "Partial index tránh ghi index cho các dòng active không cần quét.",
+          "Batch DELETE có LIMIT mỗi lượt cron để không khoá write SQLite lâu."
+        ],
+        tags: ["sqlite", "turso"],
+        url: "https://turso.tech",
+        abotCluster: { id: "c-db", label: "→ SQLite / Turso Tuning", topic: "Backend & Data", section: "Turso SQLite", isNewSuggested: true }
+      },
+      {
+        id: "sv-4",
+        bucket: "saved",
+        unread: false,
+        platform: "article",
+        domain: "nextjs.org",
+        dateLabel: "5 ngày trước",
+        title: "Next.js 16.2 Release Notes: Turbopack Cache & Proxy Stability",
+        tldr: "Bản phát hành 16.2 cải thiện build cache incremental và sửa lỗi timeout stream trên route proxy.",
+        takeaways: [
+          "Kiểm tra lại route middleware/proxy khi nâng cấp từ 16.0 lên 16.2.",
+          "Cải thiện tốc độ HMR trên dự án dùng Tailwind v4 CSS variables."
+        ],
+        tags: ["nextjs", "release"],
+        url: "https://nextjs.org/blog",
+        abotCluster: { id: "c-next", label: "Cập nhật: Next.js App Router", topic: "Frontend & Next.js", section: "App Router", isVersionUpdate: true }
+      },
+      {
+        id: "sv-5",
+        bucket: "saved",
+        unread: false,
+        platform: "article",
+        domain: "simonwillison.net",
+        dateLabel: "6 ngày trước",
+        title: "The Lethal Trifecta for AI Agents: Private Data + Untrusted Input + Exfiltration",
+        tldr: "Ghi chú nhanh về mô hình bảo mật khi AI agent nối connector cá nhân: luôn cô lập dữ liệu trước khi vào prompt chính.",
+        takeaways: [
+          "Không bao giờ để dữ liệu chưa tin cậy gọi thẳng tool ghi hoặc gửi ra ngoài.",
+          "Giới hạn ngữ cảnh đọc thuần văn bản và bắt buộc HITL khi thay đổi dữ liệu."
+        ],
+        tags: ["security", "agents"],
+        url: "https://simonwillison.net",
+        abotCluster: { id: "c-ref", label: "Tham khảo lẻ", topic: "", section: "" }
+      },
+      {
+        id: "sv-6",
+        bucket: "saved",
+        unread: false,
+        platform: "article",
+        domain: "getdesign.md",
+        dateLabel: "6 ngày trước",
+        title: "Apple Typography & 90/9/1 Tactile Restraint Benchmark",
+        tldr: "Bộ tham chiếu spacing, tracking âm nhẹ cho SF Pro và dùng 1 màu Action Blue duy nhất cho nút tương tác.",
+        takeaways: [
+          "Nền trắng sạch #ffffff đi với surface phụ #f5f5f7 giúp giảm viền thừa.",
+          "Nút CTA bo tròn pill với kích thước chạm tối thiểu 44px trên mobile."
+        ],
+        tags: ["ui", "design-system"],
+        url: "https://getdesign.md",
+        abotCluster: { id: "c-ref", label: "Tham khảo lẻ", topic: "", section: "" }
+      },
+
+      // SAVED ARCHIVED (3) — Compact Cards
+      {
+        id: "ar-1",
+        bucket: "savedArchived",
+        unread: false,
+        platform: "article",
+        domain: "langfuse.com",
+        dateLabel: "Tuần trước",
+        title: "Prompt Versioning & Golden Set CI Gate Pattern",
+        tldr: "Khoá prompt theo nhãn production và chạy hồi quy tự động trên tập Golden Set mỗi PR trước khi merge.",
+        compactSummary: "Chạy eval trên tập Golden Set cố định ở CI trước khi merge; gắn traceId vào phản hồi để truy ngược lỗi router nhanh.",
+        linkedLesson: { title: "LLMOps & Langfuse Golden Set", topic: "AI & LLM Architecture" },
+        tags: ["langfuse", "evals"],
+        url: "https://langfuse.com/docs"
+      },
+      {
+        id: "ar-2",
+        bucket: "savedArchived",
+        unread: false,
+        platform: "youtube",
+        domain: "youtube.com",
+        dateLabel: "10 ngày trước",
+        title: "Lexical DecoratorNode vs TextNode cho Inline Chips",
+        tldr: "Dùng DecoratorNode rỗng text khi cần gắn metadata tham chiếu mà không làm bẩn plainTextExcerpt.",
+        compactSummary: "DecoratorNode xuất ra span rỗng text có data-ref giúp không lọt vào excerpt/SEO/RAG strip_html, giữ được khi save editor.",
+        linkedLesson: { title: "Lexical Provenance Markers", topic: "Frontend & Next.js" },
+        tags: ["lexical", "editor"],
+        url: "https://youtube.com"
+      },
+      {
+        id: "ar-3",
+        bucket: "savedArchived",
+        unread: false,
+        platform: "article",
+        domain: "smashingmagazine.com",
+        dateLabel: "2 tuần trước",
+        title: "Mobile Bottom Action Bar Ergonomics & Thumb Zone",
+        tldr: "Thiết kế thanh thao tác đáy 2 nút fit-width giúp xử lý danh sách bằng một tay không cần với lên góc trên.",
+        compactSummary: "Giữ tối đa 2 nút đối xứng 50/50 ở đáy màn hình (h>=44px) và dùng confirm 2 nhịp tại chỗ cho hành động xoá.",
+        linkedLesson: null,
+        tags: ["mobile-ux", "thumb-zone"],
+        url: "https://smashingmagazine.com"
+      },
+
+      // DISMISSED (3) — 14-day Auto-Purge countdown
+      {
+        id: "dm-1",
+        bucket: "dismissed",
+        unread: false,
+        platform: "article",
+        domain: "medium.com",
+        dateLabel: "12 ngày trước",
+        daysLeft: 2,
+        title: "10 AI Wrappers Making $50k/mo Without Writing Code",
+        tldr: "Bài tổng hợp case study SaaS marketing chung chung, không có chi tiết kiến trúc kỹ thuật.",
+        takeaways: [
+          "Nội dung thiên về tăng trưởng marketing, không phù hợp kho kiến thức kỹ thuật."
+        ],
+        tags: ["tin-moi"],
+        url: "https://medium.com"
+      },
+      {
+        id: "dm-2",
+        bucket: "dismissed",
+        unread: false,
+        platform: "youtube",
+        domain: "youtube.com",
+        dateLabel: "8 ngày trước",
+        daysLeft: 6,
+        title: "React 19 Compiler Deep Dive — Video Recap 45m",
+        tldr: "Đã có bài viết gốc đầy đủ hơn trong kho; giữ video này không cần thiết nữa.",
+        takeaways: [
+          "Tóm tắt các điểm chính của memoization tự động trong React Compiler.",
+          "Lưu ý các rule-of-hooks cần tuân thủ để compiler tối ưu được component."
+        ],
+        tags: ["react", "compiler"],
+        url: "https://youtube.com"
+      },
+      {
+        id: "dm-3",
+        bucket: "dismissed",
+        unread: false,
+        platform: "article",
+        domain: "dev.to",
+        dateLabel: "3 ngày trước",
+        daysLeft: 11,
+        title: "Why You Should Replace REST with GraphQL in 2026",
+        tldr: "Quan điểm cá nhân không khớp kiến trúc Next.js BFF + FastAPI hiện tại của repo.",
+        takeaways: [
+          "So sánh schema federation vs typed REST/Zod endpoints."
+        ],
+        tags: ["api", "quan-diem"],
+        url: "https://dev.to"
+      }
+    ];
+
+    const state = {
+      items: JSON.parse(JSON.stringify(INITIAL_ITEMS)),
+      view: "saved",
+      search: "",
+      readerId: null,
+      confirmDeleteReader: false,
+      processOpen: false,
+      processStep: 1, // 1 | 2
+      selectedIds: new Set(["sv-1", "sv-2"]),
+      abotSuggested: false,
+      abotLoading: false,
+      confirmDeleteRowId: null,
+      archiveModalOpen: false,
+      archiveModalIds: [],
+      archiveDrafts: {},
+      // Step 2 state
+      targetMode: "create_lesson", // create_lesson | append_to_lesson
+      targetTopic: "AI & LLM Architecture",
+      targetSection: "Retrieval & RAG",
+      targetTitle: "Contextual Retrieval & Parent Chunk Folding",
+      targetLessonId: "Hybrid Vector + BM25 Search",
+      targetStatus: "target", // target | learning | known
+      selectedRelates: new Set(["Eval Pipeline & Golden Set"]),
+      statementState: {}, // id -> [{ text, excerpt, checked }]
+      compactDrafts: {}, // id -> string
+      fullMobile: false
+    };
+
+    const VIEWS = [
+      { id: "inbox", label: "Chờ xử lý", short: "Chờ", icon: "inbox", tone: "target" },
+      { id: "saved", label: "Đã lưu", short: "Đã lưu", icon: "saved", tone: "known" },
+      { id: "savedArchived", label: "Lưu trữ", short: "Lưu trữ", icon: "archive", tone: "accent" },
+      { id: "dismissed", label: "Đã bỏ qua", short: "Bỏ qua", icon: "dismissed", tone: "destructive" },
+      { id: "all", label: "Tất cả", short: "Tất cả", icon: "all", tone: "neutral" }
+    ];
+
+    function getCounts() {
+      const counts = { inbox: 0, saved: 0, savedArchived: 0, dismissed: 0, all: state.items.length };
+      for (const it of state.items) {
+        if (counts[it.bucket] !== undefined) counts[it.bucket]++;
+      }
+      return counts;
+    }
+
+    function getFilteredItems() {
+      const q = state.search.trim().toLowerCase();
+      return state.items.filter((it) => {
+        if (state.view !== "all" && it.bucket !== state.view) return false;
+        if (!q) return true;
+        const text = `${it.title} ${it.tldr || ""} ${it.compactSummary || ""} ${it.domain} ${(it.tags || []).join(" ")}`.toLowerCase();
+        return text.includes(q);
+      });
+    }
+
+    function showToast(msg, tone = "default") {
+      const area = document.getElementById("toast-area");
+      const el = document.createElement("div");
+      const bg =
+        tone === "success" ? "var(--a-known)" :
+        tone === "danger" ? "var(--a-destructive)" :
+        "var(--a-ink)";
+      el.className = "anim-toast rounded-full px-3.5 py-2 text-xs font-medium text-white shadow-lg flex items-center gap-1.5";
+      el.style.background = bg;
+      el.innerHTML = `${tone === "success" ? ICONS.check : ""}<span>${escapeHtml(msg)}</span>`;
+      area.appendChild(el);
+      setTimeout(() => el.remove(), 2400);
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function toneStyles(tone, isActive) {
+      if (!isActive) return "color: var(--a-muted-ink); background: transparent;";
+      if (tone === "target") return "color: var(--a-target); background: var(--a-target-bg); box-shadow: inset 0 0 0 1px var(--a-target-border); font-weight: 600;";
+      if (tone === "known") return "color: var(--a-known); background: var(--a-known-bg); box-shadow: inset 0 0 0 1px var(--a-known-border); font-weight: 600;";
+      if (tone === "accent") return "color: var(--a-primary); background: var(--a-primary-soft); box-shadow: inset 0 0 0 1px var(--a-primary-border); font-weight: 600;";
+      if (tone === "destructive") return "color: var(--a-destructive); background: var(--a-destructive-soft); box-shadow: inset 0 0 0 1px var(--a-destructive-border); font-weight: 600;";
+      return "color: var(--a-ink); background: var(--a-muted); box-shadow: inset 0 0 0 1px var(--a-border); font-weight: 600;";
+    }
+
+    function renderStaticIcons() {
+      document.getElementById("icon-search").innerHTML = ICONS.search;
+      document.getElementById("rail-add-btn").innerHTML = ICONS.plus;
+      document.getElementById("rail-filter-btn").innerHTML = ICONS.filter;
+      document.getElementById("rail-rss-btn").innerHTML = `${ICONS.rss}<span class="text-xs leading-none tabular-nums">4</span>`;
+    }
+
+    function renderHeaderAndRail() {
+      const counts = getCounts();
+      const activeMeta = VIEWS.find((v) => v.id === state.view) || VIEWS[0];
+      const pill = document.getElementById("header-view-pill");
+      pill.style.cssText = toneStyles(activeMeta.tone, true);
+      pill.innerHTML = `${ICONS[activeMeta.icon]}<span>${activeMeta.label}</span><span class="tabular-nums opacity-80">${counts[activeMeta.id]}</span>${ICONS.chevronDown}`;
+
+      const nav = document.getElementById("left-rail-nav");
+      nav.innerHTML = VIEWS.map((v) => {
+        const active = v.id === state.view;
+        return `
+          <button
+            type="button"
+            data-view="${v.id}"
+            title="${v.label} (${counts[v.id]})"
+            style="${toneStyles(v.tone, active)}"
+            class="rail-view-btn flex min-h-11 w-full flex-col items-center justify-center gap-0.5 rounded-full px-1 py-1.5 text-xs transition-colors cursor-pointer"
+          >
+            ${ICONS[v.icon]}
+            <span class="text-xs leading-none tabular-nums">${counts[v.id]}</span>
+          </button>
+        `;
+      }).join("");
+
+      nav.querySelectorAll(".rail-view-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.view = btn.dataset.view;
+          state.readerId = null;
+          state.confirmDeleteReader = false;
+          render();
+        });
+      });
+
+      document.getElementById("state-counts-text").textContent =
+        `inbox: ${counts.inbox} · saved: ${counts.saved} · savedArchived: ${counts.savedArchived} · dismissed: ${counts.dismissed}`;
+    }
+
+    function renderContextStrip() {
+      const counts = getCounts();
+      const el = document.getElementById("view-context-strip");
+      if (state.view === "saved" && counts.saved > 0) {
+        el.innerHTML = `
+          <div class="flex items-center justify-between gap-2 border-b px-4 py-2.5" style="background: var(--a-primary-soft); border-color: var(--a-primary-border);">
+            <div class="min-w-0">
+              <div class="text-xs font-semibold" style="color: var(--a-primary);">Hàng đợi cuối tuần · ${counts.saved} bài</div>
+              <div class="text-xs truncate" style="color: var(--a-muted-ink);">Gom vào Lesson hoặc nén Lưu trữ</div>
+            </div>
+            <button
+              type="button"
+              id="open-process-btn"
+              class="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold text-white cursor-pointer"
+              style="background: var(--a-primary);"
+            >
+              ${ICONS.sparkles}
+              <span>Process tuần</span>
+            </button>
+          </div>
+        `;
+        document.getElementById("open-process-btn").addEventListener("click", () => {
+          openProcessSheet(1);
+        });
+      } else if (state.view === "savedArchived") {
+        el.innerHTML = `
+          <div class="flex items-center justify-between gap-2 border-b px-4 py-2 text-xs" style="background: var(--a-muted); border-color: var(--a-border); color: var(--a-muted-ink);">
+            <span>Bản nén Compact · Giữ ý cốt lõi & liên kết Lesson</span>
+          </div>
+        `;
+      } else if (state.view === "dismissed") {
+        el.innerHTML = `
+          <div class="flex items-center gap-1.5 border-b px-4 py-2 text-xs" style="background: var(--a-destructive-soft); border-color: var(--a-destructive-border); color: var(--a-destructive);">
+            ${ICONS.clock}
+            <span>Tự động xoá sau 14 ngày · Mở bài bấm <strong>Lưu</strong> để giữ lại</span>
+          </div>
+        `;
+      } else {
+        el.innerHTML = "";
+      }
+    }
+
+    function renderCompactCard(item) {
+      const pIcon = item.platform === "youtube" ? ICONS.youtube : ICONS.globe;
+      const summary = item.compactSummary || item.tldr || "";
+      const footerChip = item.linkedLesson
+        ? `<span class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium" style="background: var(--a-primary-soft); color: var(--a-primary);">
+             ${ICONS.arrowRight}
+             <span class="truncate max-w-[190px]">Lesson: ${escapeHtml(item.linkedLesson.title)}</span>
+           </span>`
+        : `<div class="flex flex-wrap items-center gap-1">
+             ${(item.tags || []).slice(0, 3).map((t) => `<span class="rounded-full px-2 py-0.5 text-xs" style="background: var(--a-muted); color: var(--a-muted-ink);">#${escapeHtml(t)}</span>`).join("")}
+             <span class="text-xs ml-1" style="color: var(--a-muted-ink);">· Tham khảo</span>
+           </div>`;
+
+      return `
+        <article class="border-b px-4 py-3 transition-colors" style="border-color: var(--a-border); background: var(--a-card);">
+          <div class="flex items-center justify-between gap-2 text-xs" style="color: var(--a-muted-ink);">
+            <div class="flex min-w-0 items-center gap-1.5">
+              ${pIcon}
+              <span class="truncate">${escapeHtml(item.domain)} · ${escapeHtml(item.dateLabel)}</span>
+            </div>
+            <a
+              href="${escapeHtml(item.url)}"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Mở nguồn gốc"
+              class="inline-flex size-8 shrink-0 items-center justify-center rounded-full hover:bg-black/5"
+              style="color: var(--a-muted-ink);"
+              onclick="event.stopPropagation()"
+            >
+              ${ICONS.external}
+            </a>
+          </div>
+          <button type="button" data-open-id="${item.id}" class="open-item-btn mt-0.5 block w-full text-left cursor-pointer">
+            <h3 class="line-clamp-2 text-sm font-semibold leading-snug" style="color: var(--a-ink);">${escapeHtml(item.title)}</h3>
+            <p class="mt-1 line-clamp-3 text-xs leading-relaxed" style="color: var(--a-muted-ink);">${escapeHtml(summary)}</p>
+          </button>
+          <div class="mt-2 flex items-center justify-between gap-2">
+            ${footerChip}
+          </div>
+        </article>
+      `;
+    }
+
+    function renderStandardCard(item) {
+      const pIcon = item.platform === "youtube" ? ICONS.youtube : ICONS.globe;
+      let dotColor = "var(--a-border)";
+      let pillHtml = "";
+      if (item.bucket === "inbox" && item.unread) {
+        dotColor = "var(--a-target)";
+        pillHtml = `<span class="rounded-full px-2 py-0.5 text-xs font-semibold" style="background: var(--a-target-bg); color: var(--a-target);">Mới</span>`;
+      } else if (item.bucket === "saved") {
+        dotColor = "var(--a-known)";
+        pillHtml = `<span class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold" style="background: var(--a-known-bg); color: var(--a-known);">${ICONS.saved}<span>Đã lưu</span></span>`;
+      } else if (item.bucket === "dismissed") {
+        dotColor = "var(--a-destructive)";
+        const urgent = (item.daysLeft ?? 14) <= 3;
+        pillHtml = `<span class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold" style="background: ${urgent ? "var(--a-destructive-soft)" : "var(--a-muted)"}; color: ${urgent ? "var(--a-destructive)" : "var(--a-muted-ink)"};">Còn ${item.daysLeft}d</span>`;
+      }
+
+      return `
+        <article class="border-b px-4 py-3.5 transition-colors hover:bg-black/[0.02]" style="border-color: var(--a-border); background: var(--a-card);">
+          <button type="button" data-open-id="${item.id}" class="open-item-btn block w-full text-left cursor-pointer">
+            <div class="flex items-center gap-1.5 text-xs" style="color: var(--a-muted-ink);">
+              <span class="size-2 shrink-0 rounded-full" style="background: ${dotColor};"></span>
+              ${pIcon}
+              <span class="truncate">${escapeHtml(item.domain)} · ${escapeHtml(item.dateLabel)}</span>
+              <span class="ml-auto shrink-0">${pillHtml}</span>
+            </div>
+            <h3 class="mt-1.5 line-clamp-2 text-sm font-semibold leading-snug" style="color: var(--a-ink);">${escapeHtml(item.title)}</h3>
+            <p class="mt-1 line-clamp-2 text-xs leading-relaxed" style="color: var(--a-muted-ink);">${escapeHtml(item.tldr || "")}</p>
+            ${item.tags?.length ? `
+              <div class="mt-2 flex flex-wrap gap-1">
+                ${item.tags.slice(0, 3).map((t) => `<span class="rounded-full px-2 py-0.5 text-xs" style="background: var(--a-muted); color: var(--a-muted-ink);">#${escapeHtml(t)}</span>`).join("")}
+              </div>
+            ` : ""}
+          </button>
+        </article>
+      `;
+    }
+
+    function renderFeedList() {
+      const items = getFilteredItems();
+      const container = document.getElementById("feed-list");
+
+      if (items.length === 0) {
+        container.innerHTML = `
+          <div class="flex h-full flex-col items-center justify-center px-6 py-12 text-center">
+            <div class="mb-3 flex size-11 items-center justify-center rounded-full" style="background: var(--a-muted); color: var(--a-muted-ink);">
+              ${ICONS[VIEWS.find((v) => v.id === state.view)?.icon || "inbox"]}
+            </div>
+            <div class="text-sm font-semibold" style="color: var(--a-ink);">Danh sách trống</div>
+            <p class="mt-1 text-xs" style="color: var(--a-muted-ink);">Không còn bài nào trong mục này.</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = items
+        .map((item) => (item.bucket === "savedArchived" ? renderCompactCard(item) : renderStandardCard(item)))
+        .join("");
+
+      container.querySelectorAll(".open-item-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.readerId = btn.dataset.openId;
+          state.confirmDeleteReader = false;
+          renderReaderDrawer();
+        });
+      });
+    }
+
+    // ---------- Overlay 1: Mobile Reader Drawer (Rule 1: Bottom Bar 50/50) ----------
+    function renderReaderDrawer() {
+      const drawer = document.getElementById("reader-drawer");
+      const item = state.items.find((it) => it.id === state.readerId);
+      if (!item) {
+        drawer.classList.add("hidden");
+        drawer.innerHTML = "";
+        return;
+      }
+      drawer.classList.remove("hidden");
+
+      const isSavedOrArchived = item.bucket === "saved" || item.bucket === "savedArchived";
+      const isArchived = item.bucket === "savedArchived";
+      const isDismissed = item.bucket === "dismissed";
+
+      // Rule 1: Left button is [Lưu / Đã lưu] (or [Đưa lại Đã lưu] when inside savedArchived), Right is [Xoá] (50/50 fit width)
+      const leftLabel = isArchived ? "Đưa lại Đã lưu" : isSavedOrArchived ? "Đã lưu" : "Lưu";
+      const leftActive = item.bucket === "saved";
+      const leftStyle = leftActive
+        ? "background: var(--a-known-bg); color: var(--a-known); border: 1px solid var(--a-known-border); font-weight: 600;"
+        : "background: var(--a-muted); color: var(--a-ink); border: 1px solid var(--a-border); font-weight: 600;";
+
+      const rightHtml = state.confirmDeleteReader
+        ? `<div class="grid grid-cols-[auto_1fr] gap-1.5 w-full">
+             <button type="button" id="reader-delete-cancel-btn" class="flex h-11 items-center justify-center rounded-full border px-3 text-xs font-medium cursor-pointer" style="background: var(--a-card); border-color: var(--a-border); color: var(--a-muted-ink);">
+               Huỷ
+             </button>
+             <button type="button" id="reader-delete-confirm-btn" class="flex h-11 w-full items-center justify-center gap-1 rounded-full text-xs font-semibold text-white cursor-pointer" style="background: var(--a-destructive);">
+               ${ICONS.trash}<span>Xoá hẳn</span>
+             </button>
+           </div>`
+        : `<button type="button" id="reader-delete-btn" class="flex h-11 w-full items-center justify-center gap-1.5 rounded-full border text-xs font-semibold cursor-pointer" style="background: var(--a-card); border-color: var(--a-destructive-border); color: var(--a-destructive);">
+             ${ICONS.trash}<span>Xoá</span>
+           </button>`;
+
+      drawer.innerHTML = `
+        <div class="flex min-h-0 flex-1 flex-col">
+          <!-- Scroll Body -->
+          <div class="min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-6 space-y-4">
+            <div class="flex items-start justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-1.5 text-xs" style="color: var(--a-muted-ink);">
+                ${item.platform === "youtube" ? ICONS.youtube : ICONS.globe}
+                <span>${escapeHtml(item.domain)} · ${escapeHtml(item.dateLabel)}</span>
+                ${isDismissed ? `<span class="rounded-full px-2 py-0.5 font-medium" style="background: var(--a-destructive-soft); color: var(--a-destructive);">Tự xoá sau ${item.daysLeft} ngày</span>` : ""}
+              </div>
+              <button type="button" id="reader-close-btn" aria-label="Đóng bài đọc" class="flex size-9 shrink-0 items-center justify-center rounded-full cursor-pointer" style="background: var(--a-muted); color: var(--a-ink);">
+                ${ICONS.x}
+              </button>
+            </div>
+
+            <h2 class="text-xl font-semibold leading-snug tracking-tight" style="color: var(--a-ink);">
+              ${escapeHtml(item.title)}
+            </h2>
+
+            <!-- Rule 1: Top toolbar ONLY keeps Mở nguồn gốc (NO Đưa vào Lesson, NO Xoá) -->
+            <div class="flex items-center gap-2 border-b pb-3.5" style="border-color: var(--a-border);">
+              <a
+                href="${escapeHtml(item.url)}"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-medium"
+                style="background: var(--a-muted); color: var(--a-ink);"
+              >
+                ${ICONS.external}
+                <span>Mở nguồn gốc</span>
+              </a>
+              ${isArchived && item.linkedLesson ? `
+                <span class="inline-flex h-9 items-center gap-1 rounded-full px-3 text-xs font-medium" style="background: var(--a-primary-soft); color: var(--a-primary);">
+                  ${ICONS.arrowRight}<span>${escapeHtml(item.linkedLesson.title)}</span>
+                </span>
+              ` : ""}
+            </div>
+
+            <!-- TL;DR -->
+            <div class="border-l-2 pl-3.5" style="border-color: var(--a-primary);">
+              <p class="text-sm leading-relaxed" style="color: var(--a-ink);">
+                ${escapeHtml(item.compactSummary || item.tldr || "")}
+              </p>
+            </div>
+
+            <!-- Takeaways (hidden or simplified on Compact archived view) -->
+            ${!isArchived && item.takeaways?.length ? `
+              <section class="space-y-2 pt-1">
+                <h3 class="text-xs font-semibold uppercase tracking-wide" style="color: var(--a-muted-ink);">Ý chính</h3>
+                <ul class="space-y-2 pl-4 list-disc text-sm leading-relaxed" style="color: var(--a-ink);">
+                  ${item.takeaways.map((p) => `<li>${escapeHtml(p)}</li>`).join("")}
+                </ul>
+              </section>
+            ` : ""}
+
+            ${item.tags?.length ? `
+              <div class="flex flex-wrap gap-1.5 pt-2 border-t" style="border-color: var(--a-border);">
+                ${item.tags.map((t) => `<span class="rounded-full px-2.5 py-1 text-xs" style="background: var(--a-muted); color: var(--a-muted-ink);">#${escapeHtml(t)}</span>`).join("")}
+              </div>
+            ` : ""}
+          </div>
+
+          <!-- Rule 1: Bottom Bar 50/50 Fit Width ONLY [Lưu/Đã lưu] + [Xoá] -->
+          <div class="shrink-0 border-t px-4 py-3" style="background: var(--a-bg); border-color: var(--a-border);">
+            <div class="grid grid-cols-2 gap-2.5">
+              <button type="button" id="reader-save-btn" style="${leftStyle}" class="flex h-11 w-full items-center justify-center gap-1.5 rounded-full text-xs cursor-pointer transition-colors">
+                ${leftActive ? ICONS.saved : ICONS.bookmark}
+                <span>${leftLabel}</span>
+              </button>
+              ${rightHtml}
+            </div>
+            ${isDismissed ? `
+              <p class="mt-2 text-center text-xs" style="color: var(--a-muted-ink);">
+                Bấm <strong>Lưu</strong> để giữ thẳng vào Đã lưu (không quay lại Chờ xử lý)
+              </p>
+            ` : ""}
+          </div>
+        </div>
+      `;
+
+      document.getElementById("reader-close-btn").addEventListener("click", () => {
+        state.readerId = null;
+        state.confirmDeleteReader = false;
+        renderReaderDrawer();
+      });
+
+      document.getElementById("reader-save-btn").addEventListener("click", () => {
+        if (item.bucket === "dismissed") {
+          item.bucket = "saved";
+          delete item.daysLeft;
+          state.readerId = null;
+          showToast("Đã chuyển thẳng sang Đã lưu", "success");
+        } else if (item.bucket === "savedArchived") {
+          item.bucket = "saved";
+          state.readerId = null;
+          showToast("Đã đưa lại Đã lưu", "success");
+        } else if (item.bucket === "saved") {
+          item.bucket = "inbox";
+          state.readerId = null;
+          showToast("Đã bỏ lưu về Chờ xử lý");
+        } else {
+          item.bucket = "saved";
+          state.readerId = null;
+          showToast("Đã lưu vào hàng đợi tuần", "success");
+        }
+        state.confirmDeleteReader = false;
+        render();
+      });
+
+      const delBtn = document.getElementById("reader-delete-btn");
+      if (delBtn) {
+        delBtn.addEventListener("click", () => {
+          state.confirmDeleteReader = true;
+          renderReaderDrawer();
+        });
+      }
+      const delCancel = document.getElementById("reader-delete-cancel-btn");
+      if (delCancel) {
+        delCancel.addEventListener("click", () => {
+          state.confirmDeleteReader = false;
+          renderReaderDrawer();
+        });
+      }
+      const delConfirm = document.getElementById("reader-delete-confirm-btn");
+      if (delConfirm) {
+        delConfirm.addEventListener("click", () => {
+          state.items = state.items.filter((it) => it.id !== item.id);
+          state.selectedIds.delete(item.id);
+          state.readerId = null;
+          state.confirmDeleteReader = false;
+          showToast("Đã xoá vĩnh viễn", "danger");
+          render();
+        });
+      }
+    }
+
+    // ---------- Overlay 2: Process News Sheet (Flow 2+: Step 1 & Step 2) ----------
+    function openProcessSheet(step = 1) {
+      const savedItems = state.items.filter((it) => it.bucket === "saved");
+      if (savedItems.length === 0) {
+        showToast("Không còn bài Đã lưu để process");
+        return;
+      }
+      // Keep only valid selected ids
+      state.selectedIds = new Set([...state.selectedIds].filter((id) => savedItems.some((it) => it.id === id)));
+      if (state.selectedIds.size === 0) {
+        state.selectedIds.add(savedItems[0].id);
+        if (savedItems[1]) state.selectedIds.add(savedItems[1].id);
+      }
+      state.processOpen = true;
+      state.processStep = step;
+      if (step === 2) prepareStep2State();
+      renderProcessSheet();
+    }
+
+    function prepareStep2State() {
+      const chosen = state.items.filter((it) => it.bucket === "saved" && state.selectedIds.has(it.id));
+      for (const it of chosen) {
+        if (!state.statementState[it.id]) {
+          state.statementState[it.id] = (it.takeaways || [it.tldr]).filter(Boolean).map((txt) => ({
+            text: txt,
+            excerpt: txt,
+            checked: true
+          }));
+        }
+        if (!state.compactDrafts[it.id]) {
+          state.compactDrafts[it.id] = it.tldr || it.title;
+        }
+      }
+      // Smart default title/topic from first item if Abot suggested
+      if (chosen[0]?.abotCluster?.topic) {
+        state.targetTopic = chosen[0].abotCluster.topic;
+        state.targetSection = chosen[0].abotCluster.section || "Chung";
+      }
+    }
+
+    function renderProcessSheet() {
+      const sheet = document.getElementById("process-sheet");
+      if (!state.processOpen) {
+        sheet.classList.add("hidden");
+        sheet.innerHTML = "";
+        return;
+      }
+      sheet.classList.remove("hidden");
+
+      const savedItems = state.items.filter((it) => it.bucket === "saved");
+      if (savedItems.length === 0) {
+        state.processOpen = false;
+        sheet.classList.add("hidden");
+        return;
+      }
+
+      if (state.processStep === 1) {
+        renderProcessStep1(sheet, savedItems);
+      } else {
+        renderProcessStep2(sheet, savedItems);
+      }
+    }
+
+    function renderProcessStep1(sheet, savedItems) {
+      const selectedCount = [...state.selectedIds].filter((id) => savedItems.some((it) => it.id === id)).length;
+      const allChecked = selectedCount === savedItems.length && savedItems.length > 0;
+
+      // Optional cluster quick-select pills once Abot suggestion ran
+      const clusterGroups = {};
+      if (state.abotSuggested) {
+        for (const it of savedItems) {
+          if (it.abotCluster && it.abotCluster.id !== "c-ref") {
+            if (!clusterGroups[it.abotCluster.id]) {
+              clusterGroups[it.abotCluster.id] = { label: it.abotCluster.label.replace(/^→\s*/, ""), ids: [] };
+            }
+            clusterGroups[it.abotCluster.id].ids.push(it.id);
+          }
+        }
+      }
+
+      sheet.innerHTML = `
+        <header class="shrink-0 flex items-center justify-between gap-2 border-b px-4 py-3" style="border-color: var(--a-border); background: var(--a-bg);">
+          <div class="flex items-center gap-2 min-w-0">
+            <h2 class="text-base font-semibold truncate" style="color: var(--a-ink);">Process tuần</h2>
+            <span class="rounded-full border px-2 py-0.5 text-xs font-medium tabular-nums" style="background: var(--a-muted); border-color: var(--a-border); color: var(--a-muted-ink);">
+              Bước 1/2
+            </span>
+          </div>
+          <button type="button" id="proc-close-btn" aria-label="Đóng Process" class="flex size-9 items-center justify-center rounded-full cursor-pointer" style="background: var(--a-muted); color: var(--a-ink);">
+            ${ICONS.x}
+          </button>
+        </header>
+
+        <!-- Utility Row: Optional Abot Grouping + Select All -->
+        <div class="shrink-0 border-b px-4 py-2.5 space-y-2" style="background: var(--a-muted); border-color: var(--a-border);">
+          <div class="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              id="abot-cluster-btn"
+              class="inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold cursor-pointer"
+              style="background: var(--a-card); border-color: var(--a-primary-border); color: var(--a-primary);"
+            >
+              ${state.abotLoading ? ICONS.loader : ICONS.sparkles}
+              <span>${state.abotLoading ? "Abot đang gom..." : state.abotSuggested ? "Đã gợi ý nhóm" : "Abot gợi ý nhóm"}</span>
+            </button>
+            <button type="button" id="proc-select-all-btn" class="text-xs font-medium px-2 py-1 rounded-full cursor-pointer" style="color: var(--a-muted-ink);">
+              ${allChecked ? "Bỏ chọn hết" : `Chọn hết (${savedItems.length})`}
+            </button>
+          </div>
+          ${state.abotSuggested ? `
+            <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+              ${Object.entries(clusterGroups).map(([cid, grp]) => `
+                <button type="button" data-cluster-id="${cid}" class="pick-cluster-btn shrink-0 rounded-full px-2.5 py-1 text-xs font-medium cursor-pointer" style="background: var(--a-primary-soft); color: var(--a-primary);">
+                  + ${escapeHtml(grp.label)} (${grp.ids.length})
+                </button>
+              `).join("")}
+            </div>
+          ` : ""}
+        </div>
+
+        <!-- Shortlist Items -->
+        <div class="min-h-0 flex-1 overflow-y-auto divide-y" style="border-color: var(--a-border);">
+          ${savedItems.map((it) => {
+            const checked = state.selectedIds.has(it.id);
+            const isConfirmDel = state.confirmDeleteRowId === it.id;
+            const clusterBadge = state.abotSuggested && it.abotCluster
+              ? `<span class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium mt-1" style="background: ${it.abotCluster.id === "c-ref" ? "var(--a-muted)" : it.abotCluster.isVersionUpdate ? "var(--a-learning-bg)" : "var(--a-primary-soft)"}; color: ${it.abotCluster.id === "c-ref" ? "var(--a-muted-ink)" : it.abotCluster.isVersionUpdate ? "var(--a-learning)" : "var(--a-primary)"};">
+                   ${escapeHtml(it.abotCluster.label)}
+                 </span>`
+              : "";
+
+            return `
+              <div class="flex items-start gap-2.5 px-4 py-3 transition-colors" style="background: ${checked ? "var(--a-primary-soft)" : "var(--a-card)"}; border-color: var(--a-border);">
+                <label class="flex min-w-0 flex-1 items-start gap-3 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    data-pick-id="${it.id}"
+                    ${checked ? "checked" : ""}
+                    class="proc-check mt-1 size-5 shrink-0 accent-[#0066cc] cursor-pointer"
+                  />
+                  <div class="min-w-0 flex-1">
+                    <div class="text-xs" style="color: var(--a-muted-ink);">${escapeHtml(it.domain)} · ${escapeHtml(it.dateLabel)}</div>
+                    <div class="mt-0.5 line-clamp-2 text-sm font-medium leading-snug" style="color: var(--a-ink);">${escapeHtml(it.title)}</div>
+                    ${clusterBadge}
+                  </div>
+                </label>
+                ${isConfirmDel ? `
+                  <button type="button" data-del-confirm="${it.id}" class="row-del-confirm shrink-0 h-8 rounded-full px-2.5 text-xs font-semibold text-white cursor-pointer" style="background: var(--a-destructive);">
+                    Xoá?
+                  </button>
+                ` : `
+                  <button type="button" data-del-row="${it.id}" aria-label="Xoá bài này" class="row-del-btn flex size-9 shrink-0 items-center justify-center rounded-full cursor-pointer" style="color: var(--a-muted-ink);">
+                    ${ICONS.trash}
+                  </button>
+                `}
+              </div>
+            `;
+          }).join("")}
+        </div>
+
+        <!-- Sticky Mobile Footer (2 clear paths: Archive-only vs Synthesize into Lesson) -->
+        <footer class="shrink-0 border-t px-4 py-3 space-y-2" style="background: var(--a-bg); border-color: var(--a-border);">
+          <div class="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              id="proc-archive-only-btn"
+              ${selectedCount === 0 ? "disabled" : ""}
+              class="flex h-11 w-full items-center justify-center gap-1.5 rounded-full border text-xs font-semibold cursor-pointer disabled:opacity-45"
+              style="background: var(--a-muted); border-color: var(--a-border); color: var(--a-ink);"
+            >
+              ${ICONS.archive}
+              <span>Lưu trữ (${selectedCount})</span>
+            </button>
+            <button
+              type="button"
+              id="proc-next-btn"
+              ${selectedCount === 0 ? "disabled" : ""}
+              class="flex h-11 w-full items-center justify-center gap-1.5 rounded-full text-xs font-semibold text-white cursor-pointer disabled:opacity-45"
+              style="background: var(--a-primary);"
+            >
+              <span>Vào Lesson (${selectedCount})</span>
+              ${ICONS.arrowRight}
+            </button>
+          </div>
+          <p class="text-center text-xs" style="color: var(--a-muted-ink);">
+            <strong>Lưu trữ</strong> cho bài tham khảo · <strong>Vào Lesson</strong> để đưa vào kho học tập
+          </p>
+        </footer>
+      `;
+
+      document.getElementById("proc-close-btn").addEventListener("click", () => {
+        state.processOpen = false;
+        state.confirmDeleteRowId = null;
+        renderProcessSheet();
+      });
+
+      document.getElementById("abot-cluster-btn").addEventListener("click", () => {
+        if (state.abotLoading) return;
+        state.abotLoading = true;
+        renderProcessSheet();
+        setTimeout(() => {
+          state.abotLoading = false;
+          state.abotSuggested = true;
+          renderProcessSheet();
+          showToast("Abot đã gắn gợi ý Lesson", "success");
+        }, 550);
+      });
+
+      sheet.querySelectorAll(".pick-cluster-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const cid = btn.dataset.clusterId;
+          state.selectedIds = new Set(
+            savedItems.filter((it) => it.abotCluster?.id === cid).map((it) => it.id)
+          );
+          renderProcessSheet();
+        });
+      });
+
+      document.getElementById("proc-select-all-btn").addEventListener("click", () => {
+        if (allChecked) state.selectedIds.clear();
+        else savedItems.forEach((it) => state.selectedIds.add(it.id));
+        renderProcessSheet();
+      });
+
+      sheet.querySelectorAll(".proc-check").forEach((chk) => {
+        chk.addEventListener("change", () => {
+          const id = chk.dataset.pickId;
+          if (chk.checked) state.selectedIds.add(id);
+          else state.selectedIds.delete(id);
+          renderProcessSheet();
+        });
+      });
+
+      sheet.querySelectorAll(".row-del-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.confirmDeleteRowId = btn.dataset.delRow;
+          renderProcessSheet();
+        });
+      });
+
+      sheet.querySelectorAll(".row-del-confirm").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const id = btn.dataset.delConfirm;
+          state.items = state.items.filter((it) => it.id !== id);
+          state.selectedIds.delete(id);
+          state.confirmDeleteRowId = null;
+          showToast("Đã xoá bài khỏi Đã lưu", "danger");
+          render();
+          renderProcessSheet();
+        });
+      });
+
+      document.getElementById("proc-archive-only-btn").addEventListener("click", () => {
+        const ids = [...state.selectedIds].filter((id) => savedItems.some((it) => it.id === id));
+        if (ids.length === 0) return;
+        state.archiveModalIds = ids;
+        ids.forEach((id) => {
+          const it = state.items.find((row) => row.id === id);
+          if (it && !state.archiveDrafts[id]) state.archiveDrafts[id] = it.tldr || it.title;
+        });
+        state.archiveModalOpen = true;
+        renderArchiveModal();
+      });
+
+      document.getElementById("proc-next-btn").addEventListener("click", () => {
+        state.processStep = 2;
+        prepareStep2State();
+        renderProcessSheet();
+      });
+    }
+
+    function renderArchiveModal() {
+      const modal = document.getElementById("archive-modal");
+      if (!state.archiveModalOpen) {
+        modal.classList.add("hidden");
+        modal.innerHTML = "";
+        return;
+      }
+      modal.classList.remove("hidden");
+      const targets = state.items.filter((it) => state.archiveModalIds.includes(it.id));
+
+      modal.innerHTML = `
+        <div class="w-full rounded-3xl p-4 space-y-3 shadow-2xl anim-slide-up" style="background: var(--a-card); color: var(--a-ink);">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-semibold">Lưu trữ nhanh (${targets.length} bài)</h3>
+              <p class="text-xs mt-0.5" style="color: var(--a-muted-ink);">Nén sang Compact để tham khảo sau, không tạo Lesson hay relates.</p>
+            </div>
+            <button type="button" id="arch-cancel-x" class="flex size-8 items-center justify-center rounded-full cursor-pointer" style="background: var(--a-muted);">${ICONS.x}</button>
+          </div>
+          <div class="max-h-60 overflow-y-auto space-y-2.5">
+            ${targets.map((it) => `
+              <div class="rounded-2xl border p-2.5 space-y-1.5" style="border-color: var(--a-border); background: var(--a-muted);">
+                <div class="text-xs font-semibold line-clamp-1">${escapeHtml(it.title)}</div>
+                <textarea data-arch-id="${it.id}" rows="2" class="arch-summary-input w-full rounded-xl border p-2 text-xs leading-relaxed outline-none" style="background: var(--a-card); border-color: var(--a-border); color: var(--a-ink);">${escapeHtml(state.archiveDrafts[it.id] || "")}</textarea>
+              </div>
+            `).join("")}
+          </div>
+          <div class="grid grid-cols-2 gap-2 pt-1">
+            <button type="button" id="arch-cancel-btn" class="h-11 rounded-full border text-xs font-semibold cursor-pointer" style="background: var(--a-card); border-color: var(--a-border);">Huỷ</button>
+            <button type="button" id="arch-confirm-btn" class="h-11 rounded-full text-xs font-semibold text-white cursor-pointer" style="background: var(--a-primary);">Đẩy vào Lưu trữ</button>
+          </div>
+        </div>
+      `;
+
+      modal.querySelectorAll(".arch-summary-input").forEach((ta) => {
+        ta.addEventListener("input", () => {
+          state.archiveDrafts[ta.dataset.archId] = ta.value;
+        });
+      });
+
+      const closeModal = () => {
+        state.archiveModalOpen = false;
+        renderArchiveModal();
+      };
+      document.getElementById("arch-cancel-x").addEventListener("click", closeModal);
+      document.getElementById("arch-cancel-btn").addEventListener("click", closeModal);
+      document.getElementById("arch-confirm-btn").addEventListener("click", () => {
+        for (const it of targets) {
+          it.bucket = "savedArchived";
+          it.compactSummary = (state.archiveDrafts[it.id] || it.tldr || "").trim();
+          it.linkedLesson = null;
+          it.dateLabel = "Vừa lưu trữ";
+          state.selectedIds.delete(it.id);
+        }
+        state.archiveModalOpen = false;
+        const remaining = state.items.filter((it) => it.bucket === "saved").length;
+        if (remaining === 0) {
+          state.processOpen = false;
+          state.view = "savedArchived";
+        }
+        renderArchiveModal();
+        render();
+        renderProcessSheet();
+        showToast(`Đã nén ${targets.length} bài vào Lưu trữ`, "success");
+      });
+    }
+
+    function renderProcessStep2(sheet, savedItems) {
+      const chosen = savedItems.filter((it) => state.selectedIds.has(it.id));
+      const allStatementsCount = chosen.reduce((acc, it) => {
+        const list = state.statementState[it.id] || [];
+        return acc + list.filter((s) => s.checked && s.text.trim()).length;
+      }, 0);
+
+      const lessonTitleFinal = state.targetMode === "create_lesson" ? state.targetTitle.trim() : state.targetLessonId;
+      const relatesCandidates = ["Eval Pipeline & Golden Set", "Abot Owner Memory", "Hybrid Vector + BM25 Search"];
+
+      sheet.innerHTML = `
+        <header class="shrink-0 flex items-center justify-between gap-2 border-b px-4 py-3" style="border-color: var(--a-border); background: var(--a-bg);">
+          <div class="flex items-center gap-2 min-w-0">
+            <button type="button" id="proc-back-btn" aria-label="Quay lại Bước 1" class="flex size-9 shrink-0 items-center justify-center rounded-full cursor-pointer" style="background: var(--a-muted); color: var(--a-ink);">
+              ${ICONS.chevronLeft}
+            </button>
+            <div class="min-w-0">
+              <h2 class="text-sm font-semibold truncate" style="color: var(--a-ink);">Tổng hợp & Nén</h2>
+              <div class="text-xs" style="color: var(--a-muted-ink);">${chosen.length} bài nguồn · ${allStatementsCount} ý</div>
+            </div>
+          </div>
+          <span class="rounded-full border px-2 py-0.5 text-xs font-medium" style="background: var(--a-muted); border-color: var(--a-border); color: var(--a-muted-ink);">
+            Bước 2/2
+          </span>
+        </header>
+
+        <div class="min-h-0 flex-1 overflow-y-auto px-4 py-4 space-y-5">
+          <!-- Target Lesson Mode & Fields -->
+          <section class="rounded-2xl border p-3.5 space-y-3" style="background: var(--a-muted); border-color: var(--a-border);">
+            <div class="grid grid-cols-2 gap-1 rounded-full border p-1" style="background: var(--a-card); border-color: var(--a-border);">
+              <button type="button" data-mode="create_lesson" class="mode-pill h-8 rounded-full text-xs font-medium cursor-pointer" style="${state.targetMode === "create_lesson" ? "background: var(--a-primary); color: #fff;" : "color: var(--a-muted-ink);"}">
+                Tạo Lesson mới
+              </button>
+              <button type="button" data-mode="append_to_lesson" class="mode-pill h-8 rounded-full text-xs font-medium cursor-pointer" style="${state.targetMode === "append_to_lesson" ? "background: var(--a-primary); color: #fff;" : "color: var(--a-muted-ink);"}">
+                Nối Lesson cũ
+              </button>
+            </div>
+
+            <div class="space-y-2.5">
+              <div>
+                <label class="block text-xs font-medium mb-1" style="color: var(--a-muted-ink);">Topic</label>
+                <select id="proc-topic-sel" class="h-10 w-full rounded-xl border px-3 text-sm outline-none" style="background: var(--a-card); border-color: var(--a-border); color: var(--a-ink);">
+                  <option ${state.targetTopic === "AI & LLM Architecture" ? "selected" : ""}>AI & LLM Architecture</option>
+                  <option ${state.targetTopic === "Frontend & Next.js" ? "selected" : ""}>Frontend & Next.js</option>
+                  <option ${state.targetTopic === "Backend & Data" ? "selected" : ""}>Backend & Data</option>
+                </select>
+              </div>
+
+              ${state.targetMode === "create_lesson" ? `
+                <div>
+                  <label class="block text-xs font-medium mb-1" style="color: var(--a-muted-ink);">Section</label>
+                  <input id="proc-section-inp" type="text" value="${escapeHtml(state.targetSection)}" class="h-10 w-full rounded-xl border px-3 text-sm outline-none" style="background: var(--a-card); border-color: var(--a-border); color: var(--a-ink);" />
+                </div>
+                <div>
+                  <label class="block text-xs font-medium mb-1" style="color: var(--a-muted-ink);">Tiêu đề Lesson</label>
+                  <input id="proc-title-inp" type="text" value="${escapeHtml(state.targetTitle)}" class="h-10 w-full rounded-xl border px-3 text-sm font-medium outline-none" style="background: var(--a-card); border-color: var(--a-border); color: var(--a-ink);" />
+                </div>
+                <div>
+                  <label class="block text-xs font-medium mb-1.5" style="color: var(--a-muted-ink);">Lesson Status (ADR-0010)</label>
+                  <div class="flex flex-wrap gap-1.5">
+                    ${[
+                      { id: "target", label: "Mục tiêu", tone: "target" },
+                      { id: "learning", label: "Đang học", tone: "learning" },
+                      { id: "known", label: "Đã nắm", tone: "known" }
+                    ].map((st) => `
+                      <button type="button" data-status="${st.id}" style="${toneStyles(st.tone, state.targetStatus === st.id)} border: 1px solid var(--a-border);" class="status-pill h-8 rounded-full px-3 text-xs cursor-pointer">
+                        ${st.label}
+                      </button>
+                    `).join("")}
+                  </div>
+                </div>
+              ` : `
+                <div>
+                  <label class="block text-xs font-medium mb-1" style="color: var(--a-muted-ink);">Lesson đích</label>
+                  <select id="proc-lesson-sel" class="h-10 w-full rounded-xl border px-3 text-sm outline-none" style="background: var(--a-card); border-color: var(--a-border); color: var(--a-ink);">
+                    <option ${state.targetLessonId === "Hybrid Vector + BM25 Search" ? "selected" : ""}>Hybrid Vector + BM25 Search</option>
+                    <option ${state.targetLessonId === "Next.js App Router Caching" ? "selected" : ""}>Next.js App Router Caching</option>
+                    <option ${state.targetLessonId === "Turso SQLite Indexing" ? "selected" : ""}>Turso SQLite Indexing</option>
+                  </select>
+                </div>
+              `}
+            </div>
+          </section>
+
+          <!-- Statements with Provenance per Source Article -->
+          <section class="space-y-2.5">
+            <div class="flex items-center justify-between">
+              <h3 class="text-xs font-semibold uppercase tracking-wide" style="color: var(--a-muted-ink);">Ý sẽ đưa vào (giữ Provenance)</h3>
+              <span class="text-xs font-medium tabular-nums" style="color: var(--a-primary);">${allStatementsCount} câu</span>
+            </div>
+            ${chosen.map((it) => {
+              const stmts = state.statementState[it.id] || [];
+              return `
+                <div class="rounded-2xl border p-3 space-y-2" style="border-color: var(--a-border); background: var(--a-card);">
+                  <div class="text-xs font-semibold line-clamp-1" style="color: var(--a-primary);">
+                    Nguồn: ${escapeHtml(it.domain)} · ${escapeHtml(it.title)}
+                  </div>
+                  ${stmts.map((st, idx) => `
+                    <div class="flex items-start gap-2.5">
+                      <input type="checkbox" data-st-item="${it.id}" data-st-idx="${idx}" ${st.checked ? "checked" : ""} class="st-check mt-1 size-4 shrink-0 accent-[#0066cc] cursor-pointer" />
+                      <textarea data-st-item="${it.id}" data-st-idx="${idx}" rows="2" class="st-text min-w-0 flex-1 rounded-xl border px-2.5 py-1.5 text-xs leading-relaxed outline-none" style="border-color: var(--a-border); background: var(--a-muted); color: var(--a-ink);">${escapeHtml(st.text)}</textarea>
+                    </div>
+                  `).join("")}
+                </div>
+              `;
+            }).join("")}
+          </section>
+
+          <!-- KnowledgeRelation (relates between Lessons) -->
+          <section class="space-y-2">
+            <h3 class="text-xs font-semibold uppercase tracking-wide" style="color: var(--a-muted-ink);">Gắn relates giữa Lesson (KnowledgeRelation)</h3>
+            <div class="flex flex-wrap gap-1.5">
+              ${relatesCandidates.map((rel) => {
+                const active = state.selectedRelates.has(rel);
+                return `
+                  <button type="button" data-rel="${escapeHtml(rel)}" class="rel-chip inline-flex h-8 items-center gap-1 rounded-full border px-3 text-xs cursor-pointer" style="${active ? "background: var(--a-primary-soft); border-color: var(--a-primary-border); color: var(--a-primary); font-weight: 600;" : "background: var(--a-card); border-color: var(--a-border); color: var(--a-muted-ink);"}">
+                    ${active ? ICONS.check : ICONS.plus}
+                    <span>${escapeHtml(rel)}</span>
+                  </button>
+                `;
+              }).join("")}
+            </div>
+          </section>
+
+          <!-- Compact Summary Preview before archiving -->
+          <section class="space-y-2 pb-2">
+            <h3 class="text-xs font-semibold uppercase tracking-wide" style="color: var(--a-muted-ink);">Bản nén sang Lưu trữ (Compact 2–3 dòng)</h3>
+            ${chosen.map((it) => `
+              <div class="rounded-2xl border p-2.5 space-y-1" style="border-color: var(--a-border); background: var(--a-muted);">
+                <div class="text-xs font-medium line-clamp-1" style="color: var(--a-ink);">${escapeHtml(it.title)}</div>
+                <textarea data-cmp-id="${it.id}" rows="2" class="cmp-text w-full rounded-xl border p-2 text-xs leading-relaxed outline-none" style="background: var(--a-card); border-color: var(--a-border); color: var(--a-ink);">${escapeHtml(state.compactDrafts[it.id] || "")}</textarea>
+              </div>
+            `).join("")}
+          </section>
+        </div>
+
+        <!-- Sticky Finalize Button -->
+        <footer class="shrink-0 border-t px-4 py-3" style="background: var(--a-bg); border-color: var(--a-border);">
+          <button
+            type="button"
+            id="proc-commit-btn"
+            ${allStatementsCount === 0 || !lessonTitleFinal ? "disabled" : ""}
+            class="flex h-11 w-full items-center justify-center gap-1.5 rounded-full text-xs font-semibold text-white cursor-pointer disabled:opacity-45"
+            style="background: var(--a-primary);"
+          >
+            ${ICONS.check}
+            <span>Chốt → Lesson & Lưu trữ (${chosen.length} bài)</span>
+          </button>
+        </footer>
+      `;
+
+      document.getElementById("proc-back-btn").addEventListener("click", () => {
+        state.processStep = 1;
+        renderProcessSheet();
+      });
+
+      sheet.querySelectorAll(".mode-pill").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.targetMode = btn.dataset.mode;
+          renderProcessSheet();
+        });
+      });
+
+      document.getElementById("proc-topic-sel").addEventListener("change", (e) => {
+        state.targetTopic = e.target.value;
+      });
+
+      const secInp = document.getElementById("proc-section-inp");
+      if (secInp) secInp.addEventListener("input", (e) => { state.targetSection = e.target.value; });
+      const titleInp = document.getElementById("proc-title-inp");
+      if (titleInp) titleInp.addEventListener("input", (e) => { state.targetTitle = e.target.value; });
+      const lesSel = document.getElementById("proc-lesson-sel");
+      if (lesSel) lesSel.addEventListener("change", (e) => { state.targetLessonId = e.target.value; });
+
+      sheet.querySelectorAll(".status-pill").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.targetStatus = btn.dataset.status;
+          renderProcessSheet();
+        });
+      });
+
+      sheet.querySelectorAll(".st-check").forEach((chk) => {
+        chk.addEventListener("change", () => {
+          const arr = state.statementState[chk.dataset.stItem];
+          if (arr?.[chk.dataset.stIdx]) arr[chk.dataset.stIdx].checked = chk.checked;
+          renderProcessSheet();
+        });
+      });
+
+      sheet.querySelectorAll(".st-text").forEach((ta) => {
+        ta.addEventListener("input", () => {
+          const arr = state.statementState[ta.dataset.stItem];
+          if (arr?.[ta.dataset.stIdx]) arr[ta.dataset.stIdx].text = ta.value;
+        });
+      });
+
+      sheet.querySelectorAll(".rel-chip").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const r = btn.dataset.rel;
+          if (state.selectedRelates.has(r)) state.selectedRelates.delete(r);
+          else state.selectedRelates.add(r);
+          renderProcessSheet();
+        });
+      });
+
+      sheet.querySelectorAll(".cmp-text").forEach((ta) => {
+        ta.addEventListener("input", () => {
+          state.compactDrafts[ta.dataset.cmpId] = ta.value;
+        });
+      });
+
+      document.getElementById("proc-commit-btn").addEventListener("click", () => {
+        const finalLessonTitle = state.targetMode === "create_lesson" ? state.targetTitle.trim() : state.targetLessonId;
+        for (const it of chosen) {
+          it.bucket = "savedArchived";
+          it.compactSummary = (state.compactDrafts[it.id] || it.tldr || "").trim();
+          it.linkedLesson = { title: finalLessonTitle, topic: state.targetTopic };
+          it.dateLabel = "Vừa process";
+          state.selectedIds.delete(it.id);
+        }
+        const remaining = state.items.filter((it) => it.bucket === "saved");
+        if (remaining.length > 0) {
+          state.processStep = 1;
+          render();
+          renderProcessSheet();
+        } else {
+          state.processOpen = false;
+          state.view = "savedArchived";
+          render();
+          renderProcessSheet();
+        }
+        showToast(`Đã đưa vào "${finalLessonTitle}" & nén ${chosen.length} bài`, "success");
+      });
+    }
+
+    // ---------- Top Quick-Jump Scenarios & Reset ----------
+    function jumpToScenario(scenario) {
+      state.readerId = null;
+      state.confirmDeleteReader = false;
+      state.processOpen = false;
+      state.archiveModalOpen = false;
+
+      if (scenario === "saved") {
+        state.view = "saved";
+      } else if (scenario === "reader-5050") {
+        state.view = "inbox";
+        const first = state.items.find((it) => it.bucket === "inbox") || state.items[0];
+        if (first) state.readerId = first.id;
+      } else if (scenario === "process-step1") {
+        state.view = "saved";
+        render();
+        openProcessSheet(1);
+        return;
+      } else if (scenario === "process-step2") {
+        state.view = "saved";
+        render();
+        openProcessSheet(2);
+        return;
+      } else if (scenario === "archived") {
+        state.view = "savedArchived";
+      } else if (scenario === "dismissed") {
+        state.view = "dismissed";
+      }
+      render();
+    }
+
+    function render() {
+      renderHeaderAndRail();
+      renderContextStrip();
+      renderFeedList();
+      renderReaderDrawer();
+      renderProcessSheet();
+      renderArchiveModal();
+    }
+
+    // Bind global controls
+    document.getElementById("search-input").addEventListener("input", (e) => {
+      state.search = e.target.value;
+      renderFeedList();
+    });
+
+    document.getElementById("header-view-pill").addEventListener("click", () => {
+      const idx = VIEWS.findIndex((v) => v.id === state.view);
+      state.view = VIEWS[(idx + 1) % VIEWS.length].id;
+      render();
+    });
+
+    document.querySelectorAll(".jump-btn").forEach((btn) => {
+      btn.addEventListener("click", () => jumpToScenario(btn.dataset.jump));
+    });
+
+    document.getElementById("toggle-frame-btn").addEventListener("click", (e) => {
+      state.fullMobile = !state.fullMobile;
+      const frame = document.getElementById("phone-frame");
+      frame.classList.toggle("full-mobile", state.fullMobile);
+      e.target.textContent = state.fullMobile ? "Mở rộng" : "Khung 390px";
+    });
+
+    document.getElementById("reset-demo-btn").addEventListener("click", () => {
+      state.items = JSON.parse(JSON.stringify(INITIAL_ITEMS));
+      state.view = "saved";
+      state.search = "";
+      state.readerId = null;
+      state.confirmDeleteReader = false;
+      state.processOpen = false;
+      state.processStep = 1;
+      state.selectedIds = new Set(["sv-1", "sv-2"]);
+      state.abotSuggested = false;
+      state.statementState = {};
+      state.compactDrafts = {};
+      document.getElementById("search-input").value = "";
+      render();
+      showToast("Đã khôi phục dữ liệu mẫu");
+    });
+
+    document.getElementById("rail-add-btn").addEventListener("click", () => showToast("Mở dialog Thêm link"));
+    document.getElementById("rail-filter-btn").addEventListener("click", () => showToast("Mở sheet Bộ lọc"));
+    document.getElementById("rail-rss-btn").addEventListener("click", () => showToast("4 nguồn RSS đang bật"));
+
+    renderStaticIcons();
+    render();
+  </script>
+</body>
+</html>

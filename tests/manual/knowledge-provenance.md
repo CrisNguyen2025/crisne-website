@@ -1,16 +1,16 @@
 # Knowledge Provenance: đưa News Item vào Lesson và xem nguồn trên trang Lesson
 
-Phạm vi: Phase 1 của `.handoff/PLAN-knowledge-acquisition.md` (ADR-0017, ADR-0019), gồm `TASK-knowledge-provenance-001`, `-002`, `-003`. Owner chọn ý của một News Item ở `/news`, lưu vào Lesson mới hoặc có sẵn; mỗi câu kèm marker Provenance; trang Lesson hiện chip nguồn cho Owner.
+Phạm vi: Phase 1 của `.handoff/PLAN-knowledge-acquisition.md` (ADR-0017, ADR-0019), gồm `TASK-knowledge-provenance-001`, `-002`, `-003`, và cập nhật entry point qua `Process tuần` (`.handoff/PLAN-news-weekly-process.md`). Owner chọn ý của một hoặc nhiều News Item ở `/news` → `Đã lưu` → `Process tuần` (`ProcessNewsSheet`, gọi `POST /api/news/process-batch`), lưu vào Lesson mới hoặc có sẵn; mỗi câu kèm marker Provenance; trang Lesson hiện chip nguồn cho Owner (`AddToLessonSheet` và `/api/news/[id]/integrate` giữ tương thích API đơn lẻ).
 
-File liên quan: `components/news/AddToLessonSheet.tsx`, `components/news/NewsReaderPanel.tsx`, `app/api/news/[id]/integrate/route.ts`, `app/api/v1/roadmaps/items/[id]/provenance/route.ts`, `lib/provenance/*`, `lib/roadmap/create-lesson.ts`, `components/roadmap/LessonEditorialReader.tsx`, `components/roadmap/ProvenanceChip.tsx`, `components/roadmap/LessonSources.tsx`, `components/ui/editor/nodes/ProvenanceNode.tsx`, `lib/news/ingest.ts`.
+File liên quan: `components/news/ProcessNewsSheet.tsx`, `components/news/AddToLessonSheet.tsx`, `components/news/NewsReaderPanel.tsx`, `app/api/news/process-batch/route.ts`, `app/api/news/[id]/integrate/route.ts`, `app/api/v1/roadmaps/items/[id]/provenance/route.ts`, `lib/provenance/*`, `lib/roadmap/create-lesson.ts`, `components/roadmap/LessonEditorialReader.tsx`, `components/roadmap/ProvenanceChip.tsx`, `components/roadmap/LessonSources.tsx`, `components/ui/editor/nodes/ProvenanceNode.tsx`, `lib/news/ingest.ts`.
 
-Điều kiện: database đã có bảng `KnowledgeProvenance` và cột `NewsItem.extractedAt` (`yarn db:knowledge-provenance --local --apply` cho `prisma/dev.db`, hoặc `--apply` trên Turso). Có ít nhất một News Item `ready` và một Topic.
+Điều kiện: database đã có bảng `KnowledgeProvenance`, cột `NewsItem.extractedAt` và bảng/cột lifecycle của `.handoff/PLAN-news-weekly-process.md` (`yarn db:news-process --local --apply` cho bản copy `prisma/dev.db`, hoặc `yarn db:news-process --apply` trên Turso). Có ít nhất một News Item `ready` và một Topic.
 
 ## Case
 
 | ID | Bước | Kỳ vọng |
 |---|---|---|
-| P1 | Ở `/news`, mở một bài `ready`, bấm "Đưa vào Lesson", giữ 2 ý, chọn Topic, "Tạo bài mới", Xem trước, Lưu | Sheet báo "Đã đưa 2 ý vào Lesson.", link "Mở bài" tới `/<topic>/<slug>`; bài mới có Lesson Status `target`; `GET /api/v1/roadmaps/items/<id>/provenance` trả 2 `provenances` |
+| P1 | Ở `/news`, lưu bài `ready`, mở view `Đã lưu` → `Process tuần`, chọn bài → `Vào Lesson (1)`, giữ 2 ý, chọn Topic, "Tạo Lesson mới", bấm `Chốt → Lesson & Lưu trữ` (test thủ công P1 trước đây đi qua nút "Đưa vào Lesson" trên toolbar reader, nay đã gỡ để gom vào `Process tuần`) | Tạo Lesson mới `status=target`, `GET /api/v1/roadmaps/items/<id>/provenance` trả 2 `provenances`; News Item nguồn chuyển sang `Lưu trữ` (`savedArchived`) kèm link tới Lesson |
 | P2 | Lặp lại P1 với cùng tiêu đề | Báo "Topic này đã có bài …", không tạo bài thứ hai |
 | P3 | "Nối vào bài có sẵn" vào một bài `known`, rồi nối lần hai cùng bài | Lần 1: nội dung cũ giữ nguyên, thêm các câu mới ở cuối, status vẫn `known`. Lần 2: báo "Bài tin này đã được đưa vào bài đó rồi." |
 | P4 | Mở bài ở P1 khi đã đăng nhập | Mỗi câu có chip số; bấm chip hiện tên nguồn + link, tiêu đề gốc, đoạn trích, ngày thu thập, ngày trích xuất, người viết; Esc đóng |

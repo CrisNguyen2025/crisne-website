@@ -44,6 +44,9 @@ function makeItem(overrides: Partial<NewsItemDto> = {}): NewsItemDto {
     extractionError: null,
     possibleDuplicateOfId: null,
     publishedAt: null,
+    dismissedAt: null,
+    archivedAt: null,
+    compactSummary: null,
     createdAt: "2026-11-22T07:00:00.000Z",
     updatedAt: "2026-11-22T07:00:00.000Z",
     ...overrides,
@@ -60,7 +63,6 @@ function renderPanel(item: NewsItemDto) {
       onToggleRead={noop}
       onToggleSave={noop}
       onDismiss={noop}
-      onReopen={noop}
       onDelete={noop}
       onUpdateTags={asyncNoop}
       onOpenExternal={noop}
@@ -94,9 +96,9 @@ describe("AddToLessonSheet (ADR-0017)", () => {
   });
   afterEach(cleanup);
 
-  it("shows the button only for items that are ready and not dismissed", () => {
+  it("omits Đưa vào Lesson from NewsReaderPanel top toolbar", () => {
     renderPanel(makeItem());
-    expect(screen.queryByRole("button", { name: "Đưa vào Lesson" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Đưa vào Lesson" })).toBeNull();
     cleanup();
     renderPanel(makeItem({ ingestStatus: "processing" }));
     expect(screen.queryByRole("button", { name: "Đưa vào Lesson" })).toBeNull();

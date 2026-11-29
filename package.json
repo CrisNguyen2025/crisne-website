@@ -24,6 +24,7 @@
     "db:news-source-cache": "ts-node --compiler-options '{\"module\":\"CommonJS\"}' scripts/add-news-source-cache.ts",
     "db:news-public": "ts-node --compiler-options '{\"module\":\"CommonJS\"}' scripts/add-news-public.ts",
     "db:news-slug": "ts-node --compiler-options '{\"module\":\"CommonJS\"}' scripts/add-news-slug.ts",
+    "db:news-process": "ts-node --compiler-options '{\"module\":\"CommonJS\"}' scripts/add-news-process-lifecycle.ts",
     "db:knowledge-provenance": "ts-node --compiler-options '{\"module\":\"CommonJS\"}' scripts/add-knowledge-provenance.ts",
     "db:knowledge-relations": "ts-node --compiler-options '{\"module\":\"CommonJS\"}' scripts/add-knowledge-relations.ts",
     "db:news-source-index": "ts-node --compiler-options '{\"module\":\"CommonJS\"}' scripts/add-news-item-source-index.ts",

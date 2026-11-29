@@ -28,7 +28,7 @@ export async function POST(req: NextRequest) {
   try {
     const result = await enqueueNewsUrl(parsed.data);
     return NextResponse.json(result, {
-      status: result.status === "duplicate" ? 200 : 202,
+      status: result.status === "queued" ? 202 : 200,
       headers: { "Cache-Control": "no-store, max-age=0" },
     });
   } catch (error) {

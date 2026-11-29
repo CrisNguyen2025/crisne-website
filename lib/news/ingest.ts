@@ -22,11 +22,10 @@ export interface EnqueueNewsOptions extends ResolveUrlOptions {
   preloadedSourceDomains?: string[];
 }
 
-export interface EnqueueNewsResult {
-  status: "queued" | "duplicate";
-  item: NewsItemDto;
-  jobId?: string;
-}
+export type EnqueueNewsResult =
+  | { status: "queued"; item: NewsItemDto; jobId?: string }
+  | { status: "duplicate"; item: NewsItemDto; jobId?: string }
+  | { status: "skipped_purged" };
 
 export interface ClaimedJobDto {
   jobId: string;
@@ -38,6 +37,24 @@ export interface ClaimedJobDto {
   origin: string;
   forceDeep: boolean;
   attempts: number;
+}
+
+function parseOptionalPublishedAt(raw: string | null | undefined): Date | null {
+  if (!raw) return null;
+  const parsed = new Date(raw);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+async function isSkippedByPurgeTombstone(
+  origin: string,
+  canonicalUrl: string
+): Promise<boolean> {
+  if (origin !== "cron") return false;
+  const tombstone = await prisma.newsDismissedTombstone.findUnique({
+    where: { canonicalUrl },
+    select: { expiresAt: true },
+  });
+  return Boolean(tombstone && tombstone.expiresAt > new Date());
 }
 
 export async function enqueueNewsUrl(
@@ -65,14 +82,21 @@ export async function enqueueNewsUrl(
     return { status: "duplicate", item: serializeNewsItem(existing) };
   }
 
+  if (await isSkippedByPurgeTombstone(input.origin, validated.canonicalUrl)) {
+    return { status: "skipped_purged" };
+  }
+
   const reviewStatus = input.origin === "cron" ? "draft" : "published";
   const initialTags = normalizeTagList(input.tags ?? [], 5);
-  const parsedPublishedAt = input.publishedAt ? new Date(input.publishedAt) : null;
-  const publishedAt =
-    parsedPublishedAt && !Number.isNaN(parsedPublishedAt.getTime()) ? parsedPublishedAt : null;
+  const publishedAt = parseOptionalPublishedAt(input.publishedAt);
 
   try {
     const created = await prisma.$transaction(async (tx) => {
+      if (input.origin !== "cron") {
+        await tx.newsDismissedTombstone.deleteMany({
+          where: { canonicalUrl: validated.canonicalUrl },
+        });
+      }
       const item = await tx.newsItem.create({
         data: {
           sourceUrl: validated.sourceUrl,

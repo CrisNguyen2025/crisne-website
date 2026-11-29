@@ -23,6 +23,8 @@ from rag_service.api.schemas import (
     MatchLessonsResponse,
     PlanRequest,
     PlanResponse,
+    SuggestNewsGroupsRequest,
+    SuggestNewsGroupsResponse,
     ToolCallResult,
 )
 from rag_service.auth import Actor, OWNER_ONLY_MESSAGE, is_owner, parse_actor, set_actor
@@ -631,6 +633,18 @@ async def match_lessons_internal(req: MatchLessonsRequest) -> MatchLessonsRespon
         limit=req.limit,
     )
     return MatchLessonsResponse(**result)
+
+
+@router.post("/internal/suggest-news-groups", response_model=SuggestNewsGroupsResponse)
+async def suggest_news_groups_internal(
+    req: SuggestNewsGroupsRequest,
+) -> SuggestNewsGroupsResponse:
+    from rag_service.domains.roadmap.linking_advisor import suggest_news_groups
+
+    agent = _get_agent()
+    llm = getattr(agent, "router_llm", None) or getattr(agent, "llm", None)
+    groups = await suggest_news_groups(req.items, llm=llm)
+    return SuggestNewsGroupsResponse(groups_by_item_id=groups)
 
 
 @router.post("/chat/confirm", response_model=ActionConfirmResponse, response_model_exclude_none=True)

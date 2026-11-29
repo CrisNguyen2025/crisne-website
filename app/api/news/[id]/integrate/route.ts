@@ -2,10 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireWriteAccess } from "@/lib/auth/write-access";
 import { createLesson } from "@/lib/roadmap/create-lesson";
-import { duplicateResponse } from "@/lib/roadmap/duplicates";
 import { notifyRoadmapChanged } from "@/lib/roadmap/rag-reindex";
 import { buildStatementsHtml, createClaimRefKey } from "@/lib/provenance/markers";
-import { canonicalLessonPair, isMissingTableError } from "@/lib/provenance/relations";
+import {
+  type IntegrateOutcomeError,
+  integrateErrorResponse,
+  linkRelatedLessons,
+} from "@/lib/provenance/integrate";
 import { type IntegrateResponse, IntegrateRequestSchema } from "@/lib/provenance/schemas";
 
 export const dynamic = "force-dynamic";
@@ -16,64 +19,7 @@ interface RouteContext {
 
 type TxOutcome =
   | { kind: "ok"; lesson: IntegrateResponse["lesson"] }
-  | { kind: "roadmap_not_found" }
-  | { kind: "lesson_not_found" }
-  | { kind: "duplicate"; existing: { id: string; title: string; roadmapSlug: string } }
-  | { kind: "already_integrated" };
-
-async function linkRelatedLessons(lessonId: string, relatedLessonIds: string[] | undefined): Promise<void> {
-  if (!relatedLessonIds?.length) return;
-  const uniqueTargets = Array.from(new Set(relatedLessonIds.filter((tid) => tid !== lessonId)));
-  if (uniqueTargets.length === 0) return;
-
-  try {
-    const existingTargets = await prisma.roadmapItem.findMany({
-      where: { id: { in: uniqueTargets } },
-      select: { id: true },
-    });
-    if (existingTargets.length === 0) return;
-
-    const pairs = existingTargets.map((target) => canonicalLessonPair(lessonId, target.id));
-    const existingRelations = await prisma.knowledgeRelation.findMany({
-      where: {
-        relationType: "relates",
-        OR: pairs.map(([fromLessonId, toLessonId]) => ({ fromLessonId, toLessonId })),
-      },
-      select: { fromLessonId: true, toLessonId: true },
-    });
-    const existingKeys = new Set(existingRelations.map((rel) => `${rel.fromLessonId}\0${rel.toLessonId}`));
-    const missingPairs = pairs.filter(([fromLessonId, toLessonId]) => !existingKeys.has(`${fromLessonId}\0${toLessonId}`));
-    if (missingPairs.length === 0) return;
-
-    await prisma.knowledgeRelation.createMany({
-      data: missingPairs.map(([fromLessonId, toLessonId]) => ({
-        fromLessonId,
-        toLessonId,
-        relationType: "relates",
-      })),
-    });
-  } catch (relError) {
-    if (!isMissingTableError(relError, "KnowledgeRelation")) {
-      console.error("[API POST /api/news/[id]/integrate] Relation save warning:", relError);
-    }
-  }
-}
-
-function outcomeErrorResponse(outcome: Exclude<TxOutcome, { kind: "ok" }>): NextResponse {
-  switch (outcome.kind) {
-    case "roadmap_not_found":
-      return NextResponse.json({ error: "Roadmap not found" }, { status: 404 });
-    case "lesson_not_found":
-      return NextResponse.json({ error: "Lesson not found" }, { status: 404 });
-    case "duplicate":
-      return duplicateResponse("item", outcome.existing);
-    case "already_integrated":
-      return NextResponse.json(
-        { error: "This news item is already in that lesson", code: "ALREADY_INTEGRATED" },
-        { status: 409 }
-      );
-  }
-}
+  | IntegrateOutcomeError;
 
 /**
  * POST /api/news/[id]/integrate — Owner only. Puts the statements the Owner picked from a News Item into a
@@ -169,7 +115,7 @@ export async function POST(req: NextRequest, context: RouteContext) {
     });
 
     if (outcome.kind !== "ok") {
-      return outcomeErrorResponse(outcome);
+      return integrateErrorResponse(outcome);
     }
 
     await linkRelatedLessons(outcome.lesson.id, body.relatedLessonIds);

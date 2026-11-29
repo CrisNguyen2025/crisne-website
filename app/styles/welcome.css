@@ -20,10 +20,6 @@ html[data-pwa-welcome="pending"] body::before {
   pointer-events: none;
 }
 
-html.dark[data-pwa-welcome="pending"] body::before {
-  background: #070709;
-}
-
 .welcome-splash {
   --welcome-bg: #f7f7f5;
   --welcome-ink: #0e1014;
@@ -48,20 +44,13 @@ html.dark[data-pwa-welcome="pending"] body::before {
   will-change: opacity, transform;
 }
 
-html.dark .welcome-splash {
-  --welcome-bg: #070709;
-  --welcome-ink: #f4f4f5;
-  --welcome-muted: #a1a1aa;
-  --welcome-accent: #dceeb1;
-}
-
 .welcome-splash[data-stage="exiting"] {
   opacity: 0;
-  transform: translate3d(0, -10px, 0) scale(1.03);
+  transform: translate3d(0, -6px, 0) scale(1.015);
   pointer-events: none;
   transition:
-    opacity 380ms var(--welcome-ease-spring),
-    transform 420ms var(--welcome-ease-spring);
+    opacity 320ms var(--welcome-ease-spring),
+    transform 340ms var(--welcome-ease-spring);
 }
 
 .welcome-splash-skip {
@@ -161,68 +150,53 @@ html.dark .welcome-splash-shadow {
 .welcome-splash-bouncer {
   position: relative;
   z-index: 2;
-  transform-origin: center 80%;
+  transform-origin: center center;
   will-change: transform, opacity;
-  opacity: 0;
+  opacity: 1;
 }
 
 .welcome-ce-ears {
   stroke-dasharray: 85;
-  stroke-dashoffset: 85;
+  stroke-dashoffset: 0;
 }
 
 .welcome-ce-l1 {
   stroke-dasharray: 28;
-  stroke-dashoffset: 28;
+  stroke-dashoffset: 0;
   transform-origin: left center;
 }
 
 .welcome-ce-l2 {
   stroke-dasharray: 18;
-  stroke-dashoffset: 18;
+  stroke-dashoffset: 0;
   transform-origin: left center;
 }
 
 .welcome-splash[data-stage="playing"] .welcome-splash-bouncer,
 .welcome-splash[data-stage="exiting"] .welcome-splash-bouncer {
-  animation: welcomeBounceElastic 960ms forwards;
+  animation: welcomeSettlePulse 520ms var(--welcome-ease-spring) forwards;
 }
 
 .welcome-splash[data-stage="playing"] .welcome-splash-shadow,
 .welcome-splash[data-stage="exiting"] .welcome-splash-shadow {
-  animation: welcomeShadowBounce 960ms forwards;
+  animation: welcomeShadowBounce 520ms var(--welcome-ease-spring) forwards;
 }
 
 .welcome-splash[data-stage="playing"] .welcome-splash-aura,
 .welcome-splash[data-stage="exiting"] .welcome-splash-aura {
-  animation: welcomeAuraPop 1000ms var(--welcome-ease-spring) 220ms forwards;
+  animation: welcomeAuraPop 720ms var(--welcome-ease-spring) 40ms forwards;
 }
 
 .welcome-splash[data-stage="playing"] .welcome-splash-ring-inner,
 .welcome-splash[data-stage="exiting"] .welcome-splash-ring-inner {
-  animation: welcomeRingExpandInner 880ms var(--welcome-ease-spring) 380ms
+  animation: welcomeRingExpandInner 760ms var(--welcome-ease-spring) 80ms
     forwards;
 }
 
 .welcome-splash[data-stage="playing"] .welcome-splash-ring-outer,
 .welcome-splash[data-stage="exiting"] .welcome-splash-ring-outer {
-  animation: welcomeRingExpandOuter 940ms var(--welcome-ease-spring) 520ms
+  animation: welcomeRingExpandOuter 820ms var(--welcome-ease-spring) 200ms
     forwards;
-}
-
-.welcome-splash[data-stage="playing"] .welcome-ce-ears,
-.welcome-splash[data-stage="exiting"] .welcome-ce-ears {
-  animation: welcomeDrawStroke 460ms var(--welcome-ease-ink) 40ms forwards;
-}
-
-.welcome-splash[data-stage="playing"] .welcome-ce-l1,
-.welcome-splash[data-stage="exiting"] .welcome-ce-l1 {
-  animation: welcomeDrawStroke 280ms var(--welcome-ease-bounce) 300ms forwards;
-}
-
-.welcome-splash[data-stage="playing"] .welcome-ce-l2,
-.welcome-splash[data-stage="exiting"] .welcome-ce-l2 {
-  animation: welcomeDrawStroke 260ms var(--welcome-ease-bounce) 380ms forwards;
 }
 
 .welcome-splash-slogan {
@@ -290,48 +264,36 @@ html.dark .welcome-splash-shadow {
 
 .welcome-splash[data-stage="playing"] .welcome-splash-line1,
 .welcome-splash[data-stage="exiting"] .welcome-splash-line1 {
-  animation: welcomeMaskUp 540ms var(--welcome-ease-spring) 480ms forwards;
+  animation: welcomeMaskUp 420ms var(--welcome-ease-spring) 100ms forwards;
 }
 
 .welcome-splash[data-stage="playing"] .welcome-splash-line2,
 .welcome-splash[data-stage="exiting"] .welcome-splash-line2 {
-  animation: welcomeMaskUp 560ms var(--welcome-ease-spring) 600ms forwards;
+  animation: welcomeMaskUp 440ms var(--welcome-ease-spring) 180ms forwards;
 }
 
 .welcome-splash[data-stage="playing"] .welcome-splash-eyebrow,
 .welcome-splash[data-stage="exiting"] .welcome-splash-eyebrow {
-  animation: welcomeRiseFade 420ms var(--welcome-ease-spring) 740ms forwards;
+  animation: welcomeRiseFade 360ms var(--welcome-ease-spring) 280ms forwards;
 }
 
 .welcome-splash[data-stage="playing"] .welcome-splash-footer,
 .welcome-splash[data-stage="exiting"] .welcome-splash-footer {
-  animation: welcomeRiseFade 420ms var(--welcome-ease-spring) 680ms forwards;
+  animation: welcomeRiseFade 360ms var(--welcome-ease-spring) 240ms forwards;
 }
 
-@keyframes welcomeBounceElastic {
+@keyframes welcomeSettlePulse {
   0% {
-    opacity: 0;
-    transform: translate3d(0, 18px, 0) scale3d(0.75, 0.75, 1);
-  }
-  22% {
     opacity: 1;
-    transform: translate3d(0, 3px, 0) scale3d(1.12, 0.86, 1);
+    transform: translate3d(0, 0, 0) scale(1);
   }
-  46% {
+  45% {
     opacity: 1;
-    transform: translate3d(0, -14px, 0) scale3d(0.92, 1.14, 1) rotate(-3.5deg);
-  }
-  68% {
-    opacity: 1;
-    transform: translate3d(0, 2px, 0) scale3d(1.06, 0.94, 1) rotate(2deg);
-  }
-  84% {
-    opacity: 1;
-    transform: translate3d(0, -3px, 0) scale3d(0.98, 1.03, 1) rotate(-0.6deg);
+    transform: translate3d(0, -3px, 0) scale(1.045);
   }
   100% {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale3d(1, 1, 1) rotate(0deg);
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 

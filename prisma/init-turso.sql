@@ -204,6 +204,9 @@ CREATE TABLE IF NOT EXISTS "NewsItem" (
     "possibleDuplicateOfId" TEXT,
     "publishedAt" DATETIME,
     "extractedAt" DATETIME,
+    "dismissedAt" DATETIME,
+    "archivedAt" DATETIME,
+    "compactSummary" TEXT,
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" DATETIME NOT NULL,
     CONSTRAINT "NewsItem_sourceId_fkey" FOREIGN KEY ("sourceId") REFERENCES "NewsSource" ("id") ON DELETE SET NULL ON UPDATE CASCADE
@@ -270,7 +273,13 @@ CREATE UNIQUE INDEX IF NOT EXISTS "NewsItem_slug_key" ON "NewsItem"("slug");
 CREATE INDEX IF NOT EXISTS "NewsItem_reviewStatus_readState_createdAt_idx" ON "NewsItem"("reviewStatus", "readState", "createdAt");
 
 -- CreateIndex
+CREATE INDEX IF NOT EXISTS "NewsItem_reviewStatus_dismissedAt_idx" ON "NewsItem"("reviewStatus", "dismissedAt");
+
+-- CreateIndex
 CREATE INDEX IF NOT EXISTS "NewsItem_isSaved_reviewStatus_createdAt_idx" ON "NewsItem"("isSaved", "reviewStatus", "createdAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "NewsItem_isSaved_archivedAt_createdAt_idx" ON "NewsItem"("isSaved", "archivedAt", "createdAt");
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "NewsItem_isSaved_createdAt_idx" ON "NewsItem"("isSaved", "createdAt");
@@ -336,3 +345,14 @@ CREATE TABLE IF NOT EXISTS "OwnerConnector" (
 
 -- CreateIndex
 CREATE UNIQUE INDEX IF NOT EXISTS "OwnerConnector_provider_key" ON "OwnerConnector"("provider");
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "NewsDismissedTombstone" (
+    "canonicalUrl" TEXT NOT NULL PRIMARY KEY,
+    "sourceId" TEXT,
+    "expiresAt" DATETIME NOT NULL,
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "NewsDismissedTombstone_expiresAt_idx" ON "NewsDismissedTombstone"("expiresAt");

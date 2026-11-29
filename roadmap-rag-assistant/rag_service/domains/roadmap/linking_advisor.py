@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+import json
 import re
 from typing import Any, Sequence
 
@@ -224,3 +226,218 @@ async def advise_concept_promotion(
         "related_lessons": matches[:3],
         "matches": matches,
     }
+
+
+def _slugify_label(text: str) -> str:
+    cleaned = re.sub(r"[^a-z0-9]+", "-", fold(text).lower()).strip("-")
+    return cleaned[:64] or "new-group"
+
+
+def _collect_live_topic_catalog(engine: Any) -> list[dict[str, Any]]:
+    docs = getattr(engine, "documents", None) or []
+    topics: dict[str, dict[str, Any]] = {}
+    for doc in docs:
+        doc_type = getattr(doc, "doc_type", "")
+        slug = getattr(doc, "topic_slug", None)
+        if not slug:
+            continue
+        if doc_type == "topic":
+            entry = topics.setdefault(
+                slug,
+                {
+                    "slug": slug,
+                    "title": str(getattr(doc, "title", slug) or slug),
+                    "sections": [],
+                },
+            )
+            entry["title"] = str(getattr(doc, "title", slug) or slug)
+        elif doc_type == "item":
+            topic_title = str(getattr(doc, "topic_title", None) or slug)
+            entry = topics.setdefault(
+                slug,
+                {"slug": slug, "title": topic_title, "sections": []},
+            )
+            sec = getattr(doc, "section", None)
+            if isinstance(sec, str) and sec.strip() and sec.strip() not in entry["sections"]:
+                entry["sections"].append(sec.strip())
+    return list(topics.values())
+
+
+def _item_field(item: Any, key: str, default: Any = "") -> Any:
+    if isinstance(item, dict):
+        return item.get(key, default)
+    return getattr(item, key, default)
+
+
+def _prune_singleton_new_topics(groups: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Drop singleton new_topic suggestions so unrelated links stay as Tham khảo lẻ."""
+    topic_counts: dict[str, int] = {}
+    for g in groups.values():
+        if g.get("kind") == "new_topic":
+            key = str(g.get("group_key") or "")
+            topic_counts[key] = topic_counts.get(key, 0) + 1
+    return {
+        item_id: g
+        for item_id, g in groups.items()
+        if g.get("kind") != "new_topic" or topic_counts.get(str(g.get("group_key") or ""), 0) >= 2
+    }
+
+
+def _fallback_group_by_tags(
+    items: Sequence[Any],
+    catalog: list[dict[str, Any]],
+) -> dict[str, dict[str, Any]]:
+    """Deterministic tag-based grouping fallback when LLM is unavailable."""
+    topic_by_fold = {fold(t["title"]): t for t in catalog}
+    groups: dict[str, dict[str, Any]] = {}
+    for item in items:
+        item_id = str(_item_field(item, "news_item_id", "") or "")
+        tags = _item_field(item, "tags", []) or []
+        if not item_id or not tags:
+            continue
+        primary_tag = str(tags[0]).strip()
+        if not primary_tag:
+            continue
+        label = primary_tag.replace("-", " ").title()
+        matched_topic = topic_by_fold.get(fold(label))
+        if matched_topic:
+            groups[item_id] = {
+                "kind": "new_section",
+                "group_key": f"sec:{matched_topic['slug']}:{_slugify_label(label)}",
+                "group_label": f"{matched_topic['title']} › {label}",
+                "topic_slug": matched_topic["slug"],
+                "topic_title": matched_topic["title"],
+                "section": label,
+            }
+        else:
+            slug = _slugify_label(label)
+            groups[item_id] = {
+                "kind": "new_topic",
+                "group_key": f"topic:{slug}",
+                "group_label": label,
+                "topic_slug": slug,
+                "topic_title": label,
+                "section": None,
+            }
+    return _prune_singleton_new_topics(groups)
+
+
+def _extract_json_array(raw_text: str) -> list[dict[str, Any]] | None:
+    text = raw_text.strip()
+    fence_match = re.search(r"```(?:json)?\s*([\s\S]*?)```", text)
+    if fence_match:
+        text = fence_match.group(1).strip()
+    start = text.find("[")
+    end = text.rfind("]")
+    if start == -1 or end == -1 or end <= start:
+        return None
+    try:
+        parsed = json.loads(text[start : end + 1])
+    except json.JSONDecodeError:
+        return None
+    return parsed if isinstance(parsed, list) else None
+
+
+def _normalize_llm_group_entries(
+    entries: list[dict[str, Any]],
+    catalog: list[dict[str, Any]],
+) -> dict[str, dict[str, Any]]:
+    topic_by_slug = {t["slug"]: t for t in catalog}
+    topic_by_title = {fold(t["title"]): t for t in catalog}
+    result: dict[str, dict[str, Any]] = {}
+
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        item_id = str(entry.get("news_item_id") or "").strip()
+        if not item_id:
+            continue
+        raw_kind = str(entry.get("kind") or "").strip().lower()
+        raw_topic_slug = str(entry.get("topic_slug") or "").strip()
+        raw_topic_title = str(entry.get("topic_title") or "").strip()
+        raw_section = str(entry.get("section") or "").strip() or None
+
+        existing_topic = topic_by_slug.get(raw_topic_slug) or topic_by_title.get(
+            fold(raw_topic_title)
+        )
+        if raw_kind == "new_section" and existing_topic and raw_section:
+            sec_slug = _slugify_label(raw_section)
+            result[item_id] = {
+                "kind": "new_section",
+                "group_key": f"sec:{existing_topic['slug']}:{sec_slug}",
+                "group_label": f"{existing_topic['title']} › {raw_section}",
+                "topic_slug": existing_topic["slug"],
+                "topic_title": existing_topic["title"],
+                "section": raw_section[:120],
+            }
+            continue
+
+        topic_label = (raw_topic_title or raw_section or "").strip()
+        if not topic_label:
+            continue
+        topic_slug = _slugify_label(topic_label)
+        result[item_id] = {
+            "kind": "new_topic",
+            "group_key": f"topic:{topic_slug}",
+            "group_label": topic_label[:120],
+            "topic_slug": topic_slug,
+            "topic_title": topic_label[:120],
+            "section": raw_section[:120] if raw_section and raw_section != topic_label else None,
+        }
+    return result
+
+
+async def suggest_news_groups(
+    items: Sequence[Any],
+    *,
+    llm: Any = None,
+    engine: Any = None,
+) -> dict[str, dict[str, Any]]:
+    """Group unmatched/weak-match news items into proposed new Sections or new Topics."""
+    if not items:
+        return {}
+    active_engine = engine if engine is not None else rag_engine
+    catalog = _collect_live_topic_catalog(active_engine)
+
+    if llm is None or not hasattr(llm, "ainvoke"):
+        return _fallback_group_by_tags(items, catalog)
+
+    compact_items = [
+        {
+            "news_item_id": str(_item_field(it, "news_item_id", "") or ""),
+            "title": str(_item_field(it, "title", "") or "")[:200],
+            "tldr": str(_item_field(it, "tldr", "") or "")[:280],
+            "tags": list(_item_field(it, "tags", []) or [])[:6],
+        }
+        for it in items
+    ]
+    prompt = (
+        "Bạn là trợ lý phân loại kho kiến thức kỹ thuật theo cấu trúc Topic -> Section -> Lesson.\n"
+        "Dưới đây là danh sách Topic & Section hiện có:\n"
+        f"{json.dumps(catalog, ensure_ascii=False)}\n\n"
+        "Với mỗi bài tin chưa khớp Lesson dưới đây, hãy gom nhóm theo concept và đề xuất:\n"
+        '- kind="new_section" nếu hợp một Topic có sẵn nhưng cần Section mới (ghi rõ topic_slug hiện có và section mới ngắn gọn 2-5 từ).\n'
+        '- kind="new_topic" nếu lệch hẳn các Topic hiện có (ghi rõ topic_title mới 2-4 từ và section tuỳ chọn).\n'
+        "Các bài cùng concept phải dùng chung tên topic_title / section y hệt nhau để gom thành 1 cụm.\n"
+        "Chỉ trả về JSON array hợp lệ dạng:\n"
+        '[{"news_item_id":"...","kind":"new_section|new_topic","topic_slug":"...","topic_title":"...","section":"..."}]\n\n'
+        f"Danh sách bài:\n{json.dumps(compact_items, ensure_ascii=False)}"
+    )
+
+    try:
+        response = await asyncio.wait_for(llm.ainvoke(prompt), timeout=10.0)
+        content = getattr(response, "content", response)
+        if isinstance(content, list):
+            raw_text = " ".join(
+                str(part.get("text", "") if isinstance(part, dict) else part)
+                for part in content
+            )
+        else:
+            raw_text = str(content or "")
+        entries = _extract_json_array(raw_text)
+        if not entries:
+            return _fallback_group_by_tags(items, catalog)
+        normalized = _prune_singleton_new_topics(_normalize_llm_group_entries(entries, catalog))
+        return normalized or _fallback_group_by_tags(items, catalog)
+    except Exception:
+        return _fallback_group_by_tags(items, catalog)

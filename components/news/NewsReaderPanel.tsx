@@ -2,24 +2,25 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import {
   AlertTriangle,
   ArrowLeft,
+  ArrowRight,
   BookmarkCheck,
   ExternalLink,
   Loader2,
   Plus,
   RotateCw,
-  Trash2,
   X,
 } from "lucide-react";
 import { useTinderSwipe } from "@/hooks/use-tinder-swipe";
 import { formatNewsContentType } from "@/lib/news/content-type";
 import type { ExtractionMethod, NewsItemDto } from "@/lib/news/schemas";
 import { dayjs } from "@/lib/roadmap/date-utils";
+import { lessonPath } from "@/lib/roadmap/paths";
 import { prefersReducedMotion } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { AddToLessonSheet } from "./AddToLessonSheet";
 import { EmphasisText } from "./EmphasisText";
 import { NewsDecisionBar, type NewsDismissStage, type NewsSaveStage } from "./NewsDecisionBar";
 import { PlatformIcon, formatNewsTitle, isPendingIngest } from "./NewsCard";
@@ -38,8 +39,8 @@ interface NewsReaderPanelProps {
   animateDismissEnter?: boolean;
   onToggleRead: (item: NewsItemDto, nextState: "read" | "unread") => void;
   onToggleSave: (item: NewsItemDto) => void;
+  onUnarchive?: (item: NewsItemDto) => void;
   onDismiss: (item: NewsItemDto) => void;
-  onReopen: (item: NewsItemDto) => void;
   onDelete: (item: NewsItemDto) => void;
   onUpdateTags: (item: NewsItemDto, tags: string[]) => Promise<void>;
   onOpenExternal: (item: NewsItemDto) => void;
@@ -345,74 +346,32 @@ function DuplicateAlertBanner({
 
 function ReaderActionToolbar({
   item,
-  isSummaryReady,
-  isActionBusy,
-  isDeleting,
-  isDismissing,
-  confirmDelete,
   onOpenExternal,
-  onDelete,
-  onSetConfirmDelete,
 }: {
   item: NewsItemDto;
-  isSummaryReady: boolean;
-  isActionBusy: boolean;
-  isDeleting: boolean;
-  isDismissing: boolean;
-  confirmDelete: boolean;
   onOpenExternal: (item: NewsItemDto) => void;
-  onDelete: (item: NewsItemDto) => void;
-  onSetConfirmDelete: (next: boolean) => void;
 }) {
+  const linkedLesson = item.archivedAt ? item.linkedLessons?.[0] : undefined;
   return (
-    <div className="mt-4 flex flex-wrap items-center gap-1 border-b border-border pb-4 sm:gap-1.5">
+    <div className="mt-4 flex flex-wrap items-center gap-1.5 border-b border-border pb-4">
       <a
         href={toSafeHttpHref(item.canonicalUrl)}
         target="_blank"
         rel="noopener noreferrer"
         onClick={() => onOpenExternal(item)}
-        className="relative inline-flex h-9 items-center gap-1 rounded-lg px-1.5 text-xs font-medium text-foreground transition-[background-color,transform] duration-150 hover:bg-accent active:scale-[0.98] pointer-coarse:after:absolute pointer-coarse:after:-inset-1 pointer-coarse:after:content-[''] sm:h-8 sm:gap-1.5 sm:px-2 sm:text-sm"
+        className="relative inline-flex h-9 items-center gap-1.5 rounded-full bg-muted px-3 text-xs font-medium text-foreground transition-[background-color,transform] duration-150 hover:bg-accent active:scale-[0.98] pointer-coarse:after:absolute pointer-coarse:after:-inset-1 pointer-coarse:after:content-[''] sm:h-8 sm:text-sm"
       >
         <ExternalLink className="size-4" />
         Mở nguồn gốc
       </a>
-      {isSummaryReady && <AddToLessonSheet item={item} isDisabled={isActionBusy} />}
-      {confirmDelete ? (
-        <span className="inline-flex items-center gap-1.5 motion-safe:animate-in motion-safe:fade-in duration-150 sm:gap-1">
-          <Button
-            type="button"
-            variant="destructive"
-            size="sm"
-            disabled={isActionBusy}
-            onClick={() => onDelete(item)}
-            className="h-9 bg-destructive px-3 text-xs font-medium text-destructive-foreground hover:bg-destructive/90 hover:text-destructive-foreground cursor-pointer sm:h-8 sm:px-2.5"
-          >
-            {isDeleting ? <Loader2 className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />}
-            Xác nhận xoá
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            disabled={isDeleting || isDismissing}
-            onClick={() => onSetConfirmDelete(false)}
-            className="h-9 px-2.5 text-xs font-normal text-muted-foreground hover:text-foreground cursor-pointer sm:h-8 sm:px-2"
-          >
-            Huỷ
-          </Button>
-        </span>
-      ) : (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          disabled={isActionBusy}
-          onClick={() => onSetConfirmDelete(true)}
-          className="ml-auto h-9 gap-1 px-1.5 text-xs font-normal text-muted-foreground hover:bg-destructive/10 hover:text-destructive cursor-pointer sm:ml-0 sm:h-8 sm:gap-1.5 sm:px-2 sm:text-sm"
+      {linkedLesson && (
+        <Link
+          href={lessonPath(linkedLesson.roadmapSlug, linkedLesson.lessonSlug)}
+          className="inline-flex h-9 max-w-full items-center gap-1 rounded-full bg-[var(--editorial-accent-soft)] px-3 text-xs font-medium text-[var(--editorial-accent)] transition-opacity hover:opacity-85 sm:h-8"
         >
-          <Trash2 className="size-4" />
-          Xoá
-        </Button>
+          <ArrowRight className="size-3.5 shrink-0" aria-hidden="true" />
+          <span className="truncate">{linkedLesson.title}</span>
+        </Link>
       )}
     </div>
   );
@@ -520,13 +479,13 @@ function ReaderArticleBody({
         </div>
       )}
 
-      {item.tldr && (
+      {(item.compactSummary || item.tldr) && (
         <section
           aria-label="Tóm tắt chính"
           className="mt-6 border-l-2 border-[var(--editorial-accent)] pl-4"
         >
           <p className="[overflow-wrap:anywhere] text-base leading-relaxed text-foreground">
-            {item.tldr}
+            {item.archivedAt ? (item.compactSummary || item.tldr) : item.tldr}
           </p>
         </section>
       )}
@@ -701,7 +660,6 @@ function resolveReaderPanelFlags({
   const hairlineVariant = resolveHairlineVariant(saveStage, effectiveDismissStage);
 
   return {
-    isSummaryReady: item.ingestStatus === "ready" && !isDismissed,
     isSavedActive,
     isActionBusy,
     isDismissInFlight,
@@ -732,8 +690,8 @@ export function NewsReaderPanel({
   animateDismissEnter = false,
   onToggleRead,
   onToggleSave,
+  onUnarchive,
   onDismiss,
-  onReopen,
   onDelete,
   onUpdateTags,
   onOpenExternal,
@@ -744,7 +702,6 @@ export function NewsReaderPanel({
   onDoubleTapSave,
   onSwipeDismiss,
 }: NewsReaderPanelProps) {
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const [thumbFailed, setThumbFailed] = useState(false);
   const [hasSavedTransition, setHasSavedTransition] = useState(false);
   const articleRef = useRef<HTMLElement>(null);
@@ -860,14 +817,7 @@ export function NewsReaderPanel({
 
             <ReaderActionToolbar
               item={item}
-              isSummaryReady={flags.isSummaryReady}
-              isActionBusy={flags.isActionBusy}
-              isDeleting={isDeleting}
-              isDismissing={flags.isDismissInFlight}
-              confirmDelete={confirmDelete}
               onOpenExternal={onOpenExternal}
-              onDelete={onDelete}
-              onSetConfirmDelete={setConfirmDelete}
             />
 
             <ReaderArticleBody
@@ -902,12 +852,14 @@ export function NewsReaderPanel({
       <NewsDecisionBar
         item={item}
         isBusy={flags.isActionBusy}
+        isDeleting={isDeleting}
         saveStage={saveStage}
         saveTarget={saveTarget}
         dismissStage={flags.effectiveDismissStage}
         showDismissStatus={showDismissStatus}
         onToggleSave={onToggleSave}
-        onReopen={onReopen}
+        onUnarchive={onUnarchive}
+        onDelete={onDelete}
       />
     </article>
   );

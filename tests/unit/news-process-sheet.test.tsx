@@ -1,0 +1,536 @@
+// @vitest-environment jsdom
+import React from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { NuqsTestingAdapter } from "nuqs/adapters/testing";
+import type { NewsCountsDto, NewsItemDto } from "@/lib/news/schemas";
+import { consumeRoadmapRefreshPending } from "@/lib/roadmap/pending-write";
+import { ToastProvider } from "@/components/ui/toast";
+import { NewsCompactCard } from "@/components/news/NewsCompactCard";
+import { NewsFeedClient } from "@/components/news/NewsFeedClient";
+import { ProcessNewsSheet } from "@/components/news/ProcessNewsSheet";
+import * as newsService from "@/logic/news/newsService";
+import * as roadmapService from "@/logic/roadmap/roadmapService";
+
+vi.mock("next/link", () => ({
+  default: ({
+    href,
+    children,
+    className,
+    title,
+    target,
+    rel,
+    onClick,
+  }: {
+    href: string;
+    children: React.ReactNode;
+    className?: string;
+    title?: string;
+    target?: string;
+    rel?: string;
+    onClick?: React.MouseEventHandler<HTMLAnchorElement>;
+  }) => (
+    <a href={href} className={className} title={title} target={target} rel={rel} onClick={onClick}>
+      {children}
+    </a>
+  ),
+}));
+
+function makeSavedItem(overrides: Partial<NewsItemDto> = {}): NewsItemDto {
+  return {
+    id: "sv-1",
+    slug: null,
+    sourceUrl: "https://anthropic.com/contextual-rag",
+    canonicalUrl: "https://anthropic.com/contextual-rag",
+    domain: "anthropic.com",
+    platform: "article",
+    origin: "share",
+    sourceId: null,
+    title: "Contextual Retrieval Guide",
+    author: "Anthropic",
+    thumbnailUrl: null,
+    tldr: "Gắn tiền tố ngữ cảnh vào từng chunk trước khi index.",
+    takeaways: ["**Contextual** embeddings giảm lỗi miss chunk."],
+    tags: ["rag", "ai"],
+    personalNote: null,
+    ingestStatus: "ready",
+    reviewStatus: "published",
+    readState: "read",
+    isSaved: true,
+    extractionMethod: "article",
+    extractionError: null,
+    possibleDuplicateOfId: null,
+    publishedAt: "2026-11-25T08:00:00.000Z",
+    dismissedAt: null,
+    archivedAt: null,
+    compactSummary: null,
+    createdAt: "2026-11-25T08:00:00.000Z",
+    updatedAt: "2026-11-25T08:00:00.000Z",
+    ...overrides,
+  };
+}
+
+function makeCounts(overrides: Partial<NewsCountsDto> = {}): NewsCountsDto {
+  return {
+    total: 2,
+    queued: 0,
+    processing: 0,
+    ready: 2,
+    partial: 0,
+    failed: 0,
+    draft: 0,
+    unread: 0,
+    saved: 2,
+    savedArchived: 0,
+    dismissed: 0,
+    queue: 0,
+    inbox: 0,
+    done: 2,
+    ...overrides,
+  };
+}
+
+describe("ProcessNewsSheet (Flow 2+) & NewsCompactCard", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    consumeRoadmapRefreshPending();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("renders NewsCompactCard with Lesson chip for linked items and tags for archive-only items", () => {
+    const linked = makeSavedItem({
+      id: "ar-1",
+      archivedAt: "2026-11-28T10:00:00.000Z",
+      compactSummary: "Tóm tắt nén gắn Lesson.",
+      linkedLessons: [
+        {
+          lessonId: "l-1",
+          lessonSlug: "hybrid-rag",
+          roadmapSlug: "ai-arch",
+          title: "Hybrid RAG",
+        },
+      ],
+    });
+    const refOnly = makeSavedItem({
+      id: "ar-2",
+      title: "UI Thumb Zone Reference",
+      archivedAt: "2026-11-28T10:00:00.000Z",
+      compactSummary: "Giữ nút 50/50 ở đáy màn mobile.",
+      linkedLessons: [],
+      tags: ["mobile", "ux"],
+    });
+
+    const onSelect = vi.fn();
+    render(
+      <>
+        <NewsCompactCard item={linked} onSelect={onSelect} />
+        <NewsCompactCard item={refOnly} onSelect={onSelect} />
+      </>
+    );
+
+    expect(screen.getByText("Tóm tắt nén gắn Lesson.")).toBeTruthy();
+    const lessonLink = screen.getByRole("link", { name: /Lesson: Hybrid RAG/ });
+    expect(lessonLink.getAttribute("href")).toBe("/ai-arch/hybrid-rag");
+
+    expect(screen.getByText("#mobile")).toBeTruthy();
+    expect(screen.getByText(/Tham khảo/)).toBeTruthy();
+  });
+
+  it("opens Process tuần from Đã lưu, runs Abot group match, and commits batch synthesis to Lesson + Archive", async () => {
+    const itemA = makeSavedItem({ id: "sv-1", title: "Contextual Retrieval" });
+    const itemB = makeSavedItem({
+      id: "sv-2",
+      title: "Parent Chunk Folding",
+      domain: "youtube.com",
+      platform: "youtube",
+      tldr: "Fold điểm chunk về Lesson cha.",
+      takeaways: ["Lấy pool x3 rồi fold theo max score."],
+    });
+
+    vi.stubGlobal("matchMedia", () => ({
+      matches: false,
+      media: "",
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+
+    vi.spyOn(newsService, "fetchNewsFeed").mockResolvedValue({
+      items: [],
+      counts: makeCounts({ saved: 0, savedArchived: 2 }),
+      tags: [],
+      duplicateTitles: {},
+      hasMore: false,
+    });
+    const matchSpy = vi.spyOn(newsService, "matchNewsBatchLessons").mockResolvedValue({
+      results: {
+        "sv-1": {
+          suggestedTopicSlug: "ai-arch",
+          suggestedTopicTitle: "AI Architecture",
+          suggestedSection: "Retrieval",
+          matches: [
+            {
+              lessonId: "l-rel-1",
+              lessonSlug: "bm25",
+              title: "BM25 Search",
+              topicSlug: "ai-arch",
+              topicTitle: "AI Architecture",
+              section: "Retrieval",
+              score: 0.88,
+              duplicateWarning: false,
+              versionUpdateHint: false,
+            },
+          ],
+        },
+        "sv-2": {
+          suggestedTopicSlug: "ai-arch",
+          suggestedTopicTitle: "AI Architecture",
+          suggestedSection: "Retrieval",
+          matches: [],
+        },
+      },
+      failedIds: [],
+    });
+    vi.spyOn(roadmapService, "fetchAllRoadmaps").mockResolvedValue({
+      roadmaps: [
+        { id: "t-1", slug: "ai-arch", title: "AI Architecture", order: 0, isLocked: false, _count: { items: 1 } },
+      ],
+    });
+    vi.spyOn(roadmapService, "fetchRoadmapBySlug").mockResolvedValue({
+      roadmap: { id: "t-1", slug: "ai-arch", title: "AI Architecture", order: 0, isLocked: false },
+      items: [],
+      sections: ["Retrieval"],
+    });
+    const processSpy = vi.spyOn(newsService, "processNewsBatch").mockResolvedValue({
+      kind: "created",
+      lesson: { id: "l-new", slug: "contextual-retrieval", roadmapSlug: "ai-arch" },
+      provenanceCount: 2,
+      archivedCount: 2,
+    });
+
+    render(
+      <NuqsTestingAdapter hasMemory>
+        <ToastProvider>
+          <NewsFeedClient
+            initialData={{
+              items: [itemA, itemB],
+              counts: makeCounts(),
+              tags: [],
+              duplicateTitles: {},
+              hasMore: false,
+            }}
+            initialParams={{ view: "saved", sort: "latest" }}
+          />
+        </ToastProvider>
+      </NuqsTestingAdapter>
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Process tuần" }));
+    expect(await screen.findByRole("dialog", { name: "Process tuần" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Abot gợi ý nhóm" }));
+    await waitFor(() => expect(matchSpy).toHaveBeenCalledWith(["sv-1", "sv-2"]));
+
+    const clusterPick = await screen.findByRole("button", { name: "+ AI Architecture (2)" });
+    fireEvent.click(clusterPick);
+
+    fireEvent.click(screen.getByRole("button", { name: /Vào Lesson \(2\)/ }));
+    await waitFor(() => expect(screen.getByText("Bước 2/2")).toBeTruthy());
+
+    // Toggle relates Lesson chip and submit
+    fireEvent.click(await screen.findByRole("button", { name: "BM25 Search" }));
+    fireEvent.click(screen.getByRole("button", { name: /Chốt → Lesson & Lưu trữ \(2 bài\)/ }));
+
+    await waitFor(() => expect(processSpy).toHaveBeenCalledTimes(1));
+    expect(processSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mode: "create_lesson",
+        roadmapSlug: "ai-arch",
+        section: "Retrieval",
+        relatedLessonIds: ["l-rel-1"],
+      })
+    );
+    expect(consumeRoadmapRefreshPending()).toBe(true);
+  });
+
+  it("supports Archive-only flow for reference articles without touching Lessons", async () => {
+    const item = makeSavedItem({ id: "sv-ref", title: "Apple Design Benchmark" });
+    const archiveSpy = vi.spyOn(newsService, "archiveNewsItems").mockResolvedValue({
+      archivedCount: 1,
+    });
+    const onClose = vi.fn();
+    const onCompleted = vi.fn();
+
+    render(
+      <ProcessNewsSheet
+        open={true}
+        items={[item]}
+        onClose={onClose}
+        onDeleteItem={async () => {}}
+        onCompleted={onCompleted}
+      />
+    );
+
+    fireEvent.click(screen.getByLabelText("Chọn Apple Design Benchmark"));
+    fireEvent.click(screen.getByRole("button", { name: /Lưu trữ \(1\)/ }));
+
+    const summaryInput = screen.getByLabelText("Tóm tắt lưu trữ cho Apple Design Benchmark");
+    fireEvent.change(summaryInput, { target: { value: "Tham khảo typography 90/9/1." } });
+    fireEvent.click(screen.getByRole("button", { name: "Đẩy vào Lưu trữ" }));
+
+    await waitFor(() =>
+      expect(archiveSpy).toHaveBeenCalledWith([
+        { newsItemId: "sv-ref", compactSummary: "Tham khảo typography 90/9/1." },
+      ])
+    );
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onCompleted).toHaveBeenCalledWith(
+      expect.objectContaining({ archivedIds: ["sv-ref"], viewAfter: "savedArchived" })
+    );
+  });
+
+  it("chunks matchNewsBatchLessons over 20 items cleanly and translates Validation failed issues to Vietnamese", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ results: { "id-1": { matches: [] } }, failedIds: [] }), {
+          status: 200,
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ results: { "id-21": { matches: [] } }, failedIds: [] }), {
+          status: 200,
+        })
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const ids = Array.from({ length: 25 }, (_, i) => `id-${i + 1}`);
+    const result = await newsService.matchNewsBatchLessons(ids);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)).newsItemIds).toHaveLength(20);
+    expect(JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body)).newsItemIds).toHaveLength(5);
+    expect(result.results["id-1"]).toBeDefined();
+    expect(result.results["id-21"]).toBeDefined();
+
+    // Validation failed payload from API is translated to clear Vietnamese instead of raw string
+    const errFetch = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          error: "Validation failed",
+          issues: [{ path: ["newsItemIds"], code: "too_big", maximum: 50 }],
+        }),
+        { status: 400 }
+      )
+    );
+    vi.stubGlobal("fetch", errFetch);
+    await expect(newsService.matchNewsBatchLessons(["a"])).rejects.toThrow(
+      /Tối đa 50 bài mỗi lần đối chiếu Abot/
+    );
+  });
+
+  it("shows pinned dismissible validation feedback and highlights missing fields cleanly", async () => {
+    const manyItems = Array.from({ length: 21 }, (_, idx) =>
+      makeSavedItem({ id: `sv-${idx + 1}`, title: `Bài viết ${idx + 1}` })
+    );
+    vi.spyOn(roadmapService, "fetchAllRoadmaps").mockResolvedValue({ roadmaps: [] });
+
+    render(
+      <ProcessNewsSheet
+        open={true}
+        items={manyItems}
+        onClose={vi.fn()}
+        onDeleteItem={async () => {}}
+        onCompleted={vi.fn()}
+      />
+    );
+
+    // Selecting > 20 items warns and prevents broken Step 2 submission while keeping Lưu trữ available
+    fireEvent.click(screen.getByRole("button", { name: "Chọn hết (21)" }));
+    expect(screen.getByText(/Gom 1 Lesson tối đa 20 bài mỗi lượt/)).toBeTruthy();
+    expect(
+      (screen.getByRole("button", { name: /Vào Lesson \(21\)/ }) as HTMLButtonElement).disabled
+    ).toBe(true);
+    expect(
+      (screen.getByRole("button", { name: /Lưu trữ \(21\)/ }) as HTMLButtonElement).disabled
+    ).toBe(false);
+
+    // Unselect all, pick 1, go to Step 2 and click Chốt without Topic -> shows dismissible alert + aria-invalid
+    fireEvent.click(screen.getByRole("button", { name: "Bỏ chọn hết" }));
+    fireEvent.click(screen.getByLabelText("Chọn Bài viết 1"));
+    fireEvent.click(screen.getByRole("button", { name: /Vào Lesson \(1\)/ }));
+    await waitFor(() => expect(screen.getByText("Bước 2/2")).toBeTruthy());
+
+    fireEvent.click(screen.getByRole("button", { name: /Chốt → Lesson & Lưu trữ \(1 bài\)/ }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Hãy chọn Topic đích trước khi chốt.");
+    expect(screen.getByLabelText(/Topic/).getAttribute("aria-invalid")).toBe("true");
+
+    fireEvent.click(screen.getByRole("button", { name: "Đóng thông báo lỗi" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("prioritizes matched Lesson/Topic articles first and auto-checks only the top existing Topic cluster", async () => {
+    const unmatchedRef = makeSavedItem({ id: "sv-ref", title: "Random Note Without Topic" });
+    const matchedTopicA = makeSavedItem({ id: "sv-topic-a", title: "Vector Indexing Deep Dive" });
+    const matchedTopicB = makeSavedItem({ id: "sv-topic-b", title: "Hybrid Rerank Pipeline" });
+    const matchedUpdate = makeSavedItem({ id: "sv-upd", title: "Next.js 16 Release Notes" });
+
+    vi.spyOn(newsService, "matchNewsBatchLessons").mockResolvedValue({
+      results: {
+        "sv-ref": {
+          suggestedTopicSlug: null,
+          suggestedTopicTitle: null,
+          suggestedSection: null,
+          matches: [],
+        },
+        "sv-topic-a": {
+          suggestedTopicSlug: "ai-arch",
+          suggestedTopicTitle: "AI Architecture",
+          suggestedSection: "Retrieval",
+          matches: [],
+        },
+        "sv-topic-b": {
+          suggestedTopicSlug: "ai-arch",
+          suggestedTopicTitle: "AI Architecture",
+          suggestedSection: "Retrieval",
+          matches: [],
+        },
+        "sv-upd": {
+          suggestedTopicSlug: "frontend",
+          suggestedTopicTitle: "Frontend",
+          suggestedSection: null,
+          matches: [
+            {
+              lessonId: "l-next",
+              lessonSlug: "nextjs",
+              title: "Next.js Core",
+              topicSlug: "frontend",
+              topicTitle: "Frontend",
+              section: null,
+              score: 0.91,
+              duplicateWarning: false,
+              versionUpdateHint: true,
+            },
+          ],
+        },
+      },
+      failedIds: [],
+    });
+
+    render(
+      <ProcessNewsSheet
+        open={true}
+        items={[unmatchedRef, matchedTopicA, matchedTopicB, matchedUpdate]}
+        onClose={vi.fn()}
+        onDeleteItem={async () => {}}
+        onCompleted={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Abot gợi ý nhóm" }));
+    await waitFor(() =>
+      expect(
+        (screen.getByRole("button", { name: /Vào Lesson \(2\)/ }) as HTMLButtonElement).disabled
+      ).toBe(false)
+    );
+
+    // Top existing Topic cluster (ai-arch: 2 items) is auto-checked without mixing frontend
+    expect(
+      (screen.getByLabelText("Chọn Vector Indexing Deep Dive") as HTMLInputElement).checked
+    ).toBe(true);
+    expect(
+      (screen.getByLabelText("Chọn Hybrid Rerank Pipeline") as HTMLInputElement).checked
+    ).toBe(true);
+    expect((screen.getByLabelText("Chọn Next.js 16 Release Notes") as HTMLInputElement).checked).toBe(
+      false
+    );
+    expect(
+      (screen.getByLabelText("Chọn Random Note Without Topic") as HTMLInputElement).checked
+    ).toBe(false);
+
+    // Prioritized order: versionUpdateHint -> suggestedTopic -> Tham khảo lẻ
+    const checkboxes = screen.getAllByRole("checkbox");
+    expect(checkboxes.map((cb) => cb.getAttribute("aria-label"))).toEqual([
+      "Chọn Next.js 16 Release Notes",
+      "Chọn Vector Indexing Deep Dive",
+      "Chọn Hybrid Rerank Pipeline",
+      "Chọn Random Note Without Topic",
+    ]);
+  });
+
+  it("displays New Group cluster pills without auto-checking them, and pre-fills inline New Topic when picked", async () => {
+    const newTopicItem = makeSavedItem({ id: "sv-new", title: "Thumb Zone 50/50 Guidelines" });
+    const unmatchedItem = makeSavedItem({ id: "sv-odd", title: "Random Link" });
+
+    vi.spyOn(newsService, "matchNewsBatchLessons").mockResolvedValue({
+      results: {
+        "sv-new": {
+          suggestedTopicSlug: null,
+          suggestedTopicTitle: null,
+          suggestedSection: null,
+          matches: [],
+          suggestedNewGroup: {
+            kind: "new_topic",
+            groupKey: "topic:mobile-ux",
+            groupLabel: "Mobile UX",
+            topicSlug: "mobile-ux",
+            topicTitle: "Mobile UX",
+            section: "Thumb Zone",
+          },
+        },
+        "sv-odd": {
+          suggestedTopicSlug: null,
+          suggestedTopicTitle: null,
+          suggestedSection: null,
+          matches: [],
+        },
+      },
+      failedIds: [],
+    });
+    vi.spyOn(roadmapService, "fetchAllRoadmaps").mockResolvedValue({ roadmaps: [] });
+    const processSpy = vi.spyOn(newsService, "processNewsBatch").mockResolvedValue({
+      kind: "created",
+      lesson: { id: "l-new", slug: "thumb-zone", roadmapSlug: "mobile-ux" },
+      provenanceCount: 1,
+      archivedCount: 1,
+    });
+
+    render(
+      <ProcessNewsSheet
+        open={true}
+        items={[unmatchedItem, newTopicItem]}
+        onClose={vi.fn()}
+        onDeleteItem={async () => {}}
+        onCompleted={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Abot gợi ý nhóm" }));
+    const newGroupPill = await screen.findByRole("button", { name: "+ Mới: Mobile UX (1)" });
+    expect(screen.getByText(/Topic mới: Mobile UX/)).toBeTruthy();
+    // New groups are not auto-checked; Owner explicitly clicks the pill
+    expect(
+      (screen.getByRole("button", { name: /Vào Lesson \(0\)/ }) as HTMLButtonElement).disabled
+    ).toBe(true);
+
+    fireEvent.click(newGroupPill);
+    fireEvent.click(screen.getByRole("button", { name: /Vào Lesson \(1\)/ }));
+    await waitFor(() => expect(screen.getByText("Bước 2/2")).toBeTruthy());
+
+    const topicInput = screen.getByLabelText(/Topic/) as HTMLInputElement;
+    expect(topicInput.value).toBe("Mobile UX");
+
+    fireEvent.click(screen.getByRole("button", { name: /Chốt → Lesson & Lưu trữ \(1 bài\)/ }));
+    await waitFor(() => expect(processSpy).toHaveBeenCalledTimes(1));
+    expect(processSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mode: "create_lesson",
+        newTopicTitle: "Mobile UX",
+        section: "Thumb Zone",
+      })
+    );
+  });
+});

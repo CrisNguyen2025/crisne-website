@@ -41,11 +41,21 @@ export interface MatchLessonCandidateDto {
   versionUpdateHint: boolean;
 }
 
+export interface SuggestedNewGroupDto {
+  kind: "new_section" | "new_topic";
+  groupKey: string;
+  groupLabel: string;
+  topicSlug: string | null;
+  topicTitle: string | null;
+  section: string | null;
+}
+
 export interface MatchLessonsResponseDto {
   suggestedTopicSlug: string | null;
   suggestedTopicTitle: string | null;
   suggestedSection: string | null;
   matches: MatchLessonCandidateDto[];
+  suggestedNewGroup?: SuggestedNewGroupDto | null;
 }
 
 export const CreateLessonRelationSchema = z.object({
