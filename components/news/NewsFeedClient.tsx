@@ -52,15 +52,11 @@ import { useToast } from "@/components/ui/toast";
 import { DesignMenu } from "@/components/design-menu";
 import { ENABLE_DESIGN_SWITCHER } from "@/hooks/use-design";
 import { SwipeBackNavigator } from "@/components/ui/swipe-back-navigator";
-import { MobileNewsDrawer, type MobileDismissDeckState } from "./MobileNewsDrawer";
-import { NewsCard, PlatformIcon, formatNewsTitle } from "./NewsCard";
+import { MobileNewsDrawer } from "./MobileNewsDrawer";
+import { NewsCard } from "./NewsCard";
+import type { NewsDismissStage, NewsSaveStage } from "./NewsDecisionBar";
 import { NewsLogo } from "./NewsLogo";
-import {
-  EXTRACTION_METHOD_LABELS,
-  NewsReaderPanel,
-  NewsReaderSkeleton,
-  toSafeHttpHref,
-} from "./NewsReaderPanel";
+import { NewsReaderPanel, NewsReaderSkeleton, toSafeHttpHref } from "./NewsReaderPanel";
 import { QuickPasteDialog } from "./QuickPasteDialog";
 import { SourcesManagerSheet } from "./SourcesManagerSheet";
 
@@ -83,12 +79,17 @@ interface NewsFeedClientProps {
 }
 
 const DEFAULT_PAGE_LIMIT = 60;
-const DISMISS_FLIGHT_MS = 160;
+const SAVE_CONFIRM_BEAT_MS = 200;
+const SAVE_EXIT_MS = 185;
+const DISMISS_EXIT_MS = 170;
+const SAVE_ENTER_CLEAR_MS = 380;
+const ARRIVAL_HIGHLIGHT_MS = 850;
+const EMPTY_ID_SET = new Set<string>();
 
-function waitForDismissFlight(): Promise<void> {
-  if (prefersReducedMotion()) return Promise.resolve();
+function waitForSaveStep(ms: number): Promise<void> {
+  if (ms <= 0 || prefersReducedMotion()) return Promise.resolve();
   return new Promise((resolve) => {
-    window.setTimeout(resolve, DISMISS_FLIGHT_MS);
+    window.setTimeout(resolve, ms);
   });
 }
 const VIEW_VALUES = ["inbox", "saved", "dismissed", "all", "done", "unread", "draft", "queue"] as const;
@@ -285,19 +286,62 @@ type NewsItemPatch = Parameters<typeof newsService.updateNewsItem>[1];
 
 function buildToggleSaveAction(item: NewsItemDto): {
   patch: NewsItemPatch;
-  message: string;
+  nextSaved: boolean;
 } {
   const nextSaved = !(item.isSaved && item.reviewStatus !== "dismissed");
   const patch =
     nextSaved && item.reviewStatus === "dismissed"
       ? { isSaved: true, reviewStatus: "published" as const }
       : { isSaved: nextSaved };
-  return { patch, message: nextSaved ? "Đã lưu bài" : "Đã bỏ lưu bài" };
+  return { patch, nextSaved };
 }
 
 function findNeighbourItem(items: NewsItemDto[], itemId: string): NewsItemDto | null {
   const index = items.findIndex((row) => row.id === itemId);
   return items[index + 1] ?? items[index - 1] ?? null;
+}
+
+function resolveNextReaderNeighbour(
+  currentItems: NewsItemDto[],
+  fallbackNeighbour: NewsItemDto | null,
+  itemId: string
+): NewsItemDto | null {
+  if (fallbackNeighbour && currentItems.some((row) => row.id === fallbackNeighbour.id)) {
+    return fallbackNeighbour;
+  }
+  if (currentItems.some((row) => row.id === itemId)) {
+    return findNeighbourItem(currentItems, itemId);
+  }
+  return currentItems[0] ?? null;
+}
+
+function isPendingStatus(status: NewsItemDto["ingestStatus"]): boolean {
+  return status === "queued" || status === "processing";
+}
+
+function detectFeedArrivals(
+  prevItems: NewsItemDto[],
+  nextItems: NewsItemDto[]
+): { freshIds: string[]; readyIds: string[] } {
+  const prevById = new Map(prevItems.map((row) => [row.id, row]));
+  const freshIds: string[] = [];
+  const readyIds: string[] = [];
+
+  for (const row of nextItems) {
+    const prev = prevById.get(row.id);
+    if (!prev) {
+      freshIds.push(row.id);
+      continue;
+    }
+    if (isPendingStatus(prev.ingestStatus) && row.ingestStatus === "ready") {
+      readyIds.push(row.id);
+    }
+  }
+
+  return {
+    freshIds: freshIds.length <= 5 ? freshIds : [],
+    readyIds,
+  };
 }
 
 function classifyTriageBucket(item: NewsItemDto): "inbox" | "saved" | "dismissed" {
@@ -973,6 +1017,8 @@ function NewsFeedCardsSection({
   hasMore,
   isPanelVisible,
   selectedItemId,
+  freshCardIds = EMPTY_ID_SET,
+  readyCardIds = EMPTY_ID_SET,
   isLoadingMore,
   onSelectItem,
   onLoadMore,
@@ -981,6 +1027,8 @@ function NewsFeedCardsSection({
   hasMore: boolean;
   isPanelVisible: boolean;
   selectedItemId: string | undefined;
+  freshCardIds?: Set<string>;
+  readyCardIds?: Set<string>;
   isLoadingMore: boolean;
   onSelectItem: (item: NewsItemDto) => void;
   onLoadMore: () => void;
@@ -992,6 +1040,8 @@ function NewsFeedCardsSection({
           key={item.id}
           item={item}
           isSelected={isPanelVisible && selectedItemId === item.id}
+          isFresh={freshCardIds.has(item.id)}
+          justReady={readyCardIds.has(item.id)}
           onSelect={onSelectItem}
         />
       ))}
@@ -1024,6 +1074,8 @@ function NewsFeedMainState({
   hasClearableFilters,
   isPanelVisible,
   selectedItemId,
+  freshCardIds,
+  readyCardIds,
   onRetry,
   onResetFilters,
   onOpenPaste,
@@ -1039,6 +1091,8 @@ function NewsFeedMainState({
   hasClearableFilters: boolean;
   isPanelVisible: boolean;
   selectedItemId: string | undefined;
+  freshCardIds: Set<string>;
+  readyCardIds: Set<string>;
   onRetry: () => void;
   onResetFilters: () => void;
   onOpenPaste: () => void;
@@ -1117,6 +1171,8 @@ function NewsFeedMainState({
       hasMore={Boolean(displayData.hasMore)}
       isPanelVisible={isPanelVisible}
       selectedItemId={selectedItemId}
+      freshCardIds={freshCardIds}
+      readyCardIds={readyCardIds}
       isLoadingMore={isLoadingMore}
       onSelectItem={onSelectItem}
       onLoadMore={onLoadMore}
@@ -1231,8 +1287,23 @@ export function NewsFeedClient({
   const [isFilterOpen, setIsFilterOpen] = useState(false);
 
   const [busyItemId, setBusyItemId] = useState<string | null>(null);
-  const [dismissingId, setDismissingId] = useState<string | null>(null);
-  const dismissingIdRef = useRef<string | null>(null);
+  const [saveAction, setSaveAction] = useState<{
+    id: string;
+    targetSaved: boolean;
+    phase: NewsSaveStage;
+  } | null>(null);
+  const saveActionIdRef = useRef<string | null>(null);
+  const [dismissAction, setDismissAction] = useState<{
+    id: string;
+    phase: NewsDismissStage;
+  } | null>(null);
+  const dismissActionIdRef = useRef<string | null>(null);
+  const [enteredItem, setEnteredItem] = useState<{
+    id: string;
+    mode: "save" | "dismiss";
+  } | null>(null);
+  const [freshCardIds, setFreshCardIds] = useState<Set<string>>(EMPTY_ID_SET);
+  const [readyCardIds, setReadyCardIds] = useState<Set<string>>(EMPTY_ID_SET);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [retryingId, setRetryingId] = useState<string | null>(null);
   const [workerHealth, setWorkerHealth] = useState<NewsWorkerHealthDto | null>(() =>
@@ -1280,9 +1351,25 @@ export function NewsFeedClient({
   // Polling, post-update refreshes and tab switches all fetch with the filters they started with.
   // A slow response for an old tab must never overwrite the list of the tab now on screen.
   const latestFilterKeyRef = useRef(filterKey);
+  const latestDataKeyRef = useRef(dataKey);
+  const latestSelectedIdRef = useRef<string | null>(selectedItemId);
+  const latestDisplayItemsRef = useRef<NewsItemDto[]>(displayData.items);
   useEffect(() => {
     latestFilterKeyRef.current = filterKey;
+    latestDataKeyRef.current = dataKey;
+    latestSelectedIdRef.current = selectedItemId;
+    latestDisplayItemsRef.current = displayData.items;
   });
+
+  useEffect(() => {
+    if (freshCardIds.size === 0 && readyCardIds.size === 0) return;
+    const clearDelay = prefersReducedMotion() ? 0 : ARRIVAL_HIGHLIGHT_MS;
+    const timer = window.setTimeout(() => {
+      setFreshCardIds(EMPTY_ID_SET);
+      setReadyCardIds(EMPTY_ID_SET);
+    }, clearDelay);
+    return () => window.clearTimeout(timer);
+  }, [freshCardIds, readyCardIds]);
 
   const loadFeed = useCallback(async (params: NewsFeedQueryParams): Promise<void> => {
     const key = serializeParams(params);
@@ -1292,6 +1379,14 @@ export function NewsFeedClient({
       setFeedCache((prev) => ({ ...prev, [key]: next }));
     }
     if (key !== latestFilterKeyRef.current) return;
+    if (key === latestDataKeyRef.current && latestDisplayItemsRef.current.length > 0) {
+      const { freshIds, readyIds } = detectFeedArrivals(
+        latestDisplayItemsRef.current,
+        next.items
+      );
+      if (freshIds.length > 0) setFreshCardIds(new Set(freshIds));
+      if (readyIds.length > 0) setReadyCardIds(new Set(readyIds));
+    }
     setData(next);
     setDataKey(key);
     setLoadError(null);
@@ -1374,8 +1469,11 @@ export function NewsFeedClient({
     const cardEl = listScrollRef.current?.querySelector<HTMLElement>(
       `[data-news-card-id="${targetId}"]`
     );
-    cardEl?.scrollIntoView?.({ block: "nearest", behavior: resolveScrollBehavior() });
-  }, [selectedItem?.id]);
+    cardEl?.scrollIntoView?.({
+      block: "nearest",
+      behavior: isWide ? resolveScrollBehavior() : "auto",
+    });
+  }, [isWide, selectedItem?.id]);
 
   const selectByOffset = useCallback(
     (offset: 1 | -1) => {
@@ -1387,8 +1485,11 @@ export function NewsFeedClient({
       const nextId = displayData.items[nextIndex].id;
       pendingScrollItemIdRef.current = nextId;
       setSelectedItemId(nextId);
+      if (isWide && selectedItem?.id !== nextId) {
+        setEnteredItem({ id: nextId, mode: "save" });
+      }
     },
-    [displayData.items, selectedItem]
+    [displayData.items, isWide, selectedItem]
   );
 
   const applyItemUpdate = useCallback(
@@ -1421,18 +1522,24 @@ export function NewsFeedClient({
     [refreshFeed, toast]
   );
 
-  const latestSelectedIdRef = useRef<string | null>(selectedItemId);
   useEffect(() => {
-    latestSelectedIdRef.current = selectedItemId;
-  });
-  const pendingSaveAdvanceRef = useRef<number | null>(null);
+    if (!enteredItem) return;
+    const clearDelay = prefersReducedMotion() ? 0 : SAVE_ENTER_CLEAR_MS;
+    const timer = window.setTimeout(() => {
+      setEnteredItem((current) => (current === enteredItem ? null : current));
+    }, clearDelay);
+    return () => window.clearTimeout(timer);
+  }, [enteredItem]);
   const saveAdvanceSeqRef = useRef(0);
+  const dismissAdvanceSeqRef = useRef(0);
   const cancelPendingSaveAdvance = useCallback(() => {
     saveAdvanceSeqRef.current += 1;
-    if (pendingSaveAdvanceRef.current !== null) {
-      window.clearTimeout(pendingSaveAdvanceRef.current);
-      pendingSaveAdvanceRef.current = null;
-    }
+    saveActionIdRef.current = null;
+    setSaveAction(null);
+    dismissAdvanceSeqRef.current += 1;
+    dismissActionIdRef.current = null;
+    setDismissAction(null);
+    setEnteredItem(null);
   }, []);
   useEffect(() => cancelPendingSaveAdvance, [cancelPendingSaveAdvance]);
 
@@ -1449,10 +1556,13 @@ export function NewsFeedClient({
         listScrollTopRef.current = listScrollRef.current.scrollTop;
       }
       setSelectedItemId(item.id);
+      if (isWide && selectedItem?.id !== item.id) {
+        setEnteredItem({ id: item.id, mode: "save" });
+      }
       setPinnedReaderItem(null);
       setIsPanelOpenOnNarrow(true);
     },
-    [cancelPendingSaveAdvance]
+    [cancelPendingSaveAdvance, isWide, selectedItem?.id]
   );
 
   const handleToggleRead = useCallback(
@@ -1542,7 +1652,156 @@ export function NewsFeedClient({
     ]
   );
 
-  /** TikTok double-tap save: bookmarks optimistically, shows burst briefly, then advances to the next article. */
+  const commitNextReaderSelection = useCallback(
+    (itemId: string, fallbackNeighbour: NewsItemDto | null, enterMode: "save" | "dismiss") => {
+      const nextNeighbour = resolveNextReaderNeighbour(
+        latestDisplayItemsRef.current,
+        fallbackNeighbour,
+        itemId
+      );
+      const nextSelectedId = nextNeighbour?.id ?? null;
+      pendingScrollItemIdRef.current = nextSelectedId;
+      latestSelectedIdRef.current = nextSelectedId;
+      setPinnedReaderItem(null);
+      setSelectedItemId(nextSelectedId);
+      setEnteredItem(nextSelectedId ? { id: nextSelectedId, mode: enterMode } : null);
+      if (!nextNeighbour) setIsPanelOpenOnNarrow(false);
+    },
+    []
+  );
+
+  const finishSaveConfirmation = useCallback(
+    async ({
+      item,
+      patch,
+      seq,
+      snapshotKey,
+      wasSelected,
+      targetSaved,
+      advanceOnDone,
+      fallbackNeighbour,
+    }: {
+      item: NewsItemDto;
+      patch: NewsItemPatch;
+      seq: number;
+      snapshotKey: string;
+      wasSelected: boolean;
+      targetSaved: boolean;
+      advanceOnDone: boolean;
+      fallbackNeighbour: NewsItemDto | null;
+    }) => {
+      const stillViewingItem = () =>
+        saveAdvanceSeqRef.current === seq &&
+        latestFilterKeyRef.current === snapshotKey &&
+        latestSelectedIdRef.current === item.id;
+
+      const clearIfCurrent = () => {
+        if (saveActionIdRef.current !== item.id) return;
+        saveActionIdRef.current = null;
+        setSaveAction(null);
+      };
+
+      if (!wasSelected || !stillViewingItem()) {
+        clearIfCurrent();
+        return;
+      }
+
+      setPinnedReaderItem({ ...item, ...patch });
+      setSaveAction({ id: item.id, targetSaved, phase: "confirmed" });
+      await waitForSaveStep(SAVE_CONFIRM_BEAT_MS);
+      if (!stillViewingItem()) {
+        clearIfCurrent();
+        return;
+      }
+
+      if (!advanceOnDone) {
+        clearIfCurrent();
+        setPinnedReaderItem(null);
+        return;
+      }
+
+      setSaveAction({ id: item.id, targetSaved, phase: "exiting" });
+      await waitForSaveStep(SAVE_EXIT_MS);
+      if (!stillViewingItem()) {
+        clearIfCurrent();
+        return;
+      }
+
+      clearIfCurrent();
+      commitNextReaderSelection(item.id, fallbackNeighbour, "save");
+    },
+    [commitNextReaderSelection]
+  );
+
+  /** Persist Save/Unsave silently (error-only toast), show loading UI, then transition cleanly to next post. */
+  const runSaveTransition = useCallback(
+    async (
+      item: NewsItemDto,
+      patch: NewsItemPatch,
+      { targetSaved, advanceOnDone }: { targetSaved: boolean; advanceOnDone: boolean }
+    ) => {
+      if (saveActionIdRef.current === item.id || dismissActionIdRef.current === item.id) return;
+
+      saveAdvanceSeqRef.current += 1;
+      const seq = saveAdvanceSeqRef.current;
+      const fallbackNeighbour =
+        findNeighbourItem(displayData.items, item.id) ??
+        (pinnedReaderItem?.id === item.id ? (displayData.items[0] ?? null) : null);
+      const wasSelected = selectedItem?.id === item.id;
+      const snapshotKey = filterKey;
+      const prevPinned = pinnedReaderItem;
+
+      saveActionIdRef.current = item.id;
+      setSaveAction({ id: item.id, targetSaved, phase: "saving" });
+      setEnteredItem(null);
+
+      if (wasSelected) {
+        latestSelectedIdRef.current = item.id;
+        setPinnedReaderItem(item);
+        setSelectedItemId(item.id);
+      }
+
+      try {
+        await newsService.updateNewsItem(item.id, patch);
+      } catch (error) {
+        if (saveAdvanceSeqRef.current === seq) {
+          saveActionIdRef.current = null;
+          setSaveAction(null);
+          if (wasSelected && latestFilterKeyRef.current === snapshotKey && latestSelectedIdRef.current === item.id) {
+            setPinnedReaderItem(prevPinned);
+          }
+        }
+        toast(error instanceof Error ? error.message : "Không thể cập nhật bài tin.", "error");
+        return;
+      }
+
+      optimisticallyPatchFeed(item, patch);
+      void refreshFeed({ invalidateCache: true });
+
+      await finishSaveConfirmation({
+        item,
+        patch,
+        seq,
+        snapshotKey,
+        wasSelected,
+        targetSaved,
+        advanceOnDone,
+        fallbackNeighbour,
+      });
+    },
+    [
+      displayData.items,
+      filterKey,
+      finishSaveConfirmation,
+      optimisticallyPatchFeed,
+      pinnedReaderItem,
+      refreshFeed,
+      selectedItem,
+      toast,
+    ]
+  );
+
+  /** Double-tap save: shows save burst, persists silently, then advances once confirmed. */
   const handleStaySave = useCallback(
     async (item: NewsItemDto) => {
       if (item.isSaved && item.reviewStatus !== "dismissed") return;
@@ -1550,142 +1809,127 @@ export function NewsFeedClient({
         item.reviewStatus === "dismissed"
           ? { isSaved: true, reviewStatus: "published" as const }
           : { isSaved: true };
-      const neighbour =
-        findNeighbourItem(displayData.items, item.id) ??
-        (pinnedReaderItem?.id === item.id ? (displayData.items[0] ?? null) : null);
-      const nextSelectedId = neighbour?.id ?? null;
-      const snapshot = displayData;
-      const snapshotKey = filterKey;
-      const prevPinned = pinnedReaderItem;
-
-      cancelPendingSaveAdvance();
-      const advanceSeq = saveAdvanceSeqRef.current;
-
-      latestSelectedIdRef.current = item.id;
-      setSelectedItemId(item.id);
-      setPinnedReaderItem({ ...item, ...patch });
-      optimisticallyPatchFeed(item, patch);
-
-      pendingSaveAdvanceRef.current = window.setTimeout(() => {
-        pendingSaveAdvanceRef.current = null;
-        if (
-          saveAdvanceSeqRef.current !== advanceSeq ||
-          latestFilterKeyRef.current !== snapshotKey ||
-          latestSelectedIdRef.current !== item.id
-        ) {
-          return;
-        }
-        pendingScrollItemIdRef.current = nextSelectedId;
-        latestSelectedIdRef.current = nextSelectedId;
-        setPinnedReaderItem(null);
-        setSelectedItemId(nextSelectedId);
-        if (!neighbour) setIsPanelOpenOnNarrow(false);
-      }, 450);
-
-      const ok = await applyItemUpdate(item.id, patch, "Đã lưu bài", {
-        isBackground: true,
-      });
-      if (!ok) {
-        if (saveAdvanceSeqRef.current === advanceSeq) {
-          cancelPendingSaveAdvance();
-        }
-        restoreFeedSnapshot(snapshot, snapshotKey);
-        if (
-          latestFilterKeyRef.current === snapshotKey &&
-          (latestSelectedIdRef.current === item.id || latestSelectedIdRef.current === nextSelectedId)
-        ) {
-          setPinnedReaderItem(prevPinned);
-          setSelectedItemId(item.id);
-          setIsPanelOpenOnNarrow(true);
-        }
-      }
+      const advanceOnDone =
+        view !== "all" && !itemMatchesView({ ...item, ...patch } as NewsItemDto, view);
+      await runSaveTransition(item, patch, { targetSaved: true, advanceOnDone });
     },
-    [
-      applyItemUpdate,
-      cancelPendingSaveAdvance,
-      displayData,
-      filterKey,
-      optimisticallyPatchFeed,
-      pinnedReaderItem,
-      restoreFeedSnapshot,
-    ]
+    [runSaveTransition, view]
   );
 
   const handleToggleSave = useCallback(
     (item: NewsItemDto) => {
-      const { patch, message } = buildToggleSaveAction(item);
-      if (view !== "all") {
-        void decide(item, patch, message);
+      const { patch, nextSaved } = buildToggleSaveAction(item);
+      const advanceOnDone =
+        view !== "all" && !itemMatchesView({ ...item, ...patch } as NewsItemDto, view);
+      void runSaveTransition(item, patch, { targetSaved: nextSaved, advanceOnDone });
+    },
+    [runSaveTransition, view]
+  );
+
+  const finishDismissTransition = useCallback(
+    async ({
+      item,
+      seq,
+      snapshotKey,
+      wasSelected,
+      fallbackNeighbour,
+    }: {
+      item: NewsItemDto;
+      seq: number;
+      snapshotKey: string;
+      wasSelected: boolean;
+      fallbackNeighbour: NewsItemDto | null;
+    }) => {
+      const stillViewingItem = () =>
+        dismissAdvanceSeqRef.current === seq &&
+        latestFilterKeyRef.current === snapshotKey &&
+        latestSelectedIdRef.current === item.id;
+
+      const clearIfCurrent = () => {
+        if (dismissActionIdRef.current !== item.id) return;
+        dismissActionIdRef.current = null;
+        setDismissAction(null);
+      };
+
+      if (!wasSelected || !stillViewingItem()) {
+        clearIfCurrent();
         return;
       }
-      const snapshot = displayData;
-      const snapshotKey = filterKey;
-      optimisticallyPatchFeed(item, patch);
-      void applyItemUpdate(item.id, patch, message, { isBackground: true }).then((ok) => {
-        if (!ok) restoreFeedSnapshot(snapshot, snapshotKey);
-      });
+
+      setDismissAction({ id: item.id, phase: "exiting" });
+      await waitForSaveStep(DISMISS_EXIT_MS);
+      if (!stillViewingItem()) {
+        clearIfCurrent();
+        return;
+      }
+
+      clearIfCurrent();
+      commitNextReaderSelection(item.id, fallbackNeighbour, "dismiss");
     },
-    [applyItemUpdate, decide, displayData, filterKey, optimisticallyPatchFeed, restoreFeedSnapshot, view]
+    [commitNextReaderSelection]
   );
 
   const handleDismiss = useCallback(
     async (item: NewsItemDto) => {
-      if (dismissingIdRef.current === item.id) return;
+      if (dismissActionIdRef.current === item.id || saveActionIdRef.current === item.id) return;
       cancelPendingSaveAdvance();
-      const neighbour =
+      dismissAdvanceSeqRef.current += 1;
+      const seq = dismissAdvanceSeqRef.current;
+      const fallbackNeighbour =
         findNeighbourItem(displayData.items, item.id) ??
         (pinnedReaderItem?.id === item.id ? (displayData.items[0] ?? null) : null);
       const wasSelected = selectedItem?.id === item.id;
-      const nextSelectedId = neighbour?.id ?? null;
       const snapshotKey = filterKey;
       const prevPinned = pinnedReaderItem;
+
+      dismissActionIdRef.current = item.id;
+      setDismissAction({ id: item.id, phase: "dismissing" });
+      setEnteredItem(null);
 
       if (wasSelected) {
         latestSelectedIdRef.current = item.id;
         setPinnedReaderItem(item);
         setSelectedItemId(item.id);
       }
-      dismissingIdRef.current = item.id;
-      setDismissingId(item.id);
 
       try {
-        await Promise.all([
-          newsService.updateNewsItem(item.id, { reviewStatus: "dismissed", isSaved: false }),
-          waitForDismissFlight(),
-        ]);
-        // Update feed silently once confirmed; only failures show a toast
-        optimisticallyPatchFeed(item, { reviewStatus: "dismissed", isSaved: false });
-        void refreshFeed({ invalidateCache: true });
-
-        const stillViewingItem =
-          latestFilterKeyRef.current === snapshotKey &&
-          latestSelectedIdRef.current === item.id;
-        if (wasSelected && stillViewingItem) {
-          pendingScrollItemIdRef.current = nextSelectedId;
-          latestSelectedIdRef.current = nextSelectedId;
-          setPinnedReaderItem(null);
-          setSelectedItemId(nextSelectedId);
-          if (!neighbour) setIsPanelOpenOnNarrow(false);
-        }
+        await newsService.updateNewsItem(item.id, { reviewStatus: "dismissed", isSaved: false });
       } catch (error) {
-        if (wasSelected && latestSelectedIdRef.current === item.id) {
-          setPinnedReaderItem(prevPinned);
+        if (dismissAdvanceSeqRef.current === seq) {
+          dismissActionIdRef.current = null;
+          setDismissAction(null);
+          if (
+            wasSelected &&
+            latestFilterKeyRef.current === snapshotKey &&
+            latestSelectedIdRef.current === item.id
+          ) {
+            setPinnedReaderItem(prevPinned);
+          }
         }
         toast(
           error instanceof Error ? error.message : "Không thể bỏ qua bài tin.",
           "error"
         );
-      } finally {
-        if (dismissingIdRef.current === item.id) {
-          dismissingIdRef.current = null;
-        }
-        setDismissingId((current) => (current === item.id ? null : current));
+        return;
       }
+
+      // Update feed silently once confirmed; only failures show a toast
+      optimisticallyPatchFeed(item, { reviewStatus: "dismissed", isSaved: false });
+      void refreshFeed({ invalidateCache: true });
+
+      await finishDismissTransition({
+        item,
+        seq,
+        snapshotKey,
+        wasSelected,
+        fallbackNeighbour,
+      });
     },
     [
       cancelPendingSaveAdvance,
       displayData.items,
       filterKey,
+      finishDismissTransition,
       optimisticallyPatchFeed,
       pinnedReaderItem,
       refreshFeed,
@@ -1767,7 +2011,7 @@ export function NewsFeedClient({
   useFeedKeyboardShortcuts({
     isModalOpen: isPasteOpen || isSourcesOpen,
     selectedItem,
-    busyItemId: busyItemId ?? dismissingId,
+    busyItemId: busyItemId ?? dismissAction?.id ?? saveAction?.id ?? null,
     onOpenPaste: handleOpenPaste,
     onNavigate: selectByOffset,
     onToggleSave: handleToggleSave,
@@ -1940,7 +2184,12 @@ export function NewsFeedClient({
         isUpdating={busyItemId === item.id}
         isDeleting={deletingId === item.id}
         isRetrying={retryingId === item.id}
-        isDismissing={dismissingId === item.id}
+        isDismissing={dismissAction?.id === item.id && dismissAction.phase === "dismissing"}
+        saveStage={saveAction?.id === item.id ? saveAction.phase : null}
+        saveTarget={saveAction?.id === item.id ? saveAction.targetSaved : undefined}
+        animateSaveEnter={enteredItem?.id === item.id && enteredItem.mode === "save"}
+        dismissStage={dismissAction?.id === item.id ? dismissAction.phase : null}
+        animateDismissEnter={enteredItem?.id === item.id && enteredItem.mode === "dismiss"}
         onToggleRead={handleToggleRead}
         onToggleSave={handleToggleSave}
         onDismiss={(target) => void handleDismiss(target)}
@@ -1955,8 +2204,9 @@ export function NewsFeedClient({
     [
       busyItemId,
       deletingId,
-      dismissingId,
+      dismissAction,
       displayData.duplicateTitles,
+      enteredItem,
       handleDelete,
       handleDismiss,
       handleOpenExternal,
@@ -1968,6 +2218,7 @@ export function NewsFeedClient({
       handleToggleSave,
       handleUpdateTags,
       retryingId,
+      saveAction,
     ]
   );
 
@@ -1980,45 +2231,20 @@ export function NewsFeedClient({
     [handleCloseNarrowDrawer, handleDismiss, renderReaderPanel]
   );
 
-  const nextDrawerItem = useMemo(() => {
+  const nextQueueItem = useMemo(() => {
     if (!selectedItem || selectedItem.reviewStatus === "dismissed") return null;
     return findNeighbourItem(displayData.items, selectedItem.id);
   }, [displayData.items, selectedItem]);
 
   const preloadedThumbsRef = useRef<Set<string>>(new Set());
   useEffect(() => {
-    if (!nextDrawerItem?.thumbnailUrl || typeof window === "undefined") return;
-    const safeUrl = toSafeHttpHref(nextDrawerItem.thumbnailUrl);
+    if (!nextQueueItem?.thumbnailUrl || typeof window === "undefined") return;
+    const safeUrl = toSafeHttpHref(nextQueueItem.thumbnailUrl);
     if (!safeUrl || preloadedThumbsRef.current.has(safeUrl)) return;
     preloadedThumbsRef.current.add(safeUrl);
     const img = new window.Image();
     img.src = safeUrl;
-  }, [nextDrawerItem?.thumbnailUrl]);
-
-  const mobileDismissDeck = useMemo<MobileDismissDeckState | undefined>(() => {
-    if (!selectedItem || selectedItem.reviewStatus === "dismissed") return undefined;
-    const safeThumb = nextDrawerItem?.thumbnailUrl
-      ? toSafeHttpHref(nextDrawerItem.thumbnailUrl)
-      : undefined;
-    return {
-      nextItem: nextDrawerItem
-        ? {
-            title: formatNewsTitle(nextDrawerItem),
-            domain: nextDrawerItem.domain,
-            author: nextDrawerItem.author,
-            tldr: nextDrawerItem.tldr,
-            takeaways: nextDrawerItem.takeaways,
-            thumbnailUrl: safeThumb ?? null,
-            extractionMethodLabel: nextDrawerItem.extractionMethod
-              ? EXTRACTION_METHOD_LABELS[nextDrawerItem.extractionMethod]
-              : null,
-            icon: <PlatformIcon platform={nextDrawerItem.platform} />,
-          }
-        : null,
-      remainingCount: displayData.items.length,
-      isProcessing: dismissingId === selectedItem.id,
-    };
-  }, [dismissingId, displayData.items.length, nextDrawerItem, selectedItem]);
+  }, [nextQueueItem?.thumbnailUrl]);
 
   const getItemLabel = useCallback((item: NewsItemDto) => item.title, []);
 
@@ -2115,6 +2341,8 @@ export function NewsFeedClient({
               hasClearableFilters={Boolean(q || activeFilterCount > 0)}
               isPanelVisible={isPanelVisible}
               selectedItemId={selectedItem?.id}
+              freshCardIds={freshCardIds}
+              readyCardIds={readyCardIds}
               onRetry={() => void refreshFeed({ showLoading: true })}
               onResetFilters={resetAllFiltersAndSearch}
               onOpenPaste={handleOpenPaste}
@@ -2142,8 +2370,7 @@ export function NewsFeedClient({
         open={isNarrowDrawerOpen}
         item={selectedItem}
         label={getItemLabel}
-        showDismissDeck={Boolean(selectedItem && selectedItem.reviewStatus !== "dismissed")}
-        dismissDeck={mobileDismissDeck}
+        isDismissing={Boolean(selectedItem && dismissAction?.id === selectedItem.id)}
         onClose={handleCloseNarrowDrawer}
       >
         {renderDrawerReader}

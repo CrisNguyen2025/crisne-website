@@ -547,6 +547,7 @@ describe("MobileNewsDrawer & NewsFeedClient mobile swipe UX", () => {
       toJSON: () => {},
     });
     const card = dialog.querySelector("article") as HTMLElement;
+    const scrollBody = card.querySelector(".news-reader-scroll-body") as HTMLElement;
     vi.spyOn(card, "getBoundingClientRect").mockReturnValue({
       width: 390,
       height: 844,
@@ -559,12 +560,14 @@ describe("MobileNewsDrawer & NewsFeedClient mobile swipe UX", () => {
       toJSON: () => {},
     });
 
-    // Swipe right-to-left (dx < 0) tilts left and dismisses to next post
+    // Swipe right-to-left (dx < 0) slides only inner scroll body while keeping the card frame static
     act(() => {
       card.dispatchEvent(createTouchEvent("touchstart", 280, 300, card));
       card.dispatchEvent(createTouchEvent("touchmove", 130, 306, card));
     });
-    expect(card.style.transform).toContain("rotate(-");
+    expect(card.style.transform).toBe("");
+    expect(scrollBody.style.transform).toContain("translate3d(-");
+    expect(scrollBody.style.transform).not.toContain("rotate(");
 
     act(() => {
       card.dispatchEvent(createTouchEvent("touchend", 130, 306, card));
@@ -601,7 +604,7 @@ describe("MobileNewsDrawer & NewsFeedClient mobile swipe UX", () => {
     expect(updateSpy).toHaveBeenCalledTimes(1);
   });
 
-  it("shows next-item Tinder underlay and loading during dismiss, advances silently on success, and shows toast only on error", async () => {
+  it("keeps outer drawer frame static during left-swipe dismiss, shows top shimmer and delayed status, advances silently to next post, and shows toast only on error", async () => {
     mockMobileViewport();
 
     const first = makeItem({ id: "tinder-flow-1", title: "Bài Flow 1" });
@@ -609,7 +612,7 @@ describe("MobileNewsDrawer & NewsFeedClient mobile swipe UX", () => {
       id: "tinder-flow-2",
       title: "Bài Flow 2",
       thumbnailUrl: "https://example.com/next-cover.jpg",
-      tldr: "Tóm tắt bài kế tiếp trong deck.",
+      tldr: "Tóm tắt bài kế tiếp trong queue.",
       takeaways: ["Ý chính prefetch 1", "Ý chính prefetch 2"],
     });
     const preloadedSrcs: string[] = [];
@@ -621,27 +624,146 @@ describe("MobileNewsDrawer & NewsFeedClient mobile swipe UX", () => {
     }
     vi.stubGlobal("Image", MockImage);
     try {
-    const counts = {
-      total: 2, queued: 0, processing: 0, ready: 2, partial: 0, failed: 0,
-      draft: 0, unread: 2, saved: 0, dismissed: 0, queue: 0, inbox: 2, done: 0,
-    };
+      const counts = {
+        total: 2, queued: 0, processing: 0, ready: 2, partial: 0, failed: 0,
+        draft: 0, unread: 2, saved: 0, dismissed: 0, queue: 0, inbox: 2, done: 0,
+      };
 
-    let resolveFirst!: (value: { item: NewsItemDto }) => void;
-    const firstPending = new Promise<{ item: NewsItemDto }>((resolve) => {
-      resolveFirst = resolve;
-    });
-    let rejectSecond!: (reason?: unknown) => void;
-    const secondPending = new Promise<{ item: NewsItemDto }>((_, reject) => {
-      rejectSecond = reject;
-    });
+      let resolveFirst!: (value: { item: NewsItemDto }) => void;
+      const firstPending = new Promise<{ item: NewsItemDto }>((resolve) => {
+        resolveFirst = resolve;
+      });
+      let rejectSecond!: (reason?: unknown) => void;
+      const secondPending = new Promise<{ item: NewsItemDto }>((_, reject) => {
+        rejectSecond = reject;
+      });
+
+      const updateSpy = vi
+        .spyOn(newsService, "updateNewsItem")
+        .mockReturnValueOnce(firstPending)
+        .mockReturnValueOnce(secondPending);
+      vi.spyOn(newsService, "fetchNewsFeed").mockResolvedValue({
+        items: [second],
+        counts: { ...counts, total: 1, ready: 1, unread: 1, dismissed: 1, inbox: 1, done: 1 },
+        tags: [],
+        duplicateTitles: {},
+        hasMore: false,
+      });
+
+      render(
+        <NuqsTestingAdapter hasMemory>
+          <ToastProvider>
+            <NewsFeedClient
+              initialData={{ items: [first, second], counts, tags: [], duplicateTitles: {}, hasMore: false }}
+              initialParams={{ view: "inbox", sort: "latest" }}
+            />
+          </ToastProvider>
+        </NuqsTestingAdapter>
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: first.title }));
+      const firstDialog = screen.getByRole("dialog", { name: first.title });
+      expect(firstDialog.className).toContain("bg-background");
+      expect(firstDialog.className).not.toContain("bg-muted/90");
+      expect(firstDialog.querySelector('[data-reader-preview="true"]')).toBeNull();
+      expect(firstDialog.textContent).toContain("Bỏ qua");
+      expect(firstDialog.textContent).toContain("Thả để bỏ qua");
+      expect(firstDialog.querySelector(".tinder-center-scrim")).toBeTruthy();
+      expect(preloadedSrcs).toContain("https://example.com/next-cover.jpg");
+
+      const mockRect = {
+        width: 390, height: 844, top: 0, left: 0, bottom: 844, right: 390, x: 0, y: 0, toJSON: () => {},
+      };
+      vi.spyOn(firstDialog, "getBoundingClientRect").mockReturnValue(mockRect);
+      const firstCard = firstDialog.querySelector("article") as HTMLElement;
+      const firstBody = firstCard.querySelector(".news-reader-scroll-body") as HTMLElement;
+      vi.spyOn(firstCard, "getBoundingClientRect").mockReturnValue(mockRect);
+
+      // Drag across early threshold (15% of 390 = 58.5px; 280 -> 208 moves 72px total / 64px drag)
+      act(() => {
+        firstCard.dispatchEvent(createTouchEvent("touchstart", 280, 300, firstCard));
+        firstCard.dispatchEvent(createTouchEvent("touchmove", 208, 304, firstCard));
+      });
+      expect(firstCard.dataset.tinderReady).toBe("true");
+      expect(firstCard.style.transform).toBe("");
+      expect(firstBody.style.transform).toContain("translate3d(-");
+
+      act(() => {
+        firstCard.dispatchEvent(createTouchEvent("touchend", 208, 304, firstCard));
+      });
+
+      // Immediately enters static-frame dismissing state: top shimmer hairline + dimmed-shifted inner body, no card rotation
+      expect(firstCard.getAttribute("data-dismiss-stage")).toBe("dismissing");
+      expect(firstCard.querySelector(".news-dismiss-hairline")).toBeTruthy();
+      expect(firstBody.style.transform).toBe("");
+
+      // While API is pending past delay: shows status pill inside bottom decision bar & stays pinned on `first`
+      const loadingText = await screen.findByText("Đang bỏ qua...");
+      expect(loadingText.closest('[role="status"]')).toBeTruthy();
+      expect((screen.getByRole("button", { name: "Lưu" }) as HTMLButtonElement).disabled).toBe(true);
+      expect(screen.getByRole("dialog", { name: first.title })).toBeTruthy();
+      expect(screen.queryByRole("dialog", { name: second.title })).toBeNull();
+
+      // Resolve dismiss: exits inner body cleanly, advances inside the same drawer to `second` with NO success toast
+      await act(async () => {
+        resolveFirst({ item: { ...first, reviewStatus: "dismissed", isSaved: false } });
+      });
+
+      const secondDialog = await screen.findByRole(
+        "dialog",
+        { name: second.title },
+        { timeout: 2000 }
+      );
+      expect(secondDialog).toBeTruthy();
+      const secondCard = secondDialog.querySelector("article") as HTMLElement;
+      expect(secondCard.getAttribute("data-dismiss-enter")).toBe("true");
+      expect(secondCard.dataset.tinderReady).toBe("false");
+      expect(Number(secondCard.style.getPropertyValue("--tinder-p"))).toBe(0);
+      expect(screen.queryByText("Đã bỏ qua bài")).toBeNull();
+
+      // Swipe final card and fail the request -> error toast appears, stage resets, and card stays open
+      vi.spyOn(secondDialog, "getBoundingClientRect").mockReturnValue(mockRect);
+      vi.spyOn(secondCard, "getBoundingClientRect").mockReturnValue(mockRect);
+
+      act(() => {
+        secondCard.dispatchEvent(createTouchEvent("touchstart", 280, 300, secondCard));
+        secondCard.dispatchEvent(createTouchEvent("touchmove", 130, 304, secondCard));
+        secondCard.dispatchEvent(createTouchEvent("touchend", 130, 304, secondCard));
+      });
+
+      expect((await screen.findByText("Đang bỏ qua...")).closest('[role="status"]')).toBeTruthy();
+      expect(updateSpy).toHaveBeenCalledTimes(2);
+
+      await act(async () => {
+        rejectSecond(new Error("Mất kết nối máy chủ"));
+      });
+
+      expect(await screen.findByText("Mất kết nối máy chủ")).toBeTruthy();
+      expect(screen.getByRole("dialog", { name: second.title })).toBeTruthy();
+      expect(secondCard.getAttribute("data-dismiss-stage")).toBeNull();
+      expect((screen.getByRole("button", { name: "Lưu" }) as HTMLButtonElement).disabled).toBe(false);
+    } finally {
+      vi.stubGlobal("Image", OrigImage);
+    }
+  });
+
+  it("avoids spinner flash on fast dismisses, advances forward from middle item instead of jumping back, and ignores shallow drags", async () => {
+    mockMobileViewport();
+
+    const first = makeItem({ id: "fast-1", title: "Bài Fast 1" });
+    const second = makeItem({ id: "fast-2", title: "Bài Fast 2" });
+    const third = makeItem({ id: "fast-3", title: "Bài Fast 3" });
+    const counts = {
+      total: 3, queued: 0, processing: 0, ready: 3, partial: 0, failed: 0,
+      draft: 0, unread: 3, saved: 0, dismissed: 0, queue: 0, inbox: 3, done: 0,
+    };
 
     const updateSpy = vi
       .spyOn(newsService, "updateNewsItem")
-      .mockReturnValueOnce(firstPending)
-      .mockReturnValueOnce(secondPending);
+      .mockResolvedValue({ item: { ...second, reviewStatus: "dismissed", isSaved: false } });
     vi.spyOn(newsService, "fetchNewsFeed").mockResolvedValue({
-      items: [second],
-      counts: { ...counts, total: 1, ready: 1, unread: 1, dismissed: 1, inbox: 1, done: 1 },
+      items: [first, third],
+      counts: { ...counts, total: 2, ready: 2, unread: 2, dismissed: 1, inbox: 2, done: 1 },
       tags: [],
       duplicateTitles: {},
       hasMore: false,
@@ -651,85 +773,52 @@ describe("MobileNewsDrawer & NewsFeedClient mobile swipe UX", () => {
       <NuqsTestingAdapter hasMemory>
         <ToastProvider>
           <NewsFeedClient
-            initialData={{ items: [first, second], counts, tags: [], duplicateTitles: {}, hasMore: false }}
+            initialData={{ items: [first, second, third], counts, tags: [], duplicateTitles: {}, hasMore: false }}
             initialParams={{ view: "inbox", sort: "latest" }}
           />
         </ToastProvider>
       </NuqsTestingAdapter>
     );
 
-    fireEvent.click(screen.getByRole("button", { name: first.title }));
-    const firstDialog = screen.getByRole("dialog", { name: first.title });
-    expect(firstDialog.dataset.tinderStage).toBe("true");
-    expect(firstDialog.textContent).toContain("Kế tiếp · Đã prefetch");
-    expect(firstDialog.textContent).toContain("Còn 1 bài");
-    expect(firstDialog.textContent).toContain(second.title);
-    expect(firstDialog.textContent).toContain("Ý chính prefetch 1");
-    expect(firstDialog.textContent).toContain("Bỏ qua");
-    expect(firstDialog.textContent).toContain("Thả để bỏ qua");
-    expect(firstDialog.textContent).not.toContain("← Bỏ qua · Tiếp");
-    expect(firstDialog.querySelector(".tinder-center-scrim")).toBeTruthy();
-    expect(preloadedSrcs).toContain("https://example.com/next-cover.jpg");
-
+    // Open the middle item `second`
+    fireEvent.click(screen.getByRole("button", { name: second.title }));
+    const dialog = screen.getByRole("dialog", { name: second.title });
     const mockRect = {
       width: 390, height: 844, top: 0, left: 0, bottom: 844, right: 390, x: 0, y: 0, toJSON: () => {},
     };
-    vi.spyOn(firstDialog, "getBoundingClientRect").mockReturnValue(mockRect);
-    const firstCard = firstDialog.querySelector("article") as HTMLElement;
-    vi.spyOn(firstCard, "getBoundingClientRect").mockReturnValue(mockRect);
+    vi.spyOn(dialog, "getBoundingClientRect").mockReturnValue(mockRect);
+    const card = dialog.querySelector("article") as HTMLElement;
+    vi.spyOn(card, "getBoundingClientRect").mockReturnValue(mockRect);
 
-    // Drag across threshold (25% of 390 = 97.5px; 280 -> 130 moves 150px)
+    // Shallow drag (36px < 15% threshold) keeps ready=false and snaps back without calling API
     act(() => {
-      firstCard.dispatchEvent(createTouchEvent("touchstart", 280, 300, firstCard));
-      firstCard.dispatchEvent(createTouchEvent("touchmove", 130, 304, firstCard));
+      card.dispatchEvent(createTouchEvent("touchstart", 280, 300, card));
+      card.dispatchEvent(createTouchEvent("touchmove", 244, 302, card));
     });
-    expect(firstCard.dataset.tinderReady).toBe("true");
-    expect(firstDialog.dataset.tinderReady).toBe("true");
-    expect(firstCard.style.transform).not.toContain("rotate(12deg)");
-
+    expect(card.dataset.tinderReady).toBe("false");
     act(() => {
-      firstCard.dispatchEvent(createTouchEvent("touchend", 130, 304, firstCard));
+      card.dispatchEvent(createTouchEvent("touchend", 244, 302, card));
     });
+    expect(updateSpy).not.toHaveBeenCalled();
 
-    // While API is pending: shows loading status and stays on `first` without advancing yet
-    const loadingText = await screen.findByText("Đang bỏ qua...");
-    expect(loadingText.closest('[role="status"]')).toBeTruthy();
-    expect(screen.getByRole("dialog", { name: first.title })).toBeTruthy();
-    expect(screen.queryByRole("dialog", { name: second.title })).toBeNull();
-
-    // Resolve dismiss: advances silently to `second` with NO success toast
-    await act(async () => {
-      resolveFirst({ item: { ...first, reviewStatus: "dismissed", isSaved: false } });
+    // Past 15% threshold (280 -> 208 = 72px) with fast API: no spinner flash while transitioning
+    act(() => {
+      card.dispatchEvent(createTouchEvent("touchstart", 280, 300, card));
+      card.dispatchEvent(createTouchEvent("touchmove", 208, 304, card));
     });
-
-    const secondDialog = await screen.findByRole("dialog", { name: second.title });
-    expect(secondDialog).toBeTruthy();
-    expect(screen.queryByText("Đã bỏ qua bài")).toBeNull();
-    expect(secondDialog.textContent).toContain("Bài cuối cùng");
-
-    // Swipe the final card and fail the request -> error toast appears and card stays open
-    vi.spyOn(secondDialog, "getBoundingClientRect").mockReturnValue(mockRect);
-    const secondCard = secondDialog.querySelector("article") as HTMLElement;
-    vi.spyOn(secondCard, "getBoundingClientRect").mockReturnValue(mockRect);
+    expect(card.dataset.tinderReady).toBe("true");
 
     act(() => {
-      secondCard.dispatchEvent(createTouchEvent("touchstart", 280, 300, secondCard));
-      secondCard.dispatchEvent(createTouchEvent("touchmove", 130, 304, secondCard));
-      secondCard.dispatchEvent(createTouchEvent("touchend", 130, 304, secondCard));
+      card.dispatchEvent(createTouchEvent("touchend", 208, 304, card));
     });
+    expect(screen.queryByText("Đang bỏ qua...")).toBeNull();
 
-    expect((await screen.findByText("Đang bỏ qua...")).closest('[role="status"]')).toBeTruthy();
-    expect(updateSpy).toHaveBeenCalledTimes(2);
-
-    await act(async () => {
-      rejectSecond(new Error("Mất kết nối máy chủ"));
-    });
-
-    expect(await screen.findByText("Mất kết nối máy chủ")).toBeTruthy();
-    expect(screen.getByRole("dialog", { name: second.title })).toBeTruthy();
-    expect(secondCard.style.opacity).not.toBe("0");
-    } finally {
-      vi.stubGlobal("Image", OrigImage);
-    }
+    // Must advance forward to `third`, NOT fall back to `first`
+    const thirdDialog = await screen.findByRole("dialog", { name: third.title }, { timeout: 2000 });
+    const thirdCard = thirdDialog.querySelector("article") as HTMLElement;
+    expect(thirdCard.getAttribute("data-dismiss-enter")).toBe("true");
+    expect(thirdCard.dataset.tinderReady).toBe("false");
+    expect(Number(thirdCard.style.getPropertyValue("--tinder-p"))).toBe(0);
+    expect(updateSpy).toHaveBeenCalledTimes(1);
   });
 });

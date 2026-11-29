@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { NewsItemDto, NewsSourceDto, NewsSourcePreviewDto } from "@/lib/news/schemas";
 import { NEWS_CRON_SCHEDULE } from "@/lib/news/cron-schedule";
 import * as newsService from "@/logic/news/newsService";
@@ -1165,9 +1165,9 @@ describe("news feed UI components", () => {
     expect(onSwipeDismiss).not.toHaveBeenCalled();
   });
 
-  it("shows Đã lưu burst on double-tap and advances to the next Inbox article", async () => {
+  it("shows Đã lưu burst and saving shimmer/spinner on double-tap, waits for save API, then advances silently to the next Inbox article", async () => {
     vi.stubGlobal("matchMedia", (query: string) => ({
-      matches: true,
+      matches: query.includes("min-width"),
       media: query,
       addEventListener: vi.fn(),
       removeEventListener: vi.fn(),
@@ -1179,9 +1179,13 @@ describe("news feed UI components", () => {
       draft: 0, unread: 2, saved: 0, dismissed: 0, queue: 0, inbox: 2, done: 0,
     };
 
+    let resolveUpdate!: (value: { item: NewsItemDto }) => void;
+    const deferredUpdate = new Promise<{ item: NewsItemDto }>((resolve) => {
+      resolveUpdate = resolve;
+    });
     const updateSpy = vi
       .spyOn(newsService, "updateNewsItem")
-      .mockResolvedValue({ item: { ...first, isSaved: true } });
+      .mockReturnValue(deferredUpdate);
     vi.spyOn(newsService, "fetchNewsFeed").mockResolvedValue({
       items: [second],
       counts: { ...counts, saved: 1, inbox: 1, done: 1 },
@@ -1210,9 +1214,24 @@ describe("news feed UI components", () => {
       expect(updateSpy).toHaveBeenCalledWith("inbox-tt-1", { isSaved: true });
     });
 
-    // Shows "Đã lưu" active during the brief TikTok burst, then automatically advances to `second`
-    expect(screen.getByRole("button", { name: "Đã lưu" })).toBeTruthy();
-    expect(await screen.findByRole("heading", { level: 1, name: second.title }, { timeout: 2000 })).toBeTruthy();
+    // While API is in flight: stays on first article, disables save button with loading label, shows hairline shimmer
+    const savingBtn = screen.getByRole("button", { name: "Đang lưu..." }) as HTMLButtonElement;
+    expect(savingBtn.disabled).toBe(true);
+    expect(readerArticle.getAttribute("data-save-stage")).toBe("saving");
+    expect(readerArticle.querySelector(".news-save-hairline")).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1, name: first.title })).toBeTruthy();
+
+    resolveUpdate({ item: { ...first, isSaved: true } });
+
+    // Confirmed feedback plays briefly before Opt D advances to `second`, with no success toast
+    expect(await screen.findByRole("button", { name: "Đã lưu" })).toBeTruthy();
+    const secondHeading = await screen.findByRole(
+      "heading",
+      { level: 1, name: second.title },
+      { timeout: 2000 }
+    );
+    expect(secondHeading).toBeTruthy();
+    expect(screen.queryByText("Đã lưu bài")).toBeNull();
 
     // Subsequent double-tap on an already-saved article in Saved view never unsaves it
     cleanup();
@@ -1224,15 +1243,15 @@ describe("news feed UI components", () => {
     expect(updateSpy).toHaveBeenCalledTimes(1);
   });
 
-  it("updates Đã lưu and tab counters optimistically without spinner freeze while save API is pending", async () => {
+  it("keeps counters and current article pinned while save API is pending, then updates and advances cleanly", async () => {
     vi.stubGlobal("matchMedia", (query: string) => ({
-      matches: true,
+      matches: query.includes("min-width"),
       media: query,
       addEventListener: vi.fn(),
       removeEventListener: vi.fn(),
     }));
-    const first = makeItem({ id: "inbox-opt-1", title: "Bài double tap tức thì" });
-    const second = makeItem({ id: "inbox-opt-2", title: "Bài kế tiếp optimistic" });
+    const first = makeItem({ id: "inbox-opt-1", title: "Bài chờ save xong" });
+    const second = makeItem({ id: "inbox-opt-2", title: "Bài kế tiếp sau save" });
     const counts = {
       total: 2, queued: 0, processing: 0, ready: 2, partial: 0, failed: 0,
       draft: 0, unread: 2, saved: 0, dismissed: 0, queue: 0, inbox: 2, done: 0,
@@ -1267,19 +1286,26 @@ describe("news feed UI components", () => {
     fireEvent.click(tldrEl, { detail: 1, clientX: 200, clientY: 240 });
     fireEvent.click(tldrEl, { detail: 2, clientX: 200, clientY: 240 });
 
-    // Before the PATCH request resolves, "Đã lưu" is immediately active and NOT disabled/spinning
-    const savedBtn = screen.getByRole("button", { name: "Đã lưu" }) as HTMLButtonElement;
-    expect(savedBtn.disabled).toBe(false);
-    expect(screen.getByRole("button", { name: /^Chờ xử lý\s*1$/ })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /^Đã lưu\s*1$/ })).toBeTruthy();
+    // Before the PATCH request resolves: loading state shown, counters & article stay unchanged
+    const savingBtn = screen.getByRole("button", { name: "Đang lưu..." }) as HTMLButtonElement;
+    expect(savingBtn.disabled).toBe(true);
+    expect(screen.getByRole("button", { name: /^Chờ xử lý\s*2$/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Đã lưu\s*0$/ })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1, name: first.title })).toBeTruthy();
 
     resolveUpdate({ item: { ...first, isSaved: true } });
-    expect(await screen.findByText("Đã lưu bài")).toBeTruthy();
+
+    expect(await screen.findByRole("button", { name: /^Chờ xử lý\s*1$/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Đã lưu\s*1$/ })).toBeTruthy();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: second.title }, { timeout: 2000 })
+    ).toBeTruthy();
+    expect(screen.queryByText("Đã lưu bài")).toBeNull();
   });
 
-  it("advances to the next article immediately on Lưu click while saving in background", async () => {
+  it("shows loading on Lưu click, advances only after save succeeds without toast, and recovers with error toast on failure", async () => {
     vi.stubGlobal("matchMedia", (query: string) => ({
-      matches: true,
+      matches: query.includes("min-width"),
       media: query,
       addEventListener: vi.fn(),
       removeEventListener: vi.fn(),
@@ -1291,11 +1317,17 @@ describe("news feed UI components", () => {
       draft: 0, unread: 2, saved: 0, dismissed: 0, queue: 0, inbox: 2, done: 0,
     };
 
-    let resolveUpdate!: (value: { item: NewsItemDto }) => void;
-    const deferredUpdate = new Promise<{ item: NewsItemDto }>((resolve) => {
-      resolveUpdate = resolve;
+    let rejectFirstSave!: (reason?: unknown) => void;
+    const failedSave = new Promise<{ item: NewsItemDto }>((_, reject) => {
+      rejectFirstSave = reject;
     });
-    vi.spyOn(newsService, "updateNewsItem").mockReturnValue(deferredUpdate);
+    let resolveSecondSave!: (value: { item: NewsItemDto }) => void;
+    const succeededSave = new Promise<{ item: NewsItemDto }>((resolve) => {
+      resolveSecondSave = resolve;
+    });
+    vi.spyOn(newsService, "updateNewsItem")
+      .mockReturnValueOnce(failedSave)
+      .mockReturnValueOnce(succeededSave);
     vi.spyOn(newsService, "fetchNewsFeed").mockResolvedValue({
       items: [second],
       counts: { ...counts, saved: 1, inbox: 1, done: 1 },
@@ -1315,14 +1347,30 @@ describe("news feed UI components", () => {
       </NuqsTestingAdapter>
     );
 
+    // 1. Failed save: shows loading, clears lock cleanly on failure, shows error toast, stays on `first`
     fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
+    expect((screen.getByRole("button", { name: "Đang lưu..." }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole("heading", { level: 1, name: first.title })).toBeTruthy();
 
-    // Moves to the second article immediately before updateNewsItem resolves
-    expect(screen.getByRole("heading", { level: 1, name: second.title })).toBeTruthy();
-    expect(screen.queryByRole("heading", { level: 1, name: first.title })).toBeNull();
+    rejectFirstSave(new Error("Lỗi kết nối"));
+    expect(await screen.findByText("Lỗi kết nối")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Lưu" }) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.getByRole("heading", { level: 1, name: first.title })).toBeTruthy();
 
-    resolveUpdate({ item: { ...first, isSaved: true } });
-    expect(await screen.findByText("Đã lưu bài")).toBeTruthy();
+    // 2. Retry succeeds: stays on `first` until resolved, then Opt D transitions cleanly with 0 success toast
+    fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
+    expect(screen.getByRole("button", { name: "Đang lưu..." })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1, name: first.title })).toBeTruthy();
+    expect(screen.queryByRole("heading", { level: 1, name: second.title })).toBeNull();
+
+    resolveSecondSave({ item: { ...first, isSaved: true } });
+    expect(await screen.findByRole("button", { name: "Đã lưu" })).toBeTruthy();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: second.title }, { timeout: 2000 })
+    ).toBeTruthy();
+    const secondArticle = screen.getByRole("article", { name: second.title });
+    expect(secondArticle.getAttribute("data-save-enter")).toBe("true");
+    expect(screen.queryByText("Đã lưu bài")).toBeNull();
   });
 
   it("shows semantic top-right status switcher, removable filter strip with matching status border, and RSS count", async () => {
@@ -1433,5 +1481,165 @@ describe("news feed UI components", () => {
     expect(status.textContent).toContain("Đang bỏ qua...");
     const dupBtn = screen.getByRole("button", { name: "Đang bỏ qua..." }) as HTMLButtonElement;
     expect(dupBtn.disabled).toBe(true);
+  });
+
+  it("highlights freshly arrived and newly ready NewsCard items during live refresh, and applies silk stagger when switching articles on desktop", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("min-width"),
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    vi.useFakeTimers();
+    try {
+      const processingItem = makeItem({
+        id: "poll-1",
+        title: "https://example.com/queued-link",
+        ingestStatus: "processing",
+        tldr: null,
+        takeaways: [],
+      });
+      const existingReady = makeItem({ id: "keep-1", title: "Bài cũ đang có" });
+      const freshlyIngested = makeItem({ id: "fresh-1", title: "Bài mới vừa về từ nguồn" });
+      const resolvedProcessing: NewsItemDto = {
+        ...processingItem,
+        title: "Bài tóm tắt vừa hoàn tất",
+        ingestStatus: "ready",
+        tldr: "Tóm tắt mới hoàn thiện.",
+      };
+
+      const countsPending = {
+        total: 2, queued: 0, processing: 1, ready: 1, partial: 0, failed: 0,
+        draft: 0, unread: 2, saved: 0, dismissed: 0, queue: 1, inbox: 2, done: 0,
+      };
+      const countsDone = {
+        ...countsPending,
+        total: 3, processing: 0, ready: 3, unread: 3, queue: 0, inbox: 3,
+      };
+
+      vi.spyOn(newsService, "fetchNewsFeed").mockResolvedValue({
+        items: [freshlyIngested, resolvedProcessing, existingReady],
+        counts: countsDone,
+        tags: [],
+        duplicateTitles: {},
+        hasMore: false,
+      });
+
+      const { container } = render(
+        <NuqsTestingAdapter hasMemory>
+          <ToastProvider>
+            <NewsFeedClient
+              initialData={{
+                items: [processingItem, existingReady],
+                counts: countsPending,
+                tags: [],
+                duplicateTitles: {},
+                hasMore: false,
+              }}
+              initialParams={{ view: "inbox", sort: "latest" }}
+            />
+          </ToastProvider>
+        </NuqsTestingAdapter>
+      );
+
+      // 3s polling refresh on same filter brings in fresh item and completes processing item
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(3050);
+      });
+
+      const freshCard = container.querySelector('[data-news-card-id="fresh-1"]');
+      const readyCard = container.querySelector('[data-news-card-id="poll-1"]');
+      const keptCard = container.querySelector('[data-news-card-id="keep-1"]');
+      expect(freshCard?.getAttribute("data-news-fresh")).toBe("true");
+      expect(freshCard?.querySelector(".news-card-arrival-wash")).toBeTruthy();
+      expect(readyCard?.getAttribute("data-news-ready")).toBe("true");
+      expect(readyCard?.querySelector(".news-card-arrival-wash")).toBeTruthy();
+      expect(keptCard?.getAttribute("data-news-fresh")).toBeNull();
+
+      // Clicking another article on desktop runs Editorial Silk stagger inside NewsReaderPanel
+      fireEvent.click(screen.getByRole("button", { name: resolvedProcessing.title }));
+      const switchedReader = screen.getByRole("article", { name: resolvedProcessing.title });
+      expect(switchedReader.getAttribute("data-save-enter")).toBe("true");
+      expect(switchedReader.querySelector(".news-article-body-blocks")).toBeTruthy();
+
+      // Arrival highlights clean up automatically after ARRIVAL_HIGHLIGHT_MS
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(900);
+      });
+      expect(
+        container.querySelector('[data-news-card-id="fresh-1"]')?.getAttribute("data-news-fresh")
+      ).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("uses Option 1 static frame, top hairline shimmer, and horizontal next-post entrance on desktop dismiss", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("min-width"),
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    const first = makeItem({
+      id: "dup-desktop-1",
+      title: "Bài trùng lặp 1",
+      possibleDuplicateOfId: "orig-1",
+    });
+    const second = makeItem({ id: "dup-desktop-2", title: "Bài tiếp theo desktop" });
+    const counts = {
+      total: 2, queued: 0, processing: 0, ready: 2, partial: 0, failed: 0,
+      draft: 0, unread: 2, saved: 0, dismissed: 0, queue: 0, inbox: 2, done: 0,
+    };
+
+    let resolveDismiss!: (value: { item: NewsItemDto }) => void;
+    const pendingDismiss = new Promise<{ item: NewsItemDto }>((resolve) => {
+      resolveDismiss = resolve;
+    });
+    vi.spyOn(newsService, "updateNewsItem").mockReturnValue(pendingDismiss);
+    vi.spyOn(newsService, "fetchNewsFeed").mockResolvedValue({
+      items: [second],
+      counts: { ...counts, inbox: 1, dismissed: 1, done: 1 },
+      tags: [],
+      duplicateTitles: {},
+      hasMore: false,
+    });
+
+    render(
+      <NuqsTestingAdapter hasMemory>
+        <ToastProvider>
+          <NewsFeedClient
+            initialData={{
+              items: [first, second],
+              counts,
+              tags: [],
+              duplicateTitles: { "orig-1": "Bài gốc đã có" },
+              hasMore: false,
+            }}
+            initialParams={{ view: "inbox", sort: "latest" }}
+          />
+        </ToastProvider>
+      </NuqsTestingAdapter>
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Bỏ qua bài này" }));
+
+    const firstArticle = screen.getByRole("article", { name: first.title });
+    expect(firstArticle.getAttribute("data-dismiss-stage")).toBe("dismissing");
+    expect(firstArticle.querySelector(".news-dismiss-hairline")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toContain("Đang bỏ qua...");
+    expect((screen.getByRole("button", { name: "Lưu" }) as HTMLButtonElement).disabled).toBe(true);
+
+    resolveDismiss({ item: { ...first, reviewStatus: "dismissed", isSaved: false } });
+
+    const secondHeading = await screen.findByRole(
+      "heading",
+      { level: 1, name: second.title },
+      { timeout: 2000 }
+    );
+    expect(secondHeading).toBeTruthy();
+    const secondArticle = screen.getByRole("article", { name: second.title });
+    expect(secondArticle.getAttribute("data-dismiss-enter")).toBe("true");
+    expect(screen.queryByText("Đã bỏ qua bài")).toBeNull();
   });
 });

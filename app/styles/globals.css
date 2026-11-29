@@ -882,24 +882,211 @@ input[type="search"]::-webkit-search-cancel-button {
 [data-tinder-dragging="true"] .tinder-edge-glow,
 [data-tinder-dragging="true"] .tinder-dismiss-aura,
 [data-tinder-dragging="true"] .tinder-fluid-group,
-[data-tinder-dragging="true"] .tinder-fluid-arrow,
-[data-tinder-dragging="true"] .tinder-deck-preview {
+[data-tinder-dragging="true"] .tinder-fluid-arrow {
   transition: none;
 }
 
-.tinder-deck-preview {
-  transform: translate3d(0, calc((1 - var(--tinder-p, 0)) * 0.75rem), 0)
-    scale(calc(0.94 + var(--tinder-p, 0) * 0.06));
-  opacity: calc(0.6 + var(--tinder-p, 0) * 0.4);
+@keyframes news-save-hairline-sweep {
+  0% {
+    transform: translate3d(-110%, 0, 0);
+  }
+  100% {
+    transform: translate3d(260%, 0, 0);
+  }
+}
+
+@keyframes news-save-stagger-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.996);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes news-card-fresh-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -8px, 0) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes news-card-fresh-wash {
+  0% {
+    opacity: 0.75;
+    background-color: var(--status-target-bg);
+  }
+  100% {
+    opacity: 0;
+    background-color: transparent;
+  }
+}
+
+@keyframes news-card-ready-wash {
+  0% {
+    opacity: 0.85;
+    background-color: var(--status-known-bg);
+  }
+  100% {
+    opacity: 0;
+    background-color: transparent;
+  }
+}
+
+@keyframes news-dismiss-stagger-in {
+  from {
+    opacity: 0;
+    transform: translate3d(14px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.news-save-hairline,
+.news-dismiss-hairline {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  z-index: 25;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.news-save-hairline-bar,
+.news-dismiss-hairline-bar {
+  width: 45%;
+  height: 100%;
+  border-radius: 9999px;
+  animation: news-save-hairline-sweep 950ms ease-in-out infinite;
+  will-change: transform;
+}
+
+.news-save-hairline-bar {
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--status-known),
+    var(--status-known-border),
+    transparent
+  );
+}
+
+.news-dismiss-hairline-bar {
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--destructive),
+    var(--status-learning),
+    transparent
+  );
+}
+
+.news-reader-scroll-body {
   transition:
-    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 180ms ease-out;
+    opacity 200ms ease,
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+}
+
+[data-save-stage] .news-reader-scroll-body,
+[data-dismiss-stage] .news-reader-scroll-body {
+  pointer-events: none;
+}
+
+[data-save-stage="saving"] .news-reader-scroll-body {
+  opacity: 0.72;
+}
+
+[data-save-stage="exiting"] .news-reader-scroll-body {
+  opacity: 0;
+  transform: translate3d(0, -8px, 0);
+  transition:
+    opacity 160ms ease-out,
+    transform 170ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-dismiss-stage="dismissing"] .news-reader-scroll-body {
+  opacity: 0.65;
+  transform: translate3d(-12px, 0, 0);
+}
+
+[data-dismiss-stage="exiting"] .news-reader-scroll-body {
+  opacity: 0;
+  transform: translate3d(-16px, 0, 0);
+  transition:
+    opacity 160ms ease-out,
+    transform 170ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-save-enter="true"] .news-reader-content-stack > *,
+[data-save-enter="true"] .news-article-body-blocks > * {
+  opacity: 0;
+  transform: translate3d(0, 6px, 0) scale(0.996);
+  animation: news-save-stagger-in 300ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+[data-dismiss-enter="true"] .news-reader-content-stack > *,
+[data-dismiss-enter="true"] .news-article-body-blocks > * {
+  opacity: 0;
+  transform: translate3d(12px, 0, 0);
+  animation: news-dismiss-stagger-in 260ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+:is([data-save-enter="true"], [data-dismiss-enter="true"]) .news-reader-content-stack > :nth-child(4) {
+  opacity: 1;
+  transform: none;
+  animation: none;
+}
+
+:is([data-save-enter="true"], [data-dismiss-enter="true"]) .news-reader-content-stack > :nth-child(2) {
+  animation-delay: 24ms;
+}
+
+:is([data-save-enter="true"], [data-dismiss-enter="true"]) .news-reader-content-stack > :nth-child(3) {
+  animation-delay: 48ms;
+}
+
+:is([data-save-enter="true"], [data-dismiss-enter="true"]) .news-article-body-blocks > :nth-child(1) {
+  animation-delay: 72ms;
+}
+
+:is([data-save-enter="true"], [data-dismiss-enter="true"]) .news-article-body-blocks > :nth-child(2) {
+  animation-delay: 98ms;
+}
+
+:is([data-save-enter="true"], [data-dismiss-enter="true"]) .news-article-body-blocks > :nth-child(3) {
+  animation-delay: 124ms;
+}
+
+:is([data-save-enter="true"], [data-dismiss-enter="true"]) .news-article-body-blocks > :nth-child(n + 4) {
+  animation-delay: 145ms;
+}
+
+:is([data-save-enter="true"], [data-dismiss-enter="true"]) .news-reader-content-stack > :nth-child(5) {
+  animation-delay: 155ms;
+}
+
+[data-news-fresh="true"] {
+  animation: news-card-fresh-enter 300ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
   will-change: transform, opacity;
 }
 
-[data-tinder-processing="true"] .tinder-deck-preview {
-  transform: translate3d(0, 0, 0) scale(0.985);
-  opacity: 0.72;
+[data-news-fresh="true"] .news-card-arrival-wash {
+  animation: news-card-fresh-wash 750ms ease-out forwards;
+}
+
+[data-news-ready="true"] .news-card-arrival-wash {
+  animation: news-card-ready-wash 800ms ease-out forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -914,13 +1101,22 @@ input[type="search"]::-webkit-search-cancel-button {
     animation-duration: 280ms;
   }
   .animate-save-icon-pop,
+  .news-save-hairline-bar,
+  .news-dismiss-hairline-bar,
+  [data-save-enter="true"] .news-reader-content-stack > *,
+  [data-save-enter="true"] .news-article-body-blocks > *,
+  [data-dismiss-enter="true"] .news-reader-content-stack > *,
+  [data-dismiss-enter="true"] .news-article-body-blocks > *,
+  [data-news-fresh="true"],
+  [data-news-fresh="true"] .news-card-arrival-wash,
+  [data-news-ready="true"] .news-card-arrival-wash,
   [data-tinder-ready="true"] .tinder-fluid-group,
   [data-tinder-ready="true"] .tinder-fluid-arrow,
   [data-tinder-ready="true"] .tinder-dismiss-ring,
   [data-tinder-ready="true"] .tinder-spark {
     animation-duration: 1ms;
   }
-  .tinder-deck-preview,
+  .news-reader-scroll-body,
   .tinder-card-veil,
   .tinder-edge-glow,
   .tinder-dismiss-aura,

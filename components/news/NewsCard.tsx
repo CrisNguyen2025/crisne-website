@@ -21,6 +21,8 @@ import { isNewsItemDone } from "./NewsDecisionBar";
 interface NewsCardProps {
   item: NewsItemDto;
   isSelected?: boolean;
+  isFresh?: boolean;
+  justReady?: boolean;
   onSelect: (item: NewsItemDto) => void;
 }
 
@@ -140,6 +142,8 @@ function resolveCardStatusMeta(item: NewsItemDto): CardStatusMeta {
 export const NewsCard = React.memo(function NewsCard({
   item,
   isSelected = false,
+  isFresh = false,
+  justReady = false,
   onSelect,
 }: NewsCardProps) {
   const isPending = isPendingIngest(item);
@@ -168,8 +172,13 @@ export const NewsCard = React.memo(function NewsCard({
   return (
     <article
       data-news-card-id={item.id}
+      data-news-fresh={isFresh ? "true" : undefined}
+      data-news-ready={justReady ? "true" : undefined}
       className={`group relative cursor-pointer overflow-hidden border-b border-border/80 px-4 py-3.5 [contain:layout_style] transition-colors duration-150 ease-out sm:px-5 sm:py-4 ${surfaceClass}`}
     >
+      {(isFresh || justReady) && (
+        <span aria-hidden="true" className="news-card-arrival-wash pointer-events-none absolute inset-0" />
+      )}
       <div
         className={`flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground ${
           (!isUnread && !isPending) || isDone ? "opacity-85" : ""
