@@ -110,6 +110,27 @@ describe("Private App Middleware Auth Guard", () => {
     expect(res.status).not.toBe(401);
   });
 
+  it("forwards /api/news/cron with case-insensitive Bearer header or vercel-cron user-agent to route handler", async () => {
+    const bearerRes = (await middleware(
+      createRequest("/api/news/cron", {
+        headers: { authorization: "bearer some-token" },
+      }),
+      {} as never
+    )) as Response;
+    expect(bearerRes.status).not.toBe(401);
+
+    const uaRes = (await middleware(
+      createRequest("/api/news/cron", {
+        headers: { "user-agent": "vercel-cron/1.0" },
+      }),
+      {} as never
+    )) as Response;
+    expect(uaRes.status).not.toBe(401);
+
+    const anonRes = (await middleware(createRequest("/api/news/cron"), {} as never)) as Response;
+    expect(anonRes.status).toBe(401);
+  });
+
   it("allows access to pages when authenticated as owner", async () => {
     const req = createRequest("/roadmaps/ai", {
       auth: { user: { email: "owner@example.com" } },

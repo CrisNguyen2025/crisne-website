@@ -1,3 +1,4 @@
+import dns from "node:dns";
 import { type ProcessEntitiesOptions, XMLParser } from "fast-xml-parser";
 import { prisma } from "@/lib/prisma";
 import { enqueueNewsUrl } from "./ingest";
@@ -6,7 +7,12 @@ import {
   type CronSyncSourceResult,
   type CronSyncSummary,
 } from "./schemas";
-import { type HostLookupFn, UrlGuardError, assertPublicHostname } from "./url-guard";
+import {
+  type HostLookupFn,
+  type LookupAddress,
+  UrlGuardError,
+  assertPublicHostname,
+} from "./url-guard";
 import { notifyNewsWorker } from "./worker-trigger";
 import { recordNewsSourceScans } from "./source-scans";
 
@@ -719,7 +725,7 @@ async function syncSingleNewsSource(
           "[BOT_BLOCKED] Nguồn trả về trang HTML thay vì RSS/Atom/JSON Feed (có thể bị chặn bot hoặc đổi URL).";
         await prisma.newsSource.update({
           where: { id: source.id },
-          data: { lastFetchedAt: new Date(), lastError: sourceError },
+          data: { lastError: sourceError },
         });
       } else {
         const parsedEntries = isJson
@@ -746,7 +752,7 @@ async function syncSingleNewsSource(
     sourceError = classifyFeedError(error).message;
     await prisma.newsSource.update({
       where: { id: source.id },
-      data: { lastFetchedAt: new Date(), lastError: sourceError },
+      data: { lastError: sourceError },
     });
   }
 
@@ -759,6 +765,20 @@ async function syncSingleNewsSource(
     ...(skippedReasons.length > 0 ? { skippedReasons } : {}),
     ...(notModified ? { notModified: true } : {}),
     error: sourceError,
+  };
+}
+
+function createMemoizedLookupFn(baseLookup?: HostLookupFn): HostLookupFn {
+  const cache = new Map<string, Promise<LookupAddress[]>>();
+  const resolveHost: HostLookupFn =
+    baseLookup ?? ((hostname) => dns.promises.lookup(hostname, { all: true }));
+  return (hostname: string) => {
+    const key = hostname.trim().toLowerCase();
+    const cached = cache.get(key);
+    if (cached) return cached;
+    const pending = resolveHost(hostname);
+    cache.set(key, pending);
+    return pending;
   };
 }
 
@@ -798,7 +818,7 @@ export async function syncNewsSourcesCron(
   const syncOpts: SyncSourceOptions = {
     preloadedSourceDomains: allEnabledSources.map((s) => s.domain),
     maxItems,
-    lookupFn: options.lookupFn,
+    lookupFn: createMemoizedLookupFn(options.lookupFn),
     fetchFn: options.fetchFn,
   };
 

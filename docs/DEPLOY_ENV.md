@@ -46,7 +46,7 @@
 | `NEWS_WORKER_URL` | 🟡 🔗 | URL service `news-ingest-worker`. Thiếu = không gọi wake, worker tự poll |
 | `NEWS_WORKER_INTERNAL_KEY` | 🟡 🔗 | Phải khớp `INTERNAL_API_KEY` của `news-ingest-worker` |
 | `NEWS_ALLOWED_DOMAINS` | 🟡 | Domain whitelist bổ sung (phân tách dấu phẩy) ngoài danh sách mặc định |
-| `CRON_SECRET` | 🟡 | Secret cho lịch cron gọi `GET` hoặc `POST /api/news/cron` (`Authorization: Bearer` hoặc `x-cron-secret`) |
+| `CRON_SECRET` | 🔴 | Bắt buộc trên Vercel Production (`openssl rand -hex 32`, không bọc dấu nháy). Thiếu → Vercel Cron không gửi `Authorization: Bearer` và bị `401` |
 | `NEWS_CRON_MAX_ITEMS_PER_SOURCE` | 🟡 | Số bài tối đa lấy mỗi nguồn khi cron không truyền `maxItemsPerSource` (`1..30`, mặc định `10`) |
 
 ### AI — Cris AI (`/api/chat`)
@@ -202,4 +202,4 @@ Cấu hình service tách riêng: Language **Docker** · Root Directory `news-in
 | `MIN_DESCRIPTION_CHARS` | 🟡 | Độ dài tối thiểu phần mô tả video trước khi bỏ qua chuyển sang transcript (mặc định `300`) |
 | `MIN_TRANSCRIPT_WORDS` | 🟡 | Số từ tối thiểu của transcript (mặc định `40`) |
 
-> Lưu ý nguồn Cron RSS: `vercel.json` đã cấu hình sẵn Vercel Cron chạy `GET /api/news/cron` hằng ngày lúc `04:00 UTC` (11:00 VN, khớp `lib/news/cron-schedule.ts`). Nếu cần quét dày hơn, có thể bổ sung GitHub Actions hoặc cron ngoài gọi `POST /api/news/cron` kèm `Authorization: Bearer <CRON_SECRET>`. Nhớ chạy `yarn db:news-source-cache --apply` lên Turso nếu nâng cấp từ bảng `NewsSource` cũ.
+> Lưu ý nguồn Cron RSS: `vercel.json` cấu hình Vercel Cron chạy `GET /api/news/cron` hằng ngày lúc `00:00 UTC` (`07:00 VN`, khớp `lib/news/cron-schedule.ts`). Bắt buộc set `CRON_SECRET` trên Vercel Production rồi **Redeploy**. Nếu domain bật proxy qua Cloudflare (Orange Cloud), thêm WAF Custom Rule **Skip** (Bot Fight Mode / Managed Rules) cho `(http.request.uri.path eq "/api/news/cron" and http.user_agent eq "vercel-cron/1.0")`. Nếu cần quét dày hơn, có thể bổ sung GitHub Actions hoặc cron ngoài gọi `POST /api/news/cron` kèm `Authorization: Bearer <CRON_SECRET>`.

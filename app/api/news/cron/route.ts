@@ -9,17 +9,33 @@ import { CronSyncRequestSchema } from "@/lib/news/schemas";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-function hasValidCronSecret(req: Request): boolean {
-  const expected = process.env.CRON_SECRET?.trim();
-  if (!expected) return false;
+function normalizeSecret(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (
+    trimmed.length >= 2 &&
+    ((trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+      (trimmed.startsWith("'") && trimmed.endsWith("'")))
+  ) {
+    const unquoted = trimmed.slice(1, -1).trim();
+    return unquoted || null;
+  }
+  return trimmed;
+}
 
-  const authHeader = req.headers.get("authorization");
-  const bearerToken = authHeader?.startsWith("Bearer ")
-    ? authHeader.slice("Bearer ".length).trim()
-    : null;
-  const headerToken = req.headers.get("x-cron-secret")?.trim() ?? null;
-  const provided = bearerToken || headerToken;
-  if (!provided) return false;
+function extractProvidedCronSecret(req: Request): string | null {
+  const authHeader = req.headers.get("authorization")?.trim() ?? "";
+  if (authHeader.length > 7 && authHeader.slice(0, 7).toLowerCase() === "bearer ") {
+    return normalizeSecret(authHeader.slice(7));
+  }
+  return normalizeSecret(req.headers.get("x-cron-secret"));
+}
+
+function hasValidCronSecret(req: Request): boolean {
+  const expected = normalizeSecret(process.env.CRON_SECRET);
+  const provided = extractProvidedCronSecret(req);
+  if (!expected || !provided) return false;
 
   const expectedBuf = Buffer.from(expected);
   const providedBuf = Buffer.from(provided);
@@ -29,15 +45,30 @@ function hasValidCronSecret(req: Request): boolean {
   );
 }
 
+function logCronAuthFailure(hasExpectedSecret: boolean, hasProvidedSecret: boolean, isVercelCronUa: boolean): void {
+  if (!hasExpectedSecret) {
+    console.error("[API /api/news/cron] CRON_SECRET is not configured on server");
+    return;
+  }
+  if (hasProvidedSecret) {
+    console.error("[API /api/news/cron] Invalid cron secret provided");
+    return;
+  }
+  if (isVercelCronUa) {
+    console.error("[API /api/news/cron] Request from vercel-cron missing Authorization header");
+  }
+}
+
 async function authorizeCronRequest(req: NextRequest): Promise<Response | null> {
   if (hasValidCronSecret(req)) {
     return null;
   }
 
-  const hasCronAttempt =
-    Boolean(req.headers.get("x-cron-secret")) ||
-    Boolean(req.headers.get("authorization")?.startsWith("Bearer "));
+  const hasProvidedSecret = Boolean(extractProvidedCronSecret(req));
+  const isVercelCronUa = Boolean(req.headers.get("user-agent")?.startsWith("vercel-cron/"));
+  const hasCronAttempt = hasProvidedSecret || isVercelCronUa;
   if (hasCronAttempt) {
+    logCronAuthFailure(Boolean(normalizeSecret(process.env.CRON_SECRET)), hasProvidedSecret, isVercelCronUa);
     const rateLimit = checkRateLimit(req, {
       key: "news-cron-auth-fail",
       limit: 10,

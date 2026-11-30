@@ -543,7 +543,9 @@ export async function resolveAndValidateUrl(
       `Domain đích "${finalUrl.hostname}" không nằm trong whitelist.`
     );
   }
-  await assertPublicHostname(finalUrl.hostname, lookupFn);
+  if (finalUrl.hostname !== parsed.hostname) {
+    await assertPublicHostname(finalUrl.hostname, lookupFn);
+  }
 
   const normalized = normalizeCanonicalUrl(finalUrl.toString());
   return {

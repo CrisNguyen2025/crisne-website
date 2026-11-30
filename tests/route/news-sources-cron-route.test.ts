@@ -564,4 +564,51 @@ describe("news sources CRUD & cron RSS sync routes", () => {
     expect(prov.newsItemId).toBeNull();
     expect(await prisma.newsDismissedTombstone.count()).toBe(1);
   });
+
+  it("preserves lastFetchedAt when a source fails so multi-day sources retry on the next cron run, and accepts quoted/lowercase bearer CRON_SECRET", async () => {
+    vi.stubEnv("CRON_SECRET", '"super-cron-secret"');
+    writeAccess.requireWriteAccess.mockResolvedValue(
+      new Response("Unauthorized", { status: 401 })
+    );
+
+    const createRes = await sourcesPost(
+      jsonRequest("http://localhost/api/news/sources", "POST", {
+        name: "Weekly Flaky Feed",
+        feedUrl: "https://broken-feed.blog/rss.xml",
+        fetchIntervalDays: 7,
+      })
+    );
+    writeAccess.requireWriteAccess.mockResolvedValue(null);
+    const createdRes = createRes.status === 201 ? createRes : await sourcesPost(
+      jsonRequest("http://localhost/api/news/sources", "POST", {
+        name: "Weekly Flaky Feed",
+        feedUrl: "https://broken-feed.blog/rss.xml",
+        fetchIntervalDays: 7,
+      })
+    );
+    const flakySource = (await createdRes.json()).source;
+    writeAccess.requireWriteAccess.mockResolvedValue(
+      new Response("Unauthorized", { status: 401 })
+    );
+
+    const cronRes1 = await cronGet(
+      jsonRequest("http://localhost/api/news/cron", "GET", undefined, {
+        authorization: "bearer super-cron-secret",
+      })
+    );
+    expect(cronRes1.status).toBe(200);
+    const afterFail = await prisma.newsSource.findUniqueOrThrow({
+      where: { id: flakySource.id },
+    });
+    expect(afterFail.lastFetchedAt).toBeNull();
+    expect(afterFail.lastError).toContain("HTTP 500");
+
+    const cronRes2 = await cronGet(
+      jsonRequest("http://localhost/api/news/cron", "GET", undefined, {
+        authorization: "Bearer 'super-cron-secret'",
+      })
+    );
+    expect(cronRes2.status).toBe(200);
+    expect((await cronRes2.json()).sourcesProcessed).toBe(1);
+  });
 });

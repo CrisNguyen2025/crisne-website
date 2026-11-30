@@ -7,6 +7,20 @@ function isDevOwnerBypass(): boolean {
   return process.env.NODE_ENV === "development" && process.env.DEV_OWNER_BYPASS === "true";
 }
 
+function hasBearerToken(authHeader: string | null): boolean {
+  if (!authHeader) return false;
+  const trimmed = authHeader.trim();
+  if (trimmed.length <= 7) return false;
+  return trimmed.slice(0, 7).toLowerCase() === "bearer " && trimmed.slice(7).trim().length > 0;
+}
+
+function hasCronAuthHeaderOrAgent(req: Request): boolean {
+  if (req.headers.get("x-cron-secret")) return true;
+  if (hasBearerToken(req.headers.get("authorization"))) return true;
+  const userAgent = req.headers.get("user-agent") ?? "";
+  return userAgent.startsWith("vercel-cron/");
+}
+
 export default auth((req) => {
   const { pathname } = req.nextUrl;
   const isAuthed = isDevOwnerBypass() || (!!req.auth?.user?.email && isOwnerEmail(req.auth.user.email));
@@ -29,9 +43,7 @@ export default auth((req) => {
 
   if (
     (isApiRoute && hasValidAdminKey(req)) ||
-    (isCronRoute &&
-      (req.headers.get("x-cron-secret") ||
-        req.headers.get("authorization")?.startsWith("Bearer ")))
+    (isCronRoute && hasCronAuthHeaderOrAgent(req))
   ) {
     return NextResponse.next();
   }
