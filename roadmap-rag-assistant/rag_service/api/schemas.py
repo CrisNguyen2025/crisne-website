@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Optional
+from typing import Annotated, Literal, Optional
 
 from pydantic import field_validator, BaseModel, Field
 
@@ -161,18 +161,35 @@ class MatchedLessonItem(BaseModel):
     version_update_hint: bool = False
 
 
+MatchRecommendedAction = Literal[
+    "append_update",
+    "append_existing",
+    "create_in_section",
+    "create_in_topic",
+    "new_section",
+    "new_topic",
+    "archive_reference",
+]
+
+
 class MatchLessonsResponse(BaseModel):
     suggested_topic_slug: Optional[str] = None
     suggested_topic_title: Optional[str] = None
     suggested_section: Optional[str] = None
     matches: list[MatchedLessonItem] = Field(default_factory=list)
+    confidence: float = 0.0
+    recommended_action: MatchRecommendedAction = "archive_reference"
+    match_reason: str = ""
+    suggested_lesson_title: Optional[str] = None
 
 
 class SuggestNewsGroupItemInput(BaseModel):
     news_item_id: str = Field(min_length=1, max_length=128)
     title: str = Field(min_length=1, max_length=300)
     tldr: str = Field(default="", max_length=1000)
+    takeaways: list[Annotated[str, Field(max_length=400)]] = Field(default_factory=list, max_length=10)
     tags: list[Annotated[str, Field(max_length=64)]] = Field(default_factory=list, max_length=15)
+    candidate_topic_slug: Optional[str] = Field(default=None, max_length=128)
 
 
 class SuggestNewsGroupsRequest(BaseModel):
@@ -190,4 +207,26 @@ class SuggestedNewGroup(BaseModel):
 
 class SuggestNewsGroupsResponse(BaseModel):
     groups_by_item_id: dict[str, SuggestedNewGroup] = Field(default_factory=dict)
+
+
+class MatchLessonsBatchItemInput(BaseModel):
+    news_item_id: str = Field(min_length=1, max_length=128)
+    title: str = Field(min_length=1, max_length=300)
+    tldr: str = Field(default="", max_length=1000)
+    takeaways: list[Annotated[str, Field(max_length=400)]] = Field(default_factory=list, max_length=15)
+    tags: list[Annotated[str, Field(max_length=64)]] = Field(default_factory=list, max_length=15)
+
+
+class MatchLessonsBatchRequest(BaseModel):
+    items: list[MatchLessonsBatchItemInput] = Field(min_length=1, max_length=50)
+    limit: int = Field(default=5, ge=1, le=10)
+
+
+class MatchLessonsBatchItemResult(MatchLessonsResponse):
+    suggested_new_group: Optional[SuggestedNewGroup] = None
+
+
+class MatchLessonsBatchResponse(BaseModel):
+    results: dict[str, MatchLessonsBatchItemResult] = Field(default_factory=dict)
+    failed_ids: list[str] = Field(default_factory=list)
 

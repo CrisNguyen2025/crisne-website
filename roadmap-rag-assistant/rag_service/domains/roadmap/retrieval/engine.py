@@ -516,6 +516,33 @@ class HybridRagEngine:
         """Slugs of every roadmap in the current index (valid topic targets: `/<topic>`, `/topic/<topic>`)."""
         return {d.topic_slug for d in self._vector_store._docs_map.values() if d.topic_slug}
 
+    def meta_documents(self) -> List[KnowledgeDocument]:
+        """Topic and Lesson documents currently indexed (excludes chunks)."""
+        return [d for d in self._vector_store._docs_map.values() if _is_index_meta(d)]
+
+    async def document_similarities(self, query: str) -> Optional[dict[str, float]]:
+        """Cosine similarity of `query` against every embedded document (None when embeddings are unavailable)."""
+        await self.ensure_fresh()
+        return self._vector_store._similarities(query)
+
+    def topic_centroids(self) -> dict[str, List[float]]:
+        """Mean embedding vector per Topic slug across its indexed Topic and Lesson documents."""
+        from rag_service.domains.roadmap.retrieval.scope_centroid import _mean
+
+        docs = self._vector_store._docs_map
+        if getattr(self, "_topic_centroids_of", None) is not docs:
+            vectors = self._vector_store._vectors
+            by_topic: dict[str, List[List[float]]] = {}
+            for doc_id, doc in docs.items():
+                if not _is_index_meta(doc) or not doc.topic_slug:
+                    continue
+                vec = vectors.get(doc_id)
+                if vec is not None:
+                    by_topic.setdefault(doc.topic_slug, []).append(vec)
+            self._topic_centroids = {slug: _mean(vecs) for slug, vecs in by_topic.items() if vecs}
+            self._topic_centroids_of = docs
+        return self._topic_centroids
+
     def format_knowledge_context(self, matches: List[Tuple[KnowledgeDocument, float]]) -> str:
         """Format retrieved live knowledge into structured markdown context for the LLM."""
         if not matches:

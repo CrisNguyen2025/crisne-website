@@ -533,4 +533,115 @@ describe("ProcessNewsSheet (Flow 2+) & NewsCompactCard", () => {
       })
     );
   });
+
+  it("auto-unchecks overlapping statements across items, prefills append_to_lesson on version update, and offers reference-only archive pill", async () => {
+    const itemA = makeSavedItem({
+      id: "sv-upd",
+      title: "[Hot] Next.js Caching v16.2",
+      takeaways: [
+        "**use cache** replaces unstable_cache in Next.js 16.2.",
+        "Subscribe to our newsletter!",
+      ],
+    });
+    const itemB = makeSavedItem({
+      id: "sv-dup",
+      title: "Next.js 16.2 Cache Deep Dive",
+      takeaways: [
+        "**use cache** replaces unstable_cache in Next.js 16.2 across dynamic Server Components.",
+        "Cache Life profiles control stale-while-revalidate windows.",
+      ],
+    });
+    const itemRef = makeSavedItem({
+      id: "sv-ref",
+      title: "Random Lifestyle Post",
+      takeaways: ["Unrelated coffee notes."],
+    });
+
+    vi.spyOn(newsService, "matchNewsBatchLessons").mockResolvedValue({
+      results: {
+        "sv-upd": {
+          suggestedTopicSlug: "frontend",
+          suggestedTopicTitle: "Frontend",
+          suggestedSection: "Next.js",
+          recommendedAction: "append_update",
+          confidence: 0.92,
+          matches: [
+            {
+              lessonId: "l-next",
+              lessonSlug: "nextjs-caching",
+              title: "Next.js Caching",
+              topicSlug: "frontend",
+              topicTitle: "Frontend",
+              section: "Next.js",
+              score: 0.92,
+              duplicateWarning: false,
+              versionUpdateHint: true,
+            },
+          ],
+        },
+        "sv-dup": {
+          suggestedTopicSlug: "frontend",
+          suggestedTopicTitle: "Frontend",
+          suggestedSection: "Next.js",
+          confidence: 0.85,
+          matches: [],
+        },
+        "sv-ref": {
+          suggestedTopicSlug: null,
+          suggestedTopicTitle: null,
+          suggestedSection: null,
+          recommendedAction: "archive_reference",
+          matches: [],
+        },
+      },
+      failedIds: [],
+    });
+    vi.spyOn(roadmapService, "fetchAllRoadmaps").mockResolvedValue({
+      roadmaps: [{ id: "t-fe", slug: "frontend", title: "Frontend", order: 0, isLocked: false, _count: { items: 1 } }],
+    });
+    vi.spyOn(roadmapService, "fetchRoadmapBySlug").mockResolvedValue({
+      roadmap: { id: "t-fe", slug: "frontend", title: "Frontend", order: 0, isLocked: false },
+      items: [
+        {
+          id: "l-next",
+          slug: "nextjs-caching",
+          title: "Next.js Caching",
+          section: "Next.js",
+          order: 0,
+          description: "",
+          createdAt: "2026-11-25T08:00:00.000Z",
+          updatedAt: "2026-11-25T08:00:00.000Z",
+        },
+      ],
+      sections: ["Next.js"],
+    });
+
+    render(
+      <ProcessNewsSheet
+        open={true}
+        items={[itemA, itemB, itemRef]}
+        onClose={vi.fn()}
+        onDeleteItem={async () => {}}
+        onCompleted={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Abot gợi ý nhóm" }));
+    const refPill = await screen.findByRole("button", { name: "+ Tham khảo / Ngoài K-Hub (1)" });
+    expect(refPill).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "+ Frontend (2)" }));
+    fireEvent.click(screen.getByRole("button", { name: /Vào Lesson \(2\)/ }));
+    await waitFor(() => expect(screen.getByText("Bước 2/2")).toBeTruthy());
+
+    expect(screen.getByText(/Đã tự bỏ chọn 2 ý trùng \/ ít giá trị/)).toBeTruthy();
+    expect(screen.getByText(/Trùng ý · Next\.js 16\.2 Cache Deep Dive/)).toBeTruthy();
+    expect(screen.getByText(/Nhiễu \/ ít giá trị/)).toBeTruthy();
+    expect(
+      (screen.getByRole("radio", { name: "Nối Lesson cũ" }) as HTMLInputElement).getAttribute("aria-checked")
+    ).toBe("true");
+    await waitFor(() =>
+      expect((screen.getByLabelText(/Lesson đích/) as HTMLSelectElement).value).toBe("l-next")
+    );
+  });
 });

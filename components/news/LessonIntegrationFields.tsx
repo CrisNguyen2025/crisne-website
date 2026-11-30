@@ -2,8 +2,12 @@
 
 import React, { useEffect, useRef } from "react";
 import { RotateCcw } from "lucide-react";
-import { splitEmphasis } from "@/lib/news/emphasis";
 import type { LessonStatus } from "@/lib/roadmap/status";
+import {
+  buildRawDrafts,
+  stripEmphasisMarkers,
+  type StatementDraft,
+} from "@/lib/provenance/statement-dedupe";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 
@@ -24,33 +28,17 @@ export const LESSON_STATUS_ACTIVE_PILL_CLASS: Record<LessonStatus, string> = {
     "border-[var(--status-known-border)] bg-[var(--status-known-bg)] text-[var(--status-known)] font-medium hover:bg-[var(--status-known-bg)] hover:text-[var(--status-known)]",
 };
 
-export interface StatementDraft {
-  /** The takeaway as the AI wrote it, without `**` markers: kept as the provenance excerpt */
-  original: string;
-  text: string;
-  isSelected: boolean;
-}
+export type { StatementDraft };
 
 export function plainTakeaway(text: string): string {
-  return splitEmphasis(text)
-    .map((segment) => segment.text)
-    .join("")
-    .trim();
+  return stripEmphasisMarkers(text);
 }
 
 export function toStatementDrafts(
   takeaways: string[],
   fallbackTldr?: string | null
 ): StatementDraft[] {
-  const fromTakeaways = takeaways
-    .map(plainTakeaway)
-    .filter(Boolean)
-    .slice(0, MAX_STATEMENTS_PER_SOURCE);
-  if (fromTakeaways.length > 0) {
-    return fromTakeaways.map((text) => ({ original: text, text, isSelected: true }));
-  }
-  const cleanTldr = fallbackTldr ? plainTakeaway(fallbackTldr) : "";
-  return cleanTldr ? [{ original: cleanTldr, text: cleanTldr, isSelected: true }] : [];
+  return buildRawDrafts(takeaways, fallbackTldr, MAX_STATEMENTS_PER_SOURCE);
 }
 
 function syncTextareaHeight(el: HTMLTextAreaElement | null) {
@@ -126,15 +114,28 @@ export function StatementDraftCard({
             className="block field-sizing-content min-h-11 w-full resize-none overflow-hidden border-0 bg-transparent p-0 text-base leading-relaxed text-foreground placeholder:text-muted-foreground focus:outline-none sm:text-sm"
           />
 
-          {(isEdited || isEmpty) && (
+          {(isEdited || isEmpty || (!draft.isSelected && (draft.duplicateOfTitle || draft.isLowSignal))) && (
             <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-xs">
-              {isEmpty ? (
-                <span className="font-medium text-destructive">Ý đang trống sẽ không được lưu</span>
-              ) : (
-                <span className="rounded-md bg-[var(--editorial-accent-soft)] px-1.5 py-0.5 font-medium text-[var(--editorial-accent)]">
-                  Đã chỉnh sửa
-                </span>
-              )}
+              <div className="flex flex-wrap items-center gap-1.5">
+                {isEmpty && (
+                  <span className="font-medium text-destructive">Ý đang trống sẽ không được lưu</span>
+                )}
+                {!isEmpty && isEdited && (
+                  <span className="rounded-md bg-[var(--editorial-accent-soft)] px-1.5 py-0.5 font-medium text-[var(--editorial-accent)]">
+                    Đã chỉnh sửa
+                  </span>
+                )}
+                {!draft.isSelected && draft.duplicateOfTitle && (
+                  <span className="rounded-md bg-muted px-1.5 py-0.5 text-muted-foreground">
+                    Trùng ý · {draft.duplicateOfTitle}
+                  </span>
+                )}
+                {!draft.isSelected && !draft.duplicateOfTitle && draft.isLowSignal && (
+                  <span className="rounded-md bg-muted px-1.5 py-0.5 text-muted-foreground">
+                    Nhiễu / ít giá trị · tự bỏ chọn
+                  </span>
+                )}
+              </div>
               {isEdited && (
                 <Button
                   type="button"

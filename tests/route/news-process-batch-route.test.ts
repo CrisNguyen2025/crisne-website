@@ -261,7 +261,10 @@ describe("batch news processing routes (/process-batch, /archive, /match-batch)"
     vi.stubEnv("RAG_SERVICE_URL", "http://rag.internal:8000");
     vi.stubEnv("RAG_INTERNAL_KEY", "secret-key");
 
-    const fetchMock = vi.fn(async (_url: string | URL, init?: RequestInit) => {
+    const fetchMock = vi.fn(async (url: string | URL, init?: RequestInit) => {
+      if (String(url).endsWith("/internal/match-lessons-batch")) {
+        return new Response("Not Found", { status: 404 });
+      }
       const payload = JSON.parse(String(init?.body ?? "{}")) as { title?: string };
       if (payload.title === itemA.title) {
         return new Response(
@@ -315,6 +318,9 @@ describe("batch news processing routes (/process-batch, /archive, /match-batch)"
     vi.stubEnv("RAG_INTERNAL_KEY", "secret-key");
 
     const fetchMock = vi.fn(async (url: string | URL) => {
+      if (String(url).endsWith("/internal/match-lessons-batch")) {
+        return new Response("Not Found", { status: 404 });
+      }
       if (String(url).endsWith("/internal/suggest-news-groups")) {
         return new Response(
           JSON.stringify({
@@ -384,5 +390,57 @@ describe("batch news processing routes (/process-batch, /archive, /match-batch)"
     const createdTopic = await prisma.roadmap.findUnique({ where: { slug: "ai-evals" } });
     expect(createdTopic?.title).toBe("AI Evals");
     expect(ragReindex.notifyRoadmapChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it("prefers Abot /internal/match-lessons-batch in a single request when supported", async () => {
+    const { itemA, itemB } = await seedTwoSavedItems();
+    vi.stubEnv("RAG_SERVICE_URL", "http://rag.internal:8000");
+    vi.stubEnv("RAG_INTERNAL_KEY", "secret-key");
+
+    const fetchMock = vi.fn(async (url: string | URL) => {
+      if (String(url).endsWith("/internal/match-lessons-batch")) {
+        return new Response(
+          JSON.stringify({
+            results: {
+              [itemA.id]: {
+                suggested_topic_slug: "rag",
+                suggested_topic_title: "RAG",
+                suggested_section: "Retrieval",
+                confidence: 0.91,
+                recommended_action: "create_in_section",
+                match_reason: "Khớp mục Retrieval.",
+                suggested_lesson_title: "Contextual Retrieval",
+                matches: [],
+              },
+              [itemB.id]: {
+                suggested_topic_slug: null,
+                suggested_topic_title: null,
+                suggested_section: null,
+                confidence: 0.0,
+                recommended_action: "archive_reference",
+                match_reason: "Chưa khớp K-Hub.",
+                matches: [],
+              },
+            },
+            failed_ids: [],
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response("Unexpected legacy call", { status: 500 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const res = await matchBatchPost(
+      jsonReq("http://localhost/api/news/match-batch", {
+        newsItemIds: [itemA.id, itemB.id],
+      })
+    );
+    expect(res.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const data = await res.json();
+    expect(data.results[itemA.id].recommendedAction).toBe("create_in_section");
+    expect(data.results[itemA.id].confidence).toBe(0.91);
+    expect(data.results[itemB.id].recommendedAction).toBe("archive_reference");
   });
 });

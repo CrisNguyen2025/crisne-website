@@ -1,7 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireWriteAccess } from "@/lib/auth/write-access";
 import { prisma } from "@/lib/prisma";
-import { fetchMatchLessonsFromAbot, suggestNewGroupsFromAbot } from "@/lib/provenance/match-lessons";
+import {
+  AbotBatchEndpointUnsupportedError,
+  fetchMatchLessonsBatchFromAbot,
+  fetchMatchLessonsFromAbot,
+  suggestNewGroupsFromAbot,
+} from "@/lib/provenance/match-lessons";
 import type { MatchLessonsResponseDto } from "@/lib/provenance/relations";
 import { MatchBatchRequestSchema } from "@/lib/provenance/schemas";
 
@@ -111,7 +116,28 @@ export async function POST(req: NextRequest) {
     }
 
     const config = { baseUrl, internalKey };
-    const { results, failedIds } = await runChunkedLessonMatches(rows, config);
+    let results: Record<string, MatchLessonsResponseDto> = {};
+    let failedIds: string[] = [];
+
+    try {
+      const batchOutcome = await fetchMatchLessonsBatchFromAbot(rows, config);
+      results = batchOutcome.results;
+      failedIds = batchOutcome.failedIds;
+    } catch (error) {
+      if (!(error instanceof AbotBatchEndpointUnsupportedError)) {
+        throw error;
+      }
+      const legacy = await runChunkedLessonMatches(rows, config);
+      results = legacy.results;
+      failedIds = legacy.failedIds;
+      if (Object.keys(results).length === 0 && failedIds.length > 0) {
+        return NextResponse.json(
+          { error: "Không thể đối chiếu Lesson từ Abot." },
+          { status: 502 }
+        );
+      }
+      await attachSuggestedNewGroups(rows, results, config);
+    }
 
     if (Object.keys(results).length === 0 && failedIds.length > 0) {
       return NextResponse.json(
@@ -119,8 +145,6 @@ export async function POST(req: NextRequest) {
         { status: 502 }
       );
     }
-
-    await attachSuggestedNewGroups(rows, results, config);
 
     return NextResponse.json(
       { results, failedIds },

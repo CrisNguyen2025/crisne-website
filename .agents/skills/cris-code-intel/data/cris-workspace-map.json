@@ -337,6 +337,7 @@
         "news-ingest-worker/news_worker/server.py",
         "news-ingest-worker/news_worker/processor.py",
         "news-ingest-worker/news_worker/extractors/pipeline.py",
+        "news-ingest-worker/news_worker/extractors/cleaner.py",
         "news-ingest-worker/news_worker/extractors/tiktok.py",
         "news-ingest-worker/news_worker/summarizer.py",
         "app/(news)/share/page.tsx",
@@ -346,7 +347,8 @@
         "app/api/news/[id]/integrate/route.ts",
         "lib/provenance/markers.ts",
         "lib/provenance/integrate.ts",
-        "lib/provenance/match-lessons.ts"
+        "lib/provenance/match-lessons.ts",
+        "lib/provenance/statement-dedupe.ts"
       ],
       "dataModels": [
         "NewsItem",
@@ -883,6 +885,17 @@
       "domainId": "roadmap-assistant-abot",
       "summary": "Endpoint nội bộ của Abot dùng Hybrid RAG tìm Lesson gần với NewsItem, chỉ Next.js server gọi",
       "handler": "roadmap-rag-assistant/rag_service/api/routes.py#match_lessons_internal",
+      "triggersFlow": "FLOW_ABOT_LINKING_AND_PROVENANCE"
+    },
+    {
+      "id": "EP_RAG_INTERNAL_MATCH_LESSONS_BATCH",
+      "type": "fastapi_route",
+      "path": "/internal/match-lessons-batch",
+      "method": "POST",
+      "authRequirement": "internal_key",
+      "domainId": "roadmap-assistant-abot",
+      "summary": "Endpoint nội bộ gom đối chiếu batch NewsItem với K-Hub (scoring chuẩn hoá, Out-of-Scope gate) và gom nhóm new_section/new_topic trong 1 lượt gọi",
+      "handler": "roadmap-rag-assistant/rag_service/api/routes.py#match_lessons_batch_internal",
       "triggersFlow": "FLOW_ABOT_LINKING_AND_PROVENANCE"
     },
     {
@@ -1842,7 +1855,7 @@
           "order": 1,
           "layer": "Presentation_UI",
           "component": "components/news/ProcessNewsSheet.tsx",
-          "action": "Bước 1 chọn bài Đã lưu (tuỳ chọn 'Abot gợi ý nhóm' gọi /api/news/match-batch hoặc xoá nhanh); Bước 2 chọn Tạo/Nối Lesson, sửa các ý Provenance (tối đa 30/batch), gắn relates giữa Lesson và sửa bản nén Compact 2-3 dòng",
+          "action": "Bước 1 chọn bài Đã lưu (tuỳ chọn 'Abot gợi ý nhóm' gọi /api/news/match-batch hoặc chọn nhanh '+ Tham khảo / Ngoài K-Hub' để Lưu trữ); Bước 2 tự khử trùng ý liên bài và lọc ý nhiễu qua statement-dedupe.ts, pre-fill Topic/Section/append_to_lesson, sửa các ý Provenance (tối đa 30/batch), gắn relates giữa Lesson và sửa bản nén Compact 2-3 dòng",
           "callsNext": "logic/news/newsService.ts#processNewsBatch",
           "dataPassed": "ProcessBatchRequest { mode, sources[], relatedLessonIds[] }"
         },
@@ -2181,16 +2194,16 @@
           "layer": "Routing_Gateway",
           "component": "app/api/news/[id]/match-lessons/route.ts",
           "functionOrMethod": "POST",
-          "action": "Kiểm quyền Owner, nạp NewsItem rồi gọi nội bộ POST /internal/match-lessons kèm x-internal-key",
-          "callsNext": "roadmap-rag-assistant/rag_service/api/routes.py#match_lessons_internal",
+          "action": "Kiểm quyền Owner, nạp NewsItem rồi gọi nội bộ POST /internal/match-lessons-batch (fallback /internal/match-lessons + /internal/suggest-news-groups nếu backend cũ) kèm x-internal-key",
+          "callsNext": "roadmap-rag-assistant/rag_service/api/routes.py#match_lessons_batch_internal",
           "dataPassed": "{ title, tldr, takeaways, tags }"
         },
         {
           "order": 3,
           "layer": "AI_Service",
           "component": "roadmap-rag-assistant/rag_service/domains/roadmap/linking_advisor.py",
-          "functionOrMethod": "advise_concept_promotion",
-          "action": "Dùng match_concept_to_lessons / match_news_to_lessons tìm Lesson gần nghĩa qua Hybrid RAG, phát hiện trùng tiêu đề và tín hiệu version mới, gợi ý append vs create (kèm relates)",
+          "functionOrMethod": "match_news_batch",
+          "action": "Lọc tín hiệu sạch sau bước pre-LLM cleaner (cleaner.py), chấm điểm đa tín hiệu chuẩn hoá + Out-of-Scope gate, consensus voting Topic/Section/append_update, gợi ý nhóm new_section/new_topic và bỏ qua tin reference_only",
           "callsNext": "app/api/news/[id]/integrate/route.ts#POST",
           "dataPassed": "MatchLessonsResponse"
         },

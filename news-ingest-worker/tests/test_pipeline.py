@@ -481,3 +481,48 @@ async def test_regular_tiktok_video_keeps_video_tiers(monkeypatch: pytest.Monkey
     assert result.method == "whisper"
     mocks["page"].assert_not_called()
     mocks["photo_vision"].assert_not_called()
+
+
+async def test_youtube_gear_and_sponsor_description_escalates_to_whisper(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    noisy_desc = "\n".join(
+        [
+            "00:00 Intro & Sponsor",
+            "02:10 Core architecture",
+            "05:30 Benchmarks",
+            "Sponsored by DevTool — use code DEV25 for 25% off",
+            "My keyboard: https://amzn.to/kb1",
+            "Subscribe to our newsletter: https://example.com/news",
+            "Join our Discord: https://discord.gg/dev",
+            "#llm #rag #coding #developer",
+        ]
+    )
+    transcript = " ".join(["Contextual retrieval prepends chunk summaries before embedding."] * 8)
+
+    monkeypatch.setattr(
+        youtube,
+        "fetch_youtube_oembed",
+        AsyncMock(return_value={"title": "RAG Architecture", "author": "AI Lab", "thumbnail_url": None}),
+    )
+    monkeypatch.setattr(youtube, "fetch_youtube_captions", AsyncMock(return_value=None))
+    monkeypatch.setattr(
+        media,
+        "fetch_video_metadata",
+        AsyncMock(
+            return_value={
+                "title": "RAG Architecture",
+                "author": "AI Lab",
+                "thumbnail_url": None,
+                "description": noisy_desc,
+                "duration": 180,
+                "published_at": None,
+            }
+        ),
+    )
+    monkeypatch.setattr(media, "transcribe_audio_with_whisper", AsyncMock(return_value=transcript))
+    monkeypatch.setattr(media, "extract_slides_with_vision", AsyncMock())
+
+    result = await extract_content(make_job(platform="youtube"), make_settings())
+    assert result.method == "whisper"
+    assert result.text == transcript

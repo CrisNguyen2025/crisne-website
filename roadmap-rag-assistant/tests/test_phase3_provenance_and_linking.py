@@ -315,3 +315,154 @@ async def test_advise_concept_promotion_append_vs_create_and_news_compat():
     assert create_advice["target_lesson"] is None
     assert create_advice["target_topic_slug"] == "llm-inference"
     assert [r["lesson_id"] for r in create_advice["related_lessons"]] == ["item-1", "item-2"]
+
+
+def test_duplicate_and_version_signal_avoid_false_positives() -> None:
+    from rag_service.domains.roadmap.linking_advisor import (
+        _has_version_update_signal,
+        _is_duplicate_candidate,
+    )
+
+    assert _is_duplicate_candidate("RAG Chunking Benchmark", "RAG") is False
+    assert _is_duplicate_candidate("RAG", "RAG") is True
+    assert _is_duplicate_candidate("Next.js App Router Caching v16.2", "Next.js App Router Caching") is True
+
+    assert (
+        _has_version_update_signal(
+            "Cursor 2.0 Agent Mode ships new composer UI",
+            "AI Agent Fundamentals",
+            news_title="Cursor 2.0 Agent Mode",
+        )
+        is False
+    )
+    assert (
+        _has_version_update_signal(
+            "Next.js App Router Caching v16.2 Release",
+            "Next.js App Router Caching",
+            news_title="Next.js App Router Caching v16.2 Release",
+        )
+        is True
+    )
+
+
+@pytest.mark.asyncio
+async def test_live_store_out_of_scope_gating_and_topic_consensus(monkeypatch) -> None:
+    from types import SimpleNamespace
+    from rag_service.domains.roadmap.retrieval.engine import HybridRagEngine
+    from rag_service.domains.roadmap.retrieval.ingestion import KnowledgeDocument
+
+    engine = HybridRagEngine()
+    topic_ai = KnowledgeDocument(
+        id="t-ai",
+        doc_type="topic",
+        title="AI Architecture",
+        topic_slug="ai-architecture",
+        topic_title="AI Architecture",
+        description="RAG and LLM systems",
+        searchable_text="AI Architecture RAG LLM",
+    )
+    lesson_rag = KnowledgeDocument(
+        id="l-rag",
+        doc_type="item",
+        title="Hybrid Search & Reranking",
+        topic_slug="ai-architecture",
+        topic_title="AI Architecture",
+        item_slug="hybrid-search-reranking",
+        section="Retrieval",
+        description="BM25 + dense vector RRF",
+        searchable_text="Hybrid Search Reranking BM25 dense vector RRF",
+    )
+    lesson_cooking = KnowledgeDocument(
+        id="l-other",
+        doc_type="item",
+        title="Next.js App Router",
+        topic_slug="frontend",
+        topic_title="Frontend",
+        item_slug="nextjs-app-router",
+        section="Next.js",
+        description="Server components",
+        searchable_text="Next.js App Router Server components",
+    )
+    engine._vector_store._docs_map = {
+        "t-ai": topic_ai,
+        "l-rag": lesson_rag,
+        "l-other": lesson_cooking,
+    }
+    engine._is_synced = True
+    engine._change_generation = 0
+    engine._indexed_generation = 0
+
+    monkeypatch.setattr(engine, "ensure_fresh", lambda: _async_return(None))
+    monkeypatch.setattr(
+        engine,
+        "document_similarities",
+        lambda q: _async_return({"t-ai": 0.62, "l-rag": 0.58, "l-other": 0.55}),
+    )
+    monkeypatch.setattr(engine, "query_vector", lambda q: _async_return([1.0, 0.0]))
+    monkeypatch.setattr(engine, "topic_centroids", lambda: {"ai-architecture": [0.0, 1.0]})
+    monkeypatch.setattr(
+        engine,
+        "search_live_knowledge",
+        lambda q, limit=8: _async_return([(lesson_rag, 0.02), (lesson_cooking, 0.01)]),
+    )
+
+    out_of_scope = await match_news_to_lessons(
+        title="Top 5 công thức nấu phở bò ngon tại nhà",
+        tldr="Hướng dẫn ninh xương và chọn gia vị nấu phở truyền thống.",
+        takeaways=["Nướng gừng và hành tây trước khi cho vào nồi nước dùng."],
+        tags=["tin-moi", "am-thuc"],
+        engine=engine,
+    )
+    assert out_of_scope["suggested_topic_slug"] is None
+    assert out_of_scope["matches"] == []
+    assert out_of_scope["recommended_action"] == "archive_reference"
+
+    # Now test strong in-scope match with vector + tag signal
+    monkeypatch.setattr(
+        engine,
+        "document_similarities",
+        lambda q: _async_return({"t-ai": 0.84, "l-rag": 0.88, "l-other": 0.55}),
+    )
+    monkeypatch.setattr(engine, "topic_centroids", lambda: {"ai-architecture": [0.95, 0.1]})
+    in_scope = await match_news_to_lessons(
+        title="[Hot] Contextual Hybrid Search với Reranking | TechBlog",
+        tldr="Kết hợp BM25 và dense vector để cải thiện recall.",
+        takeaways=["Dùng **Hybrid Search** cùng **BM25** cho retrieval chính xác hơn."],
+        tags=["tin-moi", "rag", "ai"],
+        engine=engine,
+    )
+    assert in_scope["suggested_topic_slug"] == "ai-architecture"
+    assert in_scope["suggested_section"] == "Retrieval"
+    assert in_scope["recommended_action"] in {"create_in_section", "append_existing"}
+    assert in_scope["suggested_lesson_title"] == "Contextual Hybrid Search với Reranking"
+    assert len(in_scope["matches"]) == 1
+    assert in_scope["matches"][0]["lesson_id"] == "l-rag"
+
+    # Verify batch internal endpoint via FastAPI ASGITransport
+    monkeypatch.setattr("rag_service.domains.roadmap.linking_advisor.rag_engine", engine)
+    monkeypatch.setattr(settings, "internal_api_key", "test-internal-key")
+    monkeypatch.setattr(
+        "rag_service.api.routes._get_agent",
+        lambda: SimpleNamespace(router_llm=None, llm=None),
+    )
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        batch_resp = await client.post(
+            "/internal/match-lessons-batch",
+            headers={"x-internal-key": "test-internal-key"},
+            json={
+                "items": [
+                    {
+                        "news_item_id": "n-rag",
+                        "title": "Contextual Hybrid Search",
+                        "tldr": "BM25 + dense vector",
+                        "takeaways": ["**BM25** kết hợp vector"],
+                        "tags": ["rag"],
+                    }
+                ]
+            },
+        )
+        assert batch_resp.status_code == 200
+        batch_data = batch_resp.json()
+        assert batch_data["failed_ids"] == []
+        assert batch_data["results"]["n-rag"]["suggested_topic_slug"] == "ai-architecture"

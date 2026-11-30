@@ -50,6 +50,7 @@ async def process_single_job(
             extracted_text=extraction.text,
             settings=settings,
             fallback_title=extraction.title,
+            extraction_method=extraction.method,
         )
         await client.complete_job(
             job.jobId,

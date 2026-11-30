@@ -70,13 +70,18 @@ function AdvisorMatchesPanel({
       {advisorResult.suggestedTopicSlug && (
         <div className="flex items-start gap-2 text-foreground">
           <Sparkles className="mt-0.5 size-3.5 shrink-0 text-[var(--editorial-accent)]" aria-hidden="true" />
-          <p className="min-w-0 leading-relaxed">
-            <span className="text-muted-foreground">Đề xuất đích: </span>
-            <span className="font-medium text-foreground">
-              {advisorResult.suggestedTopicTitle || advisorResult.suggestedTopicSlug}
-              {advisorResult.suggestedSection ? ` › ${advisorResult.suggestedSection}` : ""}
-            </span>
-          </p>
+          <div className="min-w-0 space-y-0.5 leading-relaxed">
+            <p>
+              <span className="text-muted-foreground">Đề xuất đích: </span>
+              <span className="font-medium text-foreground">
+                {advisorResult.suggestedTopicTitle || advisorResult.suggestedTopicSlug}
+                {advisorResult.suggestedSection ? ` › ${advisorResult.suggestedSection}` : ""}
+              </span>
+            </p>
+            {advisorResult.matchReason && (
+              <p className="text-muted-foreground">{advisorResult.matchReason}</p>
+            )}
+          </div>
         </div>
       )}
 

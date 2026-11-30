@@ -6,6 +6,8 @@ from urllib.parse import parse_qs, urlparse
 import httpx
 from youtube_transcript_api import YouTubeTranscriptApi
 
+from news_worker.extractors.cleaner import strip_transcript_noise
+
 
 def extract_youtube_video_id(url: str) -> str | None:
     parsed = urlparse(url)
@@ -46,7 +48,8 @@ def _fetch_captions_sync(video_id: str) -> str | None:
     try:
         fetched = ytt_api.fetch(video_id, languages=["vi", "en", "en-US", "en-GB"])
         lines = [snippet.text.strip() for snippet in fetched if getattr(snippet, "text", "").strip()]
-        return " ".join(lines) if lines else None
+        joined = strip_transcript_noise(" ".join(lines)) if lines else ""
+        return joined or None
     except Exception:
         return None
 

@@ -50,12 +50,25 @@ export interface SuggestedNewGroupDto {
   section: string | null;
 }
 
+export type MatchRecommendedAction =
+  | "append_update"
+  | "append_existing"
+  | "create_in_section"
+  | "create_in_topic"
+  | "new_section"
+  | "new_topic"
+  | "archive_reference";
+
 export interface MatchLessonsResponseDto {
   suggestedTopicSlug: string | null;
   suggestedTopicTitle: string | null;
   suggestedSection: string | null;
   matches: MatchLessonCandidateDto[];
   suggestedNewGroup?: SuggestedNewGroupDto | null;
+  confidence?: number;
+  recommendedAction?: MatchRecommendedAction;
+  matchReason?: string;
+  suggestedLessonTitle?: string | null;
 }
 
 export const CreateLessonRelationSchema = z.object({

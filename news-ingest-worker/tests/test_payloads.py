@@ -128,3 +128,22 @@ async def test_failure_report_carries_attempt(monkeypatch: pytest.MonkeyPatch) -
     assert isinstance(sent, JobCompleteFailedPayload)
     assert sent.attempt == 2
     assert sent.error == "boom"
+
+
+def test_summary_repairs_unbalanced_emphasis_dedupes_takeaways_and_drops_generic_tags() -> None:
+    summary = make_summary(
+        takeaways=[
+            "**Prompt Caching giảm 90% chi phí token đầu vào.",
+            "Prompt Caching giảm 90% chi phí token đầu vào với prefix dài hơn 1024 token.",
+            "**Hybrid Search** kết hợp **BM25** và vector search.",
+        ],
+        tags=["tech", "news", "prompt-caching", "ai", "update"],
+        contentType="tip",
+    )
+    assert "**" not in summary.takeaways[0]
+    assert summary.takeaways[0].endswith("1024 token.")
+    assert len(summary.takeaways) == 2
+    assert summary.tags == ["tip", "prompt-caching", "ai"]
+
+    only_generic = make_summary(tags=["news", "tech"])
+    assert only_generic.tags == ["news", "tech"]

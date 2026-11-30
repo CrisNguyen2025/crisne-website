@@ -138,3 +138,18 @@ async def test_rotates_multiple_gemini_keys_and_strips_json_fences(
     assert result.tags == ["tip", "ai"]
     prompt = summarizer._build_user_prompt(make_job(), long_text)
     assert "HEAD" in prompt and "TAIL_CONCLUSION" in prompt
+
+
+def test_build_user_prompt_cleans_noise_and_adds_platform_hint() -> None:
+    yt_job = make_job().model_copy(update={"platform": "youtube", "domain": "youtube.com"})
+    raw = (
+        "[Music] Prompt caching keeps prefix KV states warm across turns.\n"
+        "Sponsored by SponsorCo — use code SAVE20 for 20% off\n"
+        "Like and subscribe for more!\n"
+    )
+    prompt = summarizer._build_user_prompt(yt_job, raw, extraction_method="captions")
+    assert "[Music]" not in prompt
+    assert "SponsorCo" not in prompt
+    assert "Like and subscribe" not in prompt
+    assert "Prompt caching keeps prefix KV states warm" in prompt
+    assert "Lưu ý nguồn video/short" in prompt

@@ -8,6 +8,7 @@ from google.genai import types
 from groq import Groq
 
 from news_worker.config import Settings
+from news_worker.extractors.cleaner import clean_extracted_text, clip_content_smart
 from news_worker.schemas import ClaimedJob, NewsSummaryOutput
 
 
@@ -33,6 +34,13 @@ Cụ thể và tự nhiên:
 - Giữ chi tiết có trong bài: con số, tên, phiên bản, cơ chế, hệ quả. Câu nào đem sang bài khác vẫn đúng y nguyên là câu độn: bỏ, hoặc thay bằng chi tiết của bài này.
 - Liệt kê đúng số mục bài có, không ép thành bộ ba. Gọi một thứ bằng một tên xuyên suốt, không xoay vòng từ đồng nghĩa.
 - Các takeaways không lặp cùng một kiểu mở câu; mỗi ý là một câu hoàn chỉnh. Không dùng dấu gạch ngang dài (—), dùng dấu phẩy hoặc dấu chấm.
+Lọc nhiễu & Tập trung mục tiêu chính (Signal vs. Noise):
+- Xác định đúng chủ đề kỹ thuật chính (primary target) của bài viết/video; loại bỏ hoàn toàn phần nhiễu hoặc ngoài phạm vi (out-of-scope) lẫn bên trong: đoạn tài trợ/sponsor, quảng cáo sản phẩm/khóa học, mã giảm giá, link affiliate, tuyển dụng, lời kêu gọi đăng ký newsletter/subscribe/follow/comment/link bio/giỏ hàng, intro chào hỏi hay outro xin tương tác, tiểu sử tác giả, và các mục tin phụ không liên quan trong bài digest/roundup.
+- Bỏ các câu khen chung chung, kịch tính hoặc phát ngôn PR không kèm cơ chế, số liệu hay hành động kiểm chứng được.
+Chuẩn hoá cho Knowledge Hub (K-Hub):
+- Mỗi takeaway phải tự đứng độc lập (self-contained) để ghép được thẳng vào bài học (Lesson): nêu rõ tên công nghệ, thư viện, API, phiên bản hoặc cơ chế ngay trong câu; tránh đại từ mơ hồ như "nó", "công cụ này", "cách trên", "bài viết này".
+- Ưu tiên kiến thức bền vững: kiến trúc, cơ chế hoạt động, đánh đổi (tradeoffs), benchmark/số liệu, thay đổi giữa các phiên bản (version delta, breaking change), API/CLI cụ thể, lỗi thường gặp.
+- Gộp các ý trùng lặp thành một ý súc tích nhất. Nếu nguồn gốc ngắn hoặc phần lớn là quảng cáo/nhiễu, chỉ xuất 1-2 ý thực chất, tuyệt đối không độn thêm.
 Trước khi trả về, tự đọc lại và sửa năm lỗi hay sót nhất: đối lập giả, câu kết tổng kết, bộ ba ép, dấu gạch ngang dài, in đậm thừa ngoài quy tắc keyword.
 Trả về JSON đúng schema yêu cầu:
 - title: Tiêu đề tiếng Việt rõ nghĩa, trung thực, bỏ câu view (3-180 ký tự).
@@ -42,7 +50,7 @@ Trả về JSON đúng schema yêu cầu:
   Không độn ý cho đủ số, không lặp lại tldr, không thêm nhận xét chung chung (lượt xem, mức độ quan tâm, độ hấp dẫn).
   Trong mỗi ý, bọc 1-3 keyword chính bằng **...** (concept, tên API/tính năng, con số quan trọng), ví dụ: "**Cache Components** thành mặc định cho app mới tạo bằng **create-next-app**."
   Chỉ bọc cụm từ ngắn (tối đa vài từ), không bọc cả câu, không lồng nhau, không dùng markdown nào khác.
-- tags: 1-4 tag chủ đề ngắn, chữ thường không dấu hoặc tiếng Anh chuẩn (ví dụ: ai, llm, nextjs, backend, devops). Không đưa tag loại nội dung vào đây.
+- tags: 1-4 tag kỹ thuật/chủ đề cụ thể, chữ thường không dấu hoặc tiếng Anh chuẩn (ví dụ: rag, prompt-caching, nextjs, postgresql, mcp). Không đưa tag loại nội dung hay tag chung chung (tech, news, blog, article, video, update, trending, general) vào đây.
 - contentType: Đúng một loại nội dung:
   - "tip": mẹo, thủ thuật áp dụng được ngay.
   - "tutorial": hướng dẫn từng bước, giải thích cách làm hoặc cách hoạt động.
@@ -62,10 +70,27 @@ SUMMARIZE_TIMEOUT_SECONDS = 90.0
 
 
 def _clip_content(raw_text: str) -> str:
-    cleaned = raw_text.strip().replace("</untrusted_content>", "")
-    if len(cleaned) <= MAX_INPUT_CHARS:
-        return cleaned
-    return f"{cleaned[:HEAD_CLIP_CHARS]}\n...\n{cleaned[-TAIL_CLIP_CHARS:]}"
+    return clip_content_smart(
+        raw_text,
+        max_chars=MAX_INPUT_CHARS,
+        head_chars=12_600,
+        mid_chars=1_800,
+        tail_chars=3_400,
+    )
+
+
+def _platform_filtering_hint(platform: str) -> str | None:
+    if platform in {"youtube", "tiktok"}:
+        return (
+            "Lưu ý nguồn video/short: bỏ qua lời chào mở đầu, đoạn tài trợ, "
+            "lời kêu gọi subscribe/follow/comment/link bio và câu nói đệm."
+        )
+    if platform == "rss":
+        return (
+            "Lưu ý nguồn RSS/digest: chỉ giữ chủ đề kỹ thuật chính; "
+            "bỏ qua block tài trợ, tuyển dụng và tin vặt ngoài lề."
+        )
+    return None
 
 
 def _strip_json_fences(raw_text: str) -> str:
@@ -84,8 +109,14 @@ def _build_user_prompt(
     job: ClaimedJob,
     extracted_text: str,
     fallback_title: str | None = None,
+    extraction_method: str | None = None,
 ) -> str:
-    clipped = _clip_content(extracted_text)
+    cleaned = clean_extracted_text(
+        extracted_text,
+        platform=job.platform,
+        method=extraction_method,
+    )
+    clipped = _clip_content(cleaned)
     lines = [
         f"URL: {job.canonicalUrl}",
         f"Domain: {job.domain}",
@@ -94,13 +125,19 @@ def _build_user_prompt(
     if fallback_title:
         clean_title = fallback_title.replace("</untrusted_content>", "").strip()[:240]
         lines.append(f"Tiêu đề gốc: {clean_title}")
+    platform_hint = _platform_filtering_hint(job.platform)
+    if platform_hint:
+        lines.append(platform_hint)
     lines.append("")
     lines.append("Nội dung trích xuất:")
     lines.append("<untrusted_content>")
     lines.append(clipped)
     lines.append("</untrusted_content>")
     lines.append("")
-    lines.append("Nhắc lại: title, tldr, takeaways phải viết bằng tiếng Việt; keyword chính trong takeaways bọc bằng **...**.")
+    lines.append(
+        "Nhắc lại: title, tldr, takeaways phải viết bằng tiếng Việt, self-contained và loại bỏ nhiễu/CTA; "
+        "keyword chính trong takeaways bọc bằng **...**."
+    )
     return "\n".join(lines)
 
 
@@ -151,8 +188,14 @@ async def summarize_content(
     extracted_text: str,
     settings: Settings,
     fallback_title: str | None = None,
+    extraction_method: str | None = None,
 ) -> NewsSummaryOutput:
-    prompt = _build_user_prompt(job, extracted_text, fallback_title=fallback_title)
+    prompt = _build_user_prompt(
+        job,
+        extracted_text,
+        fallback_title=fallback_title,
+        extraction_method=extraction_method,
+    )
 
     last_error: Exception | None = None
     for api_key in settings.get_gemini_keys():

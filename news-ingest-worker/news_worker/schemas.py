@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+import unicodedata
 from typing import Literal
 from urllib.parse import urlparse
 
@@ -19,6 +21,61 @@ MAX_TAGS = 5
 # Keep in sync with NEWS_CONTENT_TYPE_TAGS in lib/news/content-type.ts.
 ContentType = Literal["tip", "tutorial", "tin-moi", "quan-diem"]
 CONTENT_TYPE_TAGS: tuple[str, ...] = ("tip", "tutorial", "tin-moi", "quan-diem")
+GENERIC_NOISE_TAGS = frozenset(
+    {
+        "news",
+        "blog",
+        "article",
+        "video",
+        "youtube",
+        "tiktok",
+        "tech",
+        "technology",
+        "update",
+        "updates",
+        "trending",
+        "viral",
+        "hot",
+        "misc",
+        "general",
+        "other",
+    }
+)
+_TAKEAWAY_TOKEN_RE = re.compile(r"[a-z0-9.+#-]{2,}")
+
+
+def _takeaway_tokens(text: str) -> set[str]:
+    lowered = text.replace("**", "").casefold().replace("đ", "d")
+    folded = "".join(
+        c for c in unicodedata.normalize("NFD", lowered) if unicodedata.category(c) != "Mn"
+    )
+    return set(_TAKEAWAY_TOKEN_RE.findall(folded))
+
+
+def _repair_emphasis_markers(text: str) -> str:
+    if text.count("**") % 2 == 1:
+        return text.replace("**", "").strip()
+    return text
+
+
+def _is_near_duplicate_takeaway(candidate: str, existing: str) -> bool:
+    c_norm = candidate.replace("**", "").strip().casefold()
+    e_norm = existing.replace("**", "").strip().casefold()
+    if c_norm == e_norm:
+        return True
+    c_tokens = _takeaway_tokens(candidate)
+    e_tokens = _takeaway_tokens(existing)
+    if len(c_tokens) < 3 or len(e_tokens) < 3:
+        return False
+    intersection = len(c_tokens & e_tokens)
+    union = len(c_tokens | e_tokens)
+    if union == 0:
+        return False
+    jaccard = intersection / union
+    if jaccard >= 0.85:
+        return True
+    shorter = min(len(c_tokens), len(e_tokens))
+    return shorter >= 4 and (intersection / shorter) >= 0.85
 
 
 def _clip(value: object, limit: int) -> object:
@@ -93,11 +150,20 @@ class NewsSummaryOutput(BaseModel):
     @classmethod
     def normalize_takeaways(cls, value: object) -> object:
         if isinstance(value, list):
-            cleaned = [
-                str(item).strip()[:MAX_TAKEAWAY_CHARS]
-                for item in value
-                if len(str(item).strip()) >= MIN_TAKEAWAY_CHARS
-            ]
+            cleaned: list[str] = []
+            for item in value:
+                text = _repair_emphasis_markers(str(item).strip()[:MAX_TAKEAWAY_CHARS])
+                if len(text) < MIN_TAKEAWAY_CHARS:
+                    continue
+                dup_idx = next(
+                    (idx for idx, prev in enumerate(cleaned) if _is_near_duplicate_takeaway(text, prev)),
+                    None,
+                )
+                if dup_idx is not None:
+                    if len(text) > len(cleaned[dup_idx]):
+                        cleaned[dup_idx] = text
+                    continue
+                cleaned.append(text)
             return cleaned[:MAX_TAKEAWAYS]
         return value
 
@@ -122,10 +188,12 @@ class NewsSummaryOutput(BaseModel):
         type_tags = [tag for tag in self.tags if tag in CONTENT_TYPE_TAGS]
         content_type = self.contentType or (type_tags[0] if type_tags else None)
         topic_tags = [tag for tag in self.tags if tag not in CONTENT_TYPE_TAGS]
+        specific_topic_tags = [tag for tag in topic_tags if tag not in GENERIC_NOISE_TAGS]
+        filtered_topic_tags = specific_topic_tags or topic_tags
         if content_type is None:
-            self.tags = topic_tags[:MAX_TAGS] or self.tags
+            self.tags = filtered_topic_tags[:MAX_TAGS] or self.tags
             return self
-        self.tags = [content_type, *topic_tags][:MAX_TAGS]
+        self.tags = [content_type, *filtered_topic_tags][:MAX_TAGS]
         return self
 
 

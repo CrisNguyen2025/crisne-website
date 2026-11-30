@@ -19,6 +19,8 @@ from rag_service.api.schemas import (
     ChatSuggestion,
     ContextRequest,
     HealthResponse,
+    MatchLessonsBatchRequest,
+    MatchLessonsBatchResponse,
     MatchLessonsRequest,
     MatchLessonsResponse,
     PlanRequest,
@@ -645,6 +647,18 @@ async def suggest_news_groups_internal(
     llm = getattr(agent, "router_llm", None) or getattr(agent, "llm", None)
     groups = await suggest_news_groups(req.items, llm=llm)
     return SuggestNewsGroupsResponse(groups_by_item_id=groups)
+
+
+@router.post("/internal/match-lessons-batch", response_model=MatchLessonsBatchResponse)
+async def match_lessons_batch_internal(
+    req: MatchLessonsBatchRequest,
+) -> MatchLessonsBatchResponse:
+    from rag_service.domains.roadmap.linking_advisor import match_news_batch
+
+    agent = _get_agent()
+    llm = getattr(agent, "router_llm", None) or getattr(agent, "llm", None)
+    payload = await match_news_batch(req.items, limit=req.limit, llm=llm)
+    return MatchLessonsBatchResponse(**payload)
 
 
 @router.post("/chat/confirm", response_model=ActionConfirmResponse, response_model_exclude_none=True)

@@ -38,11 +38,15 @@ import { SectionField } from "@/components/roadmap/SectionField";
 import * as newsService from "@/logic/news/newsService";
 import * as roadmapService from "@/logic/roadmap/roadmapService";
 import {
+  deriveLessonTitle,
+  pickMajorityTarget,
+  prepareBatchStatementDrafts,
+} from "@/lib/provenance/statement-dedupe";
+import {
   LESSON_STATUS_ACTIVE_PILL_CLASS,
   LESSON_STATUS_DISPLAY,
   type StatementDraft,
   StatementDraftCard,
-  toStatementDrafts,
 } from "./LessonIntegrationFields";
 
 type ProcessStep = "shortlist" | "archive" | "synthesize";
@@ -65,17 +69,23 @@ interface TopicClusterPill {
   title: string;
   itemIds: string[];
   isNewGroup?: boolean;
+  isReferenceOnly?: boolean;
 }
 
 function getMatchPriorityRank(
   item: NewsItemDto,
   match: MatchLessonsResponseDto | undefined
 ): number {
-  if (item.ingestStatus !== "ready") return 4;
-  if (match?.matches[0]?.versionUpdateHint) return 0;
-  if (match?.suggestedTopicSlug || (match?.matches.length ?? 0) > 0) return 1;
-  if (match?.suggestedNewGroup) return 2;
-  return 3;
+  if (item.ingestStatus !== "ready") return 5;
+  if (match?.matches[0]?.versionUpdateHint || match?.recommendedAction === "append_update") {
+    return 0;
+  }
+  if (match?.matches[0]?.duplicateWarning || match?.recommendedAction === "append_existing") {
+    return 1;
+  }
+  if (match?.suggestedTopicSlug || (match?.matches.length ?? 0) > 0) return 2;
+  if (match?.suggestedNewGroup) return 3;
+  return 4;
 }
 
 function sortSavedItemsByAbotPriority(
@@ -121,9 +131,11 @@ function buildClusterPills(
 ): TopicClusterPill[] {
   const bySlug = new Map<string, TopicClusterPill>();
   const newGroups = new Map<string, TopicClusterPill>();
+  const referenceIds: string[] = [];
   for (const item of savedItems) {
     const match = matchByItemId[item.id];
-    const slug = match?.suggestedTopicSlug;
+    if (!match) continue;
+    const slug = match.suggestedTopicSlug;
     if (slug) {
       const existing = bySlug.get(slug) ?? {
         slug,
@@ -134,7 +146,7 @@ function buildClusterPills(
       bySlug.set(slug, existing);
       continue;
     }
-    const newGroup = match?.suggestedNewGroup;
+    const newGroup = match.suggestedNewGroup;
     if (newGroup) {
       const existingNew = newGroups.get(newGroup.groupKey) ?? {
         slug: newGroup.groupKey,
@@ -144,9 +156,20 @@ function buildClusterPills(
       };
       existingNew.itemIds.push(item.id);
       newGroups.set(newGroup.groupKey, existingNew);
+      continue;
     }
+    referenceIds.push(item.id);
   }
-  return [...bySlug.values(), ...newGroups.values()];
+  const pills = [...bySlug.values(), ...newGroups.values()];
+  if (referenceIds.length > 0) {
+    pills.push({
+      slug: "__reference_only__",
+      title: "Tham khảo / Ngoài K-Hub",
+      itemIds: referenceIds,
+      isReferenceOnly: true,
+    });
+  }
+  return pills;
 }
 
 function buildUniqueRelatedCandidates(
@@ -185,10 +208,22 @@ function renderAbotSuggestionBadge(
     .map((t) => "#" + t)
     .join(" ");
   const tagHint = formattedTags ? ` · ${formattedTags}` : "";
-  if (topCandidate?.versionUpdateHint) {
+  const confidenceHint =
+    typeof match.confidence === "number" && match.confidence > 0
+      ? ` · ${Math.round(match.confidence * 100)}%`
+      : "";
+  if (topCandidate?.versionUpdateHint || match.recommendedAction === "append_update") {
     return (
       <span className="mt-1 inline-flex items-center rounded-full bg-[var(--status-learning-bg)] px-2 py-0.5 text-xs font-medium text-[var(--status-learning)]">
-        Cập nhật: {topCandidate.title}
+        Cập nhật: {topCandidate?.title ?? match.suggestedTopicTitle ?? "Lesson"}
+        {tagHint}
+      </span>
+    );
+  }
+  if (topCandidate?.duplicateWarning || match.recommendedAction === "append_existing") {
+    return (
+      <span className="mt-1 inline-flex items-center rounded-full bg-[var(--status-learning-bg)] px-2 py-0.5 text-xs font-medium text-[var(--status-learning)]">
+        Nối trùng: {topCandidate?.title ?? match.suggestedTopicTitle ?? "Lesson"}
         {tagHint}
       </span>
     );
@@ -203,6 +238,7 @@ function renderAbotSuggestionBadge(
     return (
       <span className="mt-1 inline-flex items-center rounded-full bg-[var(--editorial-accent-soft)] px-2 py-0.5 text-xs font-medium text-[var(--editorial-accent)]">
         → {label}
+        {confidenceHint}
         {tagHint}
       </span>
     );
@@ -219,7 +255,7 @@ function renderAbotSuggestionBadge(
   }
   return (
     <span className="mt-1 inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
-      Tham khảo lẻ{tagHint}
+      Tham khảo / Ngoài K-Hub{tagHint}
     </span>
   );
 }
@@ -368,6 +404,16 @@ interface ShortlistToolbarProps {
   onSelectCluster: (ids: string[]) => void;
 }
 
+function getClusterPillClass(cluster: TopicClusterPill): string {
+  if (cluster.isReferenceOnly) {
+    return "border border-border bg-muted text-muted-foreground";
+  }
+  if (cluster.isNewGroup) {
+    return "border border-dashed border-[var(--status-target-border)] bg-[var(--status-target-bg)] text-[var(--status-target)]";
+  }
+  return "bg-[var(--editorial-accent-soft)] text-[var(--editorial-accent)]";
+}
+
 function ShortlistToolbar({
   savedCount,
   allSelected,
@@ -419,9 +465,7 @@ function ShortlistToolbar({
               onClick={() => onSelectCluster(cluster.itemIds)}
               className={cn(
                 "h-7 shrink-0 rounded-full px-2.5 text-xs font-medium hover:opacity-85 cursor-pointer",
-                cluster.isNewGroup
-                  ? "border border-dashed border-[var(--status-target-border)] bg-[var(--status-target-bg)] text-[var(--status-target)]"
-                  : "bg-[var(--editorial-accent-soft)] text-[var(--editorial-accent)]"
+                getClusterPillClass(cluster)
               )}
             >
               + {cluster.title} ({cluster.itemIds.length})
@@ -594,6 +638,7 @@ interface SynthesizeStepProps {
   isLoadingOutline: boolean;
   selectedItems: NewsItemDto[];
   draftsByItemId: Record<string, StatementDraft[]>;
+  autoFilteredCount: number;
   totalSelectedStatements: number;
   relatedCandidates: MatchLessonCandidateDto[];
   relatedLessonIds: string[];
@@ -632,6 +677,7 @@ function SynthesizeStep({
   isLoadingOutline,
   selectedItems,
   draftsByItemId,
+  autoFilteredCount,
   totalSelectedStatements,
   relatedCandidates,
   relatedLessonIds,
@@ -891,6 +937,11 @@ function SynthesizeStep({
             {totalSelectedStatements}/{MAX_STATEMENTS_PER_BATCH}
           </span>
         </div>
+        {autoFilteredCount > 0 && (
+          <p className="rounded-xl border border-border bg-muted/40 px-3 py-1.5 text-xs text-muted-foreground">
+            Đã tự bỏ chọn {autoFilteredCount} ý trùng / ít giá trị giữa các bài nguồn.
+          </p>
+        )}
 
         {selectedItems.map((item) => {
           const itemDrafts = draftsByItemId[item.id] ?? [];
@@ -1145,6 +1196,7 @@ export function ProcessNewsSheet({
   const [lessonId, setLessonId] = useState("");
   const [relatedLessonIds, setRelatedLessonIds] = useState<string[]>([]);
   const [draftsByItemId, setDraftsByItemId] = useState<Record<string, StatementDraft[]>>({});
+  const [autoFilteredCount, setAutoFilteredCount] = useState(0);
   const [compactByItemId, setCompactByItemId] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showFieldErrors, setShowFieldErrors] = useState(false);
@@ -1311,43 +1363,18 @@ export function ProcessNewsSheet({
     setShowFieldErrors(false);
     prepareCompactDrafts(selectedItems);
 
-    const nextDrafts: Record<string, StatementDraft[]> = {};
-    for (const item of selectedItems) {
-      nextDrafts[item.id] =
-        draftsByItemId[item.id] ?? toStatementDrafts(item.takeaways, item.tldr);
-    }
-    setDraftsByItemId((prev) => ({ ...prev, ...nextDrafts }));
+    const prepared = prepareBatchStatementDrafts(selectedItems, draftsByItemId);
+    setDraftsByItemId((prev) => ({ ...prev, ...prepared.draftsByItemId }));
+    setAutoFilteredCount(prepared.autoFilteredCount);
 
-    const firstExisting = selectedItems
-      .map((it) => matchByItemId[it.id])
-      .find((m) => Boolean(m?.suggestedTopicSlug));
-    const firstNewGroup = selectedItems
-      .map((it) => matchByItemId[it.id]?.suggestedNewGroup)
-      .find(Boolean);
-
-    let nextTopicMode: "existing" | "new_topic" = "existing";
-    let nextTopic = firstExisting?.suggestedTopicSlug ?? "";
-    let nextNewTopicTitle = "";
-    let nextSection = firstExisting?.suggestedSection ?? "";
-
-    if (!nextTopic && firstNewGroup) {
-      if (firstNewGroup.kind === "new_section" && firstNewGroup.topicSlug) {
-        nextTopic = firstNewGroup.topicSlug;
-        nextSection = firstNewGroup.section ?? "";
-      } else {
-        nextTopicMode = "new_topic";
-        nextNewTopicTitle = firstNewGroup.topicTitle || firstNewGroup.groupLabel;
-        nextSection = firstNewGroup.section ?? "";
-      }
-    }
-
-    setMode("create_lesson");
-    setTopicMode(nextTopicMode);
-    setTopicSlug(nextTopic);
-    setNewTopicTitle(nextNewTopicTitle);
-    setSection(nextSection);
-    setLessonId("");
-    setTitle(selectedItems[0]?.title ?? "");
+    const target = pickMajorityTarget(selectedItems, matchByItemId);
+    setMode(target.mode);
+    setTopicMode(target.topicMode);
+    setTopicSlug(target.topicSlug);
+    setNewTopicTitle(target.newTopicTitle);
+    setSection(target.section);
+    setLessonId(target.lessonId);
+    setTitle(deriveLessonTitle(selectedItems, matchByItemId));
     setStatus("target");
     setRelatedLessonIds([]);
     setStep("synthesize");
@@ -1361,8 +1388,8 @@ export function ProcessNewsSheet({
         .catch(() => setErrorMessage("Không tải được danh sách Topic."))
         .finally(() => setIsLoadingTopics(false));
     }
-    if (nextTopic) {
-      loadOutlineForTopic(nextTopic);
+    if (target.topicSlug) {
+      loadOutlineForTopic(target.topicSlug);
     }
   };
 
@@ -1605,6 +1632,7 @@ export function ProcessNewsSheet({
               isLoadingOutline={isLoadingOutline}
               selectedItems={selectedItems}
               draftsByItemId={draftsByItemId}
+              autoFilteredCount={autoFilteredCount}
               totalSelectedStatements={totalSelectedStatements}
               relatedCandidates={relatedCandidates}
               relatedLessonIds={relatedLessonIds}

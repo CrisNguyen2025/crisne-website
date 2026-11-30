@@ -325,8 +325,10 @@ def _extract_slides_vision_sync(
 
     prompt = (
         "Đây là các frame cắt từ một video/slide ngắn. Hãy trích xuất trung thực toàn bộ chữ, "
-        "số liệu, code, tiêu đề và thông tin hiển thị trên các slide/frame thành văn bản súc tích "
-        "để làm tư liệu tóm tắt. Chỉ mô tả đúng nội dung xuất hiện trong ảnh, không bịa thêm."
+        "số liệu, code, tiêu đề và thông tin kỹ thuật hiển thị trên các slide/frame thành văn bản súc tích "
+        "để làm tư liệu tóm tắt. Bỏ qua UI nền tảng (@handle, số like/comment/share, nút Follow/For You, watermark) "
+        "và các slide/chữ chỉ kêu gọi tương tác (Follow để xem phần 2, Comment nhận link, Link bio, Giỏ hàng). "
+        "Chỉ mô tả đúng nội dung xuất hiện trong ảnh, không bịa thêm."
     )
     images = [
         (frame.read_bytes(), "image/jpeg") for frame in frame_paths[: settings.max_vision_frames]
@@ -374,8 +376,10 @@ async def extract_slides_with_vision(
 
 PHOTO_POST_VISION_PROMPT = (
     "Đây là các ảnh slide của một bài ảnh TikTok, xếp đúng thứ tự người đăng. Hãy trích xuất "
-    "trung thực toàn bộ chữ, số liệu, code và tiêu đề trên từng ảnh, ghi theo dạng "
-    "'Ảnh 1: ...', 'Ảnh 2: ...'. Chỉ mô tả đúng nội dung xuất hiện trong ảnh, không bịa thêm."
+    "trung thực toàn bộ chữ, số liệu, code và tiêu đề kỹ thuật trên từng ảnh, ghi theo dạng "
+    "'Ảnh 1: ...', 'Ảnh 2: ...'. Bỏ qua UI nền tảng (@handle, số like/comment/share, watermark) "
+    "và bỏ qua các ảnh cuối chỉ kêu gọi Follow/Comment/Link bio/Giỏ hàng không có kiến thức. "
+    "Chỉ mô tả đúng nội dung xuất hiện trong ảnh, không bịa thêm."
 )
 
 

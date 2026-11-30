@@ -13,6 +13,7 @@ from news_worker.extractors.base import (
     count_meaningful_words,
     has_meaningful_text,
 )
+from news_worker.extractors.cleaner import is_substantive_description
 from news_worker.schemas import ClaimedJob, ExtractionMethod
 
 MEDIA_TIER_TIMEOUT_SECONDS = 180.0
@@ -133,7 +134,7 @@ async def _handle_metadata_error(
         errors.append(f"Metadata: {exc}")
         return None, None
 
-    if not job.forceDeep and has_meaningful_text(title, settings.min_description_chars):
+    if not job.forceDeep and is_substantive_description(title, settings.min_description_chars):
         return None, ExtractionResult(
             text=(title or "").strip(),
             method="description",
@@ -302,7 +303,9 @@ async def extract_content(job: ClaimedJob, settings: Settings) -> ExtractionResu
     if early is not None:
         return early
 
-    if not job.forceDeep and has_meaningful_text(info.description, settings.min_description_chars):
+    if not job.forceDeep and is_substantive_description(
+        info.description, settings.min_description_chars
+    ):
         return info.result(info.description.strip(), "description")
 
     if job.platform == "tiktok" and (photo_video_url is not None or info.is_audio_only):

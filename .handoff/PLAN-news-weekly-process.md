@@ -163,3 +163,20 @@ Giữ nguyên `reviewStatus` (`"draft" | "published" | "dismissed"`) và `isSave
     2. Chạy đầy đủ Python test suite (`cd roadmap-rag-assistant && .venv/bin/python -m pytest -q`) và evals router (`router-check`, `holdout`, `confuse`).
     3. Chạy manual test `N17–N21` trong `tests/manual/news-inbox.md` và ghi kết quả theo quy ước `tests/manual/README.md`.
     4. Khi deploy production: deploy `roadmap-rag-assistant` (có `/internal/suggest-news-groups`) trước hoặc đồng bộ với Next.js.
+
+---
+
+## 7. Rev 2 (2026-11-30) — Tối ưu Mapping K-Hub & Lọc nhiễu Tóm tắt
+
+- **Sửa lỗi nền trên `roadmap-rag-assistant/`:**
+  - Bổ sung `Literal` vào `rag_service/api/schemas.py` (trước đó thiếu import khiến `SuggestedNewGroup` lỗi Pydantic/Ruff/Mypy trên `/internal/suggest-news-groups`).
+  - Sửa `_collect_live_topic_catalog` đọc từ `engine.meta_documents()` (`_vector_store._docs_map`) kèm `ensure_fresh()` thay vì `engine.documents` không tồn tại trên `HybridRagEngine`.
+- **Tầng 1 (`news-ingest-worker/` — tiền xử lý & tóm tắt):**
+  - Thêm `news_worker/extractors/cleaner.py` lọc thẻ acoustic (`[Music]`, `[Applause]`, `♪`), dòng CTA/sponsor/affiliate/newsletter/footer muộn, gộp dòng lặp Vision OCR, chặn description toàn link/hashtag/timestamp (`is_substantive_description`) để video YouTube/TikTok leo đúng lên Whisper/Vision, và cắt ngữ cảnh 3 vùng Head/Mid/Tail (`clip_content_smart`).
+  - Cập nhật prompt Vision (`media.py`) bỏ UI nền tảng và slide outro kêu gọi tương tác; nâng cấp `summarizer.py` (`Signal vs. Noise`, takeaway self-contained cho K-Hub) và `schemas.py` (sửa dấu `**` lẻ, khử trùng lặp takeaway, loại tag chung chung).
+- **Tầng 2 (`roadmap-rag-assistant/` — K-Hub Mapping & Out-of-Scope Gate):**
+  - Nâng cấp `linking_advisor.py`: trích xuất concept từ `**...**` và loại tag loại nội dung; sửa false positive cho tiêu đề ngắn (`_is_duplicate_candidate`) và từ chung (`_has_version_update_signal`); chấm điểm đa tín hiệu chuẩn hoá (vector + lexical + tag/concept) kèm Out-of-Scope gate; vote Topic/Section theo trọng số + Topic centroids (`engine.py`); thêm `match_news_batch` và endpoint `POST /internal/match-lessons-batch`; bổ sung phân loại `existing_section` / `reference_only` trong `suggest_news_groups`.
+- **Tầng 3 (`Next.js` & `ProcessNewsSheet`):**
+  - `POST /api/news/match-batch` gọi `/internal/match-lessons-batch` trong 1 lượt và tự fallback HTTP `404`/`405` về luồng `/internal/match-lessons` + `/internal/suggest-news-groups` để deploy zero-downtime.
+  - Thêm `lib/provenance/statement-dedupe.ts` tự bỏ chọn ý nhiễu/CTA và ý trùng giữa nhiều bài nguồn ở Bước 2, giới hạn sẵn 30 ý/lượt, auto-prefill `append_to_lesson` khi có `versionUpdateHint`/`duplicateWarning`, majority-vote Topic/Section và tạo tiêu đề Lesson evergreen (`deriveLessonTitle`).
+  - Bước 1 thêm pill `+ Tham khảo / Ngoài K-Hub (N)` để chọn nhanh toàn bộ tin tham khảo/ngoài phạm vi sang `Lưu trữ`.
