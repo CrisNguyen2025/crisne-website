@@ -1,4 +1,6 @@
+import type { Viewport } from "next";
 import Link from "next/link";
+import { AlertCircle } from "lucide-react";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { isOwnerEmail } from "@/lib/auth/owner-access";
@@ -6,6 +8,17 @@ import { NEWS_PATH } from "@/lib/news/paths";
 import { ShareTargetClient } from "@/components/news/ShareTargetClient";
 
 export const dynamic = "force-dynamic";
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  interactiveWidget: "resizes-content",
+  themeColor: [
+    { media: "(prefers-color-scheme: dark)", color: "#08080a" },
+    { media: "(prefers-color-scheme: light)", color: "#08080a" },
+  ],
+};
 
 function isDevOwnerBypass(): boolean {
   return process.env.NODE_ENV === "development" && process.env.DEV_OWNER_BYPASS === "true";
@@ -80,24 +93,39 @@ export default async function SharePage({ searchParams }: SharePageProps) {
   const resolvedUrl = extractUrl(sp.url) ?? extractUrl(sp.text);
 
   if (!resolvedUrl) {
-    // No URL found — show paste fallback
+    // No URL found — show dark Magnetic Orbit fallback matching ShareTargetClient
     return (
-      <div className="flex min-h-dvh flex-col items-center justify-center gap-4 p-6">
-        <div className="w-full max-w-sm space-y-3 rounded-xl border border-border bg-card p-6 shadow-sm text-center">
-          <p className="font-medium">Không tìm thấy URL</p>
-          <p className="text-sm text-muted-foreground">
-            Share target không nhận được link hợp lệ. Hãy dán URL thủ công tại trang News.
-          </p>
-          <Link
-            href={NEWS_PATH}
-            className="inline-block rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
-          >
-            Về News
-          </Link>
+      <div className="share-dark-surface flex min-h-dvh flex-col justify-between bg-background text-foreground">
+        <div className="relative flex flex-1 flex-col items-center justify-center overflow-hidden px-5 pt-[max(1.5rem,env(safe-area-inset-top))] pb-5">
+          <div aria-hidden="true" className="share-dot-matrix pointer-events-none absolute inset-0" />
+          <div className="share-medallion share-medallion-error relative flex size-24 items-center justify-center rounded-full border border-destructive/40">
+            <AlertCircle className="size-10 text-destructive" aria-hidden="true" />
+          </div>
+          <div className="relative mt-6 max-w-xs text-center">
+            <p className="text-xs font-semibold uppercase text-destructive">Liên kết trống</p>
+            <h1 className="mt-1.5 font-news-brand text-2xl font-semibold italic leading-tight text-balance text-foreground">
+              Không tìm thấy URL
+            </h1>
+            <p className="mt-1.5 text-sm text-pretty text-muted-foreground">
+              Share target không nhận được link hợp lệ. Hãy dán URL thủ công tại trang News.
+            </p>
+          </div>
+        </div>
+
+        <div className="mx-auto w-full max-w-md px-3.5 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-8">
+          <section className="share-glass-dock relative overflow-hidden rounded-3xl border border-border p-4 backdrop-blur-md">
+            <div aria-hidden="true" className="share-dock-hairline share-dock-hairline-error" />
+            <Link
+              href={NEWS_PATH}
+              className="flex h-11 w-full items-center justify-center rounded-2xl bg-primary text-sm font-semibold text-primary-foreground transition-[opacity,transform] duration-150 hover:opacity-90 active:scale-[0.98]"
+            >
+              Về News
+            </Link>
+          </section>
         </div>
       </div>
     );
   }
 
-  return <ShareTargetClient url={resolvedUrl} />;
+  return <ShareTargetClient url={resolvedUrl} title={sp.title} text={sp.text} />;
 }

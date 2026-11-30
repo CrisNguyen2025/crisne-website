@@ -96,7 +96,14 @@ function loadServiceWorker({ withIndexedDB = true } = {}) {
   const bootOf = async (res: Response | undefined) => {
     const html = await res!.text();
     const match = html.match(/var boot = (\{.*?\});/);
-    return { html, boot: JSON.parse(match![1]) as { id: string | null; link: string | null } };
+    return {
+      html,
+      boot: JSON.parse(match![1]) as {
+        id: string | null;
+        link: string | null;
+        caption: string | null;
+      },
+    };
   };
 
   const statusOf = async (id: string) => {
@@ -131,6 +138,10 @@ describe("public/sw.js quick share", () => {
     const { boot, html } = await sw.bootOf(res);
     expect(boot.link).toBe("https://www.tiktok.com/@a/video/1");
     expect(html).toContain("Đang lưu");
+    expect(html).toContain('<meta name="theme-color" content="#08080a">');
+    expect(html).toContain("orbit-beam");
+    expect(html).toContain("Quay lại TikTok được ngay");
+    expect(html).not.toContain("@media (prefers-color-scheme: dark)");
     expect(html).not.toContain("_next");
 
     expect(sw.fetchMock).toHaveBeenCalledWith(
@@ -144,11 +155,14 @@ describe("public/sw.js quick share", () => {
     expect(await sw.statusOf(boot.id!)).toEqual({ state: "saved" });
   });
 
-  it("pulls the link out of the text field (TikTok puts it there)", async () => {
+  it("pulls the link out of the text field (TikTok puts it there) and keeps caption", async () => {
     sw.fetchMock.mockResolvedValue(json({ status: "queued" }, 202));
 
-    const { boot } = await sw.bootOf(await sw.share({ text: "Xem video này https://vt.tiktok.com/ZSabc/ nhé" }));
+    const { boot } = await sw.bootOf(
+      await sw.share({ text: "Xem video này https://vt.tiktok.com/ZSabc/ nhé" })
+    );
     expect(boot.link).toBe("https://vt.tiktok.com/ZSabc/");
+    expect(boot.caption).toBe("Xem video này nhé");
   });
 
   it("reports duplicates", async () => {
@@ -207,13 +221,17 @@ describe("public/sw.js quick share", () => {
     expect((await noDb.statusOf(boot.id!)).state).toBe("rejected");
   });
 
-  it("embeds the link safely in the page (no </script> break-out, no $& expansion)", async () => {
+  it("embeds the link and caption safely in the page (no </script> break-out, no $& expansion)", async () => {
     sw.fetchMock.mockResolvedValue(json({ status: "queued" }, 202));
     const link = "https://example.com/?q=</script><script>alert(1)</script>&x=$&";
 
-    const { html, boot } = await sw.bootOf(await sw.share({ url: link }));
+    const { html, boot } = await sw.bootOf(
+      await sw.share({ url: link, title: "Title </script><script>alert(2)</script> $&" })
+    );
     expect(boot.link).toBe(link);
+    expect(boot.caption).toContain("Title");
     expect(html).not.toContain("<script>alert(1)");
+    expect(html).not.toContain("<script>alert(2)");
     expect(html).toContain("$&");
   });
 

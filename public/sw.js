@@ -193,6 +193,21 @@ function trackShare(id, job) {
   }
 }
 
+function extractCaption(title, text) {
+  const candidates = [title, text];
+  for (const candidate of candidates) {
+    if (typeof candidate !== "string") continue;
+    const cleaned = candidate
+      .split(/\s+/)
+      .filter((token) => token.length > 0 && !/^https?:\/\//i.test(token))
+      .join(" ")
+      .trim();
+    if (cleaned.length < 3) continue;
+    return cleaned.length > 120 ? `${cleaned.slice(0, 119).trimEnd()}…` : cleaned;
+  }
+  return null;
+}
+
 async function handleQuickShare(event) {
   let form = null;
   try {
@@ -204,18 +219,21 @@ async function handleQuickShare(event) {
     const value = form ? form.get(name) : null;
     return typeof value === "string" ? value : null;
   };
-  const link = extractUrl(field("url")) || extractUrl(field("text"));
+  const title = field("title");
+  const text = field("text");
+  const link = extractUrl(field("url")) || extractUrl(text);
+  const caption = link ? extractCaption(title, text) : null;
 
   // Old queued links get another chance whenever the Owner shares something
   event.waitUntil(flushQueue().catch(() => {}));
 
-  if (!link) return renderSharePage({ id: null, link: null });
+  if (!link) return renderSharePage({ id: null, link: null, caption: null });
 
   const id = newShareId();
   const job = shareLink(link);
   trackShare(id, job);
   event.waitUntil(job);
-  return renderSharePage({ id, link });
+  return renderSharePage({ id, link, caption });
 }
 
 async function handleShareStatus(url) {
@@ -248,77 +266,345 @@ const SHARE_PAGE_HTML = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#f7f7f5">
+<meta name="theme-color" content="#08080a">
 <meta name="robots" content="noindex">
 <title>Lưu vào News</title>
 <style>
-  :root { --bg: #f7f7f5; --card: #ffffff; --ink: #141413; --muted: #6b6b66; --line: #e4e3de; --brand: #0daf7a; --danger: #d13f44; }
-  @media (prefers-color-scheme: dark) { :root { --bg: #131312; --card: #1b1a18; --ink: #f4f2ec; --muted: #a3a29c; --line: #2b2a27; } }
+  :root {
+    color-scheme: dark;
+    --bg: #08080a;
+    --card: #121215;
+    --glass: rgba(20, 20, 24, 0.86);
+    --ink: #f5f5f7;
+    --muted: #92929e;
+    --line: rgba(255, 255, 255, 0.1);
+    --btn-muted: rgba(255, 255, 255, 0.08);
+    --brand: #10b981;
+    --brand-bright: #34d399;
+    --brand-soft: rgba(16, 185, 129, 0.14);
+    --brand-border: rgba(52, 211, 153, 0.38);
+    --warn: #fbbf24;
+    --warn-soft: rgba(251, 191, 36, 0.14);
+    --danger: #ef6b5e;
+    --danger-soft: rgba(239, 107, 94, 0.14);
+  }
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; }
-  body { background: var(--bg); color: var(--ink); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    display: flex; flex-direction: column; justify-content: flex-end; }
-  .sheet { background: var(--card); border-top: 1px solid var(--line); border-radius: 24px 24px 0 0;
-    padding: 20px 20px max(20px, env(safe-area-inset-bottom)); animation: rise .22s ease-out; }
-  @keyframes rise { from { transform: translateY(24px); opacity: 0; } }
-  @media (prefers-reduced-motion: reduce) { .sheet { animation: none; } .spin { animation: none !important; } }
-  .row { display: flex; align-items: center; gap: 12px; }
-  .badge { position: relative; width: 44px; height: 44px; flex: none; border-radius: 50%; display: grid; place-items: center;
-    background: radial-gradient(circle at 50% 55%, #d6eee4 0%, #eef5f1 45%, #f7f7f5 75%); box-shadow: inset 0 0 0 1px rgba(0,0,0,.06); }
-  .badge svg { width: 26px; height: 26px; }
-  .badge .ok, .badge .bad { display: none; }
-  .spin { position: absolute; inset: -3px; border-radius: 50%; border: 2.5px solid transparent; border-top-color: var(--brand); animation: turn .8s linear infinite; }
-  @keyframes turn { to { transform: rotate(360deg); } }
-  body:not([data-state="sending"]) .spin { display: none; }
-  body[data-state="saved"] .mark, body[data-state="duplicate"] .mark, body[data-state="queued"] .mark, body[data-state="unknown"] .mark { display: none; }
-  body[data-state="saved"] .ok, body[data-state="duplicate"] .ok, body[data-state="queued"] .ok, body[data-state="unknown"] .ok { display: block; }
-  body[data-state="auth"] .mark, body[data-state="rejected"] .mark, body[data-state="nolink"] .mark { display: none; }
-  body[data-state="auth"] .bad, body[data-state="rejected"] .bad, body[data-state="nolink"] .bad { display: block; }
-  h1 { margin: 0; font-size: 18px; line-height: 1.25; }
-  p { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
-  .link { margin-top: 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; font-size: 12px; color: var(--muted);
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .link:empty { display: none; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); }
+  body {
+    font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .stage {
+    position: relative;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: max(24px, env(safe-area-inset-top)) 20px 20px;
+    overflow: hidden;
+  }
+  .dots {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background-image: radial-gradient(rgba(255, 255, 255, 0.09) 1px, transparent 1px);
+    background-size: 16px 16px;
+    mask-image: radial-gradient(circle at 50% 44%, rgba(0, 0, 0, 0.95) 0%, transparent 72%);
+    -webkit-mask-image: radial-gradient(circle at 50% 44%, rgba(0, 0, 0, 0.95) 0%, transparent 72%);
+  }
+  .orbit-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .sonar {
+    position: absolute;
+    width: 96px;
+    height: 96px;
+    border-radius: 50%;
+    pointer-events: none;
+    border: 1px solid rgba(16, 185, 129, 0.4);
+    animation: sonar 2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  }
+  .sonar-2 {
+    border-color: rgba(132, 204, 22, 0.3);
+    animation-delay: 1s;
+  }
+  .medallion {
+    position: relative;
+    width: 96px;
+    height: 96px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    border: 1px solid var(--line);
+    background: radial-gradient(circle, rgba(16, 185, 129, 0.16) 0%, var(--card) 72%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 12px 32px -12px rgba(0, 0, 0, 0.75);
+  }
+  body[data-state="saved"] .medallion,
+  body[data-state="duplicate"] .medallion,
+  body[data-state="unknown"] .medallion { border-color: var(--brand-border); }
+  body[data-state="queued"] .medallion { border-color: rgba(251, 191, 36, 0.38); }
+  body[data-state="auth"] .medallion,
+  body[data-state="rejected"] .medallion,
+  body[data-state="nolink"] .medallion {
+    border-color: rgba(239, 107, 94, 0.38);
+    background: radial-gradient(circle, rgba(239, 107, 94, 0.16) 0%, var(--card) 72%);
+  }
+  .orbit-beam {
+    position: absolute;
+    inset: -4px;
+    border-radius: 50%;
+    pointer-events: none;
+    background: conic-gradient(from 0deg, transparent 0deg, transparent 250deg, rgba(16, 185, 129, 0.75) 330deg, #84cc16 360deg);
+    -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
+    mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
+    animation: turn 1.25s linear infinite;
+  }
+  .medallion svg { width: 36px; height: 36px; }
+  .medallion .ok, .medallion .wait, .medallion .bad { display: none; width: 40px; height: 40px; }
+  body:not([data-state="sending"]) .orbit-beam,
+  body:not([data-state="sending"]) .sonar { display: none; }
+  body[data-state="saved"] .mark,
+  body[data-state="duplicate"] .mark,
+  body[data-state="unknown"] .mark { display: none; }
+  body[data-state="saved"] .ok,
+  body[data-state="duplicate"] .ok,
+  body[data-state="unknown"] .ok { display: block; animation: pop .32s cubic-bezier(0.16, 1, 0.3, 1); }
+  body[data-state="queued"] .mark { display: none; }
+  body[data-state="queued"] .wait { display: block; animation: pop .32s cubic-bezier(0.16, 1, 0.3, 1); }
+  body[data-state="auth"] .mark,
+  body[data-state="rejected"] .mark,
+  body[data-state="nolink"] .mark { display: none; }
+  body[data-state="auth"] .bad,
+  body[data-state="rejected"] .bad,
+  body[data-state="nolink"] .bad { display: block; animation: pop .32s cubic-bezier(0.16, 1, 0.3, 1); }
+
+  .hero-copy {
+    position: relative;
+    margin-top: 24px;
+    max-width: 280px;
+    text-align: center;
+  }
+  .ctx-label {
+    margin: 0;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--brand-bright);
+  }
+  body[data-state="queued"] .ctx-label { color: var(--warn); }
+  body[data-state="auth"] .ctx-label,
+  body[data-state="rejected"] .ctx-label,
+  body[data-state="nolink"] .ctx-label { color: var(--danger); }
+
+  h1 {
+    margin: 6px 0 0;
+    font-family: Georgia, "Times New Roman", serif;
+    font-style: italic;
+    font-size: 26px;
+    font-weight: 600;
+    line-height: 1.2;
+    color: var(--ink);
+  }
+  .detail {
+    margin: 6px 0 0;
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--muted);
+  }
+
+  .dock-wrap {
+    width: 100%;
+    max-width: 28rem;
+    margin: 0 auto;
+    padding: 0 14px max(16px, env(safe-area-inset-bottom));
+  }
+  @media (min-width: 640px) {
+    .dock-wrap { padding-bottom: 32px; }
+  }
+  .dock {
+    position: relative;
+    overflow: hidden;
+    border-radius: 24px;
+    border: 1px solid var(--line);
+    background: var(--glass);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    padding: 16px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 18px 40px -15px rgba(0, 0, 0, 0.85);
+    animation: rise .22s ease-out;
+  }
+  .hairline {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    overflow: hidden;
+    background: rgba(255, 255, 255, 0.06);
+  }
+  .hairline::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    width: 45%;
+    background: linear-gradient(90deg, transparent, var(--brand-bright), transparent);
+    animation: beam 1.1s ease-in-out infinite;
+  }
+  body:not([data-state="sending"]) .hairline::after { display: none; }
+  body[data-state="saved"] .hairline,
+  body[data-state="duplicate"] .hairline,
+  body[data-state="unknown"] .hairline { background: linear-gradient(90deg, #059669, #84cc16); }
+  body[data-state="queued"] .hairline { background: var(--warn); }
+  body[data-state="auth"] .hairline,
+  body[data-state="rejected"] .hairline,
+  body[data-state="nolink"] .hairline { background: var(--danger); }
+
+  .capture-row { display: flex; align-items: center; gap: 12px; }
+  .capture-row[hidden] { display: none; }
+  .capture-badge {
+    width: 40px;
+    height: 40px;
+    flex: none;
+    border-radius: 14px;
+    background: var(--brand-soft);
+    color: var(--brand-bright);
+    display: grid;
+    place-items: center;
+  }
+  body[data-state="queued"] .capture-badge { background: var(--warn-soft); color: var(--warn); }
+  body[data-state="auth"] .capture-badge,
+  body[data-state="rejected"] .capture-badge,
+  body[data-state="nolink"] .capture-badge { background: var(--danger-soft); color: var(--danger); }
+  .capture-badge svg { width: 16px; height: 16px; display: none; }
+  .eq { display: flex; align-items: flex-end; gap: 3px; height: 16px; }
+  .eq span { width: 2.5px; border-radius: 999px; background: currentColor; transform-origin: bottom center; }
+  .eq span:nth-child(1) { height: 12px; animation: eq .72s ease-in-out infinite; }
+  .eq span:nth-child(2) { height: 16px; animation: eq .54s ease-in-out .15s infinite; }
+  .eq span:nth-child(3) { height: 10px; animation: eq .82s ease-in-out .08s infinite; }
+  .eq span:nth-child(4) { height: 14px; animation: eq .62s ease-in-out .24s infinite; }
+  body:not([data-state="sending"]) .eq { display: none; }
+  body[data-state="saved"] .capture-badge .c-ok,
+  body[data-state="duplicate"] .capture-badge .c-ok,
+  body[data-state="unknown"] .capture-badge .c-ok { display: block; }
+  body[data-state="queued"] .capture-badge .c-wait { display: block; }
+  body[data-state="auth"] .capture-badge .c-bad,
+  body[data-state="rejected"] .capture-badge .c-bad,
+  body[data-state="nolink"] .capture-badge .c-bad { display: block; }
+
+  .capture-meta { min-width: 0; flex: 1; }
+  .preview-title {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .link {
+    margin: 2px 0 0;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
   .actions { display: flex; gap: 8px; margin-top: 14px; }
-  .actions a { flex: 1; display: flex; align-items: center; justify-content: center; height: 44px; border-radius: 12px; font-weight: 600;
-    font-size: 14px; text-decoration: none; border: 1px solid var(--line); color: var(--ink); }
+  .capture-row[hidden] + .actions { margin-top: 0; }
+  .actions a {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 42px;
+    border-radius: 14px;
+    font-weight: 600;
+    font-size: 13px;
+    text-decoration: none;
+    background: var(--btn-muted);
+    border: 1px solid var(--line);
+    color: var(--ink);
+    transition: opacity .15s ease;
+  }
   .actions a.primary { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+  .actions a.dimmed { opacity: 0.45; }
   .actions a[hidden] { display: none; }
-  .hint { margin-top: 12px; text-align: center; font-size: 13px; color: var(--muted); }
+  .hint { margin: 10px 0 0; text-align: center; font-size: 12px; color: var(--muted); }
   .hint[hidden] { display: none; }
+
+  @keyframes turn { to { transform: rotate(360deg); } }
+  @keyframes sonar { 0% { transform: scale(0.78); opacity: 0.55; } 100% { transform: scale(1.75); opacity: 0; } }
+  @keyframes eq { 0%, 100% { transform: scaleY(0.32); } 50% { transform: scaleY(1); } }
+  @keyframes beam { 0% { transform: translateX(-60%); } 100% { transform: translateX(160%); } }
+  @keyframes pop { 0% { transform: scale(0.55); opacity: 0; } 70% { transform: scale(1.08); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
+  @keyframes rise { from { transform: translateY(18px); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) {
+    .dock, .orbit-beam, .sonar, .hairline::after, .eq span, .medallion svg { animation: none !important; }
+  }
 </style>
 </head>
 <body data-state="sending">
-<main class="sheet" aria-live="polite">
-  <div class="row">
-    <span class="badge" aria-hidden="true">
-      <span class="spin"></span>
-      <svg class="mark" viewBox="0 0 36 30" fill="none" stroke="url(#g)" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">
-        <defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="3" y1="4" x2="32" y2="26"><stop offset="0" stop-color="#0daf7a"/><stop offset="1" stop-color="#2cc777"/></linearGradient></defs>
+<div class="stage">
+  <div class="dots" aria-hidden="true"></div>
+  <div class="orbit-wrap">
+    <span class="sonar" aria-hidden="true"></span>
+    <span class="sonar sonar-2" aria-hidden="true"></span>
+    <span class="medallion" aria-hidden="true">
+      <span class="orbit-beam"></span>
+      <svg class="mark" viewBox="0 0 36 30" fill="none" stroke="url(#g)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+        <defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="3" y1="4" x2="32" y2="26"><stop offset="0" stop-color="#059669"/><stop offset="0.55" stop-color="#10b981"/><stop offset="1" stop-color="#84cc16"/></linearGradient></defs>
         <path d="M3.5 11.2L8.2 4.2L13.2 8.8C16 8.2 19.5 8.2 22.3 8.8L27.3 4.2L32 11.2"/><path d="M3.5 18H21.5"/><path d="M3.5 25.4H13"/>
       </svg>
-      <svg class="ok" viewBox="0 0 24 24" fill="none" stroke="#0daf7a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
-      <svg class="bad" viewBox="0 0 24 24" fill="none" stroke="#d13f44" stroke-width="2.6" stroke-linecap="round"><path d="M12 7v6M12 17h.01"/></svg>
+      <svg class="ok" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+      <svg class="wait" viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+      <svg class="bad" viewBox="0 0 24 24" fill="none" stroke="#ef6b5e" stroke-width="2.6" stroke-linecap="round"><path d="M12 7v6M12 17h.01"/></svg>
     </span>
-    <div>
-      <h1 id="title">Đang lưu…</h1>
-      <p id="detail">Đang gửi vào News</p>
+  </div>
+  <div class="hero-copy" aria-live="polite">
+    <p class="ctx-label" id="ctx">Lưu liên kết</p>
+    <h1 id="title">Đang lưu…</h1>
+    <p class="detail" id="detail">Đang thêm vào hàng đợi…</p>
+  </div>
+</div>
+<main class="dock-wrap">
+  <section class="dock">
+    <div class="hairline" aria-hidden="true"></div>
+    <div class="capture-row" id="preview" hidden>
+      <span class="capture-badge" aria-hidden="true">
+        <span class="eq"><span></span><span></span><span></span><span></span></span>
+        <svg class="c-ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+        <svg class="c-wait" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+        <svg class="c-bad" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 7v6M12 17h.01"/></svg>
+      </span>
+      <div class="capture-meta">
+        <p class="preview-title" id="preview-title"></p>
+        <p class="link" id="link"></p>
+      </div>
     </div>
-  </div>
-  <div class="link" id="link"></div>
-  <div class="actions">
-    <a id="login" class="primary" hidden>Đăng nhập để lưu</a>
-    <a id="open" href="/news">Mở News</a>
-  </div>
-  <p class="hint" id="hint" hidden>Đã xong · vuốt Back để quay lại</p>
+    <div class="actions">
+      <a id="login" class="primary" hidden>Đăng nhập để lưu</a>
+      <a id="open" class="dimmed" href="/news">Về News</a>
+    </div>
+    <p class="hint" id="hint" hidden>Đã xong · vuốt Back để quay lại</p>
+  </section>
 </main>
 <script>
 (function () {
   var boot = __BOOT__;
   var COPY = {
-    sending: ["Đang lưu…", "Đang gửi vào News"],
-    saved: ["Đã lưu", "Đã thêm vào hàng đợi xử lý"],
-    duplicate: ["Đã có trong News", "Link này đã được lưu trước đó"],
+    sending: ["Đang lưu…", "Đang thêm vào hàng đợi…"],
+    saved: ["Đã lưu", "Quay lại TikTok được ngay"],
+    duplicate: ["Đã có trong News", "Bài này đã có trong hàng đợi."],
     queued: ["Đã giữ link", "Chưa gửi được, sẽ tự gửi lại khi có mạng"],
     unknown: ["Đã gửi", "Mở News để kiểm tra"],
     auth: ["Cần đăng nhập", "Phiên đăng nhập đã hết, đăng nhập rồi link sẽ được lưu"],
@@ -328,20 +614,63 @@ const SHARE_PAGE_HTML = `<!doctype html>
   var CLOSE_AFTER = { saved: 700, duplicate: 900, queued: 1400, unknown: 900 };
   var body = document.body;
 
+  function describeLink(raw) {
+    var out = { label: "Liên kết", platform: "", host: raw || "", handle: "" };
+    if (!raw) return out;
+    try {
+      var u = new URL(raw);
+      var host = u.hostname.replace(/^www\\./, "");
+      out.host = host;
+      var seg = u.pathname.split("/").filter(Boolean)[0] || "";
+      if (host === "tiktok.com" || host.endsWith(".tiktok.com")) {
+        out.platform = "TikTok";
+        out.label = u.pathname.toLowerCase().indexOf("/photo/") !== -1 ? "Bài ảnh TikTok" : "Video TikTok";
+        if (seg.charAt(0) === "@" && seg.length > 1) out.handle = seg;
+      } else if (host === "youtube.com" || host.endsWith(".youtube.com") || host === "youtu.be") {
+        out.platform = "YouTube";
+        out.label = "Video YouTube";
+        if (seg.charAt(0) === "@" && seg.length > 1) out.handle = seg;
+      } else if (host === "facebook.com" || host.endsWith(".facebook.com") || host === "fb.watch") {
+        out.platform = "Facebook";
+        out.label = "Video Facebook";
+      } else if (host === "instagram.com" || host.endsWith(".instagram.com")) {
+        out.platform = "Instagram";
+        out.label = "Bài Instagram";
+      } else {
+        out.label = "Bài viết";
+      }
+    } catch (e) {}
+    return out;
+  }
+
+  var info = describeLink(boot.link);
+
   function show(state, message) {
-    var copy = COPY[state] || COPY.unknown;
-    body.setAttribute("data-state", COPY[state] ? state : "unknown");
+    var safeState = COPY[state] ? state : "unknown";
+    var copy = COPY[safeState];
+    body.setAttribute("data-state", safeState);
     document.getElementById("title").textContent = copy[0];
-    document.getElementById("detail").textContent =
-      state === "queued" && message === "server" ? "Server đang bận, sẽ tự gửi lại sau" :
-      state === "rejected" && message ? message : copy[1];
-    if (state === "auth" && boot.link) {
+    var detail =
+      safeState === "queued" && message === "server" ? "Server đang bận, sẽ tự gửi lại sau" :
+      safeState === "rejected" && message ? message :
+      safeState === "saved" && info.platform && info.platform !== "TikTok" ? "Đã thêm vào hàng đợi · Quay lại " + info.platform + " được ngay" :
+      safeState === "saved" && !info.platform ? "Đã thêm vào hàng đợi xử lý." :
+      copy[1];
+    document.getElementById("detail").textContent = detail;
+
+    var open = document.getElementById("open");
+    if (safeState === "auth" && boot.link) {
       var login = document.getElementById("login");
       var back = boot.sharePagePath + "?url=" + encodeURIComponent(boot.link);
       login.href = "/login?callbackUrl=" + encodeURIComponent(back);
       login.hidden = false;
+      open.className = "";
+      open.textContent = "Về News";
+    } else if (safeState !== "sending") {
+      open.className = "primary";
+      open.textContent = (safeState === "saved" || safeState === "duplicate" || safeState === "unknown") ? "Mở ngay" : "Về News";
     }
-    if (CLOSE_AFTER[state]) setTimeout(tryClose, CLOSE_AFTER[state]);
+    if (CLOSE_AFTER[safeState]) setTimeout(tryClose, CLOSE_AFTER[safeState]);
   }
 
   function tryClose() {
@@ -349,7 +678,17 @@ const SHARE_PAGE_HTML = `<!doctype html>
     setTimeout(function () { document.getElementById("hint").hidden = false; }, 300);
   }
 
-  document.getElementById("link").textContent = boot.link || "";
+  document.getElementById("ctx").textContent =
+    info.handle ? info.platform + " · " + info.handle :
+    info.platform ? "Lưu từ " + info.platform : "Lưu liên kết";
+
+  if (boot.link) {
+    var labelWithHandle = info.handle ? info.label + " · " + info.handle : info.label;
+    document.getElementById("preview").hidden = false;
+    document.getElementById("preview-title").textContent = boot.caption || labelWithHandle;
+    document.getElementById("link").textContent = boot.link;
+  }
+
   document.getElementById("open").href = boot.newsPath;
   if (!boot.id) { show("nolink"); return; }
 

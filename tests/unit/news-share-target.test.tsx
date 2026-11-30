@@ -132,6 +132,34 @@ describe("ShareTargetClient", () => {
     expect(screen.getByRole("button", { name: /Thử lại/i })).toBeTruthy();
   });
 
+  it("renders the always-dark orbit stage, TikTok handle context, and equalizer while loading", () => {
+    vi.spyOn(newsService, "ingestNewsUrl").mockReturnValue(new Promise(() => {}));
+    const { container } = render(
+      <ShareTargetClient
+        url="https://www.tiktok.com/@hudesign/video/7709495044721462536"
+        text="Mẹo thiết kế UI tối giản https://www.tiktok.com/@hudesign/video/7709495044721462536"
+      />
+    );
+    expect(container.querySelector(".share-dark-surface")).toBeTruthy();
+    expect(container.querySelector(".share-orbit-beam")).toBeTruthy();
+    expect(container.querySelector(".share-eq")).toBeTruthy();
+    expect(screen.getByText("TikTok · @hudesign")).toBeTruthy();
+    expect(screen.getByText("Mẹo thiết kế UI tối giản")).toBeTruthy();
+    expect(screen.getByText("Đang lưu…")).toBeTruthy();
+    expect(screen.getByText("Đang thêm vào hàng đợi…")).toBeTruthy();
+  });
+
+  it("shows TikTok photo label for /photo/ links and TikTok return hint on success", async () => {
+    vi.spyOn(newsService, "ingestNewsUrl").mockResolvedValue(makeResult());
+    render(
+      <ShareTargetClient url="https://www.tiktok.com/@trihuynh.dev2026/photo/7712881150922247445" />
+    );
+    expect(screen.getByText("Bài ảnh TikTok · @trihuynh.dev2026")).toBeTruthy();
+    await waitFor(() =>
+      expect(screen.getByText(/Quay lại TikTok được ngay/i)).toBeTruthy()
+    );
+  });
+
   it("retries when clicking retry button", async () => {
     let callCount = 0;
     const spy = vi
