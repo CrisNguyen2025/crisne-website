@@ -58,10 +58,10 @@ def test_keyword_markers_are_kept_in_takeaways_only() -> None:
     assert summary.takeaways == ["**Cache Components** thành mặc định"]
 
 
-def test_takeaways_accept_up_to_ten_and_clip_the_rest() -> None:
-    points = [f"Concept number {index}" for index in range(1, 13)]
-    assert make_summary(takeaways=points[:10]).takeaways == points[:10]
-    assert make_summary(takeaways=points).takeaways == points[:10]
+def test_takeaways_accept_up_to_twenty_and_clip_the_rest() -> None:
+    points = [f"Concept number {index}" for index in range(1, 23)]
+    assert make_summary(takeaways=points[:20]).takeaways == points[:20]
+    assert make_summary(takeaways=points).takeaways == points[:20]
 
 
 def test_ready_payload_clips_author_and_drops_non_http_thumbnail() -> None:

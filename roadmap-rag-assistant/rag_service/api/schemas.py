@@ -144,7 +144,7 @@ class PlanResponse(BaseModel):
 class MatchLessonsRequest(BaseModel):
     title: str = Field(min_length=1, max_length=300)
     tldr: str = Field(default="", max_length=1000)
-    takeaways: list[Annotated[str, Field(max_length=400)]] = Field(default_factory=list, max_length=15)
+    takeaways: list[Annotated[str, Field(max_length=400)]] = Field(default_factory=list, max_length=20)
     tags: list[Annotated[str, Field(max_length=64)]] = Field(default_factory=list, max_length=15)
     limit: int = Field(default=5, ge=1, le=10)
 
@@ -187,7 +187,7 @@ class SuggestNewsGroupItemInput(BaseModel):
     news_item_id: str = Field(min_length=1, max_length=128)
     title: str = Field(min_length=1, max_length=300)
     tldr: str = Field(default="", max_length=1000)
-    takeaways: list[Annotated[str, Field(max_length=400)]] = Field(default_factory=list, max_length=10)
+    takeaways: list[Annotated[str, Field(max_length=400)]] = Field(default_factory=list, max_length=20)
     tags: list[Annotated[str, Field(max_length=64)]] = Field(default_factory=list, max_length=15)
     candidate_topic_slug: Optional[str] = Field(default=None, max_length=128)
 
@@ -213,7 +213,7 @@ class MatchLessonsBatchItemInput(BaseModel):
     news_item_id: str = Field(min_length=1, max_length=128)
     title: str = Field(min_length=1, max_length=300)
     tldr: str = Field(default="", max_length=1000)
-    takeaways: list[Annotated[str, Field(max_length=400)]] = Field(default_factory=list, max_length=15)
+    takeaways: list[Annotated[str, Field(max_length=400)]] = Field(default_factory=list, max_length=20)
     tags: list[Annotated[str, Field(max_length=64)]] = Field(default_factory=list, max_length=15)
 
 

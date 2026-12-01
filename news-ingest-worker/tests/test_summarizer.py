@@ -153,3 +153,10 @@ def test_build_user_prompt_cleans_noise_and_adds_platform_hint() -> None:
     assert "Like and subscribe" not in prompt
     assert "Prompt caching keeps prefix KV states warm" in prompt
     assert "Lưu ý nguồn video/short" in prompt
+
+
+def test_system_prompt_has_no_hard_takeaway_count_cap() -> None:
+    prompt_lower = summarizer.SYSTEM_PROMPT.lower()
+    assert "tối đa 10" not in prompt_lower
+    assert "tối đa 20" not in prompt_lower
+    assert "1-3 ý" not in prompt_lower
