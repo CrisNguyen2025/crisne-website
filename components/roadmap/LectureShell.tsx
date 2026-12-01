@@ -262,6 +262,15 @@ export function LectureShell({
   const sectionsStorageKey = `roadmap:syllabus-sections:${topic.slug}`;
   const syllabusScrollRef = useRef<HTMLDivElement>(null);
   const drawerScrollRef = useRef<HTMLDivElement>(null);
+  const scrollSaveTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (scrollSaveTimerRef.current !== null) {
+        window.clearTimeout(scrollSaveTimerRef.current);
+      }
+    };
+  }, []);
 
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const isAbotSidebarOpen = useIsAbotSidebarOpen();
@@ -319,6 +328,16 @@ export function LectureShell({
         String(scrollEl.scrollTop)
       );
     } catch {}
+  };
+
+  const handleSyllabusScroll = () => {
+    if (scrollSaveTimerRef.current !== null) {
+      window.clearTimeout(scrollSaveTimerRef.current);
+    }
+    scrollSaveTimerRef.current = window.setTimeout(() => {
+      scrollSaveTimerRef.current = null;
+      persistSyllabusScroll();
+    }, 150);
   };
 
   const persistSidebarState = () => {
@@ -636,7 +655,7 @@ export function LectureShell({
         onOpen={() => setIsDrawerOpen(true)}
         label="Mở menu bài học"
       />
-      <header className="sticky top-0 z-30 hidden h-14 w-full border-b border-border bg-background lg:block">
+      <header className="sticky top-0 z-30 hidden h-14 w-full border-b border-border bg-background lg:block lg:[view-transition-name:lecture-top-header]">
         <div
           className={cn(
             "mx-auto flex h-full w-full items-center gap-2.5 px-4 sm:gap-3 sm:px-6",
@@ -742,10 +761,10 @@ export function LectureShell({
       <div className="w-full flex-1 overflow-x-clip">
         <div className="flex min-h-dvh w-full lg:min-h-[calc(100dvh-3.5rem)]">
           {!collapseLeftNav && (
-            <aside className="hidden lg:flex lg:w-66 shrink-0 sticky top-14 h-[calc(100dvh-3.5rem)] flex-col border-r border-border bg-[var(--editorial-sidebar)]">
+            <aside className="hidden lg:flex lg:w-66 shrink-0 sticky top-14 h-[calc(100dvh-3.5rem)] flex-col border-r border-border bg-[var(--editorial-sidebar)] lg:[view-transition-name:lecture-left-sidebar]">
               <div
                 ref={syllabusScrollRef}
-                onScroll={persistSyllabusScroll}
+                onScroll={handleSyllabusScroll}
                 className="flex-1 overflow-y-auto no-scrollbar px-3 py-6"
               >
                 {renderSidebarNavigation()}

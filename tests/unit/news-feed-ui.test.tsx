@@ -73,7 +73,11 @@ describe("news feed UI components", () => {
     expect(screen.getByText("#ai")).toBeTruthy();
     expect(screen.getByText("#architecture")).toBeTruthy();
     // The title button stretches over the whole row, so it is the row's only control
-    expect(screen.getAllByRole("button")).toHaveLength(1);
+    const buttons = screen.getAllByRole("button");
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0].className.split(/\s+/)).toContain("static");
+    expect(buttons[0].className.split(/\s+/)).not.toContain("relative");
+    expect(buttons[0].className).toContain("after:inset-0");
 
     fireEvent.click(screen.getByRole("button", { name: item.title }));
     expect(onSelect).toHaveBeenCalledWith(item);

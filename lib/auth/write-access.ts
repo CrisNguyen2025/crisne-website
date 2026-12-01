@@ -9,6 +9,16 @@ function isDevOwnerBypass(): boolean {
   return process.env.NODE_ENV === "development" && process.env.DEV_OWNER_BYPASS === "true";
 }
 
+export async function isServerOwner(): Promise<boolean> {
+  if (isDevOwnerBypass()) return true;
+  try {
+    const session = await auth();
+    return isOwnerEmail(session?.user?.email);
+  } catch {
+    return false;
+  }
+}
+
 /** True when the request comes from the signed-in owner (Google) or carries a valid admin key. */
 export async function hasWriteAccess(req: Request): Promise<boolean> {
   if (hasValidAdminKey(req)) return true;

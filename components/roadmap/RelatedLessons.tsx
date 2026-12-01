@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import type { RelatedLessonDto } from "@/lib/provenance/relations";
+import { NAV_FORWARD } from "@/lib/navigation/transition-types";
 import { lessonPath } from "@/lib/roadmap/paths";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -74,6 +75,7 @@ export function RelatedLessons({
             <Link
               href={lessonPath(rel.roadmapSlug, rel.lessonSlug)}
               prefetch={true}
+              transitionTypes={NAV_FORWARD}
               className="font-medium text-foreground transition-colors hover:text-[var(--editorial-accent)]"
             >
               {rel.title}

@@ -12,7 +12,6 @@ import {
   ReadStateSchema,
 } from "@/lib/news/schemas";
 import { listNewsSources } from "@/lib/news/sources";
-import { checkNewsWorkerHealth } from "@/lib/news/worker-health";
 import { NewsFeedClient } from "@/components/news/NewsFeedClient";
 import { PageViewTransition } from "@/components/ui/page-view-transition";
 
@@ -60,13 +59,14 @@ export default async function FeedIngestionPage({ searchParams }: FeedIngestionP
     sort: sortParsed.success ? sortParsed.data : ("latest" as const),
   };
 
-  const [initialData, initialSources, initialWorkerHealth] = await Promise.all([
+  const workerConfigured = Boolean(process.env.NEWS_WORKER_URL?.trim());
+
+  const [initialData, initialSources] = await Promise.all([
     queryNewsFeed({
       ...initialParams,
       limit: 60,
     }),
     listNewsSources(),
-    checkNewsWorkerHealth(1_500),
   ]);
 
   return (
@@ -77,8 +77,7 @@ export default async function FeedIngestionPage({ searchParams }: FeedIngestionP
           initialParams={initialParams}
           initialItemId={sp.item?.trim() || undefined}
           initialSources={initialSources}
-          initialWorkerHealth={initialWorkerHealth}
-          workerConfigured={initialWorkerHealth.configured}
+          workerConfigured={workerConfigured}
         />
       </Suspense>
     </PageViewTransition>

@@ -57,6 +57,8 @@ interface TopicEditorialPageProps {
   initialItems: ChecklistItem[];
   initialSections: (string | null)[];
   initialSelectedSection?: string | null | "all";
+  initialCanWrite?: boolean;
+  initialOwnerStatusById?: Record<string, LessonStatus>;
 }
 
 interface LessonStatusIconProps {
@@ -95,7 +97,10 @@ function CurriculumLessonList({
   return (
     <ul className="divide-y divide-border/50 pt-1">
       {items.map((item) => (
-        <li key={item.id}>
+        <li
+          key={item.id}
+          className="[content-visibility:auto] [contain-intrinsic-size:auto_3.25rem]"
+        >
           <Link
             href={lessonPath(topicSlug, item.slug || item.id)}
             prefetch={true}
@@ -108,8 +113,10 @@ function CurriculumLessonList({
             ) : (
               <span
                 aria-hidden="true"
-                className="size-1.5 shrink-0 rounded-full bg-muted-foreground/45"
-              />
+                className="inline-flex size-4 shrink-0 items-center justify-center"
+              >
+                <span className="size-1.5 rounded-full bg-muted-foreground/45" />
+              </span>
             )}
             <div className="min-w-0 flex-1">
               <p className="font-medium leading-snug text-foreground transition-colors group-hover:text-[var(--editorial-accent)]">
@@ -133,13 +140,17 @@ export function TopicEditorialPage({
   initialItems,
   initialSections,
   initialSelectedSection = "all",
+  initialCanWrite,
+  initialOwnerStatusById,
 }: TopicEditorialPageProps) {
   const router = useRouter();
   const { toast } = useToast();
-  const canWrite = useCanWrite();
+  const canWrite = useCanWrite(initialCanWrite);
   const { ownerStatusById, invalidateStatuses } = useTopicOwnerStatuses(
     topic.slug,
-    canWrite
+    canWrite,
+    undefined,
+    initialOwnerStatusById
   );
 
   usePendingRoadmapRefresh(topicPath(topic.slug));
@@ -560,7 +571,7 @@ export function TopicEditorialPage({
         )}
 
         {items.length > 0 && !(isReorderMode && canWrite) && (
-          <div className="mt-8 space-y-8 motion-safe:animate-in motion-safe:fade-in duration-150">
+          <div className="mt-8 space-y-8">
             <section aria-labelledby="h-curriculum">
               <div className="flex items-center justify-between gap-3 border-t border-border pt-6">
                 <h2

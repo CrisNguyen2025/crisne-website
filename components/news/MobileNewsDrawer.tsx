@@ -101,7 +101,7 @@ export function MobileNewsDrawer<T>({
       <div
         ref={scrimRef}
         className={cn(
-          "absolute inset-0 bg-black/35 backdrop-blur-[0.125rem] transition-opacity ease-out motion-reduce:transition-none",
+          "absolute inset-0 bg-black/35 md:backdrop-blur-[0.125rem] transition-opacity ease-out motion-reduce:transition-none",
           showPanel ? "opacity-100 duration-[220ms]" : "opacity-0 duration-[180ms]"
         )}
         onClick={isActive && !isDismissing ? onClose : undefined}

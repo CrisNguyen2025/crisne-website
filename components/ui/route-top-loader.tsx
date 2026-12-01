@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 
+const START_DELAY_MS = 120;
 const TRICKLE_INTERVAL_MS = 240;
 const COMPLETE_FADE_DELAY_MS = 170;
 const SAFETY_TIMEOUT_MS = 8000;
@@ -64,13 +65,24 @@ export function RouteTopLoader() {
 
   const barRef = useRef<HTMLDivElement | null>(null);
   const activeRef = useRef(false);
+  const visibleRef = useRef(false);
   const progressRef = useRef(0);
+  const startDelayTimerRef = useRef<number | null>(null);
+  const startRafRef = useRef<number | null>(null);
   const trickleTimerRef = useRef<number | null>(null);
   const finishTimerRef = useRef<number | null>(null);
   const safetyTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     const clearTimers = () => {
+      if (startDelayTimerRef.current !== null) {
+        window.clearTimeout(startDelayTimerRef.current);
+        startDelayTimerRef.current = null;
+      }
+      if (startRafRef.current !== null) {
+        window.cancelAnimationFrame(startRafRef.current);
+        startRafRef.current = null;
+      }
       if (trickleTimerRef.current !== null) {
         window.clearInterval(trickleTimerRef.current);
         trickleTimerRef.current = null;
@@ -97,6 +109,8 @@ export function RouteTopLoader() {
       if (!activeRef.current) return;
       activeRef.current = false;
       clearTimers();
+      if (!visibleRef.current) return;
+      visibleRef.current = false;
       progressRef.current = 1;
       setBar(
         1,
@@ -112,23 +126,7 @@ export function RouteTopLoader() {
       }, COMPLETE_FADE_DELAY_MS);
     };
 
-    const start = (initial = 0.24) => {
-      clearTimers();
-      activeRef.current = true;
-      progressRef.current = initial;
-      const bar = barRef.current;
-      if (bar) {
-        bar.style.transition = "none";
-        bar.style.opacity = "1";
-        bar.style.transform = "scaleX(0.04)";
-        bar.getBoundingClientRect();
-      }
-      setBar(
-        initial,
-        1,
-        "transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 100ms ease"
-      );
-
+    const startTrickle = () => {
       trickleTimerRef.current = window.setInterval(() => {
         if (!activeRef.current) return;
         const next = Math.min(0.94, nextTrickleProgress(progressRef.current));
@@ -140,7 +138,39 @@ export function RouteTopLoader() {
           "transform 240ms cubic-bezier(0.22, 1, 0.36, 1)"
         );
       }, TRICKLE_INTERVAL_MS);
+    };
 
+    const revealBar = (initial: number) => {
+      startDelayTimerRef.current = null;
+      if (!activeRef.current) return;
+      visibleRef.current = true;
+      const bar = barRef.current;
+      if (bar) {
+        bar.style.transition = "none";
+        bar.style.opacity = "1";
+        bar.style.transform = "scaleX(0.04)";
+      }
+      startRafRef.current = window.requestAnimationFrame(() => {
+        startRafRef.current = null;
+        if (!activeRef.current) return;
+        setBar(
+          initial,
+          1,
+          "transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 100ms ease"
+        );
+        startTrickle();
+      });
+    };
+
+    const start = (initial = 0.24) => {
+      clearTimers();
+      activeRef.current = true;
+      visibleRef.current = false;
+      progressRef.current = initial;
+      startDelayTimerRef.current = window.setTimeout(
+        () => revealBar(initial),
+        START_DELAY_MS
+      );
       safetyTimerRef.current = window.setTimeout(finish, SAFETY_TIMEOUT_MS);
     };
 
@@ -180,6 +210,14 @@ export function RouteTopLoader() {
     if (!activeRef.current) return;
     activeRef.current = false;
 
+    if (startDelayTimerRef.current !== null) {
+      window.clearTimeout(startDelayTimerRef.current);
+      startDelayTimerRef.current = null;
+    }
+    if (startRafRef.current !== null) {
+      window.cancelAnimationFrame(startRafRef.current);
+      startRafRef.current = null;
+    }
     if (trickleTimerRef.current !== null) {
       window.clearInterval(trickleTimerRef.current);
       trickleTimerRef.current = null;
@@ -188,6 +226,9 @@ export function RouteTopLoader() {
       window.clearTimeout(safetyTimerRef.current);
       safetyTimerRef.current = null;
     }
+
+    if (!visibleRef.current) return;
+    visibleRef.current = false;
 
     const bar = barRef.current;
     if (!bar) return;

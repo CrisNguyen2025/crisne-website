@@ -61,6 +61,7 @@ import { NewsCompactCard } from "./NewsCompactCard";
 import type { NewsDismissStage, NewsSaveStage } from "./NewsDecisionBar";
 import { NewsLogo } from "./NewsLogo";
 import { NewsReaderPanel, NewsReaderSkeleton, toSafeHttpHref } from "./NewsReaderPanel";
+import { NewsFeedListSkeleton } from "./NewsSkeletons";
 import { ProcessNewsSheet } from "./ProcessNewsSheet";
 import { QuickPasteDialog } from "./QuickPasteDialog";
 import { SourcesManagerSheet } from "./SourcesManagerSheet";
@@ -87,7 +88,8 @@ const DEFAULT_PAGE_LIMIT = 60;
 const SAVE_CONFIRM_BEAT_MS = 200;
 const SAVE_EXIT_MS = 185;
 const DISMISS_EXIT_MS = 170;
-const SAVE_ENTER_CLEAR_MS = 380;
+const SAVE_ENTER_CLEAR_MS = 480;
+const SWITCH_SKELETON_DELAY_MS = 180;
 const ARRIVAL_HIGHLIGHT_MS = 850;
 const EMPTY_ID_SET = new Set<string>();
 
@@ -218,8 +220,27 @@ function useIsWide(): boolean {
   return useSyncExternalStore(
     subscribeWide,
     () => window.matchMedia(WIDE_QUERY).matches,
-    () => false
+    () => true
   );
+}
+
+function useDelayedFlag(active: boolean, delayMs: number): boolean {
+  const [elapsed, setElapsed] = useState(false);
+  const immediate = active && typeof window !== "undefined" && prefersReducedMotion();
+
+  if ((!active || immediate) && elapsed) {
+    setElapsed(false);
+  }
+
+  useEffect(() => {
+    if (!active || immediate) return;
+    const timer = window.setTimeout(() => {
+      setElapsed(true);
+    }, delayMs);
+    return () => window.clearTimeout(timer);
+  }, [active, delayMs, immediate]);
+
+  return active && (immediate || elapsed);
 }
 
 function serializeParams(params: NewsFeedQueryParams): string {
@@ -430,6 +451,36 @@ function applyOptimisticFeedPatch(
   }
 
   return { ...prev, items: nextItems, counts: nextCounts };
+}
+
+function patchFeedReadState(
+  feed: NewsFeedResponseDto,
+  feedKey: string,
+  itemId: string,
+  nextState: ReadState,
+  unreadDelta: number
+): NewsFeedResponseDto {
+  const [keyView, , , , keyReadState] = feedKey.split("|");
+  const shouldDropRead =
+    nextState === "read" && (keyView === "unread" || keyReadState === "unread");
+  const hasItem = feed.items.some((row) => row.id === itemId);
+  if (!hasItem && unreadDelta === 0) return feed;
+
+  let nextItems = feed.items;
+  if (hasItem) {
+    nextItems = shouldDropRead
+      ? feed.items.filter((row) => row.id !== itemId)
+      : feed.items.map((row) =>
+          row.id === itemId ? { ...row, readState: nextState } : row
+        );
+  }
+
+  const nextCounts =
+    unreadDelta !== 0
+      ? { ...feed.counts, unread: Math.max(0, feed.counts.unread + unreadDelta) }
+      : feed.counts;
+
+  return { ...feed, items: nextItems, counts: nextCounts };
 }
 
 function FilterChipButton({
@@ -741,7 +792,7 @@ const RAIL_CAPSULE_CLASS =
   "flex w-full flex-col items-center gap-1 rounded-full border border-border/80 bg-card p-1 shadow-2xs";
 
 const RAIL_SEGMENT_BTN =
-  "relative size-9 rounded-full text-muted-foreground transition-all hover:bg-muted/60 hover:text-foreground cursor-pointer pointer-coarse:after:absolute pointer-coarse:after:-inset-1 pointer-coarse:after:content-['']";
+  "relative size-9 rounded-full text-muted-foreground transition-colors duration-150 hover:bg-muted/60 hover:text-foreground cursor-pointer pointer-coarse:after:absolute pointer-coarse:after:-inset-1 pointer-coarse:after:content-['']";
 
 const ACTIVE_ACCENT_SEGMENT =
   "bg-[var(--editorial-accent)]/12 text-[var(--editorial-accent)] ring-1 ring-[var(--editorial-accent)]/30 hover:bg-[var(--editorial-accent)]/15 hover:text-[var(--editorial-accent)]";
@@ -834,7 +885,7 @@ function NewsLeftSidebar({
           aria-label={`RSS & Cron (${sourcesCount})`}
           title={`Nguồn RSS & Cron (${sourcesCount} đã cấu hình)`}
           className={cn(
-            "relative flex h-auto min-h-11 w-full flex-col items-center justify-center gap-0.5 rounded-full px-1 py-1.5 text-xs text-muted-foreground transition-all hover:bg-muted/60 hover:text-foreground cursor-pointer pointer-coarse:after:absolute pointer-coarse:after:-inset-1 pointer-coarse:after:content-['']",
+            "relative flex h-auto min-h-11 w-full flex-col items-center justify-center gap-0.5 rounded-full px-1 py-1.5 text-xs text-muted-foreground transition-colors duration-150 hover:bg-muted/60 hover:text-foreground cursor-pointer pointer-coarse:after:absolute pointer-coarse:after:-inset-1 pointer-coarse:after:content-['']",
             isSourcesOpen && ACTIVE_ACCENT_SEGMENT
           )}
         >
@@ -878,7 +929,7 @@ function NewsLeftSidebar({
               title={`${tab.label} (${count})`}
               aria-current={isActive ? "page" : undefined}
               className={cn(
-                "relative flex h-auto min-h-12 w-full flex-col items-center justify-center gap-0.5 rounded-full px-1 py-2 text-xs transition-all cursor-pointer pointer-coarse:after:absolute pointer-coarse:after:-inset-1 pointer-coarse:after:content-['']",
+                "relative flex h-auto min-h-12 w-full flex-col items-center justify-center gap-0.5 rounded-full px-1 py-2 text-xs transition-colors duration-150 cursor-pointer pointer-coarse:after:absolute pointer-coarse:after:-inset-1 pointer-coarse:after:content-['']",
                 isActive
                   ? tab.activeSegmentClass
                   : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
@@ -891,38 +942,6 @@ function NewsLeftSidebar({
         })}
       </nav>
     </aside>
-  );
-}
-
-const FEED_SKELETON_ROWS = [
-  { metaWidth: "w-36", titleWidth: "w-11/12", secondLineWidth: "w-2/3" },
-  { metaWidth: "w-28", titleWidth: "w-4/5", secondLineWidth: null },
-  { metaWidth: "w-40", titleWidth: "w-full", secondLineWidth: "w-3/5" },
-  { metaWidth: "w-32", titleWidth: "w-10/12", secondLineWidth: null },
-  { metaWidth: "w-36", titleWidth: "w-5/6", secondLineWidth: "w-1/2" },
-];
-
-function NewsFeedListSkeleton() {
-  return (
-    <div role="status" aria-label="Đang tải danh sách tin">
-      {FEED_SKELETON_ROWS.map((row, idx) => (
-        <div
-          key={idx}
-          className="space-y-2 border-b border-border/70 px-4 py-3.5 sm:px-5 sm:py-4"
-        >
-          <div className={`h-2.5 ${row.metaWidth} rounded bg-muted/70 motion-safe:animate-pulse`} />
-          <div className="space-y-1.5">
-            <div className={`h-4 ${row.titleWidth} rounded bg-muted/85 motion-safe:animate-pulse`} />
-            {row.secondLineWidth && (
-              <div
-                className={`h-4 ${row.secondLineWidth} rounded bg-muted/65 motion-safe:animate-pulse`}
-              />
-            )}
-          </div>
-          <div className="hidden h-3 w-full rounded bg-muted/50 motion-safe:animate-pulse sm:block" />
-        </div>
-      ))}
-    </div>
   );
 }
 
@@ -1174,6 +1193,7 @@ function NewsFeedMainState({
   loadError,
   isLoading,
   isSwitchingView,
+  showSwitchSkeleton,
   isLoadingMore,
   displayData,
   emptyMessage,
@@ -1193,6 +1213,7 @@ function NewsFeedMainState({
   loadError: string | null;
   isLoading: boolean;
   isSwitchingView: boolean;
+  showSwitchSkeleton: boolean;
   isLoadingMore: boolean;
   displayData: NewsFeedResponseDto;
   emptyMessage: { title: string; hint: string };
@@ -1233,15 +1254,20 @@ function NewsFeedMainState({
     );
   }
 
-  if (isLoading || (isSwitchingView && !isLoadingMore)) {
+  if (isLoading || showSwitchSkeleton) {
     return <NewsFeedListSkeleton />;
   }
 
-  if (isSwitchingView) return null;
+  const isDimmed = isSwitchingView && !isLoadingMore;
 
   if (displayData.items.length === 0) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center px-4 py-8 text-center sm:px-6 motion-safe:animate-in motion-safe:fade-in duration-150">
+      <div
+        className={cn(
+          "flex flex-1 flex-col items-center justify-center px-4 py-8 text-center transition-opacity duration-150 sm:px-6 motion-safe:animate-in motion-safe:fade-in",
+          isDimmed && "pointer-events-none opacity-60"
+        )}
+      >
         <div className="mb-3.5 flex size-11 items-center justify-center rounded-full bg-muted text-muted-foreground">
           <Inbox className="size-5" aria-hidden="true" />
         </div>
@@ -1277,25 +1303,33 @@ function NewsFeedMainState({
   }
 
   return (
-    <NewsFeedCardsSection
-      view={view}
-      items={displayData.items}
-      hasMore={Boolean(displayData.hasMore)}
-      isPanelVisible={isPanelVisible}
-      selectedItemId={selectedItemId}
-      freshCardIds={freshCardIds}
-      readyCardIds={readyCardIds}
-      isLoadingMore={isLoadingMore}
-      onSelectItem={onSelectItem}
-      onOpenExternal={onOpenExternal}
-      onLoadMore={onLoadMore}
-    />
+    <div
+      className={cn(
+        "transition-opacity duration-150",
+        isDimmed && "pointer-events-none opacity-60"
+      )}
+    >
+      <NewsFeedCardsSection
+        view={view}
+        items={displayData.items}
+        hasMore={Boolean(displayData.hasMore)}
+        isPanelVisible={isPanelVisible}
+        selectedItemId={selectedItemId}
+        freshCardIds={freshCardIds}
+        readyCardIds={readyCardIds}
+        isLoadingMore={isLoadingMore}
+        onSelectItem={onSelectItem}
+        onOpenExternal={onOpenExternal}
+        onLoadMore={onLoadMore}
+      />
+    </div>
   );
 }
 
 function NewsReaderSlot({
   isWide,
   isSwitchingView,
+  showSwitchSkeleton,
   selectedItem,
   hasItems,
   hasLoadError,
@@ -1304,17 +1338,29 @@ function NewsReaderSlot({
 }: {
   isWide: boolean;
   isSwitchingView: boolean;
+  showSwitchSkeleton: boolean;
   selectedItem: NewsItemDto | null;
   hasItems: boolean;
   hasLoadError: boolean;
   isLoading: boolean;
   renderReaderPanel: (item: NewsItemDto) => React.ReactNode;
 }) {
-  if (isWide && !isSwitchingView && selectedItem) {
-    return renderReaderPanel(selectedItem);
+  if (isWide && selectedItem && (!isSwitchingView || !showSwitchSkeleton)) {
+    return (
+      <div
+        className={cn(
+          "hidden min-h-0 min-w-0 flex-1 flex-col transition-opacity duration-150 xl:flex",
+          isSwitchingView && "pointer-events-none opacity-60"
+        )}
+      >
+        {renderReaderPanel(selectedItem)}
+      </div>
+    );
   }
   const isSettling =
-    (!isSwitchingView && hasItems) || (!hasLoadError && (isSwitchingView || isLoading));
+    showSwitchSkeleton ||
+    (!hasLoadError && isLoading) ||
+    (!isSwitchingView && hasItems && !selectedItem);
   if (isSettling) {
     return <NewsReaderSkeleton />;
   }
@@ -1386,6 +1432,7 @@ export function NewsFeedClient({
   const [isProcessOpen, setIsProcessOpen] = useState(false);
   const [prevItemParam, setPrevItemParam] = useState(itemParam);
   const [selectedItemId, setSelectedItemId] = useState<string | null>(() => initialItemId ?? null);
+  const [didSwitchSelection, setDidSwitchSelection] = useState(false);
   const [pinnedReaderItem, setPinnedReaderItem] = useState<NewsItemDto | null>(null);
   const [isPanelOpenOnNarrow, setIsPanelOpenOnNarrow] = useState<boolean>(() =>
     Boolean(initialItemId)
@@ -1394,6 +1441,7 @@ export function NewsFeedClient({
     setPrevItemParam(itemParam);
     if (itemParam) {
       setSelectedItemId(itemParam);
+      setDidSwitchSelection(true);
       setPinnedReaderItem(null);
       setIsPanelOpenOnNarrow(true);
     }
@@ -1425,6 +1473,22 @@ export function NewsFeedClient({
     (workerConfigured ? null : { configured: false, status: "unconfigured" })
   );
   const [isCheckingWorker, setIsCheckingWorker] = useState(false);
+
+  useEffect(() => {
+    if (!workerConfigured || initialWorkerHealth) return;
+    let cancelled = false;
+    void newsService
+      .fetchNewsWorkerHealth()
+      .then((health) => {
+        if (!cancelled) setWorkerHealth(health);
+      })
+      .catch(() => {
+        if (!cancelled) setWorkerHealth({ configured: true, status: "offline" });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [initialWorkerHealth, workerConfigured]);
   const listScrollRef = useRef<HTMLDivElement>(null);
   const listScrollTopRef = useRef(0);
   const handleCloseFilter = useCallback(() => setIsFilterOpen(false), []);
@@ -1456,6 +1520,10 @@ export function NewsFeedClient({
   const cachedForKey = feedCache[filterKey];
   const displayData = dataKey === filterKey ? data : (cachedForKey ?? data);
   const isSwitchingView = dataKey !== filterKey && !cachedForKey;
+  const showSwitchSkeleton = useDelayedFlag(
+    isSwitchingView && !isLoadingMore && !loadError,
+    SWITCH_SKELETON_DELAY_MS
+  );
 
   const invalidateFeedCache = useCallback(() => {
     cacheVersionRef.current += 1;
@@ -1563,6 +1631,11 @@ export function NewsFeedClient({
     return isWide ? (displayData.items[0] ?? null) : null;
   }, [displayData.items, isWide, pinnedReaderItem, selectedItemId]);
 
+  const latestResolvedSelectedIdRef = useRef<string | null>(selectedItem?.id ?? null);
+  useEffect(() => {
+    latestResolvedSelectedIdRef.current = selectedItem?.id ?? null;
+  });
+
   const isNarrowDrawerOpen =
     !isWide && !isSwitchingView && Boolean(selectedItem) && isPanelOpenOnNarrow;
   const isPanelVisible =
@@ -1598,6 +1671,7 @@ export function NewsFeedClient({
       const nextIndex = Math.min(Math.max(index + offset, 0), displayData.items.length - 1);
       const nextId = displayData.items[nextIndex].id;
       pendingScrollItemIdRef.current = nextId;
+      setDidSwitchSelection(true);
       setSelectedItemId(nextId);
       if (isWide && selectedItem?.id !== nextId) {
         setEnteredItem({ id: nextId, mode: "save" });
@@ -1669,22 +1743,67 @@ export function NewsFeedClient({
       if (listScrollRef.current) {
         listScrollTopRef.current = listScrollRef.current.scrollTop;
       }
+      setDidSwitchSelection(true);
       setSelectedItemId(item.id);
-      if (isWide && selectedItem?.id !== item.id) {
+      if (isWide && latestResolvedSelectedIdRef.current !== item.id) {
         setEnteredItem({ id: item.id, mode: "save" });
       }
       setPinnedReaderItem(null);
       setIsPanelOpenOnNarrow(true);
     },
-    [cancelPendingSaveAdvance, isWide, selectedItem?.id]
+    [cancelPendingSaveAdvance, isWide]
+  );
+
+  const patchReadStateInCache = useCallback(
+    (item: NewsItemDto, nextState: ReadState, unreadDelta: number) => {
+      setPinnedReaderItem((current) =>
+        current?.id === item.id ? { ...current, readState: nextState } : current
+      );
+      setData((prev) =>
+        patchFeedReadState(prev, latestDataKeyRef.current, item.id, nextState, unreadDelta)
+      );
+      setFeedCache((prev) => {
+        const nextCache: Record<string, NewsFeedResponseDto> = {};
+        for (const [key, cached] of Object.entries(prev)) {
+          nextCache[key] = patchFeedReadState(cached, key, item.id, nextState, unreadDelta);
+        }
+        return nextCache;
+      });
+    },
+    []
+  );
+
+  const applyReadStateUpdate = useCallback(
+    async (item: NewsItemDto, nextState: ReadState) => {
+      if (nextState === item.readState) return;
+      const prevReadState = item.readState;
+      let unreadDelta = 0;
+      if (item.reviewStatus === "published") {
+        unreadDelta = nextState === "unread" ? 1 : -1;
+      }
+
+      patchReadStateInCache(item, nextState, unreadDelta);
+      try {
+        await newsService.updateNewsItem(item.id, { readState: nextState });
+        if (view === "unread") {
+          await refreshFeed({ invalidateCache: true });
+        }
+      } catch (error) {
+        patchReadStateInCache(item, prevReadState, -unreadDelta);
+        toast(
+          error instanceof Error ? error.message : "Không thể cập nhật bài tin.",
+          "error"
+        );
+      }
+    },
+    [patchReadStateInCache, refreshFeed, toast, view]
   );
 
   const handleToggleRead = useCallback(
     (item: NewsItemDto, nextState: "read" | "unread") => {
-      if (nextState === item.readState) return;
-      void applyItemUpdate(item.id, { readState: nextState }, undefined, { isBackground: true });
+      void applyReadStateUpdate(item, nextState);
     },
-    [applyItemUpdate]
+    [applyReadStateUpdate]
   );
 
   const optimisticallyPatchFeed = useCallback(
@@ -1776,6 +1895,7 @@ export function NewsFeedClient({
       const nextSelectedId = nextNeighbour?.id ?? null;
       pendingScrollItemIdRef.current = nextSelectedId;
       latestSelectedIdRef.current = nextSelectedId;
+      setDidSwitchSelection(true);
       setPinnedReaderItem(null);
       setSelectedItemId(nextSelectedId);
       setEnteredItem(nextSelectedId ? { id: nextSelectedId, mode: enterMode } : null);
@@ -2074,6 +2194,7 @@ export function NewsFeedClient({
         if (wasSelected) {
           pendingScrollItemIdRef.current = neighbour?.id ?? null;
           latestSelectedIdRef.current = neighbour?.id ?? null;
+          setDidSwitchSelection(true);
           setPinnedReaderItem(null);
           setSelectedItemId(neighbour?.id ?? null);
           if (!neighbour) setIsPanelOpenOnNarrow(false);
@@ -2137,14 +2258,15 @@ export function NewsFeedClient({
   const handleOpenExternal = useCallback(
     (item: NewsItemDto) => {
       if (item.reviewStatus !== "dismissed" && item.readState === "unread") {
-        void applyItemUpdate(item.id, { readState: "read" }, undefined, { isBackground: true });
+        void applyReadStateUpdate(item, "read");
       }
     },
-    [applyItemUpdate]
+    [applyReadStateUpdate]
   );
 
   const handleSearchChange = useCallback(
     (next: string) => {
+      setDidSwitchSelection(true);
       setLimit(DEFAULT_PAGE_LIMIT);
       void setQ(next);
     },
@@ -2154,6 +2276,7 @@ export function NewsFeedClient({
   const handleSelectView = useCallback(
     (nextView: NewsFeedView) => {
       setLoadError(null);
+      setDidSwitchSelection(true);
       setPinnedReaderItem(null);
       setLimit(DEFAULT_PAGE_LIMIT);
       void setView(nextView);
@@ -2238,6 +2361,7 @@ export function NewsFeedClient({
   const handleOpenItem = useCallback(
     (itemId: string) => {
       pendingScrollItemIdRef.current = itemId;
+      setDidSwitchSelection(true);
       setSelectedItemId(itemId);
       setPinnedReaderItem(null);
       setIsPanelOpenOnNarrow(true);
@@ -2338,6 +2462,11 @@ export function NewsFeedClient({
     ]
   );
 
+  const renderDesktopReader = useCallback(
+    (item: NewsItemDto) => renderReaderPanel(item, didSwitchSelection),
+    [didSwitchSelection, renderReaderPanel]
+  );
+
   const renderDrawerReader = useCallback(
     (item: NewsItemDto) =>
       renderReaderPanel(item, false, {
@@ -2406,10 +2535,15 @@ export function NewsFeedClient({
           inert={isNarrowDrawerOpen || undefined}
           aria-hidden={isNarrowDrawerOpen || undefined}
           className={cn(
-            "flex w-full min-w-0 flex-1 flex-col bg-card",
+            "relative flex w-full min-w-0 flex-1 flex-col bg-card",
             !isFeedEmpty && "border-r border-border/80 xl:w-120 xl:flex-none"
           )}
         >
+          {isSwitchingView && !loadError && !isLoadingMore && (
+            <div aria-hidden="true" className="news-feed-loading-hairline">
+              <div className="news-feed-loading-hairline-bar" />
+            </div>
+          )}
           <NewsActiveFilterStrip
             chips={activeFilterChips}
             leftBorderClass={currentTab?.leftBorderClass ?? "border-l-[var(--editorial-accent)]"}
@@ -2467,6 +2601,7 @@ export function NewsFeedClient({
               loadError={loadError}
               isLoading={isLoading}
               isSwitchingView={isSwitchingView}
+              showSwitchSkeleton={showSwitchSkeleton}
               isLoadingMore={isLoadingMore}
               displayData={displayData}
               emptyMessage={emptyMessage}
@@ -2492,11 +2627,12 @@ export function NewsFeedClient({
           <NewsReaderSlot
             isWide={isWide}
             isSwitchingView={isSwitchingView}
+            showSwitchSkeleton={showSwitchSkeleton}
             selectedItem={selectedItem}
             hasItems={displayData.items.length > 0}
             hasLoadError={Boolean(loadError)}
             isLoading={isLoading}
-            renderReaderPanel={renderReaderPanel}
+            renderReaderPanel={renderDesktopReader}
           />
         )}
       </div>

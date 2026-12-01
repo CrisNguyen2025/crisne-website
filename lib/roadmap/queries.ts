@@ -7,6 +7,11 @@ import {
   type ContentHeading,
 } from '@/lib/roadmap/content-utils';
 import { groupBySection, sectionsInOrder } from '@/lib/roadmap/sections';
+import {
+  DEFAULT_LESSON_STATUS,
+  isLessonStatus,
+  type LessonStatus,
+} from '@/lib/roadmap/status';
 import type { ChecklistItem, RoadmapMeta, SectionGroup } from '@/lib/roadmap/types';
 
 export interface PublicationTopicSummary extends RoadmapMeta {
@@ -38,6 +43,7 @@ export interface TopicPageData {
   topic: RoadmapMeta & { updatedAt: string };
   items: ChecklistItem[];
   sections: (string | null)[];
+  ownerStatusById?: Record<string, LessonStatus>;
 }
 
 export interface LessonPageData {
@@ -49,6 +55,7 @@ export interface LessonPageData {
   prevLesson?: { id: string; slug: string; title: string };
   nextLesson?: { id: string; slug: string; title: string };
   allTopics: RoadmapMeta[];
+  ownerStatusById?: Record<string, LessonStatus>;
 }
 
 export async function getAllTopicsMeta(): Promise<RoadmapMeta[]> {
@@ -157,7 +164,57 @@ export async function getPublicationHomeData(): Promise<PublicationHomeData> {
   return { topics, recentLessons, totalLessons };
 }
 
-export async function getTopicPageData(topicId: string): Promise<TopicPageData | null> {
+function resolveOptionalLessonStatus(
+  row: { status?: unknown },
+  includeOwnerStatus: boolean
+): LessonStatus | undefined {
+  if (!includeOwnerStatus || !('status' in row)) return undefined;
+  return isLessonStatus(row.status) ? row.status : DEFAULT_LESSON_STATUS;
+}
+
+interface RawSiblingRow {
+  id: string;
+  slug: string;
+  title: string;
+  description: string | null;
+  section: string | null;
+  order: number;
+  status?: unknown;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+function buildLessonSiblings(
+  siblingsRaw: RawSiblingRow[],
+  roadmapSlug: string,
+  includeOwnerStatus: boolean,
+  ownerStatusById?: Record<string, LessonStatus>
+): ChecklistItem[] {
+  return siblingsRaw.map((sib) => {
+    const resolvedStatus = resolveOptionalLessonStatus(sib, includeOwnerStatus);
+    if (ownerStatusById && resolvedStatus) {
+      ownerStatusById[sib.id] = resolvedStatus;
+    }
+    return {
+      id: sib.id,
+      slug: sib.slug || sib.id,
+      title: sib.title,
+      description: sib.description || '',
+      section: sib.section,
+      order: sib.order,
+      ...(resolvedStatus ? { status: resolvedStatus } : {}),
+      roadmapSlug,
+      createdAt: sib.createdAt.toISOString(),
+      updatedAt: sib.updatedAt.toISOString(),
+    };
+  });
+}
+
+export async function getTopicPageData(
+  topicId: string,
+  options?: { includeOwnerStatus?: boolean }
+): Promise<TopicPageData | null> {
+  const includeOwnerStatus = Boolean(options?.includeOwnerStatus);
   const roadmap = await prisma.roadmap.findUnique({
     where: { id: topicId },
     select: {
@@ -179,6 +236,7 @@ export async function getTopicPageData(topicId: string): Promise<TopicPageData |
           section: true,
           order: true,
           content: true,
+          ...(includeOwnerStatus ? { status: true } : {}),
           createdAt: true,
           updatedAt: true,
         },
@@ -188,19 +246,27 @@ export async function getTopicPageData(topicId: string): Promise<TopicPageData |
 
   if (!roadmap) return null;
 
-  const items: ChecklistItem[] = roadmap.items.map((item) => ({
-    id: item.id,
-    slug: item.slug || item.id,
-    title: item.title,
-    description: item.description || '',
-    section: item.section,
-    order: item.order,
-    readingMinutes: readingMinutes(item.content),
-    hasContent: Boolean(item.content?.trim()),
-    roadmapSlug: roadmap.slug,
-    createdAt: item.createdAt.toISOString(),
-    updatedAt: item.updatedAt.toISOString(),
-  }));
+  const ownerStatusById: Record<string, LessonStatus> | undefined = includeOwnerStatus ? {} : undefined;
+  const items: ChecklistItem[] = roadmap.items.map((item) => {
+    const resolvedStatus = resolveOptionalLessonStatus(item, includeOwnerStatus);
+    if (ownerStatusById && resolvedStatus) {
+      ownerStatusById[item.id] = resolvedStatus;
+    }
+    return {
+      id: item.id,
+      slug: item.slug || item.id,
+      title: item.title,
+      description: item.description || '',
+      section: item.section,
+      order: item.order,
+      ...(resolvedStatus ? { status: resolvedStatus } : {}),
+      readingMinutes: readingMinutes(item.content),
+      hasContent: Boolean(item.content?.trim()),
+      roadmapSlug: roadmap.slug,
+      createdAt: item.createdAt.toISOString(),
+      updatedAt: item.updatedAt.toISOString(),
+    };
+  });
 
   return {
     topic: {
@@ -215,6 +281,7 @@ export async function getTopicPageData(topicId: string): Promise<TopicPageData |
     },
     items,
     sections: sectionsInOrder(items),
+    ...(ownerStatusById ? { ownerStatusById } : {}),
   };
 }
 
@@ -230,7 +297,11 @@ async function countRelatedLessons(itemId: string): Promise<number> {
   }
 }
 
-export async function getLessonPageData(itemId: string): Promise<LessonPageData | null> {
+export async function getLessonPageData(
+  itemId: string,
+  options?: { includeOwnerStatus?: boolean }
+): Promise<LessonPageData | null> {
+  const includeOwnerStatus = Boolean(options?.includeOwnerStatus);
   const [item, allTopics, relatedLessonCount] = await Promise.all([
     prisma.roadmapItem.findUnique({
       where: { id: itemId },
@@ -243,6 +314,7 @@ export async function getLessonPageData(itemId: string): Promise<LessonPageData 
         section: true,
         order: true,
         content: true,
+        ...(includeOwnerStatus ? { status: true } : {}),
         createdAt: true,
         updatedAt: true,
         roadmap: {
@@ -274,22 +346,24 @@ export async function getLessonPageData(itemId: string): Promise<LessonPageData 
       description: true,
       section: true,
       order: true,
+      ...(includeOwnerStatus ? { status: true } : {}),
       createdAt: true,
       updatedAt: true,
     },
   });
 
-  const siblingItems: ChecklistItem[] = siblingsRaw.map((sib) => ({
-    id: sib.id,
-    slug: sib.slug || sib.id,
-    title: sib.title,
-    description: sib.description || '',
-    section: sib.section,
-    order: sib.order,
-    roadmapSlug: item.roadmap.slug,
-    createdAt: sib.createdAt.toISOString(),
-    updatedAt: sib.updatedAt.toISOString(),
-  }));
+  const ownerStatusById: Record<string, LessonStatus> | undefined = includeOwnerStatus ? {} : undefined;
+  const siblingItems = buildLessonSiblings(
+    siblingsRaw,
+    item.roadmap.slug,
+    includeOwnerStatus,
+    ownerStatusById
+  );
+
+  const itemStatus = resolveOptionalLessonStatus(item, includeOwnerStatus);
+  if (ownerStatusById && itemStatus) {
+    ownerStatusById[item.id] = itemStatus;
+  }
 
   const orderedSections = sectionsInOrder(siblingItems);
   const siblingGroups = groupBySection(siblingItems, orderedSections);
@@ -311,6 +385,7 @@ export async function getLessonPageData(itemId: string): Promise<LessonPageData 
     description: item.description || '',
     section: item.section,
     order: item.order,
+    ...(itemStatus ? { status: itemStatus } : {}),
     content: item.content || undefined,
     readingMinutes: readingMinutes(item.content),
     hasContent: Boolean(item.content?.trim()),
@@ -337,5 +412,6 @@ export async function getLessonPageData(itemId: string): Promise<LessonPageData 
     prevLesson: prevItem ? { id: prevItem.id, slug: prevItem.slug, title: prevItem.title } : undefined,
     nextLesson: nextItem ? { id: nextItem.id, slug: nextItem.slug, title: nextItem.title } : undefined,
     allTopics,
+    ...(ownerStatusById ? { ownerStatusById } : {}),
   };
 }

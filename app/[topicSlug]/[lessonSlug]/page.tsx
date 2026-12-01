@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound, permanentRedirect } from 'next/navigation';
+import { isServerOwner } from '@/lib/auth/write-access';
 import { findLessonPath, resolveLessonGlobal } from '@/lib/roadmap/resolveRoadmap';
 import { lessonPath, topicPath } from '@/lib/roadmap/paths';
 import { getLessonPageData } from '@/lib/roadmap/queries';
@@ -9,7 +10,7 @@ import { PageViewTransition } from '@/components/ui/page-view-transition';
 
 const SITE_URL = 'https://crisne.blog';
 
-export const revalidate = 60;
+export const dynamic = 'force-dynamic';
 
 interface LessonPageProps {
   params: Promise<{ topicSlug: string; lessonSlug: string }>;
@@ -51,7 +52,10 @@ export async function generateMetadata({ params }: LessonPageProps): Promise<Met
 }
 
 export default async function LessonPage({ params }: LessonPageProps) {
-  const { topicSlug, lessonSlug } = await params;
+  const [{ topicSlug, lessonSlug }, isOwner] = await Promise.all([
+    params,
+    isServerOwner(),
+  ]);
   const resolved = await resolveLessonGlobal(lessonSlug);
 
   if (resolved.kind === 'missing') {
@@ -67,7 +71,9 @@ export default async function LessonPage({ params }: LessonPageProps) {
     permanentRedirect(lessonPath(resolved.topic.slug, resolved.item.slug));
   }
 
-  const data = await getLessonPageData(resolved.item.id);
+  const data = await getLessonPageData(resolved.item.id, {
+    includeOwnerStatus: isOwner,
+  });
   if (!data) {
     notFound();
   }
@@ -128,6 +134,8 @@ export default async function LessonPage({ params }: LessonPageProps) {
           prevLesson={data.prevLesson}
           nextLesson={data.nextLesson}
           allTopics={data.allTopics}
+          initialCanWrite={isOwner}
+          initialOwnerStatusById={data.ownerStatusById}
         />
       </PageViewTransition>
     </>

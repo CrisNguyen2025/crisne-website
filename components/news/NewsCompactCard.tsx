@@ -35,7 +35,7 @@ export const NewsCompactCard = React.memo(function NewsCompactCard({
   return (
     <article
       data-news-card-id={item.id}
-      className={`group relative border-b border-border/80 px-4 py-3 [contain:layout_style] transition-colors duration-150 ease-out sm:px-5 sm:py-3.5 ${
+      className={`group relative cursor-pointer border-b border-border/80 px-4 py-3 [contain:layout_style] [content-visibility:auto] [contain-intrinsic-size:auto_6.5rem] transition-colors duration-150 ease-out sm:px-5 sm:py-3.5 ${
         isSelected ? "editorial-nav-active bg-card" : "bg-card hover:bg-muted/40 active:bg-muted/60"
       }`}
     >
@@ -75,7 +75,7 @@ export const NewsCompactCard = React.memo(function NewsCompactCard({
           variant="link"
           onClick={() => onSelect(item)}
           aria-current={isSelected ? "true" : undefined}
-          className="h-auto w-full min-w-0 justify-start whitespace-normal rounded-none border-0 p-0 text-left touch-manipulation decoration-1 underline-offset-4 transition-colors duration-150 hover:no-underline group-hover:underline active:translate-y-0 focus-visible:border-transparent focus-visible:ring-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring cursor-pointer after:absolute after:inset-0 after:content-['']"
+          className="static h-auto w-full min-w-0 justify-start whitespace-normal rounded-none border-0 p-0 text-left touch-manipulation decoration-1 underline-offset-4 transition-colors duration-150 hover:no-underline group-hover:underline active:translate-y-0 focus-visible:border-transparent focus-visible:ring-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring cursor-pointer after:absolute after:inset-0 after:content-[''] pointer-coarse:after:inset-0"
         >
           <span className="line-clamp-2 w-full font-sans text-base font-semibold leading-snug text-foreground [overflow-wrap:anywhere]">
             {formatNewsTitle(item)}

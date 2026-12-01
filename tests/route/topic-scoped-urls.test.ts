@@ -17,6 +17,7 @@ vi.mock('next/navigation', () => ({
     throw new Error('NOT_FOUND');
   }),
 }));
+vi.mock('@/lib/auth/write-access', () => ({ isServerOwner: vi.fn().mockResolvedValue(false) }));
 vi.mock('@/lib/roadmap/queries', () => ({ getLessonPageData: vi.fn().mockResolvedValue(null) }));
 vi.mock('@/components/roadmap/LessonEditorialReader', () => ({ LessonEditorialReader: () => null }));
 

@@ -5,7 +5,6 @@ import { isOwnerEmail } from "@/lib/auth/owner-access";
 import { NEWS_SOURCES_PATH } from "@/lib/news/paths";
 import { queryNewsFeed } from "@/lib/news/queries";
 import { listNewsSources } from "@/lib/news/sources";
-import { checkNewsWorkerHealth } from "@/lib/news/worker-health";
 import { NewsFeedClient } from "@/components/news/NewsFeedClient";
 
 export const dynamic = "force-dynamic";
@@ -27,13 +26,14 @@ export default async function FeedIngestionSourcesPage() {
     sort: "latest" as const,
   };
 
-  const [initialData, initialSources, initialWorkerHealth] = await Promise.all([
+  const workerConfigured = Boolean(process.env.NEWS_WORKER_URL?.trim());
+
+  const [initialData, initialSources] = await Promise.all([
     queryNewsFeed({
       ...initialParams,
       limit: 60,
     }),
     listNewsSources(),
-    checkNewsWorkerHealth(1_500),
   ]);
 
   return (
@@ -43,8 +43,7 @@ export default async function FeedIngestionSourcesPage() {
         initialParams={initialParams}
         initialSources={initialSources}
         initialSourcesOpen={true}
-        initialWorkerHealth={initialWorkerHealth}
-        workerConfigured={initialWorkerHealth.configured}
+        workerConfigured={workerConfigured}
       />
     </Suspense>
   );

@@ -21,6 +21,7 @@ import {
 } from "@/lib/roadmap/content-utils";
 import { formatFriendlyTime } from "@/lib/roadmap/date-utils";
 import { lessonPath, topicPath } from "@/lib/roadmap/paths";
+import { NAV_BACK } from "@/lib/navigation/transition-types";
 import { DEFAULT_LESSON_TEMPLATE_HTML } from "@/lib/roadmap/lesson-template";
 import { invalidateCachedOwnerStatuses } from "@/lib/roadmap/owner-status-cache";
 import {
@@ -358,6 +359,8 @@ interface LessonEditorialReaderProps {
   prevLesson?: { id: string; slug: string; title: string };
   nextLesson?: { id: string; slug: string; title: string };
   allTopics: RoadmapMeta[];
+  initialCanWrite?: boolean;
+  initialOwnerStatusById?: Record<string, LessonStatus>;
 }
 
 export function LessonEditorialReader({
@@ -369,13 +372,15 @@ export function LessonEditorialReader({
   prevLesson,
   nextLesson,
   allTopics,
+  initialCanWrite,
+  initialOwnerStatusById,
 }: LessonEditorialReaderProps) {
   const router = useRouter();
   const { toast } = useToast();
-  const canWrite = useCanWrite();
+  const canWrite = useCanWrite(initialCanWrite);
   usePendingRoadmapRefresh(lessonPath(topic.slug, lesson.slug));
   const { ownerStatusById, setOptimisticStatus, invalidateStatuses } =
-    useTopicOwnerStatuses(topic.slug, canWrite, lesson.id);
+    useTopicOwnerStatuses(topic.slug, canWrite, lesson.id, initialOwnerStatusById);
 
   const activeSectionKey = lesson.section ?? "__none__";
 
@@ -654,6 +659,7 @@ export function LessonEditorialReader({
               <Link
                 href={topicPath(topic.slug)}
                 prefetch={true}
+                transitionTypes={NAV_BACK}
                 className="shrink-0 font-medium transition-colors hover:text-[var(--editorial-accent)]"
               >
                 {topic.title}
@@ -667,6 +673,7 @@ export function LessonEditorialReader({
                   <Link
                     href={`${topicPath(topic.slug)}?section=${encodeURIComponent(lesson.section)}`}
                     prefetch={true}
+                    transitionTypes={NAV_BACK}
                     className="min-w-0 truncate transition-colors hover:text-[var(--editorial-accent)]"
                   >
                     {lesson.section}

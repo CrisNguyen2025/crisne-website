@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound, permanentRedirect } from 'next/navigation';
+import { isServerOwner } from '@/lib/auth/write-access';
 import { resolveTopicGlobal } from '@/lib/roadmap/resolveRoadmap';
 import { getTopicPageData } from '@/lib/roadmap/queries';
 import { TopicEditorialPage } from '@/components/roadmap/TopicEditorialPage';
@@ -8,7 +9,7 @@ import { lessonPath, topicPath } from '@/lib/roadmap/paths';
 
 const SITE_URL = 'https://crisne.blog';
 
-export const revalidate = 60;
+export const dynamic = 'force-dynamic';
 
 interface TopicPageProps {
   params: Promise<{ topicSlug: string }>;
@@ -47,7 +48,11 @@ export async function generateMetadata({ params }: TopicPageProps): Promise<Meta
 }
 
 export default async function TopicPage({ params, searchParams }: TopicPageProps) {
-  const [{ topicSlug }, { section: sectionQuery }] = await Promise.all([params, searchParams]);
+  const [{ topicSlug }, { section: sectionQuery }, isOwner] = await Promise.all([
+    params,
+    searchParams,
+    isServerOwner(),
+  ]);
   const resolved = await resolveTopicGlobal(topicSlug);
 
   if (resolved.kind === 'missing') {
@@ -57,7 +62,9 @@ export default async function TopicPage({ params, searchParams }: TopicPageProps
     permanentRedirect(topicPath(resolved.toSlug));
   }
 
-  const data = await getTopicPageData(resolved.topic.id);
+  const data = await getTopicPageData(resolved.topic.id, {
+    includeOwnerStatus: isOwner,
+  });
   if (!data) {
     notFound();
   }
@@ -111,6 +118,8 @@ export default async function TopicPage({ params, searchParams }: TopicPageProps
           initialItems={data.items}
           initialSections={data.sections}
           initialSelectedSection={matchedSection ?? 'all'}
+          initialCanWrite={isOwner}
+          initialOwnerStatusById={data.ownerStatusById}
         />
       </PageViewTransition>
     </>

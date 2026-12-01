@@ -41,6 +41,15 @@ function toOwnerStatusMap(
   return next;
 }
 
+function areStatusMapsEqual(
+  a: Record<string, LessonStatus>,
+  b: Record<string, LessonStatus>
+): boolean {
+  const keysA = Object.keys(a);
+  if (keysA.length !== Object.keys(b).length) return false;
+  return keysA.every((key) => a[key] === b[key]);
+}
+
 function isNotFoundError(err: unknown): boolean {
   return (
     typeof err === "object" &&
@@ -53,12 +62,13 @@ function isNotFoundError(err: unknown): boolean {
 export function useTopicOwnerStatuses(
   topicSlug: string,
   canWrite: boolean,
-  currentLessonId?: string
+  currentLessonId?: string,
+  initialOwnerStatusById?: Record<string, LessonStatus>
 ) {
   const router = useRouter();
   const [ownerStatusById, setOwnerStatusById] = useState<
     Record<string, LessonStatus>
-  >(() => getCachedOwnerStatuses(topicSlug) ?? {});
+  >(() => getCachedOwnerStatuses(topicSlug) ?? initialOwnerStatusById ?? {});
 
   const loadOwnerStatuses = useCallback(() => {
     if (!canWrite) return;
@@ -67,14 +77,20 @@ export function useTopicOwnerStatuses(
       .then((data) => {
         const next = toOwnerStatusMap(data.items);
         setCachedOwnerStatuses(topicSlug, next);
-        setOwnerStatusById(next);
+        setOwnerStatusById((prev) => (areStatusMapsEqual(prev, next) ? prev : next));
       })
       .catch(() => {});
   }, [canWrite, topicSlug]);
 
   useEffect(() => {
+    if (initialOwnerStatusById !== undefined) {
+      if (getCachedOwnerStatuses(topicSlug) === undefined) {
+        setCachedOwnerStatuses(topicSlug, initialOwnerStatusById);
+      }
+      return;
+    }
     loadOwnerStatuses();
-  }, [loadOwnerStatuses]);
+  }, [initialOwnerStatusById, loadOwnerStatuses, topicSlug]);
 
   useEffect(() => {
     let isDisposed = false;

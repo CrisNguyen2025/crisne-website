@@ -397,6 +397,7 @@ function ReaderArticleBody({
   item,
   safeThumbnailUrl,
   thumbFailed,
+  thumbLoaded,
   possibleDuplicateOfId,
   duplicateTitle,
   reviewStatus,
@@ -406,6 +407,7 @@ function ReaderArticleBody({
   isRetrying,
   isWorking,
   canRetry,
+  onThumbLoad,
   onThumbError,
   onOpenItem,
   onDismiss,
@@ -414,6 +416,7 @@ function ReaderArticleBody({
   item: NewsItemDto;
   safeThumbnailUrl?: string;
   thumbFailed: boolean;
+  thumbLoaded: boolean;
   possibleDuplicateOfId: string | null;
   duplicateTitle?: string;
   reviewStatus: NewsItemDto["reviewStatus"];
@@ -423,6 +426,7 @@ function ReaderArticleBody({
   isRetrying: boolean;
   isWorking: boolean;
   canRetry: boolean;
+  onThumbLoad: () => void;
   onThumbError: () => void;
   onOpenItem?: (itemId: string) => void;
   onDismiss: (item: NewsItemDto) => void;
@@ -431,15 +435,18 @@ function ReaderArticleBody({
   return (
     <div className="news-article-body-blocks min-w-0">
       {safeThumbnailUrl && !thumbFailed && (
-        <div className="mt-5 overflow-hidden rounded-xl border border-border bg-muted">
+        <div className="mt-5 aspect-video max-h-60 w-full overflow-hidden rounded-xl border border-border bg-muted">
           <Image
             src={safeThumbnailUrl}
             alt={item.title}
             width={960}
             height={540}
             unoptimized
+            onLoad={onThumbLoad}
             onError={onThumbError}
-            className="max-h-60 w-full object-cover"
+            className={`h-full w-full object-cover transition-opacity duration-200 ${
+              thumbLoaded ? "opacity-100" : "opacity-0"
+            }`}
           />
         </div>
       )}
@@ -709,6 +716,7 @@ export function NewsReaderPanel({
   onSwipeDismiss,
 }: NewsReaderPanelProps) {
   const [thumbFailed, setThumbFailed] = useState(false);
+  const [thumbLoaded, setThumbLoaded] = useState(false);
   const [hasSavedTransition, setHasSavedTransition] = useState(false);
   const articleRef = useRef<HTMLElement>(null);
   const scrollBodyRef = useRef<HTMLDivElement>(null);
@@ -830,6 +838,7 @@ export function NewsReaderPanel({
               item={item}
               safeThumbnailUrl={safeThumbnailUrl}
               thumbFailed={thumbFailed}
+              thumbLoaded={thumbLoaded}
               possibleDuplicateOfId={possibleDuplicateOfId}
               duplicateTitle={duplicateTitle}
               reviewStatus={reviewStatus}
@@ -839,6 +848,7 @@ export function NewsReaderPanel({
               isRetrying={isRetrying}
               isWorking={flags.isWorking}
               canRetry={flags.canRetry}
+              onThumbLoad={() => setThumbLoaded(true)}
               onThumbError={() => setThumbFailed(true)}
               onOpenItem={onOpenItem}
               onDismiss={onDismiss}
@@ -871,50 +881,4 @@ export function NewsReaderPanel({
   );
 }
 
-const SKELETON_BAR = "rounded bg-muted motion-safe:animate-pulse";
-
-/** Placeholder with the panel's shape, shown on wide screens while the reader is not ready yet. */
-export function NewsReaderSkeleton() {
-  return (
-    <div
-      role="status"
-      aria-label="Đang tải bài"
-      className="@container hidden min-h-0 min-w-0 flex-1 flex-col bg-card xl:flex"
-    >
-      <div className="min-h-0 flex-1 overflow-hidden">
-        <div className="mx-auto w-full max-w-180 px-8 py-8">
-          <div className={`h-3 w-56 ${SKELETON_BAR}`} />
-          <div className={`mt-4 h-7 w-4/5 ${SKELETON_BAR}`} />
-          <div className={`mt-2 h-7 w-3/5 ${SKELETON_BAR}`} />
-          <div className="mt-4 flex gap-2">
-            <div className={`h-8 w-32 ${SKELETON_BAR}`} />
-            <div className={`h-8 w-28 ${SKELETON_BAR}`} />
-          </div>
-
-          <div className="mt-6 space-y-2.5 border-l-2 border-border pl-4">
-            <div className={`h-3.5 w-full ${SKELETON_BAR}`} />
-            <div className={`h-3.5 w-full ${SKELETON_BAR}`} />
-            <div className={`h-3.5 w-2/3 ${SKELETON_BAR}`} />
-            <div className="pt-5" />
-            <div className={`h-3 w-16 ${SKELETON_BAR}`} />
-            <div className={`h-3.5 w-11/12 ${SKELETON_BAR}`} />
-            <div className={`h-3.5 w-4/5 ${SKELETON_BAR}`} />
-            <div className={`h-3.5 w-5/6 ${SKELETON_BAR}`} />
-          </div>
-
-          <div className="mt-7 space-y-2.5 border-t border-border pt-5">
-            <div className={`h-3 w-10 ${SKELETON_BAR}`} />
-            <div className="flex flex-wrap gap-1.5">
-              <div className={`h-5 w-14 ${SKELETON_BAR}`} />
-              <div className={`h-5 w-20 ${SKELETON_BAR}`} />
-              <div className={`h-5 w-12 ${SKELETON_BAR}`} />
-            </div>
-          </div>
-        </div>
-      </div>
-      <div className="flex shrink-0 items-center border-t border-border px-8 py-3">
-        <div className={`h-9 w-24 ${SKELETON_BAR}`} />
-      </div>
-    </div>
-  );
-}
+export { NewsReaderSkeleton } from "./NewsSkeletons";

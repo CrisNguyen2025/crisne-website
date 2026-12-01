@@ -187,7 +187,7 @@ export const NewsCard = React.memo(function NewsCard({
       data-news-card-id={item.id}
       data-news-fresh={isFresh ? "true" : undefined}
       data-news-ready={justReady ? "true" : undefined}
-      className={`group relative cursor-pointer overflow-hidden border-b border-border/80 px-4 py-3.5 [contain:layout_style] transition-colors duration-150 ease-out sm:px-5 sm:py-4 ${surfaceClass}`}
+      className={`group relative cursor-pointer overflow-hidden border-b border-border/80 px-4 py-3.5 [contain:layout_style] [content-visibility:auto] [contain-intrinsic-size:auto_7.5rem] transition-colors duration-150 ease-out sm:px-5 sm:py-4 ${surfaceClass}`}
     >
       {(isFresh || justReady) && (
         <span aria-hidden="true" className="news-card-arrival-wash pointer-events-none absolute inset-0" />
@@ -250,7 +250,7 @@ export const NewsCard = React.memo(function NewsCard({
           variant="link"
           onClick={() => onSelect(item)}
           aria-current={isSelected ? "true" : undefined}
-          className="h-auto w-full min-w-0 justify-start whitespace-normal rounded-none border-0 p-0 text-left touch-manipulation decoration-1 underline-offset-4 transition-colors duration-150 hover:no-underline group-hover:underline active:translate-y-0 focus-visible:border-transparent focus-visible:ring-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring cursor-pointer after:absolute after:inset-0 after:content-['']"
+          className="static h-auto w-full min-w-0 justify-start whitespace-normal rounded-none border-0 p-0 text-left touch-manipulation decoration-1 underline-offset-4 transition-colors duration-150 hover:no-underline group-hover:underline active:translate-y-0 focus-visible:border-transparent focus-visible:ring-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring cursor-pointer after:absolute after:inset-0 after:content-[''] pointer-coarse:after:inset-0"
         >
           <span className={`line-clamp-2 w-full ${titleToneClass}`}>
             {formatNewsTitle(item)}

@@ -213,6 +213,9 @@ export default function RootLayout({
             </ToastProvider>
           </TooltipProvider>
         </ThemeProvider>
+        <Script id="theme-init" strategy="beforeInteractive">
+          {`(function(){try{var t=window.localStorage.getItem("theme")||"light";var r=t==="system"?(window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"):(t==="dark"?"dark":"light");var d=document.documentElement;d.classList.remove("light","dark");d.classList.add(r);d.style.colorScheme=r;}catch(e){}})();`}
+        </Script>
         <Script id="pwa-welcome-init" strategy="beforeInteractive">
           {`(function(){try{var path=window.location.pathname;if(path==="/share"||path.indexOf("/share/")===0)return;var p=new URLSearchParams(window.location.search).get("welcome");var s=(window.matchMedia&&window.matchMedia("(display-mode: standalone)").matches)||window.navigator.standalone===true;var seen=false;try{seen=window.sessionStorage.getItem("crisne:welcome-seen")==="1";}catch(e){}if(p==="1"||(s&&!seen)){document.documentElement.dataset.pwaWelcome="pending";}}catch(e){}})();`}
         </Script>
