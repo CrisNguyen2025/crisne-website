@@ -1,6 +1,6 @@
 # PLAN: Publication — link unlisted `/p/<token>` cho News Item (sau này cho Lesson)
 
-- **Trạng thái:** `IN_PROGRESS` (code 3 phase xong, chưa commit; còn migrate Turso và manual test PB2, PB6–PB8, PB10–PB11)
+- **Trạng thái:** `IN_PROGRESS` (code 3 phase đã lên `main` @ `406e523`, đã migrate Turso `yarn db:publication --apply`; còn manual test PB2, PB6–PB8, PB10–PB11)
 - **Ngày lập:** 2026-12-01 · **Cập nhật:** 2026-12-01
 - **Mốc codebase đối chiếu:** `main` @ `ef00547`
 - **Phạm vi liên quan:** `knowledge-acquisition`, `auth-security`
@@ -105,9 +105,9 @@ Không có class hay interface thừa. Registry là một object literal, thêm 
 
 | Phase | Nội dung | Phụ thuộc | Trạng thái |
 | :--- | :--- | :--- | :--- |
-| 1 | Schema + migration script + `init-turso.sql` + fixture; `lib/publication/` (token, service, paths) + test; middleware + route test | — | `DONE` (2026-12-01, chưa commit). Chưa chạy `yarn db:publication --apply` lên Turso |
-| 2 | Adapter News Item + trang `/p/[token]` + API `publication` + `NewsItemDto.publicationToken` + nút trong Reader; route test cho API và trang | 1 | `DONE` (2026-12-01, chưa commit) |
-| 3 | Đồng bộ: mục `Publication` trong `GLOSSARY.md` (đã ghi 2026-12-01), `ARCHITECTURAL_INVARIANTS.md` (thêm ADR-0022), `cris-workspace-map.json` (flow `FLOW_PUBLICATION_LINK`), `tests/manual/publication.md`, `yarn doctor --check` | 2 | `DONE` (2026-12-01, chưa commit): GLOSSARY, `ARCHITECTURAL_INVARIANTS.md` (ADR-0022 + từ cấm), `cris-workspace-map.json` (`FLOW_PUBLICATION_LINK`, 3 entry point, `MODEL_PUBLICATION`, rule ADR-0022), `docs/code-intel/CRIS_WORKSPACE_MAP.md`, `tests/manual/publication.md` |
+| 1 | Schema + migration script + `init-turso.sql` + fixture; `lib/publication/` (token, service, paths) + test; middleware + route test | — | `DONE` (2026-12-01, `main` @ `406e523`). Đã chạy `yarn db:publication --apply` lên Turso (`PRAGMA foreign_keys: 1`, `Schema already up to date`) |
+| 2 | Adapter News Item + trang `/p/[token]` + API `publication` + `NewsItemDto.publicationToken` + nút trong Reader; route test cho API và trang | 1 | `DONE` (2026-12-01, `main` @ `406e523`) |
+| 3 | Đồng bộ: mục `Publication` trong `GLOSSARY.md` (đã ghi 2026-12-01), `ARCHITECTURAL_INVARIANTS.md` (thêm ADR-0022), `cris-workspace-map.json` (flow `FLOW_PUBLICATION_LINK`), `tests/manual/publication.md`, `yarn doctor --check` | 2 | `DONE` (2026-12-01, `main` @ `406e523`): GLOSSARY, `ARCHITECTURAL_INVARIANTS.md` (ADR-0022 + từ cấm), `cris-workspace-map.json` (`FLOW_PUBLICATION_LINK`, 3 entry point, `MODEL_PUBLICATION`, rule ADR-0022), `docs/code-intel/CRIS_WORKSPACE_MAP.md`, `tests/manual/publication.md` |
 
 Commit một lần sau khi xong cả 3 phase.
 
@@ -141,7 +141,7 @@ Commit một lần sau khi xong cả 3 phase.
 
 ## 6. Rủi ro cần verify & Ghi chú
 
-- **Cascade trên Turso/libSQL (2026-12-01):** đã kiểm cascade chạy đúng ở 2 chỗ. (1) Engine SQLite gốc, test `tests/route/publication-service.test.ts`. (2) `PrismaLibSQL` trên file DB tạm: `PRAGMA foreign_keys = 1` mặc định, xoá `NewsItem` thì `Publication` mất theo. Vì vậy không cần sửa `lib/news/purge.ts` hay `deleteNewsItem`. **Chưa kiểm trên Turso remote**: dry-run `yarn db:publication` có in `PRAGMA foreign_keys`, nếu ra `0` thì quay lại bổ sung xoá tay.
+- **Cascade trên Turso/libSQL (2026-12-01):** đã kiểm cascade chạy đúng ở 2 chỗ. (1) Engine SQLite gốc, test `tests/route/publication-service.test.ts`. (2) `PrismaLibSQL` trên file DB tạm: `PRAGMA foreign_keys = 1` mặc định, xoá `NewsItem` thì `Publication` mất theo. Vì vậy không cần sửa `lib/news/purge.ts` hay `deleteNewsItem`. **Đã xác nhận trên Turso remote (2026-12-01):** `PRAGMA foreign_keys: 1`, đã chạy `yarn db:publication --apply` (`Schema already up to date`).
 - **`prisma format` (2026-12-01):** lệnh này căn lề lại toàn bộ `schema.prisma`, vượt scope. Không chạy lệnh này, chỉ dùng `prisma validate`.
 - **Middleware (2026-12-01):** ban đầu Owner hoãn (risk HIGH vì chạy trên mọi request), sau đó đồng ý sửa. Nhánh `startsWith(PUBLICATION_PATH_PREFIX)` đặt sau `SHARE_QUICK_PATH`, trước nhánh API. Test trong `tests/route/middleware.test.ts` gồm: `/p/<token>` cho qua; `/p`, `/portfolio`, `/pxyz`, `/news` chuyển về `/login`; `/api/p/abc` trả 401.
 - **Service worker:** kiểm `public/sw.js` không cache `/p/*`, để link đã thu hồi không còn đọc được từ cache.
