@@ -1616,7 +1616,15 @@ describe("news feed UI components", () => {
       fireEvent.click(screen.getByRole("button", { name: resolvedProcessing.title }));
       const switchedReader = screen.getByRole("article", { name: resolvedProcessing.title });
       expect(switchedReader.getAttribute("data-save-enter")).toBe("true");
+      expect(switchedReader.className).not.toContain("animate-in");
       expect(switchedReader.querySelector(".news-article-body-blocks")).toBeTruthy();
+
+      // Clearing data-save-enter after SAVE_ENTER_CLEAR_MS must not retroactively add animate-in/fade-in
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(520);
+      });
+      expect(switchedReader.getAttribute("data-save-enter")).toBeNull();
+      expect(switchedReader.className).not.toContain("animate-in");
 
       // Arrival highlights clean up automatically after ARRIVAL_HIGHLIGHT_MS
       await act(async () => {

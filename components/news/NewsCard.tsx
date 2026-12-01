@@ -197,7 +197,7 @@ export const NewsCard = React.memo(function NewsCard({
     surfaceClass = "bg-card hover:bg-muted/40 active:bg-muted/60";
   }
 
-  let titleToneClass = "[overflow-wrap:anywhere] font-sans text-base leading-snug";
+  let titleToneClass = "[overflow-wrap:anywhere] font-sans text-base leading-snug sm:text-[15px]";
   if (isPending) {
     titleToneClass = "break-all font-mono text-sm font-normal text-muted-foreground";
   } else if (isUnread || isSelected) {
@@ -211,7 +211,7 @@ export const NewsCard = React.memo(function NewsCard({
       data-news-card-id={item.id}
       data-news-fresh={isFresh ? "true" : undefined}
       data-news-ready={justReady ? "true" : undefined}
-      className={`group relative cursor-pointer overflow-hidden border-b border-border/80 px-4 py-3.5 [contain:layout_style] [content-visibility:auto] [contain-intrinsic-size:auto_7.5rem] transition-colors duration-150 ease-out sm:px-5 sm:py-4 ${surfaceClass}`}
+      className={`group relative cursor-pointer overflow-hidden border-b border-border/80 px-4 py-3 [contain:layout_style] [content-visibility:auto] [contain-intrinsic-size:auto_6.5rem] transition-colors duration-150 ease-out sm:px-4 sm:py-2.5 ${surfaceClass}`}
     >
       {(isFresh || justReady) && (
         <span aria-hidden="true" className="news-card-arrival-wash pointer-events-none absolute inset-0" />
@@ -270,7 +270,7 @@ export const NewsCard = React.memo(function NewsCard({
       </h2>
 
       {item.tldr && (
-        <p className="mt-1 hidden [overflow-wrap:anywhere] text-sm leading-relaxed text-muted-foreground sm:line-clamp-2">
+        <p className="mt-1 hidden [overflow-wrap:anywhere] text-[13px] leading-snug text-muted-foreground sm:line-clamp-1">
           {item.tldr}
         </p>
       )}
@@ -280,7 +280,7 @@ export const NewsCard = React.memo(function NewsCard({
         </p>
       )}
       {visibleTags.length > 0 && (
-        <div className="mt-1.5 flex flex-wrap gap-1">
+        <div className="mt-1.5 flex flex-wrap gap-1 sm:mt-1">
           {visibleTags.map((tag) => (
             <span
               key={tag}

@@ -356,7 +356,7 @@ function ReaderActionToolbar({
 }) {
   const linkedLesson = item.archivedAt ? item.linkedLessons?.[0] : undefined;
   return (
-    <div className="mt-4 flex flex-wrap items-center gap-1.5 border-b border-border pb-4">
+    <div className="mt-4 flex flex-wrap items-center gap-1.5 border-b border-border pb-4 sm:mt-3 sm:pb-3">
       <a
         href={toSafeHttpHref(item.canonicalUrl)}
         target="_blank"
@@ -437,7 +437,7 @@ function ReaderArticleBody({
   return (
     <div className="news-article-body-blocks min-w-0">
       {safeThumbnailUrl && !thumbFailed && (
-        <div className="mt-5 aspect-video max-h-60 w-full overflow-hidden rounded-xl border border-border bg-muted">
+        <div className="mt-5 aspect-video max-h-60 w-full overflow-hidden rounded-xl border border-border bg-muted sm:mt-4 sm:max-h-48">
           <Image
             src={safeThumbnailUrl}
             alt={item.title}
@@ -497,18 +497,18 @@ function ReaderArticleBody({
       {(item.compactSummary || item.tldr) && (
         <section
           aria-label="Tóm tắt chính"
-          className="mt-6 border-l-2 border-[var(--editorial-accent)] pl-4"
+          className="mt-6 border-l-2 border-[var(--editorial-accent)] pl-4 sm:mt-4"
         >
-          <p className="[overflow-wrap:anywhere] text-base leading-relaxed text-foreground">
+          <p className="[overflow-wrap:anywhere] text-base leading-relaxed text-foreground sm:text-[15px]">
             {item.archivedAt ? (item.compactSummary || item.tldr) : item.tldr}
           </p>
         </section>
       )}
 
       {item.takeaways.length > 0 && (
-        <section className="mt-7">
+        <section className="mt-7 sm:mt-5">
           <h2 className={SECTION_LABEL}>Ý chính</h2>
-          <ul className="mt-2.5 list-disc space-y-2.5 pl-5 text-base leading-relaxed text-foreground [overflow-wrap:anywhere]">
+          <ul className="mt-2.5 list-disc space-y-2.5 pl-5 text-base leading-relaxed text-foreground [overflow-wrap:anywhere] sm:mt-2 sm:space-y-2 sm:text-[15px]">
             {item.takeaways.map((point, index) => (
               <li key={index}>
                 <EmphasisText text={point} />
@@ -552,7 +552,7 @@ function ReaderTagsAside({
   };
 
   return (
-    <aside aria-label="Tag" className="mt-7 border-t border-border pb-4 pt-5">
+    <aside aria-label="Tag" className="mt-7 border-t border-border pb-4 pt-5 sm:mt-5 sm:pb-2 sm:pt-4">
       <section>
         <h2 className={SECTION_LABEL}>Tag</h2>
         {item.tags.length > 0 && (
@@ -642,9 +642,7 @@ function resolveReaderPanelFlags({
   isDeleting,
   isDismissing,
   hasSavedTransition,
-  animateMount,
-  animateSaveEnter,
-  animateDismissEnter,
+  shouldFadeMount,
   hasSwipeDismiss,
   hasRetry,
 }: {
@@ -655,9 +653,7 @@ function resolveReaderPanelFlags({
   isDeleting: boolean;
   isDismissing: boolean;
   hasSavedTransition: boolean;
-  animateMount: boolean;
-  animateSaveEnter: boolean;
-  animateDismissEnter: boolean;
+  shouldFadeMount: boolean;
   hasSwipeDismiss: boolean;
   hasRetry: boolean;
 }) {
@@ -669,7 +665,6 @@ function resolveReaderPanelFlags({
     isUpdating || isDeleting || isDismissInFlight || Boolean(saveStage);
   const canTinderDismiss =
     hasSwipeDismiss && !isDismissed && !hasSavedTransition && !isActionBusy;
-  const shouldFadeMount = animateMount && !animateSaveEnter && !animateDismissEnter;
   const baseArticleClass =
     "@container relative z-10 flex min-h-0 min-w-0 flex-1 flex-col bg-card shadow-sm";
   const hairlineVariant = resolveHairlineVariant(saveStage, effectiveDismissStage);
@@ -721,6 +716,10 @@ export function NewsReaderPanel({
   const [thumbFailed, setThumbFailed] = useState(false);
   const [thumbLoaded, setThumbLoaded] = useState(false);
   const [hasSavedTransition, setHasSavedTransition] = useState(false);
+  // Lock fade-on-mount at initial mount so clearing animateSaveEnter/animateDismissEnter later never re-triggers animate-in
+  const [shouldFadeMount] = useState(
+    () => animateMount && !animateSaveEnter && !animateDismissEnter
+  );
   const articleRef = useRef<HTMLElement>(null);
   const scrollBodyRef = useRef<HTMLDivElement>(null);
   const dismissStampRef = useRef<HTMLDivElement>(null);
@@ -733,9 +732,7 @@ export function NewsReaderPanel({
     isDeleting,
     isDismissing,
     hasSavedTransition,
-    animateMount,
-    animateSaveEnter,
-    animateDismissEnter,
+    shouldFadeMount,
     hasSwipeDismiss: Boolean(onSwipeDismiss),
     hasRetry: Boolean(onRetry),
   });
@@ -814,7 +811,7 @@ export function NewsReaderPanel({
           onDoubleClick={handleDoubleClick}
           className="news-reader-scroll-body min-h-0 flex-1 touch-manipulation overflow-y-auto overflow-x-hidden overscroll-contain"
         >
-          <div className="news-reader-content-stack mx-auto w-full min-w-0 max-w-180 px-4 pt-[max(1.5rem,env(safe-area-inset-top))] pb-6 sm:px-8 sm:py-8">
+          <div className="news-reader-content-stack mx-auto w-full min-w-0 max-w-2xl px-4 pt-[max(1.5rem,env(safe-area-inset-top))] pb-6 sm:px-7 sm:py-5">
             <ReaderMetaBar
               item={item}
               publishedAt={publishedAt}
@@ -823,10 +820,10 @@ export function NewsReaderPanel({
             />
 
             <h1
-              className={`mt-2.5 [overflow-wrap:anywhere] ${
+              className={`mt-2.5 [overflow-wrap:anywhere] sm:mt-2 ${
                 isPendingIngest(item)
                   ? "break-all font-mono text-base text-muted-foreground"
-                  : "font-sans text-2xl font-semibold leading-tight tracking-tight text-foreground text-balance sm:text-3xl"
+                  : "font-sans text-2xl font-semibold leading-snug tracking-tight text-foreground text-balance"
               }`}
             >
               {formatNewsTitle(item)}

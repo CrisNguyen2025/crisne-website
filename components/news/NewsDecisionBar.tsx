@@ -37,16 +37,16 @@ interface NewsDecisionBarProps {
 }
 
 const OUTLINE =
-  "h-10 w-full gap-1.5 px-3 text-sm font-medium text-foreground transition-[background-color,border-color,color,box-shadow,transform] duration-200 ease-out cursor-pointer sm:h-9 sm:w-auto sm:justify-start";
+  "h-10 w-full gap-1.5 px-3 text-sm font-medium text-foreground transition-[background-color,border-color,color,box-shadow,transform] duration-200 ease-out cursor-pointer sm:h-8 sm:w-auto sm:justify-start sm:text-xs";
 
 const SAVING_BTN =
-  "h-10 w-full gap-1.5 border-[var(--status-known-border)] bg-[var(--status-known-bg)]/60 px-3 text-sm font-medium text-[var(--status-known)] transition-[background-color,border-color,color,box-shadow,transform,opacity] duration-200 ease-out cursor-wait sm:h-9 sm:w-auto sm:justify-start";
+  "h-10 w-full gap-1.5 border-[var(--status-known-border)] bg-[var(--status-known-bg)]/60 px-3 text-sm font-medium text-[var(--status-known)] transition-[background-color,border-color,color,box-shadow,transform,opacity] duration-200 ease-out cursor-wait sm:h-8 sm:w-auto sm:justify-start sm:text-xs";
 
 const SAVED_BTN =
-  "h-10 w-full gap-1.5 border-[var(--status-known-border)] bg-[var(--status-known-bg)] px-3 text-sm font-medium text-[var(--status-known)] shadow-2xs transition-[background-color,border-color,color,box-shadow,transform,opacity] duration-200 ease-out hover:bg-[var(--status-known-bg)] hover:text-[var(--status-known)] hover:opacity-90 cursor-pointer sm:h-9 sm:w-auto sm:justify-start";
+  "h-10 w-full gap-1.5 border-[var(--status-known-border)] bg-[var(--status-known-bg)] px-3 text-sm font-medium text-[var(--status-known)] shadow-2xs transition-[background-color,border-color,color,box-shadow,transform,opacity] duration-200 ease-out hover:bg-[var(--status-known-bg)] hover:text-[var(--status-known)] hover:opacity-90 cursor-pointer sm:h-8 sm:w-auto sm:justify-start sm:text-xs";
 
 const DELETE_OUTLINE =
-  "h-10 w-full gap-1.5 border-destructive/30 px-3 text-sm font-medium text-destructive transition-[background-color,border-color,color,transform] duration-150 hover:bg-destructive/10 hover:text-destructive cursor-pointer sm:h-9 sm:w-auto";
+  "h-10 w-full gap-1.5 border-destructive/30 px-3 text-sm font-medium text-destructive transition-[background-color,border-color,color,transform] duration-150 hover:bg-destructive/10 hover:text-destructive cursor-pointer sm:h-8 sm:w-auto sm:text-xs";
 
 const DELETE_CONFIRM_RESET_MS = 4_000;
 const LONG_PRESS_MS = 500;
@@ -276,8 +276,8 @@ export function NewsDecisionBar({
   };
 
   return (
-    <div className="shrink-0 border-t border-border/80 bg-card px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-8">
-      <div className="mx-auto flex w-full max-w-180 flex-col gap-2 sm:flex-row sm:items-center">
+    <div className="shrink-0 border-t border-border/80 bg-card px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-7 sm:py-2">
+      <div className="mx-auto flex w-full max-w-2xl flex-col gap-2 sm:flex-row sm:items-center">
         <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:items-center">
           <div className="relative w-full sm:w-auto">
             <Button
@@ -353,7 +353,7 @@ export function NewsDecisionBar({
                 size="sm"
                 disabled={isLocked}
                 onClick={() => setConfirmDelete(false)}
-                className="h-10 px-2.5 text-xs font-medium text-muted-foreground hover:text-foreground cursor-pointer sm:h-9"
+                className="h-10 px-2.5 text-xs font-medium text-muted-foreground hover:text-foreground cursor-pointer sm:h-8"
               >
                 Huỷ
               </Button>
@@ -362,7 +362,7 @@ export function NewsDecisionBar({
                 variant="destructive"
                 disabled={isLocked}
                 onClick={() => onDelete(item)}
-                className="h-10 w-full gap-1 bg-destructive px-2.5 text-xs font-medium text-destructive-foreground hover:bg-destructive/90 hover:text-destructive-foreground cursor-pointer sm:h-9 sm:w-auto sm:px-3"
+                className="h-10 w-full gap-1 bg-destructive px-2.5 text-xs font-medium text-destructive-foreground hover:bg-destructive/90 hover:text-destructive-foreground cursor-pointer sm:h-8 sm:w-auto sm:px-3"
               >
                 {isDeleting ? (
                   <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />

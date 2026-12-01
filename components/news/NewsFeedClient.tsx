@@ -789,10 +789,10 @@ function NewsActiveFilterStrip({
 }
 
 const RAIL_CAPSULE_CLASS =
-  "flex w-full flex-col items-center gap-1 rounded-full border border-border/80 bg-card p-1 shadow-2xs";
+  "flex w-full flex-col items-center gap-1 rounded-full border border-border/80 bg-card p-1 shadow-2xs sm:gap-0.5 sm:p-0.5";
 
 const RAIL_SEGMENT_BTN =
-  "relative size-9 rounded-full text-muted-foreground transition-colors duration-150 hover:bg-muted/60 hover:text-foreground cursor-pointer pointer-coarse:after:absolute pointer-coarse:after:-inset-1 pointer-coarse:after:content-['']";
+  "relative size-9 rounded-full text-muted-foreground transition-colors duration-150 hover:bg-muted/60 hover:text-foreground cursor-pointer pointer-coarse:after:absolute pointer-coarse:after:-inset-1 pointer-coarse:after:content-[''] sm:size-8";
 
 const ACTIVE_ACCENT_SEGMENT =
   "bg-[var(--editorial-accent)]/12 text-[var(--editorial-accent)] ring-1 ring-[var(--editorial-accent)]/30 hover:bg-[var(--editorial-accent)]/15 hover:text-[var(--editorial-accent)]";
@@ -845,7 +845,7 @@ function NewsLeftSidebar({
       aria-label="Công cụ và trạng thái"
       inert={isInert || undefined}
       aria-hidden={isInert || undefined}
-      className="flex w-15 shrink-0 flex-col items-center justify-between gap-2.5 overflow-y-auto no-scrollbar border-r border-border/80 bg-background px-1.5 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] sm:pt-3 sm:pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+      className="flex w-15 shrink-0 flex-col items-center justify-between gap-2.5 overflow-y-auto no-scrollbar border-r border-border/80 bg-background px-1.5 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] sm:w-13 sm:gap-2 sm:px-1.5 sm:pt-2.5 sm:pb-2.5"
     >
       <div className={RAIL_CAPSULE_CLASS}>
         <Button
@@ -854,7 +854,7 @@ function NewsLeftSidebar({
           onClick={onOpenPaste}
           aria-label="Thêm link"
           title="Thêm link"
-          className="relative size-9 rounded-full shadow-2xs cursor-pointer pointer-coarse:after:absolute pointer-coarse:after:-inset-1 pointer-coarse:after:content-['']"
+          className="relative size-9 rounded-full shadow-2xs cursor-pointer pointer-coarse:after:absolute pointer-coarse:after:-inset-1 pointer-coarse:after:content-[''] sm:size-8"
         >
           <Plus className="size-4" aria-hidden="true" />
         </Button>
@@ -885,7 +885,7 @@ function NewsLeftSidebar({
           aria-label={`RSS & Cron (${sourcesCount})`}
           title={`Nguồn RSS & Cron (${sourcesCount} đã cấu hình)`}
           className={cn(
-            "relative flex h-auto min-h-11 w-full flex-col items-center justify-center gap-0.5 rounded-full px-1 py-1.5 text-xs text-muted-foreground transition-colors duration-150 hover:bg-muted/60 hover:text-foreground cursor-pointer pointer-coarse:after:absolute pointer-coarse:after:-inset-1 pointer-coarse:after:content-['']",
+            "relative flex h-auto min-h-11 w-full flex-col items-center justify-center gap-0.5 rounded-full px-1 py-1.5 text-xs text-muted-foreground transition-colors duration-150 hover:bg-muted/60 hover:text-foreground cursor-pointer pointer-coarse:after:absolute pointer-coarse:after:-inset-1 pointer-coarse:after:content-[''] sm:min-h-9 sm:py-1",
             isSourcesOpen && ACTIVE_ACCENT_SEGMENT
           )}
         >
@@ -929,7 +929,7 @@ function NewsLeftSidebar({
               title={`${tab.label} (${count})`}
               aria-current={isActive ? "page" : undefined}
               className={cn(
-                "relative flex h-auto min-h-12 w-full flex-col items-center justify-center gap-0.5 rounded-full px-1 py-2 text-xs transition-colors duration-150 cursor-pointer pointer-coarse:after:absolute pointer-coarse:after:-inset-1 pointer-coarse:after:content-['']",
+                "relative flex h-auto min-h-12 w-full flex-col items-center justify-center gap-0.5 rounded-full px-1 py-2 text-xs transition-colors duration-150 cursor-pointer pointer-coarse:after:absolute pointer-coarse:after:-inset-1 pointer-coarse:after:content-[''] sm:min-h-10 sm:py-1.5",
                 isActive
                   ? tab.activeSegmentClass
                   : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
@@ -1349,7 +1349,7 @@ function NewsReaderSlot({
     return (
       <div
         className={cn(
-          "news-content-reveal hidden min-h-0 min-w-0 flex-1 flex-col transition-opacity duration-150 xl:flex",
+          "hidden min-h-0 min-w-0 flex-1 flex-col transition-opacity duration-150 xl:flex",
           isSwitchingView && "pointer-events-none opacity-60"
         )}
       >
@@ -2526,7 +2526,7 @@ export function NewsFeedClient({
   const getItemLabel = useCallback((item: NewsItemDto) => item.title, []);
 
   return (
-    <div className="news-shell-reveal flex h-dvh min-h-0 flex-col overflow-x-hidden">
+    <div className="flex h-dvh min-h-0 flex-col overflow-x-hidden">
       <SwipeBackNavigator
         href="/"
         enabled={!isNarrowDrawerOpen && !isPasteOpen && !isSourcesOpen && !isFilterOpen && !isProcessOpen}
@@ -2568,7 +2568,7 @@ export function NewsFeedClient({
           aria-hidden={isNarrowDrawerOpen || undefined}
           className={cn(
             "relative flex w-full min-w-0 flex-1 flex-col bg-card",
-            !isFeedEmpty && "border-r border-border/80 xl:w-120 xl:flex-none"
+            !isFeedEmpty && "border-r border-border/80 xl:w-96 xl:flex-none 2xl:w-[26rem]"
           )}
         >
           {isSwitchingView && !loadError && !isLoadingMore && (
