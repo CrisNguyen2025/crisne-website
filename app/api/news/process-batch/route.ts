@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
+import { createDraftEditScore } from "@/lib/ai/langfuse";
 import { requireWriteAccess } from "@/lib/auth/write-access";
 import { prisma } from "@/lib/prisma";
 import {
@@ -7,7 +8,8 @@ import {
   linkRelatedLessons,
   resolveCompactSummary,
 } from "@/lib/provenance/integrate";
-import { buildStatementsHtml, createClaimRefKey } from "@/lib/provenance/markers";
+import { ensureHtml, mergeDraftIntoContent } from "@/lib/provenance/lesson-merge";
+import { buildProvenanceMarker, buildStatementsHtml, createClaimRefKey } from "@/lib/provenance/markers";
 import {
   ProcessBatchRequestSchema,
   type ProcessBatchResponse,
@@ -49,8 +51,33 @@ async function resolveOrCreateRoadmapSlug(
 }
 
 type BatchTxOutcome =
-  | { kind: "ok"; lesson: ProcessBatchResponse["lesson"] }
+  | { kind: "ok"; lesson: ProcessBatchResponse["lesson"]; relocatedSections: string[] }
   | IntegrateOutcomeError;
+
+function recordDraftEditScoreAsync(
+  draftMeta: { traceId: string | null; totalBlocks: number; editedBlocks: number; removedBlocks: number; restoredSkipped: number } | undefined
+): void {
+  if (!draftMeta?.traceId || draftMeta.totalBlocks <= 0) return;
+  const { traceId, totalBlocks, editedBlocks, removedBlocks, restoredSkipped } = draftMeta;
+  const editRatio = (editedBlocks + removedBlocks) / totalBlocks;
+  const recordScore = async () => {
+    try {
+      await createDraftEditScore(traceId, editRatio, {
+        totalBlocks,
+        editedBlocks,
+        removedBlocks,
+        restoredSkipped,
+      });
+    } catch (err) {
+      console.error("[API POST /api/news/process-batch] Langfuse score failed:", err);
+    }
+  };
+  try {
+    after(recordScore);
+  } catch {
+    void recordScore();
+  }
+}
 
 /**
  * POST /api/news/process-batch — Owner only. Synthesizes multiple Saved NewsItems into one new or
@@ -96,12 +123,25 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    const usedIds = body.draft
+      ? new Set(body.draft.sections.flatMap((sec) => sec.blocks.flatMap((blk) => blk.statementIds)))
+      : null;
+    const keyByStatementId = new Map<string, string>();
+
     const markedSources = body.sources.map((src) => {
       const newsItem = newsById.get(src.newsItemId)!;
-      const markedStatements = src.statements.map((st) => ({
-        ...st,
-        claimRefKey: createClaimRefKey(),
-      }));
+      const markedStatements = src.statements
+        .filter((st) => !usedIds || (st.statementId ? usedIds.has(st.statementId) : false))
+        .map((st) => {
+          const claimRefKey = createClaimRefKey();
+          if (st.statementId) {
+            keyByStatementId.set(st.statementId, claimRefKey);
+          }
+          return {
+            ...st,
+            claimRefKey,
+          };
+        });
       return {
         newsItem,
         compactSummary: resolveCompactSummary(src.compactSummary, newsItem.tldr, newsItem.title),
@@ -110,11 +150,17 @@ export async function POST(req: NextRequest) {
     });
 
     const allMarkedStatements = markedSources.flatMap((src) => src.markedStatements);
-    const statementsHtml = buildStatementsHtml(allMarkedStatements);
+    const statementsHtml = body.draft ? "" : buildStatementsHtml(allMarkedStatements);
+    const markerForDraft = (statementId: string) => {
+      const key = keyByStatementId.get(statementId);
+      if (!key) throw new Error(`Missing claimRefKey for ${statementId}`);
+      return buildProvenanceMarker(key);
+    };
     const archivedAt = new Date();
 
     const outcome = await prisma.$transaction(async (tx): Promise<BatchTxOutcome> => {
       let lesson: ProcessBatchResponse["lesson"];
+      let relocatedSections: string[] = [];
 
       if (body.mode === "create_lesson") {
         const targetRoadmapSlug = await resolveOrCreateRoadmapSlug(
@@ -122,12 +168,20 @@ export async function POST(req: NextRequest) {
           body.roadmapSlug,
           body.newTopicTitle
         );
+        let initialContent = statementsHtml;
+        if (body.draft) {
+          const forcedSections = body.draft.sections.map((sec) => ({
+            ...sec,
+            placement: "new_h2" as const,
+          }));
+          initialContent = mergeDraftIntoContent("", forcedSections, markerForDraft).html;
+        }
         const created = await createLesson(tx, {
           roadmapSlug: targetRoadmapSlug,
           section: body.section,
           title: body.title,
           description: body.description,
-          content: statementsHtml,
+          content: initialContent,
           status: body.status,
         });
         if (created.kind !== "created") return created;
@@ -145,30 +199,43 @@ export async function POST(req: NextRequest) {
         });
         if (alreadyIntegrated) return { kind: "already_integrated" };
 
+        let nextContent = `${existing.content ?? ""}${statementsHtml}`;
+        if (body.draft) {
+          const merged = mergeDraftIntoContent(
+            ensureHtml(existing.content ?? ""),
+            body.draft.sections,
+            markerForDraft
+          );
+          nextContent = merged.html;
+          relocatedSections = merged.relocatedSections;
+        }
+
         await tx.roadmapItem.update({
           where: { id: existing.id },
-          data: { content: `${existing.content ?? ""}${statementsHtml}` },
+          data: { content: nextContent },
         });
         lesson = { id: existing.id, slug: existing.slug, roadmapSlug: existing.roadmap.slug };
       }
 
-      await tx.knowledgeProvenance.createMany({
-        data: markedSources.flatMap(({ newsItem, markedStatements }) =>
-          markedStatements.map((s) => ({
-            lessonId: lesson.id,
-            claimRefKey: s.claimRefKey,
-            newsItemId: newsItem.id,
-            sourceId: newsItem.sourceId,
-            sourceName: newsItem.source?.name || newsItem.domain,
-            sourceUrl: newsItem.canonicalUrl,
-            sourceTitle: newsItem.title,
-            excerpt: s.excerpt,
-            authorType: s.authorType,
-            collectedAt: newsItem.createdAt,
-            extractedAt: newsItem.extractedAt,
-          }))
-        ),
-      });
+      if (allMarkedStatements.length > 0) {
+        await tx.knowledgeProvenance.createMany({
+          data: markedSources.flatMap(({ newsItem, markedStatements }) =>
+            markedStatements.map((s) => ({
+              lessonId: lesson.id,
+              claimRefKey: s.claimRefKey,
+              newsItemId: newsItem.id,
+              sourceId: newsItem.sourceId,
+              sourceName: newsItem.source?.name || newsItem.domain,
+              sourceUrl: newsItem.canonicalUrl,
+              sourceTitle: newsItem.title,
+              excerpt: s.excerpt,
+              authorType: s.authorType,
+              collectedAt: newsItem.createdAt,
+              extractedAt: newsItem.extractedAt,
+            }))
+          ),
+        });
+      }
 
       await Promise.all(
         markedSources.map(({ newsItem, compactSummary }) =>
@@ -183,7 +250,7 @@ export async function POST(req: NextRequest) {
         )
       );
 
-      return { kind: "ok", lesson };
+      return { kind: "ok", lesson, relocatedSections };
     });
 
     if (outcome.kind !== "ok") {
@@ -192,11 +259,15 @@ export async function POST(req: NextRequest) {
 
     await linkRelatedLessons(outcome.lesson.id, body.relatedLessonIds);
     notifyRoadmapChanged();
+    recordDraftEditScoreAsync(body.draftMeta);
 
     const response: ProcessBatchResponse = {
       lesson: outcome.lesson,
       provenanceCount: allMarkedStatements.length,
       archivedCount: markedSources.length,
+      ...(outcome.relocatedSections.length > 0
+        ? { relocatedSections: outcome.relocatedSections }
+        : {}),
     };
     return NextResponse.json(response, { status: 201 });
   } catch (error) {

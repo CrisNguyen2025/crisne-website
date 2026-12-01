@@ -6,6 +6,7 @@ import {
   type CronSkippedReasonDto,
   type CronSyncSourceResult,
   type CronSyncSummary,
+  type NewsSourceScanItemDto,
 } from "./schemas";
 import {
   type HostLookupFn,
@@ -13,6 +14,12 @@ import {
   UrlGuardError,
   assertPublicHostname,
 } from "./url-guard";
+import {
+  fetchStableGithubReleasesFallback,
+  filterStableVersionEntries,
+  isGithubVersionFeedUrl,
+  parseGithubRepoFeedUrl,
+} from "./versioning";
 import { notifyNewsWorker } from "./worker-trigger";
 import { recordNewsSourceScans } from "./source-scans";
 
@@ -643,16 +650,51 @@ interface SyncSourceOptions {
   fetchFn?: typeof fetch;
 }
 
+async function resolveSyncFeedEntries(
+  source: SyncSourceInput,
+  parsedEntries: ParsedFeedEntry[],
+  opts: SyncSourceOptions
+): Promise<ParsedFeedEntry[]> {
+  if (!isGithubVersionFeedUrl(source.feedUrl)) {
+    return parsedEntries.slice(0, opts.maxItems);
+  }
+
+  const { entries: stableEntries, filteredPrereleaseCount } = filterStableVersionEntries(parsedEntries);
+  if (stableEntries.length > 0 || filteredPrereleaseCount === 0) {
+    return stableEntries.slice(0, opts.maxItems);
+  }
+
+  const ghInfo = parseGithubRepoFeedUrl(source.feedUrl);
+  if (ghInfo?.kind === "releases") {
+    const apiEntries = await fetchStableGithubReleasesFallback(ghInfo.owner, ghInfo.repo, {
+      maxItems: opts.maxItems,
+      lookupFn: opts.lookupFn,
+      fetchFn: opts.fetchFn,
+    });
+    if (apiEntries.length > 0) {
+      return apiEntries.slice(0, opts.maxItems);
+    }
+  }
+  return [];
+}
+
 async function ingestFeedEntriesForSource(
   source: SyncSourceInput,
   entries: ParsedFeedEntry[],
   opts: SyncSourceOptions
-): Promise<{ queued: number; duplicates: number; skippedErrors: number; skippedReasons: CronSkippedReasonDto[] }> {
+): Promise<{
+  queued: number;
+  duplicates: number;
+  skippedErrors: number;
+  skippedReasons: CronSkippedReasonDto[];
+  queuedItems: NewsSourceScanItemDto[];
+}> {
   const feedHost = new URL(source.feedUrl).hostname.toLowerCase().replace(/^www\./, "");
   let queued = 0;
   let duplicates = 0;
   let skippedErrors = 0;
   const skippedReasons: CronSkippedReasonDto[] = [];
+  const queuedItems: NewsSourceScanItemDto[] = [];
 
   for (const entry of entries) {
     try {
@@ -672,8 +714,16 @@ async function ingestFeedEntriesForSource(
           skipWake: true,
         }
       );
-      if (res.status === "queued") queued++;
-      else duplicates++;
+      if (res.status === "queued") {
+        queued++;
+        queuedItems.push({
+          id: res.item.id,
+          title: res.item.title,
+          url: res.item.canonicalUrl,
+        });
+      } else {
+        duplicates++;
+      }
     } catch (entryError) {
       skippedErrors++;
       if (skippedReasons.length < 5) {
@@ -684,7 +734,7 @@ async function ingestFeedEntriesForSource(
       }
     }
   }
-  return { queued, duplicates, skippedErrors, skippedReasons };
+  return { queued, duplicates, skippedErrors, skippedReasons, queuedItems };
 }
 
 async function syncSingleNewsSource(
@@ -695,6 +745,7 @@ async function syncSingleNewsSource(
   let duplicates = 0;
   let skippedErrors = 0;
   let skippedReasons: CronSkippedReasonDto[] = [];
+  let queuedItems: NewsSourceScanItemDto[] = [];
   let notModified = false;
   let sourceError: string | null = null;
 
@@ -731,11 +782,13 @@ async function syncSingleNewsSource(
         const parsedEntries = isJson
           ? parseJsonFeed(feedRes.xml, source.feedUrl).entries
           : (xmlParsed?.entries ?? []);
-        const counts = await ingestFeedEntriesForSource(source, parsedEntries.slice(0, opts.maxItems), opts);
+        const entriesToIngest = await resolveSyncFeedEntries(source, parsedEntries, opts);
+        const counts = await ingestFeedEntriesForSource(source, entriesToIngest, opts);
         queued = counts.queued;
         duplicates = counts.duplicates;
         skippedErrors = counts.skippedErrors;
         skippedReasons = counts.skippedReasons;
+        queuedItems = counts.queuedItems;
 
         await prisma.newsSource.update({
           where: { id: source.id },
@@ -763,6 +816,7 @@ async function syncSingleNewsSource(
     duplicates,
     skippedErrors,
     ...(skippedReasons.length > 0 ? { skippedReasons } : {}),
+    ...(queuedItems.length > 0 ? { queuedItems } : {}),
     ...(notModified ? { notModified: true } : {}),
     error: sourceError,
   };

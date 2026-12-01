@@ -1,0 +1,152 @@
+import { describe, expect, it } from "vitest";
+import {
+  ensureHtml,
+  insertIntoH2Section,
+  mergeDraftIntoContent,
+} from "@/lib/provenance/lesson-merge";
+import { buildProvenanceMarker } from "@/lib/provenance/markers";
+
+const KEY_OLD = "11111111-1111-4111-8111-111111111111";
+const KEY_S1 = "22222222-2222-4222-8222-222222222222";
+const KEY_S2 = "33333333-3333-4333-8333-333333333333";
+
+const markerFor = (id: string) => {
+  if (id === "S1") return buildProvenanceMarker(KEY_S1);
+  if (id === "S2") return buildProvenanceMarker(KEY_S2);
+  return buildProvenanceMarker(KEY_OLD);
+};
+
+describe("lesson-merge", () => {
+  it("inserts into the 2nd of 3 H2 sections and preserves existing markers", () => {
+    const oldMarker = buildProvenanceMarker(KEY_OLD);
+    const existing =
+      `<h2>Tổng quan</h2><p>Mở đầu.</p>` +
+      `<h2>Kiến trúc</h2><p>Ý cũ.${oldMarker}</p>` +
+      `<h2>Ví dụ</h2><p>Minh hoạ.</p>`;
+
+    const result = mergeDraftIntoContent(
+      existing,
+      [
+        {
+          placement: "existing_h2",
+          heading: "Kiến trúc",
+          blocks: [{ text: "Ý mới.", statementIds: ["S1"] }],
+        },
+      ],
+      markerFor
+    );
+
+    expect(result.relocatedSections).toEqual([]);
+    expect(result.html).toContain(`Ý cũ.${oldMarker}</p><p>Ý mới.${buildProvenanceMarker(KEY_S1)}</p><h2>Ví dụ</h2>`);
+  });
+
+  it("matches H2 tags that have HTML attributes", () => {
+    const existing = `<h2 id="arch" class="heading">Kiến trúc</h2><p>Cũ.</p><h2>Kết luận</h2><p>Hết.</p>`;
+    const inserted = insertIntoH2Section(existing, "Kiến trúc", "<p>Mới.</p>");
+
+    expect(inserted.found).toBe(true);
+    expect(inserted.html).toBe(
+      `<h2 id="arch" class="heading">Kiến trúc</h2><p>Cũ.</p><p>Mới.</p><h2>Kết luận</h2><p>Hết.</p>`
+    );
+  });
+
+  it("inserts into the first matching H2 when duplicate headings exist", () => {
+    const existing = `<h2>Ghi chú</h2><p>Mục 1.</p><h2>Ghi chú</h2><p>Mục 2.</p>`;
+    const inserted = insertIntoH2Section(existing, "Ghi chú", "<p>Chèn.</p>");
+
+    expect(inserted.found).toBe(true);
+    expect(inserted.html).toBe(
+      `<h2>Ghi chú</h2><p>Mục 1.</p><p>Chèn.</p><h2>Ghi chú</h2><p>Mục 2.</p>`
+    );
+  });
+
+  it("relocates unmatched existing_h2 to a new H2 at the end and reports relocatedSections", () => {
+    const existing = `<h2>Tổng quan</h2><p>Giới thiệu.</p>`;
+    const result = mergeDraftIntoContent(
+      existing,
+      [
+        {
+          placement: "existing_h2",
+          heading: "Mục đã đổi tên",
+          blocks: [{ text: "Nội dung.", statementIds: ["S1"] }],
+        },
+      ],
+      markerFor
+    );
+
+    expect(result.relocatedSections).toEqual(["Mục đã đổi tên"]);
+    expect(result.html).toContain(
+      `<h2>Mục đã đổi tên</h2><p>Nội dung.${buildProvenanceMarker(KEY_S1)}</p>`
+    );
+  });
+
+  it("converts plain-text content into paragraphs via ensureHtml", () => {
+    expect(ensureHtml("Đoạn 1\nDòng 2\n\nĐoạn 2")).toBe("<p>Đoạn 1<br>Dòng 2</p><p>Đoạn 2</p>");
+  });
+
+  it("handles empty content cleanly", () => {
+    const result = mergeDraftIntoContent(
+      "",
+      [
+        {
+          placement: "new_h2",
+          heading: "Khởi tạo",
+          blocks: [{ text: "Ý đầu.", statementIds: ["S1"] }],
+        },
+      ],
+      markerFor
+    );
+
+    expect(result.relocatedSections).toEqual([]);
+    expect(result.html).toBe(`<h2>Khởi tạo</h2><p>Ý đầu.${buildProvenanceMarker(KEY_S1)}</p>`);
+  });
+
+  it("escapes script tags in text and headings", () => {
+    const result = mergeDraftIntoContent(
+      "",
+      [
+        {
+          placement: "new_h2",
+          heading: "XSS <script>alert(1)</script>",
+          blocks: [
+            {
+              subheading: "Sub <b>tag</b>",
+              text: "Nội dung <script>evil()</script>",
+              statementIds: ["S1"],
+            },
+          ],
+        },
+      ],
+      markerFor
+    );
+
+    expect(result.html).not.toContain("<script>");
+    expect(result.html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
+    expect(result.html).toContain("<h3>Sub &lt;b&gt;tag&lt;/b&gt;</h3>");
+    expect(result.html).toContain("&lt;script&gt;evil()&lt;/script&gt;");
+  });
+
+  it("renders new_h2 with subheading and multiple markers", () => {
+    const result = mergeDraftIntoContent(
+      `<h2>Tổng quan</h2><p>Cũ.</p>`,
+      [
+        {
+          placement: "new_h2",
+          heading: "Cập nhật 2026",
+          blocks: [
+            {
+              subheading: "Agentic RAG",
+              text: "Gộp từ hai nguồn.",
+              statementIds: ["S1", "S2"],
+            },
+          ],
+        },
+      ],
+      markerFor
+    );
+
+    expect(result.html).toBe(
+      `<h2>Tổng quan</h2><p>Cũ.</p><h2>Cập nhật 2026</h2><h3>Agentic RAG</h3><p>Gộp từ hai nguồn.${buildProvenanceMarker(KEY_S1)}${buildProvenanceMarker(KEY_S2)}</p>`
+    );
+  });
+});

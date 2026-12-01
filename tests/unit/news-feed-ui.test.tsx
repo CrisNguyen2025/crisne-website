@@ -902,6 +902,7 @@ describe("news feed UI components", () => {
           skippedErrors: 0,
           notModified: false,
           error: "HTTP 500 timeout khi tải feed",
+          items: [],
           createdAt: "2026-11-25T04:05:00.000Z",
         },
         {
@@ -912,6 +913,10 @@ describe("news feed UI components", () => {
           skippedErrors: 1,
           notModified: false,
           error: null,
+          items: [
+            { id: "item-1", title: "v16.4.6", url: "https://github.com/vercel/next.js/releases/tag/v16.4.6" },
+            { id: "item-2", title: "v16.4.5", url: "https://github.com/vercel/next.js/releases/tag/v16.4.5" },
+          ],
           createdAt: "2026-11-24T04:00:00.000Z",
         },
       ],
@@ -922,6 +927,21 @@ describe("news feed UI components", () => {
     expect(await within(history).findByText("+2 mới · 1 trùng · 1 bỏ qua")).toBeTruthy();
     expect(within(history).getByText("Tự động")).toBeTruthy();
     expect(within(history).getByText("HTTP 500 timeout khi tải feed")).toBeTruthy();
+
+    // Scan items with newly queued articles are collapsed by default and expand to show #1, #2 titles
+    expect(within(history).queryByText("v16.4.6")).toBeNull();
+    const scanToggle = within(history)
+      .getByText("+2 mới · 1 trùng · 1 bỏ qua")
+      .closest("button") as HTMLButtonElement;
+    expect(scanToggle.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(scanToggle);
+    expect(scanToggle.getAttribute("aria-expanded")).toBe("true");
+    expect(within(history).getByText("#1")).toBeTruthy();
+    expect(within(history).getByRole("link", { name: "v16.4.6" })).toBeTruthy();
+    expect(within(history).getByText("#2")).toBeTruthy();
+    expect(within(history).getByRole("link", { name: "v16.4.5" })).toBeTruthy();
+    // Error / 0-item scan rows remain non-collapsible
+    expect(within(history).getByText("HTTP 500 timeout khi tải feed").closest("button")).toBeNull();
 
     // Per-source sync via ActionMenu refreshes the open history
     fireEvent.click(screen.getByRole("button", { name: "Tuỳ chọn nguồn Anthropic News" }));

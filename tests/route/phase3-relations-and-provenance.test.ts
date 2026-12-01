@@ -11,8 +11,8 @@ vi.mock("@/lib/roadmap/rag-reindex", () => ({
 
 import { prisma } from "@/lib/prisma";
 import { canonicalLessonPair } from "@/lib/provenance/relations";
-import { POST as integratePost } from "@/app/api/news/[id]/integrate/route";
 import { POST as matchLessonsPost } from "@/app/api/news/[id]/match-lessons/route";
+import { POST as processBatchPost } from "@/app/api/news/process-batch/route";
 import {
   DELETE as relationsDelete,
   GET as relationsGet,
@@ -142,7 +142,7 @@ describe("Phase 3 KnowledgeRelation, match-lessons & batch provenance routes", (
     expect(await prisma.knowledgeRelation.count()).toBe(0);
   });
 
-  it("integrates NewsItem with relatedLessonIds, serves batch provenance, and proxies match-lessons", async () => {
+  it("integrates NewsItem via process-batch with relatedLessonIds, serves batch provenance, and proxies match-lessons", async () => {
     const topic = await prisma.roadmap.create({
       data: { slug: "nextjs-topic", title: "Next.js" },
     });
@@ -165,22 +165,26 @@ describe("Phase 3 KnowledgeRelation, match-lessons & batch provenance routes", (
       },
     });
 
-    const intRes = await integratePost(
-      jsonReq(`http://localhost/api/news/${news.id}/integrate`, "POST", {
+    const intRes = await processBatchPost(
+      jsonReq("http://localhost/api/news/process-batch", "POST", {
         mode: "create_lesson",
         roadmapSlug: "nextjs-topic",
         section: "Core",
         title: "Next.js 16.2 Caching",
-        statements: [
+        sources: [
           {
-            text: "Next.js 16.2 bổ sung use cache.",
-            excerpt: "New use cache directive",
-            authorType: "ai_generated",
+            newsItemId: news.id,
+            statements: [
+              {
+                text: "Next.js 16.2 bổ sung use cache.",
+                excerpt: "New use cache directive",
+                authorType: "ai_generated",
+              },
+            ],
           },
         ],
         relatedLessonIds: [existingLesson.id],
-      }),
-      idCtx(news.id)
+      })
     );
     expect(intRes.status).toBe(201);
     const createdLessonId = (await intRes.json()).lesson.id as string;

@@ -23,6 +23,13 @@ import {
   getAllowedDomains,
   isDomainAllowed,
 } from "./url-guard";
+import {
+  fetchStableGithubReleasesFallback,
+  filterStableVersionEntries,
+  isGithubCommitsFeedUrl,
+  isGithubVersionFeedUrl,
+  parseGithubRepoFeedUrl,
+} from "./versioning";
 
 const MAX_HEAD_SCAN_BYTES = 131_072;
 const DISCOVERY_PROBE_TIMEOUT_MS = 5_000;
@@ -602,6 +609,35 @@ async function resolveHtmlFeedCandidates(
   throw new FeedDiscoveryError();
 }
 
+async function resolvePlatformCandidateFeed(
+  normalizedInput: string,
+  canonicalInput: string,
+  inputHost: string,
+  sharedOptions: ProbeSharedOptions
+): Promise<ResolvedFeedResult | null> {
+  const candidates = resolvePlatformFeedCandidates(normalizedInput).slice(0, 3);
+  let emptyFallback: ResolvedFeedResult | null = null;
+
+  for (const candidate of candidates) {
+    const probed = await probeFeedCandidate(candidate.url, sharedOptions);
+    if (!probed) continue;
+    if ("ssrfError" in probed) throw probed.ssrfError;
+
+    const result: ResolvedFeedResult = {
+      feedUrl: probed.feedUrl,
+      discovered: probed.feedUrl !== canonicalInput,
+      siteHost: inputHost,
+    };
+    const hasEntries = parseFeedDocument(probed.body, probed.feedUrl).entries.length > 0;
+    if (hasEntries || !isGithubVersionFeedUrl(probed.feedUrl)) {
+      return result;
+    }
+    emptyFallback ??= result;
+  }
+
+  return emptyFallback;
+}
+
 export async function resolveFeedUrl(
   rawUrl: string,
   options: {
@@ -622,16 +658,13 @@ export async function resolveFeedUrl(
     signal: deadlineSignal,
   };
 
-  for (const candidate of resolvePlatformFeedCandidates(normalizedInput).slice(0, 3)) {
-    const probed = await probeFeedCandidate(candidate.url, sharedOptions);
-    if (!probed) continue;
-    if ("ssrfError" in probed) throw probed.ssrfError;
-    return {
-      feedUrl: probed.feedUrl,
-      discovered: probed.feedUrl !== canonicalInput,
-      siteHost: inputHost,
-    };
-  }
+  const platformResult = await resolvePlatformCandidateFeed(
+    normalizedInput,
+    canonicalInput,
+    inputHost,
+    sharedOptions
+  );
+  if (platformResult) return platformResult;
 
   let initialRes;
   try {
@@ -670,6 +703,11 @@ function buildPreviewWarnings(
   resolvedFeedUrl: string
 ): string[] {
   const warnings: string[] = [];
+  if (isGithubCommitsFeedUrl(resolvedFeedUrl)) {
+    warnings.push(
+      "Feed này theo dõi mọi commit thô; nếu repo phát hành theo version, nên dùng /releases.atom để chỉ nhận bản phát hành ổn định."
+    );
+  }
   if (entries.length === 0) {
     warnings.push("Feed hợp lệ nhưng hiện chưa có bài viết nào.");
     return warnings;
@@ -702,23 +740,50 @@ function buildPreviewWarnings(
   return warnings;
 }
 
-function buildPreviewDto(
+async function resolvePreviewEntriesForFeed(
+  feedUrl: string,
+  entries: ReturnType<typeof parseFeedDocument>["entries"],
+  sharedOptions?: ProbeSharedOptions
+): Promise<ReturnType<typeof parseFeedDocument>["entries"]> {
+  if (!isGithubVersionFeedUrl(feedUrl)) return entries;
+
+  const { entries: stableEntries, filteredPrereleaseCount } = filterStableVersionEntries(entries);
+  if (stableEntries.length > 0 || filteredPrereleaseCount === 0) {
+    return stableEntries;
+  }
+
+  const ghInfo = parseGithubRepoFeedUrl(feedUrl);
+  if (ghInfo?.kind === "releases") {
+    const apiEntries = await fetchStableGithubReleasesFallback(ghInfo.owner, ghInfo.repo, {
+      maxItems: 10,
+      lookupFn: sharedOptions?.lookupFn,
+      fetchFn: sharedOptions?.fetchFn,
+      signal: sharedOptions?.signal,
+    });
+    if (apiEntries.length > 0) return apiEntries;
+  }
+  return stableEntries;
+}
+
+async function buildPreviewDto(
   feedUrl: string,
   body: string,
   siteHost: string,
   candidates?: NewsSourcePreviewCandidateDto[],
-  fallbackTitle?: string
-): NewsSourcePreviewDto {
+  fallbackTitle?: string,
+  sharedOptions?: ProbeSharedOptions
+): Promise<NewsSourcePreviewDto> {
   const parsed = parseFeedDocument(body, feedUrl);
+  const resolvedEntries = await resolvePreviewEntriesForFeed(feedUrl, parsed.entries, sharedOptions);
   return {
     resolvedFeedUrl: feedUrl,
     siteHost,
     feedTitle: parsed.title ?? fallbackTitle,
     format: parsed.format,
     candidates: candidates ?? [{ url: feedUrl, title: parsed.title, format: parsed.format }],
-    itemCount: parsed.entries.length,
-    sampleItems: parsed.entries.slice(0, 5),
-    warnings: buildPreviewWarnings(parsed.entries, siteHost, feedUrl),
+    itemCount: resolvedEntries.length,
+    sampleItems: resolvedEntries.slice(0, 5),
+    warnings: buildPreviewWarnings(resolvedEntries, siteHost, feedUrl),
   };
 }
 
@@ -751,26 +816,39 @@ async function previewPlatformFeeds(
     candidate: NewsSourcePreviewCandidateDto;
     body: string;
     finalUrl: string;
+    hasEntries: boolean;
   }> = [];
+  let hasVersionedEntries = false;
+
   for (const candidate of platformCandidates.slice(0, 3)) {
+    // Skip raw commits.atom when the repo already exposes releases.atom or tags.atom with entries
+    if (hasVersionedEntries && isGithubCommitsFeedUrl(candidate.url)) {
+      continue;
+    }
     const probed = await probeFeedCandidate(candidate.url, sharedOptions);
     if (!probed) continue;
     if ("ssrfError" in probed) throw probed.ssrfError;
+    const hasEntries = parseFeedDocument(probed.body, probed.feedUrl).entries.length > 0;
+    if (hasEntries && isGithubVersionFeedUrl(probed.feedUrl)) {
+      hasVersionedEntries = true;
+    }
     verifiedPlatform.push({
       candidate: { url: probed.feedUrl, title: candidate.title, format: candidate.format },
       body: probed.body,
       finalUrl: probed.feedUrl,
+      hasEntries,
     });
   }
   if (verifiedPlatform.length === 0) return null;
 
-  const primary = verifiedPlatform[0];
+  const primary = verifiedPlatform.find((item) => item.hasEntries) ?? verifiedPlatform[0];
   return buildPreviewDto(
     primary.finalUrl,
     primary.body,
     inputHost,
     verifiedPlatform.map((item) => item.candidate),
-    primary.candidate.title
+    primary.candidate.title,
+    sharedOptions
   );
 }
 
@@ -876,7 +954,7 @@ export async function previewFeedSource(
 
   const finalHost = normalizeHost(initialRes.finalUrl);
   if (isFeedDocument(initialRes.xml, initialRes.finalUrl, initialRes.contentType)) {
-    return buildPreviewDto(initialRes.finalUrl, initialRes.xml, finalHost);
+    return buildPreviewDto(initialRes.finalUrl, initialRes.xml, finalHost, undefined, undefined, sharedOptions);
   }
   if (!isHtmlDocument(initialRes.xml, initialRes.contentType)) {
     throw new FeedDiscoveryError(

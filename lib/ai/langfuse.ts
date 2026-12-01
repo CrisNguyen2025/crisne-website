@@ -137,3 +137,24 @@ export async function deleteFeedbackScore(traceId: string): Promise<void> {
     if ((error as { statusCode?: number }).statusCode !== 404) throw error;
   }
 }
+
+const DRAFT_EDIT_SCORE_NAME = "news_draft_edit_ratio";
+
+export async function createDraftEditScore(
+  traceId: string,
+  value: number,
+  metadata?: Record<string, unknown>
+): Promise<void> {
+  const langfuseClient = getLangfuseClient();
+  if (!langfuseClient) return;
+
+  langfuseClient.score.create({
+    id: `${traceId}-news-draft-edit`,
+    traceId,
+    name: DRAFT_EDIT_SCORE_NAME,
+    value,
+    dataType: "NUMERIC",
+    metadata: metadata && Object.keys(metadata).length ? metadata : undefined,
+  });
+  await langfuseClient.score.flush();
+}

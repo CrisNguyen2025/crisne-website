@@ -334,6 +334,12 @@ export interface CronSkippedReasonDto {
   code: string;
 }
 
+export interface NewsSourceScanItemDto {
+  id: string;
+  title: string;
+  url: string;
+}
+
 export interface CronSyncSourceResult {
   sourceId: string;
   sourceName: string;
@@ -341,6 +347,7 @@ export interface CronSyncSourceResult {
   duplicates: number;
   skippedErrors: number;
   skippedReasons?: CronSkippedReasonDto[];
+  queuedItems?: NewsSourceScanItemDto[];
   notModified?: boolean;
   error: string | null;
 }
@@ -357,11 +364,40 @@ export interface NewsSourceScanDto {
   skippedErrors: number;
   notModified: boolean;
   error: string | null;
+  items: NewsSourceScanItemDto[];
   createdAt: string;
 }
 
-export function serializeNewsSourceScan(row: NewsSourceScan): NewsSourceScanDto {
+export function parseNewsSourceScanItems(raw: string | null | undefined): NewsSourceScanItemDto[] {
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const items: NewsSourceScanItemDto[] = [];
+    for (const entry of parsed) {
+      if (!entry || typeof entry !== "object") continue;
+      const rec = entry as Record<string, unknown>;
+      const id = typeof rec.id === "string" ? rec.id.trim() : "";
+      const title = typeof rec.title === "string" ? rec.title.trim() : "";
+      const url = typeof rec.url === "string" ? rec.url.trim() : "";
+      if (!title || !url) continue;
+      items.push({ id, title, url });
+    }
+    return items;
+  } catch {
+    return [];
+  }
+}
+
+export function serializeNewsSourceScan(
+  row: NewsSourceScan,
+  liveTitles?: ReadonlyMap<string, string>
+): NewsSourceScanDto {
   const trigger = NewsSourceScanTriggerSchema.safeParse(row.trigger);
+  const items = parseNewsSourceScanItems(row.itemsJson).map((item) => {
+    const liveTitle = item.id ? liveTitles?.get(item.id)?.trim() : undefined;
+    return liveTitle ? { ...item, title: liveTitle } : item;
+  });
   return {
     id: row.id,
     trigger: trigger.success ? trigger.data : "manual",
@@ -370,6 +406,7 @@ export function serializeNewsSourceScan(row: NewsSourceScan): NewsSourceScanDto 
     skippedErrors: row.skippedErrors,
     notModified: row.notModified,
     error: row.error,
+    items,
     createdAt: row.createdAt.toISOString(),
   };
 }

@@ -150,6 +150,25 @@ def _start_turn_trace(message: str, session_id: str, page_context: Optional[dict
         return None
 
 
+def start_internal_trace(name: str, input: Optional[dict] = None) -> Optional[Any]:
+    """Start a standalone Langfuse trace for internal endpoints; None when tracing is off."""
+    lf = get_langfuse()
+    if lf is None:
+        return None
+    try:
+        from langfuse import propagate_attributes
+
+        with propagate_attributes(trace_name=name, tags=[*TRACE_TAGS, name]):
+            return lf.start_observation(
+                name=name,
+                as_type="span",
+                input=input or {},
+            )
+    except Exception as exc:
+        print(f"[Langfuse] internal trace start failed: {exc}")
+        return None
+
+
 def _update_trace_on_event(
     ev: dict,
     trace: TurnTrace,

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useId, useMemo, useRef, useState } from "react";
+import React, { useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   Archive,
@@ -19,8 +19,10 @@ import {
   MAX_BATCH_SOURCES,
   MAX_COMPACT_SUMMARY_LENGTH,
   MAX_STATEMENTS_PER_BATCH,
+  type DraftMeta,
   type ProcessBatchRequest,
 } from "@/lib/provenance/schemas";
+import type { DraftSectionInput } from "@/lib/provenance/lesson-merge";
 import { formatFriendlyTime } from "@/lib/roadmap/date-utils";
 import { markRoadmapRefreshPending } from "@/lib/roadmap/pending-write";
 import { LESSON_STATUSES, type LessonStatus } from "@/lib/roadmap/status";
@@ -48,13 +50,22 @@ import {
   type StatementDraft,
   StatementDraftCard,
 } from "./LessonIntegrationFields";
+import {
+  type DraftChangePayload,
+  type DraftSkippedItem,
+  LessonDraftPreview,
+} from "./LessonDraftPreview";
 
-type ProcessStep = "shortlist" | "archive" | "synthesize";
+type ProcessStep = "shortlist" | "archive" | "synthesize" | "draft";
 type TargetMode = ProcessBatchRequest["mode"];
 
 interface ProcessNewsSheetProps {
   open: boolean;
   items: NewsItemDto[];
+  /** Items pre-selected when the sheet opens (reader long-press shortcut) */
+  initialItemIds?: string[];
+  /** Step to open on; "synthesize" needs initialItemIds that are saved and ready, otherwise it falls back to the shortlist */
+  initialStep?: "shortlist" | "synthesize";
   onClose: () => void;
   onDeleteItem: (item: NewsItemDto) => Promise<void>;
   onCompleted: (result: {
@@ -261,16 +272,19 @@ function renderAbotSuggestionBadge(
 }
 
 const STEP_META: Record<ProcessStep, { title: string; badge: string }> = {
-  shortlist: { title: "Process tuần", badge: "Bước 1/2" },
+  shortlist: { title: "Process tuần", badge: "Bước 1/3" },
   archive: { title: "Lưu trữ nhanh", badge: "Lưu trữ" },
-  synthesize: { title: "Tổng hợp & Nén", badge: "Bước 2/2" },
+  synthesize: { title: "Tổng hợp & Nén", badge: "Bước 2/3" },
+  draft: { title: "Bản nháp", badge: "Bước 3/3" },
 };
 
 function buildSynthesizeSources(
   selectedItems: NewsItemDto[],
   draftsByItemId: Record<string, StatementDraft[]>,
-  compactByItemId: Record<string, string>
+  compactByItemId: Record<string, string>,
+  includeStatementIds = false
 ) {
+  let statementCounter = 0;
   return selectedItems
     .map((item) => {
       const picked = (draftsByItemId[item.id] ?? []).filter(
@@ -279,14 +293,18 @@ function buildSynthesizeSources(
       return {
         newsItemId: item.id,
         compactSummary: (compactByItemId[item.id] ?? resolveDefaultCompactSummary(item)).trim(),
-        statements: picked.map((d) => ({
-          text: d.text.trim(),
-          excerpt: d.original,
-          authorType:
-            d.text.trim() === d.original
-              ? ("ai_generated" as const)
-              : ("ai_assisted" as const),
-        })),
+        statements: picked.map((d) => {
+          statementCounter += 1;
+          return {
+            ...(includeStatementIds ? { statementId: `S${statementCounter}` } : {}),
+            text: d.text.trim(),
+            excerpt: d.original,
+            authorType:
+              d.text.trim() === d.original
+                ? ("ai_generated" as const)
+                : ("ai_assisted" as const),
+          };
+        }),
       };
     })
     .filter((src) => src.statements.length > 0);
@@ -303,9 +321,17 @@ function buildSynthesizeRequest(params: {
   lessonId: string;
   relatedLessonIds: string[];
   sources: ReturnType<typeof buildSynthesizeSources>;
+  draft?: { sections: DraftSectionInput[] };
+  draftMeta?: DraftMeta;
 }): ProcessBatchRequest {
   const relationPatch =
     params.relatedLessonIds.length > 0 ? { relatedLessonIds: params.relatedLessonIds } : {};
+  const draftPatch = params.draft
+    ? {
+        draft: params.draft,
+        ...(params.draftMeta ? { draftMeta: params.draftMeta } : {}),
+      }
+    : {};
   if (params.mode === "create_lesson") {
     const topicTarget =
       params.topicMode === "new_topic"
@@ -319,6 +345,7 @@ function buildSynthesizeRequest(params: {
       status: params.status,
       sources: params.sources,
       ...relationPatch,
+      ...draftPatch,
     };
   }
   return {
@@ -326,6 +353,7 @@ function buildSynthesizeRequest(params: {
     lessonId: params.lessonId,
     sources: params.sources,
     ...relationPatch,
+    ...draftPatch,
   };
 }
 
@@ -1052,9 +1080,13 @@ interface ProcessSheetFooterProps {
   hasTooManyForLesson: boolean;
   isBusyRow: boolean;
   isSubmitting: boolean;
+  isDraftLoading: boolean;
+  isDraftEmpty: boolean;
   onOpenArchive: () => void;
   onOpenSynthesize: () => void;
+  onOpenDraft: () => void;
   onBackToShortlist: () => void;
+  onBackToSynthesize: () => void;
   onConfirmArchive: () => void;
   onConfirmSynthesize: () => void;
 }
@@ -1066,9 +1098,13 @@ function ProcessSheetFooter({
   hasTooManyForLesson,
   isBusyRow,
   isSubmitting,
+  isDraftLoading,
+  isDraftEmpty,
   onOpenArchive,
   onOpenSynthesize,
+  onOpenDraft,
   onBackToShortlist,
+  onBackToSynthesize,
   onConfirmArchive,
   onConfirmSynthesize,
 }: ProcessSheetFooterProps) {
@@ -1133,21 +1169,58 @@ function ProcessSheetFooter({
       </footer>
     );
   }
+  if (step === "synthesize") {
+    return (
+      <footer className="shrink-0 border-t border-border bg-card px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5">
+        <div className="grid grid-cols-2 gap-2.5">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={isSubmitting}
+            onClick={onBackToShortlist}
+            className="h-10 w-full rounded-full text-xs font-semibold cursor-pointer sm:h-9"
+          >
+            Quay lại
+          </Button>
+          <Button
+            type="button"
+            disabled={isSubmitting}
+            onClick={onOpenDraft}
+            className="h-10 w-full gap-1.5 rounded-full text-xs font-semibold cursor-pointer sm:h-9"
+          >
+            <span>Xem bản nháp</span>
+            <ArrowRight className="size-3.5" aria-hidden="true" />
+          </Button>
+        </div>
+      </footer>
+    );
+  }
   return (
     <footer className="shrink-0 border-t border-border bg-card px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5">
-      <Button
-        type="button"
-        disabled={isSubmitting}
-        onClick={onConfirmSynthesize}
-        className="h-10 w-full gap-1.5 rounded-full text-xs font-semibold cursor-pointer sm:h-9"
-      >
-        {isSubmitting ? (
-          <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-        ) : (
-          <Check className="size-3.5" aria-hidden="true" />
-        )}
-        <span>Chốt → Lesson &amp; Lưu trữ ({selectedCount} bài)</span>
-      </Button>
+      <div className="grid grid-cols-2 gap-2.5">
+        <Button
+          type="button"
+          variant="outline"
+          disabled={isSubmitting}
+          onClick={onBackToSynthesize}
+          className="h-10 w-full rounded-full text-xs font-semibold cursor-pointer sm:h-9"
+        >
+          Quay lại
+        </Button>
+        <Button
+          type="button"
+          disabled={isSubmitting || isDraftLoading || isDraftEmpty}
+          onClick={onConfirmSynthesize}
+          className="h-10 w-full gap-1.5 rounded-full text-xs font-semibold cursor-pointer sm:h-9"
+        >
+          {isSubmitting ? (
+            <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+          ) : (
+            <Check className="size-3.5" aria-hidden="true" />
+          )}
+          <span>Chốt → Lesson</span>
+        </Button>
+      </div>
     </footer>
   );
 }
@@ -1155,6 +1228,8 @@ function ProcessSheetFooter({
 export function ProcessNewsSheet({
   open,
   items,
+  initialItemIds,
+  initialStep = "shortlist",
   onClose,
   onDeleteItem,
   onCompleted,
@@ -1172,13 +1247,43 @@ export function ProcessNewsSheet({
     [items]
   );
 
-  const [prevOpen, setPrevOpen] = useState(open);
+  // Starts closed so a sheet mounted already open still applies initialItemIds below
+  const [prevOpen, setPrevOpen] = useState(false);
   const [step, setStep] = useState<ProcessStep>("shortlist");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingRowId, setDeletingRowId] = useState<string | null>(null);
   const [isMatching, setIsMatching] = useState(false);
   const [matchByItemId, setMatchByItemId] = useState<Record<string, MatchLessonsResponseDto>>({});
+  const [isDraftLoading, setIsDraftLoading] = useState(false);
+  const [draftState, setDraftState] = useState<{
+    mode: "draft" | "raw";
+    rawReason?: "unavailable" | "invalid_draft" | "timeout";
+    lessonContent: string;
+    sections: DraftSectionInput[];
+    skipped: DraftSkippedItem[];
+    traceId: string | null;
+    totalBlocks: number;
+    editedBlocks: number;
+    removedBlocks: number;
+    restoredSkipped: number;
+    originalBlockTextByKey: Record<string, string>;
+    statementTextById: Record<string, string>;
+    rawStatements: Array<{ id: string; text: string }>;
+  }>({
+    mode: "raw",
+    lessonContent: "",
+    sections: [],
+    skipped: [],
+    traceId: null,
+    totalBlocks: 0,
+    editedBlocks: 0,
+    removedBlocks: 0,
+    restoredSkipped: 0,
+    originalBlockTextByKey: {},
+    statementTextById: {},
+    rawStatements: [],
+  });
 
   // Target Lesson & synthesis state (Step 2 + Archive-only)
   const [topics, setTopics] = useState<RoadmapMeta[]>([]);
@@ -1206,7 +1311,7 @@ export function ProcessNewsSheet({
     setPrevOpen(open);
     if (open) {
       setStep("shortlist");
-      setSelectedIds([]);
+      setSelectedIds(initialItemIds ?? []);
       setConfirmDeleteId(null);
       setShowFieldErrors(false);
       setErrorMessage(null);
@@ -1357,8 +1462,10 @@ export function ProcessNewsSheet({
     scrollToTop();
   };
 
-  const handleOpenSynthesizeStep = () => {
-    if (selectedItems.length === 0 || hasNonReadySelected || hasTooManyForLesson) return;
+  const canOpenSynthesize =
+    selectedItems.length > 0 && !hasNonReadySelected && !hasTooManyForLesson;
+
+  const prepareSynthesizeStep = () => {
     setErrorMessage(null);
     setShowFieldErrors(false);
     prepareCompactDrafts(selectedItems);
@@ -1392,6 +1499,25 @@ export function ProcessNewsSheet({
       loadOutlineForTopic(target.topicSlug);
     }
   };
+
+  const handleOpenSynthesizeStep = () => {
+    if (!canOpenSynthesize) return;
+    prepareSynthesizeStep();
+  };
+
+  // The reader shortcut opens the sheet on step 2: same path as the button, run once per opening after
+  // the render that applied initialItemIds. Not data fetching for render (it may load the Topic list,
+  // exactly as clicking "Tổng hợp → Lesson" does). Layout effect so step 1 is never painted first.
+  const openInitialStep = useEffectEvent(() => {
+    if (initialStep === "synthesize" && canOpenSynthesize) {
+      prepareSynthesizeStep();
+    }
+  });
+
+  useLayoutEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot "open on step 2" request from the parent's long-press event, same handler as the button; needs the selection applied by the previous render
+    if (open) openInitialStep();
+  }, [open]);
 
   const updateItemDraft = (
     itemId: string,
@@ -1448,9 +1574,13 @@ export function ProcessNewsSheet({
   ) => {
     if (result.kind === "created") {
       markRoadmapRefreshPending();
+      const relocatedNotice =
+        result.relocatedSections && result.relocatedSections.length > 0
+          ? ` Mục ${result.relocatedSections.join(", ")} đã đổi tên, đoạn mới được đặt ở cuối bài.`
+          : "";
       finishBatchSuccess(
         sourcesPayload.map((s) => s.newsItemId),
-        `Đã tổng hợp ${sourcesPayload.length} bài vào Lesson & chuyển sang Lưu trữ`
+        `Đã tổng hợp ${sourcesPayload.length} bài vào Lesson & chuyển sang Lưu trữ.${relocatedNotice}`
       );
       return;
     }
@@ -1466,9 +1596,124 @@ export function ProcessNewsSheet({
     scrollToTop();
   };
 
+  const handleOpenDraftStep = async () => {
+    const sourcesPayload = buildSynthesizeSources(
+      selectedItems,
+      draftsByItemId,
+      compactByItemId,
+      true
+    );
+    const validationError = validateSynthesisForm({
+      mode,
+      topicMode,
+      topicSlug,
+      newTopicTitle,
+      title,
+      lessonId,
+      selectedCount: selectedItems.length,
+      sources: sourcesPayload,
+    });
+    if (validationError) {
+      setShowFieldErrors(true);
+      setErrorMessage(validationError);
+      return;
+    }
+
+    setShowFieldErrors(false);
+    setErrorMessage(null);
+
+    const flatStatements: Array<{ id: string; newsItemId: string; text: string }> = [];
+    const statementTextById: Record<string, string> = {};
+    for (const src of sourcesPayload) {
+      for (const st of src.statements) {
+        const id = st.statementId!;
+        flatStatements.push({ id, newsItemId: src.newsItemId, text: st.text });
+        statementTextById[id] = st.text;
+      }
+    }
+
+    setStep("draft");
+    setIsDraftLoading(true);
+    scrollToTop();
+
+    const targetTitle =
+      mode === "append_to_lesson"
+        ? lessons.find((l) => l.id === lessonId)?.title || title.trim() || "Lesson"
+        : title.trim();
+
+    const response = await newsService.draftNewsLesson({
+      mode,
+      ...(mode === "append_to_lesson" ? { lessonId } : {}),
+      ...(mode === "create_lesson" && topicMode === "new_topic"
+        ? { newTopicTitle: newTopicTitle.trim() }
+        : { roadmapSlug: topicSlug }),
+      section: section.trim() || null,
+      title: targetTitle,
+      statements: flatStatements,
+    });
+
+    setIsDraftLoading(false);
+
+    if (response.mode === "draft") {
+      const originalBlockTextByKey: Record<string, string> = {};
+      let totalBlocks = 0;
+      for (const sec of response.draft.sections) {
+        for (const blk of sec.blocks) {
+          totalBlocks += 1;
+          originalBlockTextByKey[blk.statementIds.join(",")] = blk.text.trim();
+        }
+      }
+      setDraftState({
+        mode: "draft",
+        lessonContent: response.lessonContent,
+        sections: response.draft.sections,
+        skipped: response.draft.skipped,
+        traceId: response.draft.traceId,
+        totalBlocks,
+        editedBlocks: 0,
+        removedBlocks: 0,
+        restoredSkipped: 0,
+        originalBlockTextByKey,
+        statementTextById,
+        rawStatements: flatStatements.map(({ id, text }) => ({ id, text })),
+      });
+    } else {
+      setDraftState({
+        mode: "raw",
+        rawReason: response.reason,
+        lessonContent: response.lessonContent,
+        sections: [],
+        skipped: [],
+        traceId: null,
+        totalBlocks: 0,
+        editedBlocks: 0,
+        removedBlocks: 0,
+        restoredSkipped: 0,
+        originalBlockTextByKey: {},
+        statementTextById,
+        rawStatements: flatStatements.map(({ id, text }) => ({ id, text })),
+      });
+    }
+  };
+
+  const handleSwitchToRaw = () => {
+    setIsDraftLoading(false);
+    setDraftState((prev) => ({
+      ...prev,
+      mode: "raw",
+      rawReason: "unavailable",
+    }));
+  };
+
   const handleConfirmSynthesize = async () => {
     if (isSubmitting) return;
-    const sourcesPayload = buildSynthesizeSources(selectedItems, draftsByItemId, compactByItemId);
+    const isDraftMode = draftState.mode === "draft" && draftState.sections.length > 0;
+    const sourcesPayload = buildSynthesizeSources(
+      selectedItems,
+      draftsByItemId,
+      compactByItemId,
+      isDraftMode
+    );
     const validationError = validateSynthesisForm({
       mode,
       topicMode,
@@ -1497,6 +1742,18 @@ export function ProcessNewsSheet({
       lessonId,
       relatedLessonIds,
       sources: sourcesPayload,
+      ...(isDraftMode
+        ? {
+            draft: { sections: draftState.sections },
+            draftMeta: {
+              traceId: draftState.traceId,
+              totalBlocks: draftState.totalBlocks,
+              editedBlocks: draftState.editedBlocks,
+              removedBlocks: draftState.removedBlocks,
+              restoredSkipped: draftState.restoredSkipped,
+            },
+          }
+        : {}),
     });
 
     setIsSubmitting(true);
@@ -1537,9 +1794,9 @@ export function ProcessNewsSheet({
                 onClick={() => {
                   setErrorMessage(null);
                   setShowFieldErrors(false);
-                  setStep("shortlist");
+                  setStep(step === "draft" ? "synthesize" : "shortlist");
                 }}
-                aria-label="Quay lại Bước 1"
+                aria-label={step === "draft" ? "Quay lại Bước 2" : "Quay lại Bước 1"}
                 className="shrink-0 rounded-full text-muted-foreground hover:text-foreground cursor-pointer"
               >
                 <ArrowLeft className="size-4" aria-hidden="true" />
@@ -1682,6 +1939,39 @@ export function ProcessNewsSheet({
               onUpdateCompact={handleUpdateCompact}
             />
           )}
+
+          {step === "draft" && (
+            <LessonDraftPreview
+              mode={draftState.mode}
+              isLoading={isDraftLoading}
+              rawReason={draftState.rawReason}
+              lessonMode={mode}
+              lessonContent={draftState.lessonContent}
+              sections={draftState.sections}
+              skipped={draftState.skipped}
+              statementTextById={draftState.statementTextById}
+              rawStatements={draftState.rawStatements}
+              originalBlockTextByKey={draftState.originalBlockTextByKey}
+              editedBlocks={draftState.editedBlocks}
+              removedBlocks={draftState.removedBlocks}
+              restoredSkipped={draftState.restoredSkipped}
+              onChange={(next: DraftChangePayload) =>
+                setDraftState((prev) => ({
+                  ...prev,
+                  sections: next.sections,
+                  skipped: next.skipped,
+                  editedBlocks: next.editedBlocks,
+                  removedBlocks: next.removedBlocks,
+                  restoredSkipped: next.restoredSkipped,
+                }))
+              }
+              onSwitchToRaw={handleSwitchToRaw}
+              onArchiveInstead={() => {
+                setErrorMessage(null);
+                setStep("archive");
+              }}
+            />
+          )}
         </div>
 
         <ProcessSheetFooter
@@ -1691,12 +1981,22 @@ export function ProcessNewsSheet({
           hasTooManyForLesson={hasTooManyForLesson}
           isBusyRow={Boolean(deletingRowId)}
           isSubmitting={isSubmitting}
+          isDraftLoading={isDraftLoading}
+          isDraftEmpty={
+            draftState.mode === "draft" &&
+            draftState.sections.reduce((sum, sec) => sum + sec.blocks.length, 0) === 0
+          }
           onOpenArchive={handleOpenArchiveStep}
           onOpenSynthesize={handleOpenSynthesizeStep}
+          onOpenDraft={() => void handleOpenDraftStep()}
           onBackToShortlist={() => {
             setErrorMessage(null);
             setShowFieldErrors(false);
             setStep("shortlist");
+          }}
+          onBackToSynthesize={() => {
+            setErrorMessage(null);
+            setStep("synthesize");
           }}
           onConfirmArchive={() => void handleConfirmArchiveOnly()}
           onConfirmSynthesize={() => void handleConfirmSynthesize()}

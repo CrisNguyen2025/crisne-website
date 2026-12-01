@@ -12,6 +12,7 @@ export const MAX_STATEMENT_LENGTH = 1000;
 export const MAX_EXCERPT_LENGTH = 1000;
 
 export const IntegrationStatementSchema = z.object({
+  statementId: z.string().trim().min(1).max(16).optional(),
   text: z.string().trim().min(1).max(MAX_STATEMENT_LENGTH),
   excerpt: z.string().trim().min(1).max(MAX_EXCERPT_LENGTH),
   authorType: z.enum(PROVENANCE_AUTHOR_TYPES),
@@ -20,36 +21,7 @@ export const IntegrationStatementSchema = z.object({
 const StatementsSchema = z.array(IntegrationStatementSchema).min(1).max(MAX_STATEMENTS_PER_INTEGRATION);
 const RelatedLessonIdsSchema = z.array(z.string().trim().min(1)).max(10).optional();
 
-/** Body of POST /api/news/[id]/integrate */
-export const IntegrateRequestSchema = z.discriminatedUnion("mode", [
-  z.object({
-    mode: z.literal("create_lesson"),
-    roadmapSlug: z.string().trim().min(1),
-    section: z.string().trim().max(120).nullable().optional(),
-    title: z.string().trim().min(1).max(240),
-    description: z.string().trim().max(500).nullable().optional(),
-    // New Lessons from a News Item are something the Owner wants to learn (ADR-0010)
-    status: z.enum(LESSON_STATUSES).optional().default("target"),
-    statements: StatementsSchema,
-    relatedLessonIds: RelatedLessonIdsSchema,
-  }),
-  z.object({
-    mode: z.literal("append_to_lesson"),
-    lessonId: z.string().trim().min(1),
-    statements: StatementsSchema,
-    relatedLessonIds: RelatedLessonIdsSchema,
-  }),
-]);
-
 export type IntegrationStatement = z.infer<typeof IntegrationStatementSchema>;
-export type IntegrateRequest = z.input<typeof IntegrateRequestSchema>;
-export type ParsedIntegrateRequest = z.output<typeof IntegrateRequestSchema>;
-
-/** Response of POST /api/news/[id]/integrate (201) */
-export interface IntegrateResponse {
-  lesson: { id: string; slug: string; roadmapSlug: string };
-  provenanceCount: number;
-}
 
 export const ProcessBatchSourceSchema = z.object({
   newsItemId: z.string().trim().min(1),
@@ -71,6 +43,113 @@ const BatchSourcesSchema = z
     `At most ${MAX_STATEMENTS_PER_BATCH} statements per batch`
   );
 
+export const DraftBlockSchema = z.object({
+  subheading: z.string().trim().max(120).nullable().optional(),
+  text: z.string().trim().min(1).max(600),
+  statementIds: z.array(z.string().trim().min(1)).min(1),
+});
+
+export const DraftSectionSchema = z.object({
+  placement: z.enum(["existing_h2", "new_h2"]),
+  heading: z.string().trim().min(1).max(120),
+  blocks: z.array(DraftBlockSchema).min(1).max(10),
+});
+
+export const DraftSkippedSchema = z.object({
+  statementId: z.string().trim().min(1).max(16),
+  reason: z.enum(["covered_in_lesson", "merged_duplicate", "noise"]),
+});
+
+export const DraftResultSchema = z.object({
+  sections: z.array(DraftSectionSchema).max(6),
+  skipped: z.array(DraftSkippedSchema),
+  traceId: z.string().nullable(),
+});
+
+export type DraftResult = z.infer<typeof DraftResultSchema>;
+
+export const DraftLessonStatementSchema = z.object({
+  id: z.string().regex(/^S\d{1,2}$/),
+  newsItemId: z.string().trim().min(1),
+  text: z.string().trim().min(1).max(600),
+});
+
+export const DraftLessonRequestSchema = z
+  .object({
+    mode: z.enum(["create_lesson", "append_to_lesson"]),
+    lessonId: z.string().trim().min(1).optional(),
+    roadmapSlug: z.string().trim().min(1).optional(),
+    newTopicTitle: z.string().trim().min(1).max(120).optional(),
+    section: z.string().trim().max(120).nullable().optional(),
+    title: z.string().trim().min(1).max(240),
+    statements: z.array(DraftLessonStatementSchema).min(1).max(MAX_STATEMENTS_PER_BATCH),
+  })
+  .superRefine((data, ctx) => {
+    if (data.mode === "append_to_lesson" && !data.lessonId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["lessonId"],
+        message: "lessonId is required when mode is append_to_lesson",
+      });
+    }
+  });
+
+export type DraftLessonRequest = z.input<typeof DraftLessonRequestSchema>;
+
+export const DraftMetaSchema = z.object({
+  traceId: z.string().nullable(),
+  totalBlocks: z.number().int().min(0),
+  editedBlocks: z.number().int().min(0),
+  removedBlocks: z.number().int().min(0),
+  restoredSkipped: z.number().int().min(0),
+});
+
+export type DraftMeta = z.infer<typeof DraftMetaSchema>;
+
+export const ProcessBatchDraftSchema = z.object({
+  sections: z.array(DraftSectionSchema).min(1).max(6),
+});
+
+function validateDraftStatementIds(
+  sources: z.infer<typeof BatchSourcesSchema>,
+  draft: z.infer<typeof ProcessBatchDraftSchema>,
+  ctx: z.RefinementCtx
+): void {
+  const seenIds = new Set<string>();
+  for (const [srcIdx, src] of sources.entries()) {
+    for (const [stIdx, st] of src.statements.entries()) {
+      if (!st.statementId) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["sources", srcIdx, "statements", stIdx, "statementId"],
+          message: "statementId is required when draft is provided",
+        });
+        continue;
+      }
+      if (seenIds.has(st.statementId)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["sources", srcIdx, "statements", stIdx, "statementId"],
+          message: `Duplicate statementId: ${st.statementId}`,
+        });
+      }
+      seenIds.add(st.statementId);
+    }
+  }
+  for (const [secIdx, sec] of draft.sections.entries()) {
+    for (const [blkIdx, blk] of sec.blocks.entries()) {
+      const missing = blk.statementIds.some((id) => !seenIds.has(id));
+      if (missing) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["draft", "sections", secIdx, "blocks", blkIdx, "statementIds"],
+          message: "Unknown statementId in draft",
+        });
+      }
+    }
+  }
+}
+
 /** Body of POST /api/news/process-batch */
 export const ProcessBatchRequestSchema = z
   .discriminatedUnion("mode", [
@@ -84,12 +163,16 @@ export const ProcessBatchRequestSchema = z
       status: z.enum(LESSON_STATUSES).optional().default("target"),
       sources: BatchSourcesSchema,
       relatedLessonIds: RelatedLessonIdsSchema,
+      draft: ProcessBatchDraftSchema.optional(),
+      draftMeta: DraftMetaSchema.optional(),
     }),
     z.object({
       mode: z.literal("append_to_lesson"),
       lessonId: z.string().trim().min(1),
       sources: BatchSourcesSchema,
       relatedLessonIds: RelatedLessonIdsSchema,
+      draft: ProcessBatchDraftSchema.optional(),
+      draftMeta: DraftMetaSchema.optional(),
     }),
   ])
   .superRefine((data, ctx) => {
@@ -100,6 +183,9 @@ export const ProcessBatchRequestSchema = z
         message: "Either roadmapSlug or newTopicTitle is required",
       });
     }
+    if (data.draft) {
+      validateDraftStatementIds(data.sources, data.draft, ctx);
+    }
   });
 
 export type ProcessBatchRequest = z.input<typeof ProcessBatchRequestSchema>;
@@ -108,6 +194,7 @@ export interface ProcessBatchResponse {
   lesson: { id: string; slug: string; roadmapSlug: string };
   provenanceCount: number;
   archivedCount: number;
+  relocatedSections?: string[];
 }
 
 /** Body of POST /api/news/archive */

@@ -9,6 +9,9 @@ vi.mock("@/lib/auth/write-access", () => writeAccess);
 const ragReindex = vi.hoisted(() => ({ notifyRoadmapChanged: vi.fn() }));
 vi.mock("@/lib/roadmap/rag-reindex", () => ragReindex);
 
+const langfuseMock = vi.hoisted(() => ({ createDraftEditScore: vi.fn().mockResolvedValue(undefined) }));
+vi.mock("@/lib/ai/langfuse", () => langfuseMock);
+
 import { prisma } from "@/lib/prisma";
 import { POST as archivePost } from "@/app/api/news/archive/route";
 import { POST as matchBatchPost } from "@/app/api/news/match-batch/route";
@@ -442,5 +445,137 @@ describe("batch news processing routes (/process-batch, /archive, /match-batch)"
     expect(data.results[itemA.id].recommendedAction).toBe("create_in_section");
     expect(data.results[itemA.id].confidence).toBe(0.91);
     expect(data.results[itemB.id].recommendedAction).toBe("archive_reference");
+  });
+
+  it("inserts draft into target H2, creates Provenance only for used statements, and records editRatio score", async () => {
+    const { roadmap, itemA, itemB } = await seedTwoSavedItems();
+    const targetLesson = await prisma.roadmapItem.create({
+      data: {
+        roadmapId: roadmap.id,
+        slug: "rag-architecture",
+        title: "RAG Architecture",
+        status: "target",
+        content:
+          '<h2>Tổng quan</h2><p>Giới thiệu.</p><h2>Kiến trúc</h2><p>Ý cũ.<span data-provenance-ref="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"></span></p><h2>Ví dụ</h2><p>Minh hoạ.</p>',
+      },
+    });
+
+    const res = await processBatchPost(
+      jsonReq("http://localhost/api/news/process-batch", {
+        mode: "append_to_lesson",
+        lessonId: targetLesson.id,
+        sources: [
+          {
+            newsItemId: itemA.id,
+            statements: [
+              {
+                statementId: "S1",
+                text: "Giảm 49% lỗi mất ngữ cảnh.",
+                excerpt: "Giảm 49% lỗi mất ngữ cảnh.",
+                authorType: "ai_generated",
+              },
+              {
+                statementId: "S2",
+                text: "Ý bị Owner bỏ.",
+                excerpt: "Ý bị Owner bỏ.",
+                authorType: "ai_generated",
+              },
+            ],
+          },
+          {
+            newsItemId: itemB.id,
+            statements: [
+              {
+                statementId: "S3",
+                text: "Fold điểm chunk về Lesson cha.",
+                excerpt: "Fold điểm chunk về Lesson cha.",
+                authorType: "ai_generated",
+              },
+            ],
+          },
+        ],
+        draft: {
+          sections: [
+            {
+              placement: "existing_h2",
+              heading: "Kiến trúc",
+              blocks: [
+                {
+                  subheading: "Contextual & Folding",
+                  text: "Gộp từ hai nguồn.",
+                  statementIds: ["S1", "S3"],
+                },
+              ],
+            },
+          ],
+        },
+        draftMeta: {
+          traceId: "trace-abc",
+          totalBlocks: 4,
+          editedBlocks: 1,
+          removedBlocks: 1,
+          restoredSkipped: 0,
+        },
+      })
+    );
+
+    expect(res.status).toBe(201);
+    const data = await res.json();
+    expect(data.provenanceCount).toBe(2);
+    expect(data.archivedCount).toBe(2);
+
+    const updated = await prisma.roadmapItem.findUnique({ where: { id: targetLesson.id } });
+    expect(updated?.content).toContain("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
+    expect(updated?.content).toContain("<h3>Contextual &amp; Folding</h3><p>Gộp từ hai nguồn.");
+    expect(updated?.content).toMatch(/Gộp từ hai nguồn\.(<span data-provenance-ref="[^"]+"><\/span>){2}<\/p><h2>Ví dụ<\/h2>/);
+
+    const provs = await prisma.knowledgeProvenance.findMany({ where: { lessonId: targetLesson.id } });
+    expect(provs).toHaveLength(2);
+    expect(provs.map((p) => p.excerpt).sort()).toEqual([
+      "Fold điểm chunk về Lesson cha.",
+      "Giảm 49% lỗi mất ngữ cảnh.",
+    ]);
+
+    expect(langfuseMock.createDraftEditScore).toHaveBeenCalledWith("trace-abc", 0.5, {
+      totalBlocks: 4,
+      editedBlocks: 1,
+      removedBlocks: 1,
+      restoredSkipped: 0,
+    });
+  });
+
+  it("returns 400 when draft references an unknown statementId", async () => {
+    const { roadmap, itemA } = await seedTwoSavedItems();
+    const res = await processBatchPost(
+      jsonReq("http://localhost/api/news/process-batch", {
+        mode: "create_lesson",
+        roadmapSlug: roadmap.slug,
+        title: "New Lesson",
+        sources: [
+          {
+            newsItemId: itemA.id,
+            statements: [
+              {
+                statementId: "S1",
+                text: "Ý 1.",
+                excerpt: "Ý 1.",
+                authorType: "ai_generated",
+              },
+            ],
+          },
+        ],
+        draft: {
+          sections: [
+            {
+              placement: "new_h2",
+              heading: "Mục mới",
+              blocks: [{ text: "Nội dung", statementIds: ["S99"] }],
+            },
+          ],
+        },
+      })
+    );
+
+    expect(res.status).toBe(400);
   });
 });

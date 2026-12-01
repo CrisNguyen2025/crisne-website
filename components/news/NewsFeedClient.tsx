@@ -1367,6 +1367,24 @@ function NewsReaderSlot({
   return <div className="hidden flex-1 bg-card xl:block" />;
 }
 
+/** Items and opening step for ProcessNewsSheet; the long-press shortcut opens step 2 with that one item selected. */
+function buildProcessSheetInput(
+  items: NewsItemDto[],
+  shortcutItem: NewsItemDto | null
+): {
+  items: NewsItemDto[];
+  initialItemIds?: string[];
+  initialStep?: "shortlist" | "synthesize";
+} {
+  if (!shortcutItem) return { items };
+  const isListed = items.some((it) => it.id === shortcutItem.id);
+  return {
+    items: isListed ? items : [shortcutItem, ...items],
+    initialItemIds: [shortcutItem.id],
+    initialStep: "synthesize",
+  };
+}
+
 export function NewsFeedClient({
   initialData,
   initialParams,
@@ -1430,6 +1448,8 @@ export function NewsFeedClient({
   const [isPasteOpen, setIsPasteOpen] = useState(false);
   const [isSourcesOpen, setIsSourcesOpen] = useState(initialSourcesOpen);
   const [isProcessOpen, setIsProcessOpen] = useState(false);
+  // Set when Process News is opened from the reader's long-press menu for one item
+  const [processShortcutItem, setProcessShortcutItem] = useState<NewsItemDto | null>(null);
   const [prevItemParam, setPrevItemParam] = useState(itemParam);
   const [selectedItemId, setSelectedItemId] = useState<string | null>(() => initialItemId ?? null);
   const [didSwitchSelection, setDidSwitchSelection] = useState(false);
@@ -2264,6 +2284,17 @@ export function NewsFeedClient({
     [applyReadStateUpdate]
   );
 
+  // useCallback: renderReaderPanel below is memoized on its handlers
+  const handleSendToLesson = useCallback((item: NewsItemDto) => {
+    setProcessShortcutItem(item);
+    setIsProcessOpen(true);
+  }, []);
+
+  const handleOpenProcess = () => {
+    setProcessShortcutItem(null);
+    setIsProcessOpen(true);
+  };
+
   const handleSearchChange = useCallback(
     (next: string) => {
       setDidSwitchSelection(true);
@@ -2437,6 +2468,7 @@ export function NewsFeedClient({
         onDelete={handleDelete}
         onUpdateTags={handleUpdateTags}
         onOpenExternal={handleOpenExternal}
+        onSendToLesson={handleSendToLesson}
         onOpenItem={handleOpenItem}
         onRetry={handleRetry}
       />
@@ -2452,6 +2484,7 @@ export function NewsFeedClient({
       handleOpenExternal,
       handleOpenItem,
       handleRetry,
+      handleSendToLesson,
       handleStaySave,
       handleToggleRead,
       handleToggleSave,
@@ -2552,7 +2585,7 @@ export function NewsFeedClient({
             view={view}
             savedCount={displayData.counts.saved}
             hasItems={displayData.items.length > 0}
-            onOpenProcess={() => setIsProcessOpen(true)}
+            onOpenProcess={handleOpenProcess}
           />
           <div
             ref={listScrollRef}
@@ -2655,8 +2688,11 @@ export function NewsFeedClient({
 
       <ProcessNewsSheet
         open={isProcessOpen}
-        items={displayData.items}
-        onClose={() => setIsProcessOpen(false)}
+        {...buildProcessSheetInput(displayData.items, processShortcutItem)}
+        onClose={() => {
+          setIsProcessOpen(false);
+          setProcessShortcutItem(null);
+        }}
         onDeleteItem={async (target) => {
           await newsService.deleteNewsItem(target.id);
           await refreshFeed({ invalidateCache: true });

@@ -48,6 +48,7 @@
 | `NEWS_ALLOWED_DOMAINS` | 🟡 | Domain whitelist bổ sung (phân tách dấu phẩy) ngoài danh sách mặc định |
 | `CRON_SECRET` | 🔴 | Bắt buộc trên Vercel Production (`openssl rand -hex 32`, không bọc dấu nháy). Thiếu → Vercel Cron không gửi `Authorization: Bearer` và bị `401` |
 | `NEWS_CRON_MAX_ITEMS_PER_SOURCE` | 🟡 | Số bài tối đa lấy mỗi nguồn khi cron không truyền `maxItemsPerSource` (`1..30`, mặc định `10`) |
+| `GITHUB_TOKEN` | 🟡 | Token GitHub (read-only public) tăng rate limit khi fallback GitHub Releases API để lọc bản stable cho repo nhiều canary (như `vercel/next.js`) |
 
 ### AI — Cris AI (`/api/chat`)
 | ENV | | Ghi chú |

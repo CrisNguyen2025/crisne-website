@@ -56,6 +56,7 @@ Dùng cho sơ đồ commit trong file `.md` của repo (skill `design-doc-mermai
 - [`R2_SETUP.md`](R2_SETUP.md)
 - [`NGINX_CACHE_STRATEGY.md`](NGINX_CACHE_STRATEGY.md)
 - [`DYNAMIC_IMPORTS_GUIDE.md`](DYNAMIC_IMPORTS_GUIDE.md)
+- [`LANGFUSE_COST_TRACING.md`](LANGFUSE_COST_TRACING.md): Langfuse tính token/cost theo turn và session thế nào, các chỗ Abot đang thiếu
 
 ## Working: plan, context, fix log
 

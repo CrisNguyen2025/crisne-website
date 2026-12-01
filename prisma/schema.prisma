@@ -176,6 +176,7 @@ model NewsSourceScan {
   skippedErrors Int        @default(0)
   notModified   Boolean    @default(false)
   error         String?
+  itemsJson     String     @default("[]")
   createdAt     DateTime   @default(now())
 
   @@index([sourceId, createdAt])

@@ -168,6 +168,7 @@ CREATE TABLE IF NOT EXISTS "NewsSourceScan" (
     "skippedErrors" INTEGER NOT NULL DEFAULT 0,
     "notModified" BOOLEAN NOT NULL DEFAULT false,
     "error" TEXT,
+    "itemsJson" TEXT NOT NULL DEFAULT '[]',
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT "NewsSourceScan_sourceId_fkey" FOREIGN KEY ("sourceId") REFERENCES "NewsSource" ("id") ON DELETE CASCADE ON UPDATE CASCADE
 );

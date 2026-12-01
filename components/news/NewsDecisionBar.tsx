@@ -1,9 +1,18 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { ArchiveRestore, Bookmark, BookmarkCheck, Loader2, Trash2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import React, { useEffect, useRef, useState } from "react";
+import {
+  ArchiveRestore,
+  Bookmark,
+  BookmarkCheck,
+  BookPlus,
+  ExternalLink,
+  Loader2,
+  Trash2,
+} from "lucide-react";
+import { Button, buttonVariants } from "@/components/ui/button";
 import type { NewsItemDto } from "@/lib/news/schemas";
+import { cn } from "@/lib/utils";
 
 export type NewsSaveStage = "saving" | "confirmed" | "exiting";
 export type NewsDismissStage = "dismissing" | "exiting";
@@ -19,6 +28,12 @@ interface NewsDecisionBarProps {
   onToggleSave: (item: NewsItemDto) => void;
   onUnarchive?: (item: NewsItemDto) => void;
   onDelete: (item: NewsItemDto) => void;
+  /** Long-press (or context menu) on the save button offers "→ Đưa vào Lesson" for a ready, saved, unarchived item */
+  onSendToLesson?: (item: NewsItemDto) => void;
+  /** Safe http(s) link to the source; adds "Mở nguồn gốc" to the long-press menu */
+  externalHref?: string;
+  /** Called when "Mở nguồn gốc" is opened (marks the item read) */
+  onOpenExternal?: (item: NewsItemDto) => void;
 }
 
 const OUTLINE =
@@ -34,6 +49,11 @@ const DELETE_OUTLINE =
   "h-10 w-full gap-1.5 border-destructive/30 px-3 text-sm font-medium text-destructive transition-[background-color,border-color,color,transform] duration-150 hover:bg-destructive/10 hover:text-destructive cursor-pointer sm:h-9 sm:w-auto";
 
 const DELETE_CONFIRM_RESET_MS = 4_000;
+const LONG_PRESS_MS = 500;
+const LONG_PRESS_MOVE_TOLERANCE_PX = 10;
+
+const MENU_ITEM =
+  "min-h-12 w-full justify-start gap-2 rounded-lg px-3 text-sm font-medium text-foreground cursor-pointer";
 
 function ActionButtonIcon({
   isLoading,
@@ -127,15 +147,52 @@ export function NewsDecisionBar({
   onToggleSave,
   onUnarchive,
   onDelete,
+  onSendToLesson,
+  externalHref,
+  onOpenExternal,
 }: NewsDecisionBarProps) {
   const [activeAction, setActiveAction] = useState<"save" | "unarchive" | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const saveButtonRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const pressTimerRef = useRef<number | null>(null);
+  const pressStartRef = useRef<{ x: number; y: number } | null>(null);
+  // Set only when the long-press timer fires, so the click that follows the release does not toggle save
+  const didLongPressRef = useRef(false);
 
   useEffect(() => {
     if (!confirmDelete || isDeleting) return;
     const timer = window.setTimeout(() => setConfirmDelete(false), DELETE_CONFIRM_RESET_MS);
     return () => window.clearTimeout(timer);
   }, [confirmDelete, isDeleting]);
+
+  useEffect(() => () => {
+    if (pressTimerRef.current !== null) window.clearTimeout(pressTimerRef.current);
+  }, []);
+
+  useEffect(() => {
+    if (!isMenuOpen) return;
+    menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    const closeAndRefocus = () => {
+      setIsMenuOpen(false);
+      saveButtonRef.current?.focus();
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") closeAndRefocus();
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (menuRef.current?.contains(target) || saveButtonRef.current?.contains(target)) return;
+      setIsMenuOpen(false);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("pointerdown", onPointerDown);
+    };
+  }, [isMenuOpen]);
 
   const currentAction = isBusy ? activeAction : null;
   const isDismissed = item.reviewStatus === "dismissed";
@@ -150,6 +207,62 @@ export function NewsDecisionBar({
     isArchived,
     currentAction === "save" || currentAction === "unarchive"
   );
+
+  const canSendToLesson =
+    Boolean(onSendToLesson) &&
+    isSavedActive &&
+    item.ingestStatus === "ready" &&
+    item.archivedAt === null;
+
+  const clearPressTimer = () => {
+    if (pressTimerRef.current !== null) {
+      window.clearTimeout(pressTimerRef.current);
+      pressTimerRef.current = null;
+    }
+    pressStartRef.current = null;
+  };
+
+  const handlePointerDown = (event: React.PointerEvent<HTMLButtonElement>) => {
+    didLongPressRef.current = false;
+    // Secondary buttons go through onContextMenu instead
+    if (!canSendToLesson || isLocked || event.button > 0) return;
+    clearPressTimer();
+    pressStartRef.current = { x: event.clientX, y: event.clientY };
+    pressTimerRef.current = window.setTimeout(() => {
+      pressTimerRef.current = null;
+      didLongPressRef.current = true;
+      navigator.vibrate?.(10);
+      setIsMenuOpen(true);
+    }, LONG_PRESS_MS);
+  };
+
+  const handlePointerMove = (event: React.PointerEvent<HTMLButtonElement>) => {
+    const start = pressStartRef.current;
+    if (!start) return;
+    const moved = Math.hypot(event.clientX - start.x, event.clientY - start.y);
+    if (moved > LONG_PRESS_MOVE_TOLERANCE_PX) clearPressTimer();
+  };
+
+  // Right click, the Menu key and Shift+F10; Android Chrome also fires it on long-press (iOS Safari does not)
+  const handleContextMenu = (event: React.MouseEvent<HTMLButtonElement>) => {
+    if (!canSendToLesson || isLocked) return;
+    event.preventDefault();
+    clearPressTimer();
+    setIsMenuOpen(true);
+  };
+
+  const handleSaveClick = () => {
+    if (didLongPressRef.current) {
+      didLongPressRef.current = false;
+      return;
+    }
+    handlePrimaryClick();
+  };
+
+  const handleMenuSelect = (action: (target: NewsItemDto) => void) => {
+    setIsMenuOpen(false);
+    action(item);
+  };
 
   const handlePrimaryClick = () => {
     setConfirmDelete(false);
@@ -166,20 +279,71 @@ export function NewsDecisionBar({
     <div className="shrink-0 border-t border-border/80 bg-card px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-8">
       <div className="mx-auto flex w-full max-w-180 flex-col gap-2 sm:flex-row sm:items-center">
         <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:items-center">
-          <Button
-            type="button"
-            variant="outline"
-            disabled={isLocked}
-            onClick={handlePrimaryClick}
-            className={saveButton.className}
-          >
-            <ActionButtonIcon
-              isLoading={saveButton.isLoading}
-              popOnActive={saveButton.popOnActive}
-              icon={saveButton.icon}
-            />
-            {saveButton.label}
-          </Button>
+          <div className="relative w-full sm:w-auto">
+            <Button
+              ref={saveButtonRef}
+              type="button"
+              variant="outline"
+              disabled={isLocked}
+              onClick={handleSaveClick}
+              onPointerDown={handlePointerDown}
+              onPointerMove={handlePointerMove}
+              onPointerUp={clearPressTimer}
+              onPointerCancel={clearPressTimer}
+              onPointerLeave={clearPressTimer}
+              onContextMenu={handleContextMenu}
+              aria-haspopup={canSendToLesson ? "menu" : undefined}
+              aria-expanded={canSendToLesson ? isMenuOpen : undefined}
+              aria-description={canSendToLesson ? "Nhấn giữ để đưa vào Lesson" : undefined}
+              className={cn(
+                saveButton.className,
+                canSendToLesson && "select-none [-webkit-touch-callout:none]"
+              )}
+            >
+              <ActionButtonIcon
+                isLoading={saveButton.isLoading}
+                popOnActive={saveButton.popOnActive}
+                icon={saveButton.icon}
+              />
+              {saveButton.label}
+            </Button>
+
+            {isMenuOpen && canSendToLesson && (
+              <div
+                ref={menuRef}
+                role="menu"
+                aria-label="Tuỳ chọn bài đã lưu"
+                className="absolute bottom-full left-0 z-10 mb-2 w-60 rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-md motion-safe:animate-in motion-safe:fade-in duration-150"
+              >
+                <Button
+                  type="button"
+                  variant="ghost"
+                  role="menuitem"
+                  onClick={() => onSendToLesson && handleMenuSelect(onSendToLesson)}
+                  className={MENU_ITEM}
+                >
+                  <BookPlus className="size-4" aria-hidden="true" />
+                  <span>→ Đưa vào Lesson</span>
+                </Button>
+                {externalHref && (
+                  <a
+                    role="menuitem"
+                    href={externalHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => {
+                      setIsMenuOpen(false);
+                      onOpenExternal?.(item);
+                    }}
+                    className={cn(buttonVariants({ variant: "ghost" }), MENU_ITEM)}
+                  >
+                    <ExternalLink className="size-4" aria-hidden="true" />
+                    <span>Mở nguồn gốc</span>
+                  </a>
+                )}
+              </div>
+            )}
+          </div>
 
           {confirmDelete ? (
             <div className="grid w-full grid-cols-[auto_1fr] gap-1.5 sm:flex sm:w-auto sm:items-center motion-safe:animate-in motion-safe:fade-in duration-150">

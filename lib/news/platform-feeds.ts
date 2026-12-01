@@ -107,6 +107,7 @@ function collectGithubFeedCandidates(segments: string[], pathname: string): Plat
     const repo = segments[1].replace(/\.git$/i, "");
     return [
       { url: `https://github.com/${owner}/${repo}/releases.atom`, title: `${owner}/${repo} Releases`, format: "atom" },
+      { url: `https://github.com/${owner}/${repo}/tags.atom`, title: `${owner}/${repo} Tags`, format: "atom" },
       { url: `https://github.com/${owner}/${repo}/commits.atom`, title: `${owner}/${repo} Commits`, format: "atom" },
     ];
   }

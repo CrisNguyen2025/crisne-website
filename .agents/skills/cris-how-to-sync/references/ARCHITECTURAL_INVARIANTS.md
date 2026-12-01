@@ -4,7 +4,7 @@ Tài liệu tham chiếu chuẩn cho skill `cris-how-to-sync` khi đánh giá t�
 
 ---
 
-## 1. Bảng ADRs (ADR-0001..ADR-0020) & Các Bất Biến Cấm Vi Phạm
+## 1. Bảng ADRs (ADR-0001..ADR-0022) & Các Bất Biến Cấm Vi Phạm
 
 | ADR | Trọng tâm | Bất biến bắt buộc | Dấu hiệu vi phạm (Anti-pattern) |
 | :--- | :--- | :--- | :--- |
@@ -60,27 +60,29 @@ Tài liệu tham chiếu chuẩn cho skill `cris-how-to-sync` khi đánh giá t�
 
 ---
 
-## 3. Ma Trận Hiệu Ứng Đồng Bộ (Sync Effects Checklist)
+## 3. Ma Trận Hiệu Ứng Đồng Bộ Theo Pha (`WHEN` — Sync Effects Checklist)
 
-Khi một Target được chấp thuận (hoặc cần cải thiện), hãy đối chiếu checklist 6 tầng:
+Khi một Target được chấp thuận (hoặc cần cải thiện), hãy đối chiếu checklist 6 tầng và gắn rõ pha thực thi (`Pre-code` / `In-commit` / `Post-merge`):
 
 ```markdown
-- [ ] 1. Core Docs Sync
+- [ ] 1. Core Docs Sync [Pre-code]
       - GLOSSARY.md: Nếu target đưa vào từ vựng nghiệp vụ mới -> Thêm định nghĩa, _Also_, _Avoid_.
-      - docs/adr/: Nếu thay đổi kiến trúc khó đảo ngược -> Soạn thảo ADR mới.
-- [ ] 2. Dual-Service Sync
+      - docs/adr/: Nếu thay đổi kiến trúc khó đảo ngược -> Soạn thảo và chốt ADR mới trước khi code.
+- [ ] 2. Dual-Service Sync [In-commit]
       - Next.js (BFF / Gateway): Cập nhật proxy route, server action, DTO mapping.
       - Python Microservice: Cập nhật route FastAPI, schemas Pydantic, Intent Router P0-P8.
-- [ ] 3. Data & Migration Sync
-      - prisma/schema.prisma: Thêm model, field, quan hệ.
-      - scripts/push-turso-schema.ts hoặc yarn db:push: Đồng bộ lên Turso database.
-      - scripts/export-test-schema.ts: Export schema cho test suites.
-- [ ] 4. RAG & Vector Index Sync
-      - Hook `after(notifyRoadmapChanged)`: gọi khi thay đổi Topic/Lesson/Section để Python reload in-memory store (riêng `status`/`markReviewed` và `OwnerMemory` dùng `notifyOwnerMemoryChanged`, không RAG reindex).
-      - scripts/index-knowledge.ts / `yarn check:knowledge-index`: kiểm tra tính sẵn sàng của embeddings.
-- [ ] 5. Observability & Feedback Sync
-      - Langfuse: Gắn thẻ metadata, trace ID (`traceId`), generation span (`feedback` giữ cho Cris AI; Abot giữ nút copy `ID`).
-- [ ] 6. Code Intelligence Dataset Sync (cris-code-intel)
+- [ ] 3. Data & Migration Sync [In-commit + Post-merge]
+      - [In-commit] prisma/schema.prisma: Thêm model, field, quan hệ.
+      - [In-commit] scripts/export-test-schema.ts: Export schema cho test suites.
+      - [Post-merge / deploy_steps] scripts/push-turso-schema.ts hoặc yarn db:push: Đồng bộ lên Turso database.
+- [ ] 4. RAG & Vector Index Sync [In-commit + Post-merge]
+      - [In-commit] Hook `notifyRoadmapChanged()` (bọc `after(requestRagReindex)`): gọi khi thay đổi Topic/Lesson/Section để Python reload in-memory store (riêng `status`/`markReviewed` và `OwnerMemory` dùng `notifyOwnerMemoryChanged`, không RAG reindex).
+      - [Post-merge / deploy_steps] scripts/index-knowledge.ts / `yarn check:knowledge-index`: kiểm tra tính sẵn sàng của embeddings.
+- [ ] 5. Observability, Feedback & Env Sync [In-commit + Post-merge]
+      - [In-commit] Langfuse: Gắn thẻ metadata, trace ID (`traceId`), generation span (`feedback` giữ cho Cris AI; Abot giữ nút copy `ID`).
+      - [In-commit] docs/DEPLOY_ENV.md: Ghi nhận tên biến môi trường mới (không ghi giá trị secret).
+      - [Post-merge / deploy_steps] Vercel / Render: Khai báo biến môi trường thực tế trên hạ tầng.
+- [ ] 6. Code Intelligence Dataset Sync (cris-code-intel) [In-commit]
       - .agents/skills/cris-code-intel/data/cris-workspace-map.json: Cập nhật entryPoints, executionFlows, dataModels, symbols.
       - docs/code-intel/CRIS_WORKSPACE_MAP.md: Cập nhật bản đồ markdown.
       - `yarn intel status`: Đảm bảo trạng thái báo `🟢 OK`.

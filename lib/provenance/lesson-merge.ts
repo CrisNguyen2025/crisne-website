@@ -1,0 +1,148 @@
+import { escapeHtml } from "./markers";
+
+export interface DraftBlockInput {
+  subheading?: string | null;
+  text: string;
+  statementIds: string[];
+}
+
+export interface DraftSectionInput {
+  placement: "existing_h2" | "new_h2";
+  heading: string;
+  blocks: DraftBlockInput[];
+}
+
+export interface H2Match {
+  start: number;
+  end: number;
+  innerText: string;
+}
+
+const H2_TAG_RE = /<h2(?:\s[^>]*)?>([\s\S]*?)<\/h2>/gi;
+const NEXT_H2_OPEN_RE = /<h2(?:\s[^>]*)?>/i;
+const HTML_TAG_RE = /<[a-z][\s\S]*>/i;
+
+export function normalizeHeading(text: string): string {
+  return text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d")
+    .replace(/Đ/g, "D")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Heading text the way findH2 compares it: tags removed, basic entities decoded. Shared with the draft preview. */
+export function stripTags(html: string): string {
+  return html
+    .replace(/<[^<>]+>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function findH2(html: string, heading: string): H2Match | null {
+  const wanted = normalizeHeading(heading);
+  if (!wanted || !html) return null;
+
+  const matches: H2Match[] = [];
+  for (const m of html.matchAll(H2_TAG_RE)) {
+    if (m.index === undefined) continue;
+    const innerText = stripTags(m[1] ?? "");
+    matches.push({
+      start: m.index,
+      end: m.index + m[0].length,
+      innerText,
+    });
+  }
+
+  for (const match of matches) {
+    if (normalizeHeading(match.innerText) === wanted) {
+      return match;
+    }
+  }
+  for (const match of matches) {
+    const norm = normalizeHeading(match.innerText);
+    if (norm && (norm.includes(wanted) || wanted.includes(norm))) {
+      return match;
+    }
+  }
+  return null;
+}
+
+export function insertIntoH2Section(
+  html: string,
+  heading: string,
+  sectionHtml: string
+): { html: string; found: boolean } {
+  const match = findH2(html, heading);
+  if (!match) {
+    return { html, found: false };
+  }
+  const tail = html.slice(match.end);
+  const nextH2 = NEXT_H2_OPEN_RE.exec(tail);
+  if (!nextH2 || nextH2.index === undefined) {
+    return { html: `${html}${sectionHtml}`, found: true };
+  }
+  const insertAt = match.end + nextH2.index;
+  return {
+    html: `${html.slice(0, insertAt)}${sectionHtml}${html.slice(insertAt)}`,
+    found: true,
+  };
+}
+
+export function ensureHtml(content: string): string {
+  if (!content || !content.trim()) return "";
+  if (HTML_TAG_RE.test(content)) return content;
+  return content
+    .split(/\n\n+/)
+    .map((block) => block.trim())
+    .filter(Boolean)
+    .map((block) => `<p>${escapeHtml(block).replace(/\n/g, "<br>")}</p>`)
+    .join("");
+}
+
+export function renderDraftBlocksHtml(
+  blocks: readonly DraftBlockInput[],
+  markerFor: (statementId: string) => string
+): string {
+  return blocks
+    .map((block) => {
+      const subheadingHtml = block.subheading?.trim()
+        ? `<h3>${escapeHtml(block.subheading.trim())}</h3>`
+        : "";
+      const markers = block.statementIds.map((id) => markerFor(id)).join("");
+      return `${subheadingHtml}<p>${escapeHtml(block.text.trim())}${markers}</p>`;
+    })
+    .join("");
+}
+
+export function mergeDraftIntoContent(
+  existingContent: string,
+  sections: readonly DraftSectionInput[],
+  markerFor: (statementId: string) => string
+): { html: string; relocatedSections: string[] } {
+  let html = ensureHtml(existingContent);
+  const relocatedSections: string[] = [];
+
+  for (const section of sections) {
+    const blocksHtml = renderDraftBlocksHtml(section.blocks, markerFor);
+    if (section.placement === "existing_h2") {
+      const inserted = insertIntoH2Section(html, section.heading, blocksHtml);
+      if (inserted.found) {
+        html = inserted.html;
+        continue;
+      }
+      relocatedSections.push(section.heading);
+    }
+    html = `${html}<h2>${escapeHtml(section.heading.trim())}</h2>${blocksHtml}`;
+  }
+
+  return { html, relocatedSections };
+}

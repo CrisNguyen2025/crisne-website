@@ -2,9 +2,11 @@
 
 Phạm vi: Phase 1 của `.handoff/PLAN-knowledge-acquisition.md` (ADR-0017, ADR-0019), gồm `TASK-knowledge-provenance-001`, `-002`, `-003`, và cập nhật entry point qua `Process tuần` (`.handoff/PLAN-news-weekly-process.md`). Owner chọn ý của một hoặc nhiều News Item ở `/news` → `Đã lưu` → `Process tuần` (`ProcessNewsSheet`, gọi `POST /api/news/process-batch`), lưu vào Lesson mới hoặc có sẵn; mỗi câu kèm marker Provenance; trang Lesson hiện chip nguồn cho Owner (`AddToLessonSheet` và `/api/news/[id]/integrate` giữ tương thích API đơn lẻ).
 
-File liên quan: `components/news/ProcessNewsSheet.tsx`, `components/news/AddToLessonSheet.tsx`, `components/news/NewsReaderPanel.tsx`, `app/api/news/process-batch/route.ts`, `app/api/news/[id]/integrate/route.ts`, `app/api/v1/roadmaps/items/[id]/provenance/route.ts`, `lib/provenance/*`, `lib/roadmap/create-lesson.ts`, `components/roadmap/LessonEditorialReader.tsx`, `components/roadmap/ProvenanceChip.tsx`, `components/roadmap/LessonSources.tsx`, `components/ui/editor/nodes/ProvenanceNode.tsx`, `lib/news/ingest.ts`.
+File liên quan: `components/news/ProcessNewsSheet.tsx`, `components/news/NewsReaderPanel.tsx`, `app/api/news/process-batch/route.ts`, `app/api/news/draft-lesson/route.ts`, `app/api/v1/roadmaps/items/[id]/provenance/route.ts`, `lib/provenance/*`, `lib/roadmap/create-lesson.ts`, `components/roadmap/LessonEditorialReader.tsx`, `components/roadmap/ProvenanceChip.tsx`, `components/roadmap/LessonSources.tsx`, `components/ui/editor/nodes/ProvenanceNode.tsx`, `lib/news/ingest.ts`.
 
 Điều kiện: database đã có bảng `KnowledgeProvenance`, cột `NewsItem.extractedAt` và bảng/cột lifecycle của `.handoff/PLAN-news-weekly-process.md` (`yarn db:news-process --local --apply` cho bản copy `prisma/dev.db`, hoặc `yarn db:news-process --apply` trên Turso). Có ít nhất một News Item `ready` và một Topic.
+
+> **Cập nhật 2026-12-01 (News Factory, `.handoff/PLAN-news-factory.md`):** `AddToLessonSheet` và `POST /api/news/[id]/integrate` đã bị gỡ (TASK-news-factory-004). Mọi lối đưa tin vào Lesson đi qua `ProcessNewsSheet` → `process-batch`, kể cả lối tắt 1 tin (nhấn giữ nút Lưu trong Reader). Các case dưới đây giữ nguyên làm lịch sử; luồng mới kiểm bằng NF1–NF7 trong `tests/manual/news-inbox.md`.
 
 ## Case
 

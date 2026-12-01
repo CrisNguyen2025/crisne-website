@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 import json
 from typing import Any, AsyncGenerator, Sequence
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
 from rag_service.agent import build_agent, FallbackAgent
@@ -18,6 +18,8 @@ from rag_service.api.schemas import (
     ChatResponse,
     ChatSuggestion,
     ContextRequest,
+    DraftNewsLessonRequest,
+    DraftNewsLessonResponse,
     HealthResponse,
     MatchLessonsBatchRequest,
     MatchLessonsBatchResponse,
@@ -659,6 +661,31 @@ async def match_lessons_batch_internal(
     llm = getattr(agent, "router_llm", None) or getattr(agent, "llm", None)
     payload = await match_news_batch(req.items, limit=req.limit, llm=llm)
     return MatchLessonsBatchResponse(**payload)
+
+
+@router.post("/internal/draft-news-lesson", response_model=DraftNewsLessonResponse)
+async def draft_news_lesson_internal(
+    req: DraftNewsLessonRequest,
+) -> DraftNewsLessonResponse:
+    from rag_service.domains.roadmap.news_lesson_draft import (
+        DraftValidationError,
+        draft_news_lesson,
+    )
+
+    agent = _get_agent()
+    llm = getattr(agent, "router_llm", None) or getattr(agent, "llm", None)
+    try:
+        return await draft_news_lesson(req, llm=llm)
+    except DraftValidationError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail=str(exc) or "Không thể tạo bản nháp hợp lệ từ dữ liệu đầu vào.",
+        ) from exc
+    except asyncio.TimeoutError as exc:
+        raise HTTPException(
+            status_code=504,
+            detail="Abot xử lý bản nháp quá thời gian.",
+        ) from exc
 
 
 @router.post("/chat/confirm", response_model=ActionConfirmResponse, response_model_exclude_none=True)

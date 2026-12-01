@@ -105,3 +105,19 @@ Thay đổi: 3 tab Tất cả / Chờ xử lý / Đã xử lý, chỉ còn nút 
 | N10 | Thanh quyết định và dòng danh sách | Pass | Thanh chỉ có Bỏ qua; mỗi dòng có đúng 1 nút (nút phủ cả dòng) |
 
 Lỗi 3: chuyển tab đôi khi hiện danh sách của tab cũ. Nguyên nhân: polling, refresh sau mỗi thao tác và effect đổi tab cùng `setData` với bộ lọc lúc bắt đầu, response chậm (Turso khoảng 2s) đè tab mới. Đã sửa trong `NewsFeedClient.tsx#loadFeed`, chưa commit; test: `tests/unit/news-feed-ui.test.tsx` › "keeps the new tab's list when a slow refresh of the old tab resolves later" (fail khi bỏ đoạn chặn).
+
+---
+
+## Kịch bản News Factory — Bước 3 Bản nháp (mobile 375px)
+
+- **Trạng thái:** Chưa chạy
+
+| ID | Kịch bản | Kết quả | Ghi chú |
+|---|---|---|---|
+| NF1 | Chọn 3 tin → Bước 2 nối vào Lesson có 3 H2 → Xem bản nháp: mục cũ không đổi thu gọn, mục có khối mới mở sẵn, chip `N đoạn mới ↓` nhảy vòng giữa các khối | Chưa chạy | |
+| NF2 | Chọn tin → Bước 2 tạo Lesson mới → Xem bản nháp: toàn bộ mục đều mới và mở sẵn → Chốt | Chưa chạy | |
+| NF3 | Trên Bước 3 Bản nháp: mở `⋯` sửa đoạn, đổi mục, bỏ khối (kiểm `Hoàn tác`), mở `ⓘ N ý bỏ qua` và bấm `Khôi phục` → Chốt | Chưa chạy | |
+| NF4 | Tắt Abot (hoặc để timeout) → bấm Xem bản nháp: hiện banner bản thô tiếng Việt, các đoạn mới tô nền ở cuối bài → Chốt thành công | Chưa chạy | |
+| NF5 | Trường hợp mọi ý đều bị Abot skip: hiện empty state "Bài đã có đủ các ý này" và nút `Lưu trữ thay vì Tổng hợp` | Chưa chạy | |
+| NF6 | Sau khi chốt NF1/NF2, mở trang Lesson kiểm tra `On this page` có mục mới và Provenance Chip hiển thị đúng nguồn | Chưa chạy | |
+| NF7 | Reader của bài `Đã lưu`, `ready`, chưa lưu trữ: nhấn giữ nút `Đã lưu` 0,5s trên Android thật và iOS thật (iOS không có `contextmenu`), chuột phải trên desktop → menu `→ Đưa vào Lesson` / `Mở nguồn gốc`; thả tay không đổi trạng thái lưu, không hiện menu callout/chọn chữ của hệ điều hành. Chọn `→ Đưa vào Lesson` mở thẳng Bước 2 với đúng bài đó, `Quay lại` về Bước 1 bài đó đã tích. Chạm nhanh vẫn bỏ lưu như cũ; bài `processing` hoặc đã lưu trữ thì nhấn giữ không có menu | Chưa chạy | |

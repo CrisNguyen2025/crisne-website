@@ -230,3 +230,42 @@ class MatchLessonsBatchResponse(BaseModel):
     results: dict[str, MatchLessonsBatchItemResult] = Field(default_factory=dict)
     failed_ids: list[str] = Field(default_factory=list)
 
+
+class DraftStatement(BaseModel):
+    id: str = Field(pattern=r"^S\d{1,2}$")
+    text: str = Field(min_length=1, max_length=600)
+    source_title: str = Field(default="", max_length=240)
+
+
+class DraftNewsLessonRequest(BaseModel):
+    mode: Literal["create_lesson", "append_to_lesson"]
+    topic: str = Field(min_length=1, max_length=200)
+    section: Optional[str] = Field(default=None, max_length=200)
+    lesson_title: str = Field(min_length=1, max_length=300)
+    lesson_content: str = Field(default="", max_length=100_000)
+    statements: list[DraftStatement] = Field(min_length=1, max_length=30)
+
+
+class DraftLessonBlock(BaseModel):
+    subheading: Optional[str] = Field(default=None, max_length=120)
+    text: str = Field(min_length=1, max_length=600)
+    statement_ids: list[str] = Field(min_length=1)
+
+
+class DraftLessonSection(BaseModel):
+    placement: Literal["existing_h2", "new_h2"]
+    heading: str = Field(min_length=1, max_length=120)
+    blocks: list[DraftLessonBlock] = Field(min_length=1, max_length=10)
+
+
+class DraftSkippedStatement(BaseModel):
+    statement_id: str = Field(min_length=1, max_length=16)
+    reason: Literal["covered_in_lesson", "merged_duplicate", "noise"]
+
+
+class DraftNewsLessonResponse(BaseModel):
+    sections: list[DraftLessonSection] = Field(default_factory=list, max_length=6)
+    skipped: list[DraftSkippedStatement] = Field(default_factory=list)
+    trace_id: Optional[str] = None
+
+

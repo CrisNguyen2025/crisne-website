@@ -303,6 +303,7 @@
         "components/news/NewsDecisionBar.tsx",
         "components/news/QuickPasteDialog.tsx",
         "components/news/SourcesManagerSheet.tsx",
+        "components/news/NewsSourceScanHistory.tsx",
         "components/news/PwaServiceWorkerRegistrar.tsx",
         "components/news/ProcessNewsSheet.tsx",
         "components/news/LessonIntegrationFields.tsx",
@@ -316,6 +317,9 @@
         "lib/news/purge-constants.ts",
         "lib/news/sources.ts",
         "lib/news/feed-discovery.ts",
+        "lib/news/platform-feeds.ts",
+        "lib/news/versioning.ts",
+        "lib/news/source-scans.ts",
         "lib/news/rss-fetcher.ts",
         "lib/news/url-guard.ts",
         "lib/news/dedupe.ts",
@@ -345,8 +349,10 @@
         "app/(news)/share/page.tsx",
         "components/news/ShareTargetClient.tsx",
         "public/sw.js",
-        "components/news/AddToLessonSheet.tsx",
-        "app/api/news/[id]/integrate/route.ts",
+        "components/news/LessonDraftPreview.tsx",
+        "app/api/news/draft-lesson/route.ts",
+        "lib/provenance/lesson-draft.ts",
+        "lib/provenance/lesson-merge.ts",
         "lib/provenance/markers.ts",
         "lib/provenance/integrate.ts",
         "lib/provenance/match-lessons.ts",
@@ -713,14 +719,14 @@
       "triggersFlow": "FLOW_NEWS_FEED_BROWSE_AND_STATE"
     },
     {
-      "id": "EP_API_NEWS_ITEM_INTEGRATE",
+      "id": "EP_API_NEWS_DRAFT_LESSON",
       "type": "api_route",
-      "path": "/api/news/[id]/integrate",
+      "path": "/api/news/draft-lesson",
       "method": "POST",
       "authRequirement": "owner_only",
       "domainId": "private-news",
-      "summary": "Đưa các ý Owner chọn từ một NewsItem vào Lesson mới hoặc có sẵn, mỗi câu kèm marker Provenance (ADR-0017)",
-      "handler": "app/api/news/[id]/integrate/route.ts#POST",
+      "summary": "Proxy Owner-only tới Abot /internal/draft-news-lesson: trả bản nháp JSON có cấu trúc (mục H2, đoạn gộp ý, statementIds) cùng nội dung Lesson hiện tại; Abot lỗi/chưa deploy thì trả mode raw",
+      "handler": "app/api/news/draft-lesson/route.ts#POST",
       "triggersFlow": "FLOW_NEWS_ADD_TO_LESSON"
     },
     {
@@ -942,6 +948,17 @@
       "summary": "Endpoint nội bộ gom đối chiếu batch NewsItem với K-Hub (scoring chuẩn hoá, Out-of-Scope gate) và gom nhóm new_section/new_topic trong 1 lượt gọi",
       "handler": "roadmap-rag-assistant/rag_service/api/routes.py#match_lessons_batch_internal",
       "triggersFlow": "FLOW_ABOT_LINKING_AND_PROVENANCE"
+    },
+    {
+      "id": "EP_RAG_INTERNAL_DRAFT_NEWS_LESSON",
+      "type": "fastapi_route",
+      "path": "/internal/draft-news-lesson",
+      "method": "POST",
+      "authRequirement": "internal_key",
+      "domainId": "roadmap-assistant-abot",
+      "summary": "Endpoint nội bộ viết bản nháp JSON có cấu trúc để đưa các ý của News Item vào Lesson (existing_h2/new_h2, gộp ý, skipped); validate + retry 1 lần, không ghi DB hay index",
+      "handler": "roadmap-rag-assistant/rag_service/api/routes.py#draft_news_lesson_internal",
+      "triggersFlow": "FLOW_NEWS_ADD_TO_LESSON"
     },
     {
       "id": "EP_API_NEWS_SOURCES_PATCH",
@@ -1890,7 +1907,7 @@
       "name": "Tổng hợp NewsItem vào Lesson (batch hoặc đơn lẻ) kèm Provenance và Lưu trữ Compact",
       "domainId": "private-news",
       "actor": "Owner",
-      "trigger": "Owner mở 'Process tuần' (ProcessNewsSheet) từ Đã lưu ở /news hoặc dùng AddToLessonSheet",
+      "trigger": "Owner mở 'Process tuần' (ProcessNewsSheet) từ Đã lưu ở /news, hoặc nhấn giữ nút Lưu/Đã lưu trong Reader (NewsDecisionBar) chọn '→ Đưa vào Lesson' để mở thẳng Bước 2 với 1 bài",
       "preconditions": [
         "Quyền Owner qua Google OAuth session, admin key hoặc DEV_OWNER_BYPASS",
         "Các NewsItem được chọn đưa vào Lesson có ingestStatus='ready' và reviewStatus khác 'dismissed'"
@@ -1900,30 +1917,56 @@
           "order": 1,
           "layer": "Presentation_UI",
           "component": "components/news/ProcessNewsSheet.tsx",
-          "action": "Bước 1 chọn bài Đã lưu (tuỳ chọn 'Abot gợi ý nhóm' gọi /api/news/match-batch hoặc chọn nhanh '+ Tham khảo / Ngoài K-Hub' để Lưu trữ); Bước 2 tự khử trùng ý liên bài và lọc ý nhiễu qua statement-dedupe.ts, pre-fill Topic/Section/append_to_lesson, sửa các ý Provenance (tối đa 30/batch), gắn relates giữa Lesson và sửa bản nén Compact 2-3 dòng",
-          "callsNext": "logic/news/newsService.ts#processNewsBatch",
-          "dataPassed": "ProcessBatchRequest { mode, sources[], relatedLessonIds[] }"
+          "action": "Bước 1 chọn bài Đã lưu (tuỳ chọn 'Abot gợi ý nhóm' gọi /api/news/match-batch hoặc chọn nhanh '+ Tham khảo / Ngoài K-Hub' để Lưu trữ); Bước 2 tự khử trùng ý liên bài và lọc ý nhiễu qua statement-dedupe.ts, pre-fill Topic/Section/append_to_lesson, gán statementId S1..Sn, sửa ý, gắn relates và bản nén Compact; bấm 'Xem bản nháp →'",
+          "callsNext": "logic/news/newsService.ts#draftNewsLesson",
+          "dataPassed": "DraftLessonRequest { mode, lessonId?, statements[{ id, newsItemId, text }] }"
         },
         {
           "order": 2,
           "layer": "Routing_Gateway",
+          "component": "app/api/news/draft-lesson/route.ts",
+          "functionOrMethod": "POST",
+          "action": "requireWriteAccess, đọc content + outline Lesson đích, gọi Abot (timeout 25s); lỗi/404/timeout/sai schema thì trả mode raw; heading existing_h2 không khớp findH2 thì đổi thành new_h2",
+          "callsNext": "roadmap-rag-assistant/rag_service/api/routes.py#draft_news_lesson_internal",
+          "dataPassed": "{ mode: draft|raw, draft?, lessonContent, lessonUpdatedAt }"
+        },
+        {
+          "order": 3,
+          "layer": "AI_Service",
+          "component": "roadmap-rag-assistant/rag_service/domains/roadmap/news_lesson_draft.py",
+          "functionOrMethod": "draft_news_lesson",
+          "action": "Prompt abot-news-lesson-draft: gộp ý cùng nghĩa, ưu tiên chèn vào H2 có sẵn, bỏ ý bài đã có (skipped), validate statement_ids/heading/secret/placeholder, retry 1 lần; không ghi DB/index",
+          "callsNext": "components/news/LessonDraftPreview.tsx",
+          "dataPassed": "DraftNewsLessonResponse { sections[], skipped[], trace_id }"
+        },
+        {
+          "order": 4,
+          "layer": "Presentation_UI",
+          "component": "components/news/LessonDraftPreview.tsx",
+          "action": "Bước 3 hiện cả bài sau khi ghép (khối mới tô nền, mục cũ không đổi thu gọn, chip 'N đoạn mới ↓'); bottom sheet ⋯ Sửa đoạn / Đổi mục / Bỏ khối, khôi phục ý bị skip, 'Dùng bản thô'; bấm Chốt",
+          "callsNext": "logic/news/newsService.ts#processNewsBatch",
+          "dataPassed": "ProcessBatchRequest { mode, sources[], relatedLessonIds[], draft?, draftMeta? }"
+        },
+        {
+          "order": 5,
+          "layer": "Routing_Gateway",
           "component": "app/api/news/process-batch/route.ts",
           "functionOrMethod": "POST",
-          "action": "requireWriteAccess, validate ProcessBatchRequestSchema (hỗ trợ cả route đơn lẻ /api/news/[id]/integrate), kiểm ready/không dismissed, sinh claimRefKey + HTML marker dùng chung lib/provenance/integrate.ts",
+          "action": "requireWriteAccess, validate ProcessBatchRequestSchema (draft ⊆ statementId), kiểm ready/không dismissed, sinh claimRefKey; có draft thì mergeDraftIntoContent chèn vào cuối đúng mục H2 (không xoá nội dung cũ, không tìm thấy H2 thì relocatedSections), không có draft thì nối buildStatementsHtml cuối bài",
           "callsNext": "lib/roadmap/create-lesson.ts#createLesson",
           "dataPassed": "Sources & Statements đã gắn claimRefKey"
         },
         {
-          "order": 3,
+          "order": 6,
           "layer": "Persistence",
           "component": "lib/roadmap/create-lesson.ts",
           "functionOrMethod": "createLesson",
-          "action": "Trong transaction tạo/nối Lesson + ghi KnowledgeProvenance, gắn KnowledgeRelation đối xứng (relatedLessonIds), rồi đóng dấu archivedAt + compactSummary cho từng NewsItem nguồn và gọi notifyRoadmapChanged()",
+          "action": "Trong transaction tạo/nối Lesson + ghi KnowledgeProvenance cho statement được dùng, gắn KnowledgeRelation đối xứng (relatedLessonIds), đóng dấu archivedAt + compactSummary cho từng NewsItem nguồn; sau đó notifyRoadmapChanged() và after() ghi score Langfuse news_draft_edit_ratio",
           "callsNext": "lib/roadmap/rag-reindex.ts#notifyRoadmapChanged",
-          "dataPassed": "{ lesson, provenanceCount, archivedCount }"
+          "dataPassed": "{ lesson, provenanceCount, archivedCount, relocatedSections? }"
         },
         {
-          "order": 4,
+          "order": 7,
           "layer": "Presentation_UI",
           "component": "components/roadmap/LessonEditorialReader.tsx",
           "action": "Khi canWrite, useLessonProvenance gọi GET /api/v1/roadmaps/items/[id]/provenance; ProvenanceChips gắn chip vào span marker, LessonSources liệt kê orphans",
@@ -1935,13 +1978,18 @@
         "Marker là <span data-provenance-ref=\"<uuid>\"></span> rỗng, không mang thông tin nguồn (ADR-0017)",
         "getLessonPageData và full-export không đọc KnowledgeProvenance; Visitor không gọi API provenance",
         "Marker mất do sửa bài không xoá Provenance: bản ghi hiện ở 'Nguồn tham khảo của bài'",
-        "Provenance không vào index in-memory của Abot"
+        "Provenance không vào index in-memory của Abot",
+        "Abot chỉ trả bản nháp JSON, không ghi DB hay index; claimRefKey chỉ sinh ở Next.js lúc chốt",
+        "Chèn bản nháp chỉ thêm vào cuối mục H2, không bao giờ thay thế nội dung cũ của Lesson"
       ],
       "failureModes": [
         "Trùng title trong Topic (409 DUPLICATE)",
         "Đã nối NewsItem vào bài đó (409 ALREADY_INTEGRATED)",
         "NewsItem chưa ready hoặc đã dismissed (409 NOT_INTEGRABLE)",
-        "Topic/Lesson/NewsItem không tồn tại (404)"
+        "Topic/Lesson/NewsItem không tồn tại (404)",
+        "Abot lỗi, chưa deploy (404/405), timeout hoặc bản nháp sai schema: draft-lesson trả mode raw, Owner chốt bản thô",
+        "Mọi ý bị skip: không có khối để chốt, Owner chuyển sang Lưu trữ",
+        "draft tham chiếu statementId lạ (400 Validation failed)"
       ],
       "relatedAdrs": [
         "ADR-0005",
@@ -2322,7 +2370,7 @@
       "name": "Gợi ý liên kết Lesson (relates) và Abot truy ngược Provenance nguồn ngoài (Phase 3)",
       "domainId": "roadmap-assistant-abot",
       "actor": "Owner",
-      "trigger": "Owner bấm 'Abot gợi ý nhóm' trong ProcessNewsSheet (hoặc 'Gợi ý từ Abot' trong AddToLessonSheet), hay hỏi Abot về bài học có Provenance",
+      "trigger": "Owner bấm 'Abot gợi ý nhóm' trong ProcessNewsSheet, hay hỏi Abot về bài học có Provenance",
       "preconditions": [
         "Actor là Owner (requireWriteAccess / is_owner())",
         "Service Abot và RAG_INTERNAL_KEY / ADMIN_API_KEY đã cấu hình"
@@ -2332,7 +2380,7 @@
           "order": 1,
           "layer": "Presentation_UI",
           "component": "components/news/ProcessNewsSheet.tsx",
-          "action": "Owner bấm 'Abot gợi ý nhóm' ở Bước 1 Process tuần (hoặc trong AddToLessonSheet) để đối chiếu batch/single NewsItem với kho Lesson",
+          "action": "Owner bấm 'Abot gợi ý nhóm' ở Bước 1 Process tuần để đối chiếu batch/single NewsItem với kho Lesson",
           "callsNext": "logic/news/newsService.ts#matchNewsBatchLessons",
           "dataPassed": "newsItemIds[] | newsItemId"
         },
@@ -2351,7 +2399,7 @@
           "component": "roadmap-rag-assistant/rag_service/domains/roadmap/linking_advisor.py",
           "functionOrMethod": "match_news_batch",
           "action": "Lọc tín hiệu sạch sau bước pre-LLM cleaner (cleaner.py), chấm điểm đa tín hiệu chuẩn hoá + Out-of-Scope gate, consensus voting Topic/Section/append_update, gợi ý nhóm new_section/new_topic và bỏ qua tin reference_only",
-          "callsNext": "app/api/news/[id]/integrate/route.ts#POST",
+          "callsNext": "app/api/news/process-batch/route.ts#POST",
           "dataPassed": "MatchLessonsResponse"
         },
         {

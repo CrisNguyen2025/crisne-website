@@ -248,7 +248,7 @@ sequenceDiagram
 | `GET/POST` | `/api/news/cron`                              | Owner / Cron Secret | `private-news`           | `app/api/news/cron/route.ts`                                     | `FLOW_NEWS_RSS_CRON_SYNC` |
 | `POST`   | `/api/news/sources/preview`                     | Owner Only          | `private-news`           | `app/api/news/sources/preview/route.ts#POST`                     | `FLOW_NEWS_RSS_CRON_SYNC` |
 | `GET`    | `/api/news/sources/[id]/scans`                  | Owner Only          | `private-news`           | `app/api/news/sources/[id]/scans/route.ts#GET`                   | `FLOW_NEWS_RSS_CRON_SYNC` |
-| `POST`   | `/api/news/[id]/integrate` · `/api/news/process-batch` | Owner Only   | `private-news`           | `app/api/news/[id]/integrate/route.ts` · `app/api/news/process-batch/route.ts` | `FLOW_NEWS_ADD_TO_LESSON` |
+| `POST`   | `/api/news/draft-lesson` · `/api/news/process-batch` | Owner Only     | `private-news`           | `app/api/news/draft-lesson/route.ts` · `app/api/news/process-batch/route.ts` | `FLOW_NEWS_ADD_TO_LESSON` |
 | `POST`   | `/api/news/[id]/match-lessons` · `/api/news/match-batch` | Owner Only | `private-news`           | `app/api/news/[id]/match-lessons/route.ts` · `app/api/news/match-batch/route.ts` | `FLOW_ABOT_LINKING_AND_PROVENANCE` |
 | `POST/DELETE` | `/api/news/[id]/publication`             | Owner Only          | `private-news`           | `app/api/news/[id]/publication/route.ts`                         | `FLOW_PUBLICATION_LINK` |
 | `GET`    | `/p/[token]`                                    | None (token)        | `private-news`           | `app/(publication)/p/[token]/page.tsx`                           | `FLOW_PUBLICATION_LINK` |

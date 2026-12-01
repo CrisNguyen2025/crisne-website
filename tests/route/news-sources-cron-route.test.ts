@@ -330,8 +330,13 @@ describe("news sources CRUD & cron RSS sync routes", () => {
     );
     expect(scansRes.status).toBe(200);
     const { scans } = await scansRes.json();
-    expect(scans[0]).toMatchObject({ trigger: "manual", queued: 0, duplicates: 2, error: null });
+    expect(scans[0]).toMatchObject({ trigger: "manual", queued: 0, duplicates: 2, error: null, items: [] });
     expect(scans.at(-1)).toMatchObject({ trigger: "cron", queued: 2 });
+    expect(scans.at(-1).items).toHaveLength(2);
+    expect(scans.at(-1).items.map((item: { title: string }) => item.title).sort()).toEqual([
+      "Bài số 1 từ RSS",
+      "Bài số 2 từ RSS",
+    ]);
   });
 
   it("keeps only the latest scans per source and guards the history route", async () => {
@@ -610,5 +615,94 @@ describe("news sources CRUD & cron RSS sync routes", () => {
     );
     expect(cronRes2.status).toBe(200);
     expect((await cronRes2.json()).sourcesProcessed).toBe(1);
+  });
+
+  it("filters prereleases on GitHub releases.atom, falls back to stable Releases API, and hydrates live titles in scan history", async () => {
+    const canaryAtom = `<?xml version="1.0" encoding="UTF-8"?>
+      <feed xmlns="http://www.w3.org/2005/Atom">
+        <title>Release notes from next.js</title>
+        <entry>
+          <title>v16.5.0-canary.76</title>
+          <link rel="alternate" href="https://github.com/vercel/next.js/releases/tag/v16.5.0-canary.76" />
+          <updated>2026-11-30T23:17:39Z</updated>
+        </entry>
+      </feed>`;
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL) => {
+        const url = String(input);
+        if (url === "https://github.com/vercel/next.js/releases.atom") {
+          return new Response(canaryAtom, {
+            status: 200,
+            headers: { "Content-Type": "application/atom+xml" },
+          });
+        }
+        if (url.startsWith("https://api.github.com/repos/vercel/next.js/releases")) {
+          return new Response(
+            JSON.stringify([
+              {
+                tag_name: "v16.5.0-canary.76",
+                name: "v16.5.0-canary.76",
+                html_url: "https://github.com/vercel/next.js/releases/tag/v16.5.0-canary.76",
+                draft: false,
+                prerelease: true,
+                published_at: "2026-11-30T23:17:39Z",
+              },
+              {
+                tag_name: "v16.4.6",
+                name: "v16.4.6",
+                html_url: "https://github.com/vercel/next.js/releases/tag/v16.4.6",
+                draft: false,
+                prerelease: false,
+                published_at: "2026-11-09T20:33:38Z",
+              },
+            ]),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          );
+        }
+        return new Response("Not Found", { status: 404 });
+      })
+    );
+
+    const createRes = await sourcesPost(
+      jsonRequest("http://localhost/api/news/sources", "POST", {
+        name: "Release notes from next.js",
+        feedUrl: "https://github.com/vercel/next.js/releases.atom",
+      })
+    );
+    expect(createRes.status).toBe(201);
+    const source = (await createRes.json()).source;
+
+    const syncRes = await cronPost(
+      jsonRequest("http://localhost/api/news/cron", "POST", { sourceId: source.id })
+    );
+    expect(syncRes.status).toBe(200);
+    const summary = await syncRes.json();
+    expect(summary.totalQueued).toBe(1);
+
+    const queuedItem = await prisma.newsItem.findFirstOrThrow({ where: { sourceId: source.id } });
+    expect(queuedItem.canonicalUrl).toBe("https://github.com/vercel/next.js/releases/tag/v16.4.6");
+
+    // Simulate worker updating the NewsItem title after summarization
+    await prisma.newsItem.update({
+      where: { id: queuedItem.id },
+      data: { title: "Next.js 16.4.6: Vá lỗi bảo mật và tối ưu Turbopack" },
+    });
+
+    const scansRes = await sourceScansGet(
+      jsonRequest(`http://localhost/api/news/sources/${source.id}/scans`, "GET"),
+      idContext(source.id)
+    );
+    expect(scansRes.status).toBe(200);
+    const { scans } = await scansRes.json();
+    expect(scans).toHaveLength(1);
+    expect(scans[0].items).toEqual([
+      {
+        id: queuedItem.id,
+        title: "Next.js 16.4.6: Vá lỗi bảo mật và tối ưu Turbopack",
+        url: "https://github.com/vercel/next.js/releases/tag/v16.4.6",
+      },
+    ]);
   });
 });

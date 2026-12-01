@@ -45,6 +45,8 @@ interface NewsReaderPanelProps {
   onDelete: (item: NewsItemDto) => void;
   onUpdateTags: (item: NewsItemDto, tags: string[]) => Promise<void>;
   onOpenExternal: (item: NewsItemDto) => void;
+  /** Opens Process News at the synthesize step for this item (long-press on the save button) */
+  onSendToLesson?: (item: NewsItemDto) => void;
   /** Re-queues a failed or partial item; the retry button is hidden when omitted */
   onRetry?: (item: NewsItemDto) => void;
   /** Opens another item by id in the reader, e.g. the possible duplicate */
@@ -708,6 +710,7 @@ export function NewsReaderPanel({
   onDelete,
   onUpdateTags,
   onOpenExternal,
+  onSendToLesson,
   onOpenItem,
   onRetry,
   animateMount = true,
@@ -876,6 +879,9 @@ export function NewsReaderPanel({
         onToggleSave={onToggleSave}
         onUnarchive={onUnarchive}
         onDelete={onDelete}
+        onSendToLesson={onSendToLesson}
+        externalHref={toSafeHttpHref(item.canonicalUrl)}
+        onOpenExternal={onOpenExternal}
       />
     </article>
   );

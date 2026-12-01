@@ -197,4 +197,65 @@ describe("previewFeedSource & error classification", () => {
       })
     ).rejects.toBeInstanceOf(FeedDiscoveryError);
   });
+
+  it("prioritizes releases/tags over commits.atom and falls back to stable GitHub Releases API when releases.atom only has canaries", async () => {
+    const canaryAtom = `<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom">
+      <title>Release notes from next.js</title>
+      <entry><title>v16.5.0-canary.76</title><link href="https://github.com/vercel/next.js/releases/tag/v16.5.0-canary.76"/></entry>
+      <entry><title>v16.5.0-rc.1</title><link href="https://github.com/vercel/next.js/releases/tag/v16.5.0-rc.1"/></entry>
+    </feed>`;
+    const fetchFn = vi.fn(async (input: string | URL) => {
+      const url = String(input);
+      if (url === "https://github.com/vercel/next.js/releases.atom") {
+        return new Response(canaryAtom, {
+          status: 200,
+          headers: { "content-type": "application/atom+xml" },
+        });
+      }
+      if (url === "https://github.com/vercel/next.js/tags.atom") {
+        return new Response(canaryAtom, {
+          status: 200,
+          headers: { "content-type": "application/atom+xml" },
+        });
+      }
+      if (url.startsWith("https://api.github.com/repos/vercel/next.js/releases")) {
+        return new Response(
+          JSON.stringify([
+            {
+              tag_name: "v16.5.0-canary.76",
+              name: "v16.5.0-canary.76",
+              html_url: "https://github.com/vercel/next.js/releases/tag/v16.5.0-canary.76",
+              draft: false,
+              prerelease: true,
+              published_at: "2026-11-30T23:17:39Z",
+            },
+            {
+              tag_name: "v16.4.6",
+              name: "v16.4.6",
+              html_url: "https://github.com/vercel/next.js/releases/tag/v16.4.6",
+              draft: false,
+              prerelease: false,
+              published_at: "2026-11-09T20:33:38Z",
+            },
+          ]),
+          { status: 200, headers: { "content-type": "application/json" } }
+        );
+      }
+      return new Response("Not Found", { status: 404 });
+    });
+
+    const preview = await previewFeedSource("https://github.com/vercel/next.js", {
+      lookupFn: publicLookup,
+      fetchFn: fetchFn as unknown as typeof fetch,
+    });
+    expect(preview.resolvedFeedUrl).toBe("https://github.com/vercel/next.js/releases.atom");
+    expect(preview.candidates.some((c) => c.url.endsWith("/commits.atom"))).toBe(false);
+    expect(preview.sampleItems).toEqual([
+      {
+        url: "https://github.com/vercel/next.js/releases/tag/v16.4.6",
+        title: "v16.4.6",
+        publishedAt: "2026-11-09T20:33:38.000Z",
+      },
+    ]);
+  });
 });
