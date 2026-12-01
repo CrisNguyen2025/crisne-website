@@ -17,3 +17,4 @@ ENV PORT=8001
 EXPOSE 8001
 
 CMD ["sh", "-c", "uvicorn news_worker.server:app --host 0.0.0.0 --port ${PORT}"]
+# Redeploy trigger: 2026-12-01 (dynamic takeaway count)

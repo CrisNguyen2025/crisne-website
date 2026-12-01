@@ -23,3 +23,4 @@ EXPOSE 8000
 
 # Run uvicorn server with dynamic port support for cloud providers (Railway, Render, Fly.io, Cloud Run)
 CMD ["sh", "-c", "uvicorn rag_service.api.server:app --host 0.0.0.0 --port ${PORT}"]
+# Redeploy trigger: 2026-12-01 (dynamic takeaway count)
