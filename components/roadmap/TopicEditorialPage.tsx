@@ -12,7 +12,6 @@ import {
   Plus,
   ArrowUpDown,
   ChevronDown,
-  Eye,
   FolderPlus,
   ListFilter,
   Pencil,
@@ -36,7 +35,6 @@ import type {
   SectionGroup,
 } from "@/lib/roadmap/types";
 import { useCanWrite } from "@/hooks/use-can-write";
-import { useCollapseRightRail } from "@/hooks/use-abot-sidebar";
 import { ActionMenu } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
@@ -60,9 +58,6 @@ interface TopicEditorialPageProps {
   initialSections: (string | null)[];
   initialSelectedSection?: string | null | "all";
 }
-
-const FOCUS_INITIAL_COUNT = 2;
-const FOCUS_STEP_COUNT = 5;
 
 interface LessonStatusIconProps {
   status: LessonStatus;
@@ -133,57 +128,6 @@ function CurriculumLessonList({
   );
 }
 
-interface FocusItemListProps {
-  items: ChecklistItem[];
-  topicSlug: string;
-  compact?: boolean;
-}
-
-/** Hairline list for active focus lessons (syncs cleanly with Opt 4 curriculum list). */
-function FocusItemList({ items, topicSlug, compact = false }: FocusItemListProps) {
-  return (
-    <ul
-      className={cn(
-        "divide-y divide-border/50 border-y border-border/50",
-        compact ? "mt-2.5" : "mt-3"
-      )}
-    >
-      {items.map((item) => (
-        <li key={item.id} className="motion-safe:animate-in motion-safe:fade-in duration-150">
-          <Link
-            href={lessonPath(topicSlug, item.slug || item.id)}
-            prefetch={true}
-            transitionTypes={NAV_FORWARD}
-            className="group flex min-h-11 items-start gap-2.5 rounded-lg px-1.5 py-2.5 transition-[background-color,color,transform] duration-150 ease-out hover:bg-secondary/50 active:scale-[0.995] active:bg-secondary"
-          >
-            {item.status && (
-              <LessonStatusIcon
-                status={item.status}
-                className={cn("mt-0.5", compact ? "size-3.5" : "size-4")}
-              />
-            )}
-            <div className="min-w-0 flex-1">
-              <p
-                className={cn(
-                  "font-medium leading-snug text-foreground line-clamp-2 transition-colors group-hover:text-[var(--editorial-accent)]",
-                  compact ? "text-xs" : "text-sm"
-                )}
-              >
-                {item.title}
-              </p>
-              {item.section && (
-                <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                  {splitSectionLabel(item.section).primary}
-                </p>
-              )}
-            </div>
-          </Link>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 export function TopicEditorialPage({
   topic,
   initialItems,
@@ -193,7 +137,6 @@ export function TopicEditorialPage({
   const router = useRouter();
   const { toast } = useToast();
   const canWrite = useCanWrite();
-  const collapseRightRail = useCollapseRightRail();
   const { ownerStatusById, invalidateStatuses } = useTopicOwnerStatuses(
     topic.slug,
     canWrite
@@ -236,7 +179,6 @@ export function TopicEditorialPage({
   const [isEditTopicOpen, setIsEditTopicOpen] = useState(false);
   const [renamingSection, setRenamingSection] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<"all" | LessonStatus>("all");
-  const [focusLimit, setFocusLimit] = useState(FOCUS_INITIAL_COUNT);
   const [collapsedSections, setCollapsedSections] = useState<Set<string>>(
     () => new Set()
   );
@@ -304,20 +246,6 @@ export function TopicEditorialPage({
     }
     return { learning, target, known };
   }, [items]);
-
-  const focusItems = useMemo(() => {
-    if (!canWrite) return [];
-    const learning = flatLessons.filter((it) => it.status === "learning");
-    const target = flatLessons.filter((it) => it.status === "target");
-    return [...learning, ...target];
-  }, [canWrite, flatLessons]);
-
-  const visibleFocusItems = useMemo(
-    () => focusItems.slice(0, focusLimit),
-    [focusItems, focusLimit]
-  );
-  const remainingFocusCount = Math.max(0, focusItems.length - visibleFocusItems.length);
-  const isFocusExpanded = focusLimit > FOCUS_INITIAL_COUNT;
 
   const isSingleUnscopedGroup =
     siblingGroups.length === 1 && siblingGroups[0].section === null;
@@ -492,49 +420,6 @@ export function TopicEditorialPage({
     />
   ) : null;
 
-  const focusPagerControls =
-    focusItems.length > FOCUS_INITIAL_COUNT ? (
-      <div className="mt-2.5 flex items-center gap-2">
-        {remainingFocusCount > 0 && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => setFocusLimit((n) => n + FOCUS_STEP_COUNT)}
-            className="h-8 gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
-          >
-            <ChevronDown className="size-3.5" aria-hidden="true" />
-            <span>Xem thêm ({remainingFocusCount})</span>
-          </Button>
-        )}
-        {isFocusExpanded && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => setFocusLimit(FOCUS_INITIAL_COUNT)}
-            className="h-8 px-2.5 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
-          >
-            Thu gọn
-          </Button>
-        )}
-      </div>
-    ) : null;
-
-  const focusRail =
-    !isReorderMode && focusItems.length > 0 ? (
-      <nav aria-label="Đang theo dõi">
-        <div className="flex items-center gap-1.5">
-          <p className="text-xs font-semibold tracking-tight text-foreground">
-            Đang theo dõi
-          </p>
-          <Eye className="size-3.5 text-muted-foreground" aria-hidden="true" />
-        </div>
-        <FocusItemList items={visibleFocusItems} topicSlug={topic.slug} compact />
-        {focusPagerControls}
-      </nav>
-    ) : undefined;
-
   return (
     <>
       <LectureShell
@@ -545,8 +430,6 @@ export function TopicEditorialPage({
         canWrite={canWrite}
         ownerStatusById={ownerStatusById}
         headings={[]}
-        rail={collapseRightRail ? undefined : focusRail}
-        collapseRightRail={collapseRightRail}
         articleDataAttributes={{
           "data-roadmap-context": true,
           "data-roadmap-slug": topic.slug,
@@ -678,22 +561,6 @@ export function TopicEditorialPage({
 
         {items.length > 0 && !(isReorderMode && canWrite) && (
           <div className="mt-8 space-y-8 motion-safe:animate-in motion-safe:fade-in duration-150">
-            {focusItems.length > 0 && (
-              <section aria-labelledby="h-focus" className={collapseRightRail ? undefined : "xl:hidden"}>
-                <div className="flex items-center gap-2 border-t border-border pt-6">
-                  <h2
-                    id="h-focus"
-                    className="scroll-mt-16 font-display text-xl font-semibold leading-snug tracking-tight text-foreground sm:text-2xl"
-                  >
-                    Đang theo dõi
-                  </h2>
-                  <Eye className="size-4 text-muted-foreground" aria-hidden="true" />
-                </div>
-                <FocusItemList items={visibleFocusItems} topicSlug={topic.slug} />
-                {focusPagerControls}
-              </section>
-            )}
-
             <section aria-labelledby="h-curriculum">
               <div className="flex items-center justify-between gap-3 border-t border-border pt-6">
                 <h2

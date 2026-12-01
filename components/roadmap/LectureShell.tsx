@@ -225,9 +225,6 @@ interface LectureShellProps {
   canWrite: boolean;
   ownerStatusById: Record<string, LessonStatus>;
   headings: ContentHeading[];
-  /** Right rail on xl screens for Topic summary view (e.g. Topic's lessons in focus) */
-  rail?: React.ReactNode;
-  collapseRightRail?: boolean;
   sidebarHeaderAction?: React.ReactNode;
   isTransitioning?: boolean;
   articleDataAttributes?: {
@@ -253,8 +250,6 @@ export function LectureShell({
   canWrite,
   ownerStatusById,
   headings,
-  rail,
-  collapseRightRail = false,
   sidebarHeaderAction,
   isTransitioning = false,
   articleDataAttributes,
@@ -804,14 +799,6 @@ export function LectureShell({
                   }
                 />
               </article>
-
-              {!collapseRightRail && rail && (
-                <aside className="hidden xl:block w-64 shrink-0">
-                  <div className="sticky top-20 max-h-[calc(100dvh-6.5rem)] overflow-y-auto no-scrollbar">
-                    {rail}
-                  </div>
-                </aside>
-              )}
             </main>
           </div>
         </div>

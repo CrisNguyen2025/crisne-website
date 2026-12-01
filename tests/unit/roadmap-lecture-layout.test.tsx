@@ -862,99 +862,36 @@ describe("LectureShell & editorial pages", () => {
     expect(sidebar?.querySelector('[role="img"]')).toBeNull();
   });
 
-  it("collapses right focus rail on TopicEditorialPage when Abot sidebar is active on laptop xl viewports", async () => {
-    mockUseCanWrite.mockReturnValue(true);
-    mockUseMediaQuery.mockImplementation((query?: string) => query === "(min-width: 1280px)");
-    vi.mocked(roadmapService.fetchRoadmapBySlug).mockResolvedValueOnce({
-      roadmap: TOPIC,
-      items: [{ ...ITEMS[0], status: "learning" }, { ...ITEMS[1], status: "known" }],
-      sections: ["Nền tảng", "Thực hành"],
-    });
-
-    document.documentElement.dataset.abotSidebar = "true";
-    try {
-      const { container } = render(
-        <TopicEditorialPage
-          topic={TOPIC}
-          initialItems={ITEMS}
-          initialSections={["Nền tảng", "Thực hành"]}
-        />
-      );
-
-      await act(async () => {
-        await Promise.resolve();
-      });
-
-      expect(container.querySelector('nav[aria-label="Đang theo dõi"]')).toBeNull();
-
-      act(() => {
-        delete document.documentElement.dataset.abotSidebar;
-        window.dispatchEvent(new CustomEvent("abot:sidebar-change"));
-      });
-
-      expect(container.querySelector('nav[aria-label="Đang theo dõi"]')).toBeTruthy();
-    } finally {
-      delete document.documentElement.dataset.abotSidebar;
-    }
-  });
-
-  it("keeps reading column centered and collapses Topic focus rail when #main-content ResizeObserver width is below 980px", async () => {
+  it("does not render 'Đang theo dõi' section on TopicEditorialPage even for owner with learning/target lessons", async () => {
     mockUseCanWrite.mockReturnValue(true);
     mockUseMediaQuery.mockReturnValue(true);
     vi.mocked(roadmapService.fetchRoadmapBySlug).mockResolvedValueOnce({
       roadmap: TOPIC,
-      items: [{ ...ITEMS[0], status: "learning" }],
+      items: [
+        { ...ITEMS[0], status: "learning" },
+        { ...ITEMS[1], status: "target" },
+      ],
       sections: ["Nền tảng", "Thực hành"],
     });
 
-    let resizeCallback: ResizeObserverCallback | null = null;
-    const origResizeObserver = globalThis.ResizeObserver;
-    globalThis.ResizeObserver = class ResizeObserver {
-      constructor(cb: ResizeObserverCallback) {
-        resizeCallback = cb;
-      }
-      observe = vi.fn();
-      unobserve = vi.fn();
-      disconnect = vi.fn();
-    } as unknown as typeof globalThis.ResizeObserver;
+    const { container } = render(
+      <TopicEditorialPage
+        topic={TOPIC}
+        initialItems={ITEMS}
+        initialSections={["Nền tảng", "Thực hành"]}
+      />
+    );
 
-    document.documentElement.dataset.abotSidebar = "true";
-    try {
-      const { container } = render(
-        <TopicEditorialPage
-          topic={TOPIC}
-          initialItems={ITEMS}
-          initialSections={["Nền tảng", "Thực hành"]}
-        />
-      );
+    await act(async () => {
+      await Promise.resolve();
+    });
 
-      await act(async () => {
-        await Promise.resolve();
-      });
-
-      const mainEl = container.querySelector("#main-content") as HTMLElement;
-      expect(mainEl).toBeTruthy();
-      expect(mainEl.className).toContain("justify-center");
-
-      act(() => {
-        resizeCallback?.(
-          [{ contentRect: { width: 1020 } } as unknown as ResizeObserverEntry],
-          {} as ResizeObserver
-        );
-      });
-      expect(container.querySelector('nav[aria-label="Đang theo dõi"]')).toBeTruthy();
-
-      act(() => {
-        resizeCallback?.(
-          [{ contentRect: { width: 860 } } as unknown as ResizeObserverEntry],
-          {} as ResizeObserver
-        );
-      });
-      expect(container.querySelector('nav[aria-label="Đang theo dõi"]')).toBeNull();
-    } finally {
-      globalThis.ResizeObserver = origResizeObserver;
-      delete document.documentElement.dataset.abotSidebar;
-    }
+    expect(screen.queryByRole("heading", { name: "Đang theo dõi" })).toBeNull();
+    expect(container.querySelector('nav[aria-label="Đang theo dõi"]')).toBeNull();
+    const mainEl = container.querySelector("#main-content") as HTMLElement;
+    expect(mainEl).toBeTruthy();
+    expect(mainEl.className).toContain("justify-center");
+    expect(screen.getByRole("heading", { level: 2, name: "Danh sách bài" })).toBeTruthy();
   });
 
   it("renders 'Danh sách bài' with collapsible section accordions on TopicEditorialPage", () => {
@@ -990,61 +927,5 @@ describe("LectureShell & editorial pages", () => {
     fireEvent.click(toggleBtn);
     expect(toggleBtn.getAttribute("aria-expanded")).toBe("true");
     expect(lessonLink?.closest('[aria-hidden="true"]')).toBeNull();
-  });
-
-  it("shows 2 focus items initially in 'Đang theo dõi' and reveals 5 more per 'Xem thêm' click", async () => {
-    mockUseCanWrite.mockReturnValue(true);
-    mockUseMediaQuery.mockReturnValue(false);
-
-    const manyFocusItems: ChecklistItem[] = Array.from({ length: 9 }, (_, i) => ({
-      id: `focus-${i + 1}`,
-      slug: `focus-${i + 1}`,
-      title: `Focus Lesson ${i + 1}`,
-      description: `Description ${i + 1}`,
-      section: "Mục hay ho",
-      order: i,
-      status: i < 5 ? "learning" : "target",
-      contentHtml: "<p>body</p>",
-      readingMinutes: 2,
-      createdAt: "2026-11-28T00:00:00Z",
-      updatedAt: "2026-11-28T00:00:00Z",
-    }));
-
-    vi.mocked(roadmapService.fetchRoadmapBySlug).mockResolvedValueOnce({
-      roadmap: TOPIC,
-      items: manyFocusItems,
-      sections: ["Mục hay ho"],
-    });
-
-    render(
-      <TopicEditorialPage
-        topic={TOPIC}
-        initialItems={manyFocusItems}
-        initialSections={["Mục hay ho"]}
-      />
-    );
-
-    await act(async () => {
-      await Promise.resolve();
-    });
-
-    const focusHeading = screen.getByRole("heading", { level: 2, name: "Đang theo dõi" });
-    const focusSection = focusHeading.closest("section") as HTMLElement;
-    expect(focusSection).toBeTruthy();
-
-    expect(within(focusSection).getAllByRole("link")).toHaveLength(2);
-
-    const showMore1 = within(focusSection).getByRole("button", { name: "Xem thêm (7)" });
-    fireEvent.click(showMore1);
-    expect(within(focusSection).getAllByRole("link")).toHaveLength(7);
-
-    const showMore2 = within(focusSection).getByRole("button", { name: "Xem thêm (2)" });
-    fireEvent.click(showMore2);
-    expect(within(focusSection).getAllByRole("link")).toHaveLength(9);
-    expect(within(focusSection).queryByRole("button", { name: /Xem thêm/ })).toBeNull();
-
-    const collapseBtn = within(focusSection).getByRole("button", { name: "Thu gọn" });
-    fireEvent.click(collapseBtn);
-    expect(within(focusSection).getAllByRole("link")).toHaveLength(2);
   });
 });

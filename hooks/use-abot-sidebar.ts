@@ -1,11 +1,8 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import { useMediaQuery } from "@/hooks/use-media-query";
 
-const LEFT_SIDEBAR_WIDTH_REM = 18.75;
-const MAIN_MIN_WIDTH_FOR_RAIL_REM = 61.25;
-const MAIN_MIN_WIDTH_FOR_RAIL_PX = 980;
 const DEFAULT_ABOT_WIDTH_REM = 25;
 const COLLAPSE_LEFT_NAV_BASE_MAX_PX = 1365;
 
@@ -59,70 +56,6 @@ function getAbotSidebarStateSnapshot(): string {
   );
   const widthRem = parseAbotWidthRem(rawWidth);
   return `${active ? "1" : "0"}:${widthRem}`;
-}
-
-function useIsMainTooNarrow(): boolean | null {
-  const [isTooNarrow, setIsTooNarrow] = useState<boolean | null>(null);
-
-  useEffect(() => {
-    if (
-      typeof document === "undefined" ||
-      typeof ResizeObserver === "undefined"
-    ) {
-      return;
-    }
-
-    const mainEl = document.getElementById("main-content");
-    if (!mainEl) return;
-
-    const observer = new ResizeObserver((entries) => {
-      const entry = entries[0];
-      if (!entry) return;
-      const width = entry.contentRect.width;
-      setIsTooNarrow((prev) => {
-        let next: boolean | null = null;
-        if (width > 0) {
-          if (prev === null) {
-            next = width < MAIN_MIN_WIDTH_FOR_RAIL_PX;
-          } else if (prev) {
-            next = width < MAIN_MIN_WIDTH_FOR_RAIL_PX + 16;
-          } else {
-            next = width < MAIN_MIN_WIDTH_FOR_RAIL_PX - 16;
-          }
-        }
-        return prev === next ? prev : next;
-      });
-    });
-    observer.observe(mainEl);
-
-    return () => {
-      observer.disconnect();
-    };
-  }, []);
-
-  return isTooNarrow;
-}
-
-export function useCollapseRightRail(): boolean {
-  const snapshot = useSyncExternalStore(
-    subscribeAbotSidebar,
-    getAbotSidebarStateSnapshot,
-    () => "0:25"
-  );
-  const isAbotSidebarActive = snapshot.startsWith("1:");
-  const abotWidthRem = Number(snapshot.slice(2)) || DEFAULT_ABOT_WIDTH_REM;
-
-  const wideQuery = `(min-width: ${
-    LEFT_SIDEBAR_WIDTH_REM + MAIN_MIN_WIDTH_FOR_RAIL_REM + abotWidthRem
-  }rem)`;
-  const isWideByMediaQuery = useMediaQuery(wideQuery);
-  const isMainTooNarrow = useIsMainTooNarrow();
-
-  if (!isAbotSidebarActive) return false;
-  if (isMainTooNarrow !== null) {
-    return isMainTooNarrow;
-  }
-  return !isWideByMediaQuery;
 }
 
 export function useIsAbotSidebarOpen(): boolean {
