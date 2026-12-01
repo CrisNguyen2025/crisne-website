@@ -678,17 +678,19 @@ export function SourcesManagerSheet({
     }
   };
 
+  const isBusyAction = Boolean(isCreating || isSyncingAll || busySourceId || syncingSourceId);
+
   return (
     <Sheet
       open={open}
       onClose={onClose}
       side="right"
-      mobileSide="bottom"
+      swipeToClose={!isBusyAction}
       label="Quản lý nguồn RSS & Cron"
-      className="roadmap-theme sm:max-w-xl"
+      className="roadmap-theme touch-pan-y sm:max-w-xl"
     >
       {/* Header + Option 2 Tab Switcher */}
-      <div className="shrink-0 space-y-3 border-b border-border bg-card px-4 pt-3.5 pb-3 sm:px-5 sm:pt-4">
+      <div className="shrink-0 space-y-3 border-b border-border bg-card px-4 pt-[max(0.875rem,env(safe-area-inset-top))] pb-3 sm:px-5 sm:pt-4">
         <div className="flex items-start justify-between gap-2.5">
           <div className="flex min-w-0 flex-1 items-start gap-2.5">
             <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-[var(--editorial-accent-soft)] text-[var(--editorial-accent)]">

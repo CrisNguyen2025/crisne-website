@@ -141,7 +141,7 @@ describe("PwaWelcomeSplash", () => {
     expect(window.sessionStorage.getItem(WELCOME_SEEN_KEY)).toBe("1");
 
     const emblem = splash.querySelector("img.welcome-splash-emblem");
-    expect(emblem?.getAttribute("src")).toBe("/pwa-icon-192.png?v=4");
+    expect(emblem?.getAttribute("src")).toBe("/pwa-icon-192.png?v=5");
     expect(screen.getByText("from")).toBeTruthy();
     expect(screen.getByText("CrisNe")).toBeTruthy();
 

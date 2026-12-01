@@ -24,13 +24,13 @@ describe("PWA manifest & icon assets", () => {
     expect(icons.some((icon) => icon.purpose === "maskable" && icon.sizes === "512x512")).toBe(true);
 
     for (const icon of icons) {
-      expect(icon.src).toContain("?v=4");
+      expect(icon.src).toContain("?v=5");
       expect(existsSync(publicPathFromUrl(icon.src))).toBe(true);
     }
 
     for (const shortcut of m.shortcuts ?? []) {
       for (const icon of shortcut.icons ?? []) {
-        expect(icon.src).toContain("?v=4");
+        expect(icon.src).toContain("?v=5");
         expect(existsSync(publicPathFromUrl(icon.src))).toBe(true);
       }
     }

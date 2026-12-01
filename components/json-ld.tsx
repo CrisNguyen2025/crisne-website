@@ -6,10 +6,10 @@ const SITE_URL = "https://crisne.blog";
 const websiteSchema = {
   "@context": "https://schema.org",
   "@type": "WebSite",
-  name: "Cris Nguyen Portfolio",
+  name: "Crisne News",
   url: SITE_URL,
   description:
-    "Portfolio of Cris Nguyen featuring scalable, high-performance web solutions built with React, Next.js, and TypeScript for SaaS products, CMS, CRM, HRM, and booking systems.",
+    "Tin tức kỹ thuật, tổng hợp tri thức và ghi chú học tập chọn lọc tại Crisne News.",
   potentialAction: {
     "@type": "SearchAction",
     target: {

@@ -32,8 +32,8 @@ import {
   recordPendingDeletion,
   subscribePendingWrites,
 } from "@/lib/roadmap/pending-write";
+import { NEWS_BRAND_ICON_SRC } from "@/components/news/NewsLogo";
 import * as roadmapService from "@/logic/roadmap/roadmapService";
-import { AbotMascot } from "@/roadmap-rag-assistant/sdk/typescript/src/react/components/AbotMascot";
 import { CreateTopicModal } from "./CreateTopicModal";
 import { usePendingRoadmapRefresh } from "./usePendingRoadmapRefresh";
 import type { RoadmapUpdatedEventDetail } from "./useTopicOwnerStatuses";
@@ -191,16 +191,19 @@ export function PublicationHome({
 
   return (
     <div className="roadmap-theme min-h-dvh bg-background text-foreground flex flex-col">
-      <main
-        id="main-content"
-        className="mx-auto w-full max-w-5xl flex-1 px-4 pt-6 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-8 sm:pt-12 lg:pb-20"
-      >
-        <header className="flex items-center justify-between gap-3 border-b border-border pb-5 sm:pb-6">
-          <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
-            <AbotMascot
-              size={56}
-              enablePoke
-              className="size-10 shrink-0 sm:size-14"
+      <header className="shrink-0 border-b border-border/80 bg-background">
+        <div className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between gap-2.5 px-4 sm:h-15 sm:px-8">
+          <div className="flex min-w-0 items-center gap-2.5">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              data-splash-target=""
+              src={NEWS_BRAND_ICON_SRC}
+              alt=""
+              aria-hidden="true"
+              width={36}
+              height={36}
+              decoding="async"
+              className="size-8 shrink-0 rounded-full object-contain sm:size-9"
             />
             <div className="min-w-0">
               <h1 className="leading-none">
@@ -242,12 +245,17 @@ export function PublicationHome({
             )}
             <DesignMenu triggerClassName="size-9" />
           </div>
-        </header>
+        </div>
+      </header>
 
+      <main
+        id="main-content"
+        className="mx-auto w-full max-w-5xl flex-1 px-4 pt-5 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-8 sm:pt-7 lg:pb-20"
+      >
         <section
           aria-label="Tổng quan"
           className={cn(
-            "mt-5 grid gap-3 sm:mt-6 sm:gap-4",
+            "grid gap-3 sm:gap-4",
             canWrite ? "grid-cols-2" : "grid-cols-1"
           )}
         >

@@ -588,7 +588,7 @@ function NewsFeedHeader({
       className="shrink-0 border-b border-border/80 bg-background"
     >
       <h1 className="sr-only">News</h1>
-      <div className="flex h-12 items-center gap-2.5 px-4 sm:h-13 sm:px-5">
+      <div className="flex h-14 items-center gap-2.5 px-4 sm:h-15 sm:px-5">
         <Link
           href="/"
           prefetch={true}
@@ -634,7 +634,7 @@ function NewsFeedHeader({
             label={`Đang xem: ${viewLabel} (${countLabel})`}
             align="end"
             triggerClassName={cn(
-              "h-8 w-auto gap-1.5 rounded-full px-2.5 text-xs shadow-2xs",
+              "h-9 w-auto gap-1.5 rounded-full px-3 text-xs shadow-2xs",
               pillToneClass
             )}
             icon={
@@ -1305,7 +1305,7 @@ function NewsFeedMainState({
   return (
     <div
       className={cn(
-        "transition-opacity duration-150",
+        "news-content-reveal transition-opacity duration-150",
         isDimmed && "pointer-events-none opacity-60"
       )}
     >
@@ -1349,7 +1349,7 @@ function NewsReaderSlot({
     return (
       <div
         className={cn(
-          "hidden min-h-0 min-w-0 flex-1 flex-col transition-opacity duration-150 xl:flex",
+          "news-content-reveal hidden min-h-0 min-w-0 flex-1 flex-col transition-opacity duration-150 xl:flex",
           isSwitchingView && "pointer-events-none opacity-60"
         )}
       >
@@ -2244,7 +2244,6 @@ export function NewsFeedClient({
       try {
         await newsService.reingestNewsItem(item.id, false);
         await refreshFeed({ invalidateCache: true });
-        toast("Đã đưa bài vào hàng đợi tóm tắt lại", "success");
       } catch (error) {
         toast(
           error instanceof Error ? error.message : "Không thể tóm tắt lại bài tin.",
@@ -2527,7 +2526,7 @@ export function NewsFeedClient({
   const getItemLabel = useCallback((item: NewsItemDto) => item.title, []);
 
   return (
-    <div className="flex h-dvh min-h-0 flex-col overflow-x-hidden">
+    <div className="news-shell-reveal flex h-dvh min-h-0 flex-col overflow-x-hidden">
       <SwipeBackNavigator
         href="/"
         enabled={!isNarrowDrawerOpen && !isPasteOpen && !isSourcesOpen && !isFilterOpen && !isProcessOpen}

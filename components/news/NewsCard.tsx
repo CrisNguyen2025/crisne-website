@@ -80,7 +80,7 @@ export function formatNewsTitle(item: NewsItemDto): string {
 interface CardStatusMeta {
   dotClass: string;
   pill?: {
-    label: string;
+    label?: string;
     ariaLabel?: string;
     className: string;
     icon?: React.ComponentType<{ className?: string; "aria-hidden"?: boolean | "true" | "false" }>;
@@ -92,7 +92,7 @@ function resolveDismissedCountdownLabel(item: NewsItemDto): string {
   const anchor = item.dismissedAt ?? item.updatedAt;
   const elapsedDays = Math.max(0, dayjs().diff(dayjs(anchor), "day"));
   const daysLeft = Math.max(0, DISMISSED_PURGE_DAYS - elapsedDays);
-  return daysLeft === 0 ? "Sắp xoá" : `Còn ${daysLeft}d`;
+  return daysLeft === 0 ? "Sắp xoá" : `${daysLeft}d`;
 }
 
 function resolveCardStatusMeta(item: NewsItemDto): CardStatusMeta {
@@ -118,7 +118,7 @@ function resolveCardStatusMeta(item: NewsItemDto): CardStatusMeta {
     return {
       dotClass: "bg-[var(--status-learning)]",
       pill: {
-        label: "Thiếu tóm tắt",
+        ariaLabel: "Thiếu tóm tắt",
         className: "bg-[var(--status-learning-bg)] text-[var(--status-learning)]",
         icon: AlertTriangle,
       },
@@ -139,7 +139,7 @@ function resolveCardStatusMeta(item: NewsItemDto): CardStatusMeta {
     return {
       dotClass: "bg-[var(--status-known)]",
       pill: {
-        label: "Đã lưu",
+        ariaLabel: "Đã lưu",
         className: "bg-[var(--status-known-bg)] text-[var(--status-known)]",
         icon: BookmarkCheck,
       },
@@ -149,6 +149,31 @@ function resolveCardStatusMeta(item: NewsItemDto): CardStatusMeta {
     return { dotClass: "bg-[var(--status-target)]" };
   }
   return { dotClass: "bg-border" };
+}
+
+function NewsCardStatusPill({ pill }: { pill: NonNullable<CardStatusMeta["pill"]> }) {
+  const Icon = pill.icon;
+  const accessibleLabel = pill.ariaLabel ?? pill.label;
+  const isIconOnly = !pill.label;
+
+  return (
+    <span
+      role={isIconOnly ? "img" : undefined}
+      aria-label={accessibleLabel}
+      title={accessibleLabel}
+      className={`inline-flex shrink-0 items-center rounded-full text-xs font-semibold leading-none ${
+        isIconOnly ? "p-1" : "gap-1 px-2 py-0.5"
+      } ${pill.className}`}
+    >
+      {Icon && (
+        <Icon
+          className={`size-3 shrink-0 ${pill.spin ? "animate-spin" : ""}`}
+          aria-hidden="true"
+        />
+      )}
+      {pill.label && <span>{pill.label}</span>}
+    </span>
+  );
 }
 
 /** One row of the News list (Option 2): status dot, clean title, semantic status pill & tags. */
@@ -163,7 +188,6 @@ export const NewsCard = React.memo(function NewsCard({
   const isUnread = item.readState === "unread" && !isPending;
   const isDone = isNewsItemDone(item);
   const statusMeta = resolveCardStatusMeta(item);
-  const StatusPillIcon = statusMeta.pill?.icon;
   const visibleTags = item.tags.filter((tag) => !isNewsContentTypeTag(tag)).slice(0, MAX_CARD_TAGS);
 
   let surfaceClass = "bg-background/60 hover:bg-muted/60 active:bg-muted";
@@ -226,20 +250,7 @@ export const NewsCard = React.memo(function NewsCard({
                 Mới
               </span>
             )}
-            {statusMeta.pill && (
-              <span
-                aria-label={statusMeta.pill.ariaLabel ?? statusMeta.pill.label}
-                className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold leading-none ${statusMeta.pill.className}`}
-              >
-                {StatusPillIcon && (
-                  <StatusPillIcon
-                    className={`size-3 shrink-0 ${statusMeta.pill.spin ? "animate-spin" : ""}`}
-                    aria-hidden="true"
-                  />
-                )}
-                <span>{statusMeta.pill.label}</span>
-              </span>
-            )}
+            {statusMeta.pill && <NewsCardStatusPill pill={statusMeta.pill} />}
           </span>
         )}
       </div>

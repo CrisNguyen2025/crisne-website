@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
@@ -16,6 +17,11 @@ import { NewsFeedClient } from "@/components/news/NewsFeedClient";
 import { PageViewTransition } from "@/components/ui/page-view-transition";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: { absolute: "Crisne News" },
+  description: "Kho tin tức kỹ thuật, RSS và tóm tắt chọn lọc tại Crisne News.",
+};
 
 function isDevOwnerBypass(): boolean {
   return process.env.NODE_ENV === "development" && process.env.DEV_OWNER_BYPASS === "true";

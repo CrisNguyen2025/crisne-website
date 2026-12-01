@@ -66,7 +66,7 @@ describe("news feed UI components", () => {
     expect(screen.getByText(item.title)).toBeTruthy();
     expect(screen.getByText(item.tldr!)).toBeTruthy();
     expect(screen.queryByText("Mẹo")).toBeNull();
-    expect(screen.getByText("Đã lưu")).toBeTruthy();
+    expect(screen.queryByText("Đã lưu")).toBeNull();
     expect(screen.getByLabelText("Đã lưu")).toBeTruthy();
     expect(screen.getByLabelText("Chưa đọc")).toBeTruthy();
     expect(screen.getByText("Mới")).toBeTruthy();
@@ -119,8 +119,22 @@ describe("news feed UI components", () => {
         "Transcript audio quá ngắn, chuyển sang đọc frame. | Vision: Command '['/usr/bin/ffmpeg']' timed out after 120 seconds",
     });
     render(<NewsCard item={ffmpegPartial} onSelect={vi.fn()} />);
-    expect(screen.getByText("Thiếu tóm tắt")).toBeTruthy();
+    expect(screen.queryByText("Thiếu tóm tắt")).toBeNull();
+    expect(screen.getByLabelText("Thiếu tóm tắt")).toBeTruthy();
     expect(screen.getByText("Hết thời gian trích xuất video · Có thể thử lại")).toBeTruthy();
+
+    cleanup();
+
+    const dismissedItem = makeItem({
+      id: "dismissed-countdown",
+      reviewStatus: "dismissed",
+      isSaved: false,
+      dismissedAt: new Date().toISOString(),
+    });
+    render(<NewsCard item={dismissedItem} onSelect={vi.fn()} />);
+    expect(screen.getByLabelText("Đã bỏ qua")).toBeTruthy();
+    expect(screen.getByText("14d")).toBeTruthy();
+    expect(screen.queryByText(/Còn \d+d/)).toBeNull();
 
     cleanup();
 
@@ -793,6 +807,9 @@ describe("news feed UI components", () => {
 
     const dialog = screen.getByRole("dialog");
     expect(dialog.className).toContain("roadmap-theme");
+    expect(dialog.className).toContain("inset-y-0");
+    expect(dialog.className).toContain("right-0");
+    expect(dialog.querySelector("[data-sheet-handle]")).toBeNull();
     expect(screen.getByText(`Tự động: ${NEWS_CRON_SCHEDULE.label}`)).toBeTruthy();
     expect(screen.getByText(/Chưa có nguồn RSS nào/)).toBeTruthy();
   });
@@ -1499,7 +1516,7 @@ describe("news feed UI components", () => {
     const brandLink = screen.getByRole("link", { name: "Về Crisne" });
     const markImg = brandLink.querySelector("img[data-splash-target]");
     expect(markImg).toBeTruthy();
-    expect(markImg?.getAttribute("src")).toBe("/pwa-icon-192.png?v=4");
+    expect(markImg?.getAttribute("src")).toBe("/pwa-icon-192.png?v=5");
     const wordmark = within(brandLink).getByText("News");
     expect(wordmark.className).toContain("font-news-brand");
     expect(wordmark.textContent).not.toContain("md");

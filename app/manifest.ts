@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 import { SHARE_QUICK_PATH } from "@/lib/news/paths";
 
-const PWA_ICON_VERSION = "4";
+const PWA_ICON_VERSION = "5";
 const pwaIcon192 = `/pwa-icon-192.png?v=${PWA_ICON_VERSION}`;
 const pwaIcon512 = `/pwa-icon-512.png?v=${PWA_ICON_VERSION}`;
 const pwaIconMaskable512 = `/pwa-icon-maskable-512.png?v=${PWA_ICON_VERSION}`;
@@ -11,10 +11,10 @@ const shortcutIcons = [
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Cris Nguyen — Frontend Developer Portfolio",
+    name: "Crisne News",
     short_name: "Crisne News",
     description:
-      "Portfolio of Cris Nguyen featuring scalable, high-performance web solutions built with React, Next.js, and TypeScript for SaaS products, enterprise CMS, CRM, HRM, and booking systems.",
+      "Tin tức kỹ thuật, RSS Reader và tổng hợp tri thức chọn lọc tại Crisne News.",
     id: "/",
     start_url: "/news",
     display: "standalone",
@@ -46,14 +46,14 @@ export default function manifest(): MetadataRoute.Manifest {
         purpose: "maskable",
       },
     ],
-    categories: ["portfolio", "developer", "technology"],
+    categories: ["news", "productivity", "technology"],
     screenshots: [
       {
         src: "/og-image.png",
         sizes: "1200x630",
         type: "image/png",
         form_factor: "wide",
-        label: "Cris Nguyen Portfolio Homepage",
+        label: "Crisne News Homepage",
       },
     ],
     shortcuts: [

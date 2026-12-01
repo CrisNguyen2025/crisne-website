@@ -619,6 +619,171 @@ input[type="search"]::-webkit-search-cancel-button {
   }
 }
 
+/* Fluid icon + flow loader for /news */
+@keyframes news-loader-orbit {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes news-loader-halo {
+  0%, 100% {
+    opacity: 0.32;
+    transform: scale(0.94);
+  }
+  50% {
+    opacity: 0.62;
+    transform: scale(1.08);
+  }
+}
+
+@keyframes news-loader-flow {
+  0% {
+    transform: translateX(-110%) scaleX(0.75);
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
+    transform: translateX(45%) scaleX(1.1);
+  }
+  100% {
+    transform: translateX(210%) scaleX(0.75);
+    opacity: 0.45;
+  }
+}
+
+@keyframes news-loader-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes news-shell-reveal {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes news-content-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.news-loader-enter {
+  animation: news-loader-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.news-shell-reveal {
+  animation: news-shell-reveal 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.news-content-reveal {
+  animation: news-content-reveal 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Cris Home wordmark — kinetic blue gradient & twinkling mini spark */
+@keyframes cris-gradient-flow {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+@keyframes cris-spark-twinkle {
+  0%, 100% {
+    transform: scale(0.88) rotate(0deg);
+    opacity: 0.78;
+  }
+  50% {
+    transform: scale(1.18) rotate(18deg);
+    opacity: 1;
+  }
+}
+
+.cris-wordmark-kinetic {
+  background: linear-gradient(90deg, #0047b3 0%, #0866ff 45%, #38bdf8 72%, #0055d4 100%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: cris-gradient-flow 5.5s ease-in-out infinite;
+}
+
+.cris-spark-twinkle {
+  transform-origin: center;
+  animation: cris-spark-twinkle 2.8s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.news-loader-halo {
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--primary) 26%, transparent) 0%,
+    transparent 70%
+  );
+  animation: news-loader-halo 2.2s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.news-loader-orbit {
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    transparent 200deg,
+    color-mix(in srgb, var(--primary) 35%, transparent) 275deg,
+    var(--primary) 345deg,
+    transparent 360deg
+  );
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
+  animation: news-loader-orbit 1.3s linear infinite;
+  will-change: transform;
+}
+
+.news-loader-flow-track {
+  position: relative;
+  overflow: hidden;
+  background-color: color-mix(in srgb, var(--foreground) 8%, var(--muted));
+}
+
+.news-loader-flow-bar {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 48%;
+  border-radius: 9999px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--primary) 85%, transparent) 50%,
+    transparent 100%
+  );
+  animation: news-loader-flow 1.45s cubic-bezier(0.45, 0, 0.25, 1) infinite;
+  will-change: transform, opacity;
+}
+
 
 /* "Still replying" dots on the chat scroll-to-bottom button */
 /* One dot of PulsatingDots: grows and brightens, then settles */
@@ -1358,6 +1523,21 @@ html:has(.share-dark-surface) body,
   .roadmap-skeleton-delayed {
     animation-duration: 1ms;
     animation-delay: 150ms;
+  }
+  .news-loader-enter,
+  .news-shell-reveal,
+  .news-content-reveal,
+  .news-loader-halo,
+  .news-loader-orbit,
+  .news-loader-flow-bar,
+  .cris-wordmark-kinetic,
+  .cris-spark-twinkle {
+    animation: none;
+  }
+  .news-loader-flow-bar {
+    left: 26%;
+    opacity: 0.75;
+    transform: none;
   }
 }
 

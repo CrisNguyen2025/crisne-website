@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
@@ -8,6 +9,11 @@ import { listNewsSources } from "@/lib/news/sources";
 import { NewsFeedClient } from "@/components/news/NewsFeedClient";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Nguồn RSS",
+  description: "Quản lý nguồn RSS & Atom tại Crisne News.",
+};
 
 function isDevOwnerBypass(): boolean {
   return process.env.NODE_ENV === "development" && process.env.DEV_OWNER_BYPASS === "true";

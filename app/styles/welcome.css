@@ -18,7 +18,7 @@ html[data-pwa-welcome="pending"] body::before {
   inset: 0;
   z-index: 9998;
   background-color: #ffffff;
-  background-image: url("/pwa-icon-192.png?v=4");
+  background-image: url("/pwa-icon-192.png?v=5");
   background-repeat: no-repeat;
   background-position: center;
   background-size: 80px 80px;

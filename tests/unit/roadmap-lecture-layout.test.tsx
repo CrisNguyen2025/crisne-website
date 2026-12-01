@@ -408,12 +408,13 @@ describe("LectureShell & editorial pages", () => {
     const heading = screen.getByRole("heading", { level: 1, name: "Cris" });
     expect(heading).toBeTruthy();
     const header = container.querySelector("header");
-    const mascot = header?.querySelector("svg[aria-hidden='true']");
-    expect(mascot).toBeTruthy();
+    const brandEmblem = header?.querySelector("img[aria-hidden='true']");
+    expect(brandEmblem).toBeTruthy();
+    expect(brandEmblem?.getAttribute("src")).toBe("/pwa-icon-192.png?v=5");
     expect(
       Boolean(
-        mascot &&
-          mascot.compareDocumentPosition(heading) &
+        brandEmblem &&
+          brandEmblem.compareDocumentPosition(heading) &
             Node.DOCUMENT_POSITION_FOLLOWING
       )
     ).toBe(true);
