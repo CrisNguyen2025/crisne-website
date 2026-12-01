@@ -223,7 +223,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@aws-sdk/client-s3@npm:^3.1052.0":
+"@aws-sdk/client-s3@npm:3.1052.0":
   version: 3.1052.0
   resolution: "@aws-sdk/client-s3@npm:3.1052.0"
   dependencies:
@@ -399,7 +399,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@aws-sdk/lib-storage@npm:^3.1052.0":
+"@aws-sdk/lib-storage@npm:3.1052.0":
   version: 3.1052.0
   resolution: "@aws-sdk/lib-storage@npm:3.1052.0"
   dependencies:
@@ -784,7 +784,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@base-ui/react@npm:^1.3.0":
+"@base-ui/react@npm:1.4.1":
   version: 1.4.1
   resolution: "@base-ui/react@npm:1.4.1"
   dependencies:
@@ -902,7 +902,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@dnd-kit/core@npm:^6.3.1":
+"@dnd-kit/core@npm:6.3.1":
   version: 6.3.1
   resolution: "@dnd-kit/core@npm:6.3.1"
   dependencies:
@@ -916,7 +916,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@dnd-kit/sortable@npm:^10.0.0":
+"@dnd-kit/sortable@npm:10.0.0":
   version: 10.0.0
   resolution: "@dnd-kit/sortable@npm:10.0.0"
   dependencies:
@@ -929,7 +929,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@dnd-kit/utilities@npm:^3.2.2":
+"@dnd-kit/utilities@npm:3.2.2, @dnd-kit/utilities@npm:^3.2.2":
   version: 3.2.2
   resolution: "@dnd-kit/utilities@npm:3.2.2"
   dependencies:
@@ -1183,7 +1183,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@google/genai@npm:^2.19.0":
+"@google/genai@npm:2.19.0":
   version: 2.19.0
   resolution: "@google/genai@npm:2.19.0"
   dependencies:
@@ -1600,7 +1600,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@langfuse/client@npm:^5.13.1":
+"@langfuse/client@npm:5.13.1":
   version: 5.13.1
   resolution: "@langfuse/client@npm:5.13.1"
   dependencies:
@@ -1622,7 +1622,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@langfuse/otel@npm:^5.13.1":
+"@langfuse/otel@npm:5.13.1":
   version: 5.13.1
   resolution: "@langfuse/otel@npm:5.13.1"
   dependencies:
@@ -1637,7 +1637,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@langfuse/tracing@npm:^5.13.1":
+"@langfuse/tracing@npm:5.13.1, @langfuse/tracing@npm:^5.13.1":
   version: 5.13.1
   resolution: "@langfuse/tracing@npm:5.13.1"
   dependencies:
@@ -1648,7 +1648,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@lexical/clipboard@npm:0.44.0, @lexical/clipboard@npm:^0.44.0":
+"@lexical/clipboard@npm:0.44.0":
   version: 0.44.0
   resolution: "@lexical/clipboard@npm:0.44.0"
   dependencies:
@@ -1685,7 +1685,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@lexical/code@npm:^0.44.0":
+"@lexical/code@npm:0.44.0":
   version: 0.44.0
   resolution: "@lexical/code@npm:0.44.0"
   dependencies:
@@ -1757,7 +1757,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@lexical/html@npm:0.44.0, @lexical/html@npm:^0.44.0":
+"@lexical/html@npm:0.44.0":
   version: 0.44.0
   resolution: "@lexical/html@npm:0.44.0"
   dependencies:
@@ -1769,7 +1769,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@lexical/link@npm:0.44.0, @lexical/link@npm:^0.44.0":
+"@lexical/link@npm:0.44.0":
   version: 0.44.0
   resolution: "@lexical/link@npm:0.44.0"
   dependencies:
@@ -1780,7 +1780,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@lexical/list@npm:0.44.0, @lexical/list@npm:^0.44.0":
+"@lexical/list@npm:0.44.0":
   version: 0.44.0
   resolution: "@lexical/list@npm:0.44.0"
   dependencies:
@@ -1838,7 +1838,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@lexical/react@npm:^0.44.0":
+"@lexical/react@npm:0.44.0":
   version: 0.44.0
   resolution: "@lexical/react@npm:0.44.0"
   dependencies:
@@ -1872,7 +1872,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@lexical/rich-text@npm:0.44.0, @lexical/rich-text@npm:^0.44.0":
+"@lexical/rich-text@npm:0.44.0":
   version: 0.44.0
   resolution: "@lexical/rich-text@npm:0.44.0"
   dependencies:
@@ -1885,7 +1885,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@lexical/selection@npm:0.44.0, @lexical/selection@npm:^0.44.0":
+"@lexical/selection@npm:0.44.0":
   version: 0.44.0
   resolution: "@lexical/selection@npm:0.44.0"
   dependencies:
@@ -1894,7 +1894,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@lexical/table@npm:0.44.0, @lexical/table@npm:^0.44.0":
+"@lexical/table@npm:0.44.0":
   version: 0.44.0
   resolution: "@lexical/table@npm:0.44.0"
   dependencies:
@@ -1915,7 +1915,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@lexical/utils@npm:0.44.0, @lexical/utils@npm:^0.44.0":
+"@lexical/utils@npm:0.44.0":
   version: 0.44.0
   resolution: "@lexical/utils@npm:0.44.0"
   dependencies:
@@ -1937,7 +1937,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@libsql/client@npm:^0.18.0":
+"@libsql/client@npm:0.18.0":
   version: 0.18.0
   resolution: "@libsql/client@npm:0.18.0"
   dependencies:
@@ -2105,7 +2105,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@next/bundle-analyzer@npm:^16.2.2":
+"@next/bundle-analyzer@npm:16.2.4":
   version: 16.2.4
   resolution: "@next/bundle-analyzer@npm:16.2.4"
   dependencies:
@@ -2250,14 +2250,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@opentelemetry/api@npm:^1.3.0, @opentelemetry/api@npm:^1.9.1":
+"@opentelemetry/api@npm:1.9.1, @opentelemetry/api@npm:^1.3.0":
   version: 1.9.1
   resolution: "@opentelemetry/api@npm:1.9.1"
   checksum: 10c0/c608485fc8b5a91e1f7e05e843b45b509307456b31cd2ad365933d90813e40ebfedf179f1451c762037e82d7c76aa8500e95d2da3609f640a1206cde5322cd14
   languageName: node
   linkType: hard
 
-"@opentelemetry/context-async-hooks@npm:2.12.0, @opentelemetry/context-async-hooks@npm:^2.12.0":
+"@opentelemetry/context-async-hooks@npm:2.12.0":
   version: 2.12.0
   resolution: "@opentelemetry/context-async-hooks@npm:2.12.0"
   peerDependencies:
@@ -2266,7 +2266,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@opentelemetry/core@npm:2.12.0, @opentelemetry/core@npm:^2.12.0":
+"@opentelemetry/core@npm:2.12.0":
   version: 2.12.0
   resolution: "@opentelemetry/core@npm:2.12.0"
   dependencies:
@@ -2277,7 +2277,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@opentelemetry/exporter-trace-otlp-http@npm:^0.223.0":
+"@opentelemetry/exporter-trace-otlp-http@npm:0.223.0":
   version: 0.223.0
   resolution: "@opentelemetry/exporter-trace-otlp-http@npm:0.223.0"
   dependencies:
@@ -2290,7 +2290,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@opentelemetry/otlp-exporter-base@npm:0.223.0, @opentelemetry/otlp-exporter-base@npm:^0.223.0":
+"@opentelemetry/otlp-exporter-base@npm:0.223.0":
   version: 0.223.0
   resolution: "@opentelemetry/otlp-exporter-base@npm:0.223.0"
   dependencies:
@@ -2356,7 +2356,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@opentelemetry/sdk-trace-base@npm:2.12.0, @opentelemetry/sdk-trace-base@npm:^2.12.0":
+"@opentelemetry/sdk-trace-base@npm:2.12.0":
   version: 2.12.0
   resolution: "@opentelemetry/sdk-trace-base@npm:2.12.0"
   dependencies:
@@ -2370,7 +2370,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@opentelemetry/sdk-trace-node@npm:^2.12.0":
+"@opentelemetry/sdk-trace-node@npm:2.12.0":
   version: 2.12.0
   resolution: "@opentelemetry/sdk-trace-node@npm:2.12.0"
   dependencies:
@@ -2708,7 +2708,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@prisma/adapter-libsql@npm:^5.22.0":
+"@prisma/adapter-libsql@npm:5.22.0":
   version: 5.22.0
   resolution: "@prisma/adapter-libsql@npm:5.22.0"
   dependencies:
@@ -2720,7 +2720,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@prisma/client@npm:^5.22.0":
+"@prisma/client@npm:5.22.0":
   version: 5.22.0
   resolution: "@prisma/client@npm:5.22.0"
   peerDependencies:
@@ -3836,7 +3836,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@tailwindcss/postcss@npm:^4":
+"@tailwindcss/postcss@npm:4.2.4":
   version: 4.2.4
   resolution: "@tailwindcss/postcss@npm:4.2.4"
   dependencies:
@@ -3849,7 +3849,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@testing-library/dom@npm:^10.4.2":
+"@testing-library/dom@npm:10.4.2":
   version: 10.4.2
   resolution: "@testing-library/dom@npm:10.4.2"
   dependencies:
@@ -3865,7 +3865,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@testing-library/jest-dom@npm:^8.0.0":
+"@testing-library/jest-dom@npm:8.0.0":
   version: 8.0.0
   resolution: "@testing-library/jest-dom@npm:8.0.0"
   dependencies:
@@ -3885,7 +3885,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@testing-library/react@npm:^16.3.3":
+"@testing-library/react@npm:16.3.3":
   version: 16.3.3
   resolution: "@testing-library/react@npm:16.3.3"
   dependencies:
@@ -3905,7 +3905,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@testing-library/user-event@npm:^14.6.13":
+"@testing-library/user-event@npm:14.6.13":
   version: 14.6.13
   resolution: "@testing-library/user-event@npm:14.6.13"
   peerDependencies:
@@ -4007,7 +4007,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/jsdom@npm:^30":
+"@types/jsdom@npm:30.0.0":
   version: 30.0.0
   resolution: "@types/jsdom@npm:30.0.0"
   dependencies:
@@ -4040,7 +4040,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/node@npm:*, @types/node@npm:>=13.7.0, @types/node@npm:^20":
+"@types/node@npm:*, @types/node@npm:20.19.39, @types/node@npm:>=13.7.0":
   version: 20.19.39
   resolution: "@types/node@npm:20.19.39"
   dependencies:
@@ -4049,7 +4049,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/react-dom@npm:^19":
+"@types/react-dom@npm:19.2.3":
   version: 19.2.3
   resolution: "@types/react-dom@npm:19.2.3"
   peerDependencies:
@@ -4058,7 +4058,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/react@npm:^19":
+"@types/react@npm:19.2.14":
   version: 19.2.14
   resolution: "@types/react@npm:19.2.14"
   dependencies:
@@ -4502,7 +4502,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"antd@npm:^6.4.2":
+"antd@npm:6.4.2":
   version: 6.4.2
   resolution: "antd@npm:6.4.2"
   dependencies:
@@ -4743,17 +4743,17 @@ __metadata:
   languageName: node
   linkType: hard
 
+"axe-core@npm:4.14.1":
+  version: 4.14.1
+  resolution: "axe-core@npm:4.14.1"
+  checksum: 10c0/6b36ab43136ee603ff56f2f3d8a983b67a6d1e973d59ff61c62be4a3d855641f918595ce8b6d2a52c97dee9a80a3925a35d7a812f3ab3bd48d474fb6ad9080ca
+  languageName: node
+  linkType: hard
+
 "axe-core@npm:^4.10.0":
   version: 4.11.4
   resolution: "axe-core@npm:4.11.4"
   checksum: 10c0/c4aa83fc3eac5f7a0d0cb1a28f9d073acf0c06ce8daacc38608faa278c57ce084c028c850746b98817ae4c101c30c1a32e95ea34748c4b4c7419b9b81221ef84
-  languageName: node
-  linkType: hard
-
-"axe-core@npm:^4.14.1":
-  version: 4.14.1
-  resolution: "axe-core@npm:4.14.1"
-  checksum: 10c0/6b36ab43136ee603ff56f2f3d8a983b67a6d1e973d59ff61c62be4a3d855641f918595ce8b6d2a52c97dee9a80a3925a35d7a812f3ab3bd48d474fb6ad9080ca
   languageName: node
   linkType: hard
 
@@ -4961,7 +4961,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"class-variance-authority@npm:^0.7.1":
+"class-variance-authority@npm:0.7.1":
   version: 0.7.1
   resolution: "class-variance-authority@npm:0.7.1"
   dependencies:
@@ -4995,7 +4995,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"clsx@npm:^2.1.0, clsx@npm:^2.1.1":
+"clsx@npm:2.1.1, clsx@npm:^2.1.0, clsx@npm:^2.1.1":
   version: 2.1.1
   resolution: "clsx@npm:2.1.1"
   checksum: 10c0/c4c8eb865f8c82baab07e71bfa8897c73454881c4f99d6bc81585aecd7c441746c1399d08363dc096c550cceaf97bd4ce1e8854e1771e9998d9f94c4fe075839
@@ -5064,90 +5064,90 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "crisne-website@workspace:."
   dependencies:
-    "@aws-sdk/client-s3": "npm:^3.1052.0"
-    "@aws-sdk/lib-storage": "npm:^3.1052.0"
-    "@base-ui/react": "npm:^1.3.0"
-    "@dnd-kit/core": "npm:^6.3.1"
-    "@dnd-kit/sortable": "npm:^10.0.0"
-    "@dnd-kit/utilities": "npm:^3.2.2"
-    "@google/genai": "npm:^2.19.0"
-    "@langfuse/client": "npm:^5.13.1"
-    "@langfuse/otel": "npm:^5.13.1"
-    "@langfuse/tracing": "npm:^5.13.1"
-    "@lexical/clipboard": "npm:^0.44.0"
-    "@lexical/code": "npm:^0.44.0"
-    "@lexical/html": "npm:^0.44.0"
-    "@lexical/link": "npm:^0.44.0"
-    "@lexical/list": "npm:^0.44.0"
-    "@lexical/react": "npm:^0.44.0"
-    "@lexical/rich-text": "npm:^0.44.0"
-    "@lexical/selection": "npm:^0.44.0"
-    "@lexical/table": "npm:^0.44.0"
-    "@lexical/utils": "npm:^0.44.0"
-    "@libsql/client": "npm:^0.18.0"
-    "@next/bundle-analyzer": "npm:^16.2.2"
-    "@opentelemetry/api": "npm:^1.9.1"
-    "@opentelemetry/context-async-hooks": "npm:^2.12.0"
-    "@opentelemetry/core": "npm:^2.12.0"
-    "@opentelemetry/exporter-trace-otlp-http": "npm:^0.223.0"
-    "@opentelemetry/otlp-exporter-base": "npm:^0.223.0"
-    "@opentelemetry/sdk-trace-base": "npm:^2.12.0"
-    "@opentelemetry/sdk-trace-node": "npm:^2.12.0"
-    "@prisma/adapter-libsql": "npm:^5.22.0"
-    "@prisma/client": "npm:^5.22.0"
-    "@tailwindcss/postcss": "npm:^4"
-    "@testing-library/dom": "npm:^10.4.2"
-    "@testing-library/jest-dom": "npm:^8.0.0"
-    "@testing-library/react": "npm:^16.3.3"
-    "@testing-library/user-event": "npm:^14.6.13"
-    "@types/jsdom": "npm:^30"
-    "@types/node": "npm:^20"
-    "@types/react": "npm:^19"
-    "@types/react-dom": "npm:^19"
+    "@aws-sdk/client-s3": "npm:3.1052.0"
+    "@aws-sdk/lib-storage": "npm:3.1052.0"
+    "@base-ui/react": "npm:1.4.1"
+    "@dnd-kit/core": "npm:6.3.1"
+    "@dnd-kit/sortable": "npm:10.0.0"
+    "@dnd-kit/utilities": "npm:3.2.2"
+    "@google/genai": "npm:2.19.0"
+    "@langfuse/client": "npm:5.13.1"
+    "@langfuse/otel": "npm:5.13.1"
+    "@langfuse/tracing": "npm:5.13.1"
+    "@lexical/clipboard": "npm:0.44.0"
+    "@lexical/code": "npm:0.44.0"
+    "@lexical/html": "npm:0.44.0"
+    "@lexical/link": "npm:0.44.0"
+    "@lexical/list": "npm:0.44.0"
+    "@lexical/react": "npm:0.44.0"
+    "@lexical/rich-text": "npm:0.44.0"
+    "@lexical/selection": "npm:0.44.0"
+    "@lexical/table": "npm:0.44.0"
+    "@lexical/utils": "npm:0.44.0"
+    "@libsql/client": "npm:0.18.0"
+    "@next/bundle-analyzer": "npm:16.2.4"
+    "@opentelemetry/api": "npm:1.9.1"
+    "@opentelemetry/context-async-hooks": "npm:2.12.0"
+    "@opentelemetry/core": "npm:2.12.0"
+    "@opentelemetry/exporter-trace-otlp-http": "npm:0.223.0"
+    "@opentelemetry/otlp-exporter-base": "npm:0.223.0"
+    "@opentelemetry/sdk-trace-base": "npm:2.12.0"
+    "@opentelemetry/sdk-trace-node": "npm:2.12.0"
+    "@prisma/adapter-libsql": "npm:5.22.0"
+    "@prisma/client": "npm:5.22.0"
+    "@tailwindcss/postcss": "npm:4.2.4"
+    "@testing-library/dom": "npm:10.4.2"
+    "@testing-library/jest-dom": "npm:8.0.0"
+    "@testing-library/react": "npm:16.3.3"
+    "@testing-library/user-event": "npm:14.6.13"
+    "@types/jsdom": "npm:30.0.0"
+    "@types/node": "npm:20.19.39"
+    "@types/react": "npm:19.2.14"
+    "@types/react-dom": "npm:19.2.3"
     "@types/sanitize-html": "npm:2.16.2"
-    antd: "npm:^6.4.2"
-    axe-core: "npm:^4.14.1"
-    class-variance-authority: "npm:^0.7.1"
-    clsx: "npm:^2.1.1"
-    cross-env: "npm:^10.1.0"
-    dayjs: "npm:^1.11.20"
-    embla-carousel-react: "npm:^8.6.0"
-    eslint: "npm:^9"
+    antd: "npm:6.4.2"
+    axe-core: "npm:4.14.1"
+    class-variance-authority: "npm:0.7.1"
+    clsx: "npm:2.1.1"
+    cross-env: "npm:10.1.0"
+    dayjs: "npm:1.11.20"
+    embla-carousel-react: "npm:8.6.0"
+    eslint: "npm:9.39.4"
     eslint-config-next: "npm:16.2.9"
-    eslint-config-prettier: "npm:^10.1.8"
-    eslint-plugin-sonarjs: "npm:^4.2.2"
-    fast-check: "npm:^4.11.0"
-    fast-xml-parser: "npm:^5.7.3"
-    framer-motion: "npm:^12.38.0"
-    jsdom: "npm:^26"
-    knip: "npm:^6.48.0"
-    lexical: "npm:^0.44.0"
-    lucide-react: "npm:^0.577.0"
+    eslint-config-prettier: "npm:10.1.8"
+    eslint-plugin-sonarjs: "npm:4.2.2"
+    fast-check: "npm:4.11.0"
+    fast-xml-parser: "npm:5.12.1"
+    framer-motion: "npm:12.38.0"
+    jsdom: "npm:26.1.0"
+    knip: "npm:6.48.0"
+    lexical: "npm:0.44.0"
+    lucide-react: "npm:0.577.0"
     marked: "npm:18.0.14"
-    motion: "npm:^12.38.0"
-    msw: "npm:^3.0.7"
+    motion: "npm:12.38.0"
+    msw: "npm:3.0.7"
     next: "npm:16.2.9"
     next-auth: "npm:5.0.0-beta.32"
-    nuqs: "npm:^2.10.1"
-    prettier: "npm:^3.8.4"
-    prisma: "npm:^5.22.0"
+    nuqs: "npm:2.10.1"
+    prettier: "npm:3.8.4"
+    prisma: "npm:5.22.0"
     react: "npm:19.2.4"
     react-dom: "npm:19.2.4"
-    react-toastify: "npm:^10.0.6"
+    react-toastify: "npm:10.0.6"
     sanitize-html: "npm:2.18.0"
-    tailwind-merge: "npm:^3.5.0"
-    tailwindcss: "npm:^4"
-    ts-node: "npm:^10.9.2"
-    tw-animate-css: "npm:^1.4.0"
-    typescript: "npm:^5"
-    uuid: "npm:^14.0.2"
-    vite: "npm:^8.3.4"
-    vitest: "npm:^5.0.4"
-    zod: "npm:^3.25.76"
+    tailwind-merge: "npm:3.5.0"
+    tailwindcss: "npm:4.2.4"
+    ts-node: "npm:10.9.2"
+    tw-animate-css: "npm:1.4.0"
+    typescript: "npm:5.9.3"
+    uuid: "npm:14.0.2"
+    vite: "npm:8.3.4"
+    vitest: "npm:5.0.4"
+    zod: "npm:3.25.76"
   languageName: unknown
   linkType: soft
 
-"cross-env@npm:^10.1.0":
+"cross-env@npm:10.1.0":
   version: 10.1.0
   resolution: "cross-env@npm:10.1.0"
   dependencies:
@@ -5252,7 +5252,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"dayjs@npm:^1.11.11, dayjs@npm:^1.11.20":
+"dayjs@npm:1.11.20, dayjs@npm:^1.11.11":
   version: 1.11.20
   resolution: "dayjs@npm:1.11.20"
   checksum: 10c0/8af525e2aa100c8db9923d706c42b2b2d30579faf89456619413a5c10916efc92c2b166e193c27c02eb3174b30aa440ee1e7b72b0a2876b3da651d204db848a0
@@ -5460,7 +5460,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"embla-carousel-react@npm:^8.6.0":
+"embla-carousel-react@npm:8.6.0":
   version: 8.6.0
   resolution: "embla-carousel-react@npm:8.6.0"
   dependencies:
@@ -5718,7 +5718,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"eslint-config-prettier@npm:^10.1.8":
+"eslint-config-prettier@npm:10.1.8":
   version: 10.1.8
   resolution: "eslint-config-prettier@npm:10.1.8"
   peerDependencies:
@@ -5873,7 +5873,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"eslint-plugin-sonarjs@npm:^4.2.2":
+"eslint-plugin-sonarjs@npm:4.2.2":
   version: 4.2.2
   resolution: "eslint-plugin-sonarjs@npm:4.2.2"
   dependencies:
@@ -5928,7 +5928,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"eslint@npm:^9":
+"eslint@npm:9.39.4":
   version: 9.39.4
   resolution: "eslint@npm:9.39.4"
   dependencies:
@@ -6057,7 +6057,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"fast-check@npm:^4.11.0":
+"fast-check@npm:4.11.0":
   version: 4.11.0
   resolution: "fast-check@npm:4.11.0"
   dependencies:
@@ -6145,21 +6145,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"fast-xml-parser@npm:5.7.3":
-  version: 5.7.3
-  resolution: "fast-xml-parser@npm:5.7.3"
-  dependencies:
-    "@nodable/entities": "npm:^2.1.0"
-    fast-xml-builder: "npm:^1.1.7"
-    path-expression-matcher: "npm:^1.5.0"
-    strnum: "npm:^2.2.3"
-  bin:
-    fxparser: src/cli/cli.js
-  checksum: 10c0/eeb802855e852ce16121396297f04131c6dbc74f863be94f19e26e386656bdb31677af469ddc6627983a48b99d8842888460ac5413063cb648fde547bb579978
-  languageName: node
-  linkType: hard
-
-"fast-xml-parser@npm:^5.7.3":
+"fast-xml-parser@npm:5.12.1":
   version: 5.12.1
   resolution: "fast-xml-parser@npm:5.12.1"
   dependencies:
@@ -6172,6 +6158,20 @@ __metadata:
   bin:
     fxparser: src/cli/cli.js
   checksum: 10c0/bac77c14de9eb09d28ff2931890fb72cc5c6a0dd73a6b586f677c032669d5006196b30f1505f0d32fbf640e16f5b2fdcc6d6276251f3d53dc3b7d85dd8c651e5
+  languageName: node
+  linkType: hard
+
+"fast-xml-parser@npm:5.7.3":
+  version: 5.7.3
+  resolution: "fast-xml-parser@npm:5.7.3"
+  dependencies:
+    "@nodable/entities": "npm:^2.1.0"
+    fast-xml-builder: "npm:^1.1.7"
+    path-expression-matcher: "npm:^1.5.0"
+    strnum: "npm:^2.2.3"
+  bin:
+    fxparser: src/cli/cli.js
+  checksum: 10c0/eeb802855e852ce16121396297f04131c6dbc74f863be94f19e26e386656bdb31677af469ddc6627983a48b99d8842888460ac5413063cb648fde547bb579978
   languageName: node
   linkType: hard
 
@@ -6290,7 +6290,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"framer-motion@npm:^12.38.0":
+"framer-motion@npm:12.38.0, framer-motion@npm:^12.38.0":
   version: 12.38.0
   resolution: "framer-motion@npm:12.38.0"
   dependencies:
@@ -7138,7 +7138,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"jsdom@npm:^26":
+"jsdom@npm:26.1.0":
   version: 26.1.0
   resolution: "jsdom@npm:26.1.0"
   dependencies:
@@ -7288,7 +7288,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"knip@npm:^6.48.0":
+"knip@npm:6.48.0":
   version: 6.48.0
   resolution: "knip@npm:6.48.0"
   dependencies:
@@ -7345,7 +7345,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"lexical@npm:0.44.0, lexical@npm:^0.44.0":
+"lexical@npm:0.44.0":
   version: 0.44.0
   resolution: "lexical@npm:0.44.0"
   checksum: 10c0/b1aaa702883b78e12ebfafb5dcf803c9952b989d7bb1c5ca10ca85a9d2ca69715ca69fc29cedea9bd0703916b9ca13d267ef458a63df2bb6b48e3e12a6cc5f05
@@ -7681,7 +7681,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"lucide-react@npm:^0.577.0":
+"lucide-react@npm:0.577.0":
   version: 0.577.0
   resolution: "lucide-react@npm:0.577.0"
   peerDependencies:
@@ -7830,7 +7830,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"motion@npm:^12.38.0":
+"motion@npm:12.38.0":
   version: 12.38.0
   resolution: "motion@npm:12.38.0"
   dependencies:
@@ -7865,7 +7865,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"msw@npm:^3.0.7":
+"msw@npm:3.0.7":
   version: 3.0.7
   resolution: "msw@npm:3.0.7"
   dependencies:
@@ -8098,7 +8098,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"nuqs@npm:^2.10.1":
+"nuqs@npm:2.10.1":
   version: 2.10.1
   resolution: "nuqs@npm:2.10.1"
   dependencies:
@@ -8597,7 +8597,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"prettier@npm:^3.8.4":
+"prettier@npm:3.8.4":
   version: 3.8.4
   resolution: "prettier@npm:3.8.4"
   bin:
@@ -8617,7 +8617,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"prisma@npm:^5.22.0":
+"prisma@npm:5.22.0":
   version: 5.22.0
   resolution: "prisma@npm:5.22.0"
   dependencies:
@@ -8745,7 +8745,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"react-toastify@npm:^10.0.6":
+"react-toastify@npm:10.0.6":
   version: 10.0.6
   resolution: "react-toastify@npm:10.0.6"
   dependencies:
@@ -9614,14 +9614,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"tailwind-merge@npm:^3.5.0":
+"tailwind-merge@npm:3.5.0":
   version: 3.5.0
   resolution: "tailwind-merge@npm:3.5.0"
   checksum: 10c0/4dc588f5b5296ba3f38e1ebb41f02b6d24a8c5bb45e44b33748c118fb4b5767dd0efc464431ca3e75404056b618b5f67bec3708158baa65fed8a2fc9201e0c53
   languageName: node
   linkType: hard
 
-"tailwindcss@npm:4.2.4, tailwindcss@npm:^4":
+"tailwindcss@npm:4.2.4":
   version: 4.2.4
   resolution: "tailwindcss@npm:4.2.4"
   checksum: 10c0/1069304b6bf2855daa029ac4af382abb95ed26ae4d05bc09ea01a56e6af3de8b6fb1b4d508d8bbb39abf30a69766e6f2f75835e112ac6fc39ed94ae5d4901048
@@ -9777,7 +9777,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"ts-node@npm:^10.9.2":
+"ts-node@npm:10.9.2":
   version: 10.9.2
   resolution: "ts-node@npm:10.9.2"
   dependencies:
@@ -9834,7 +9834,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"tw-animate-css@npm:^1.4.0":
+"tw-animate-css@npm:1.4.0":
   version: 1.4.0
   resolution: "tw-animate-css@npm:1.4.0"
   checksum: 10c0/6cfbc19ccc73883ec80ef1f9147f43e736cb01ee99c8172968b37eb81b720523d30e38b1a96aef92db3c586d864204db5510b51744ddacbbf0ad8e3c7fb56ec7
@@ -9927,6 +9927,16 @@ __metadata:
   languageName: node
   linkType: hard
 
+"typescript@npm:5.9.3":
+  version: 5.9.3
+  resolution: "typescript@npm:5.9.3"
+  bin:
+    tsc: bin/tsc
+    tsserver: bin/tsserver
+  checksum: 10c0/6bd7552ce39f97e711db5aa048f6f9995b53f1c52f7d8667c1abdc1700c68a76a308f579cd309ce6b53646deb4e9a1be7c813a93baaf0a28ccd536a30270e1c5
+  languageName: node
+  linkType: hard
+
 "typescript@npm:>=5 <6.1.0":
   version: 6.0.3
   resolution: "typescript@npm:6.0.3"
@@ -9937,13 +9947,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"typescript@npm:^5":
+"typescript@patch:typescript@npm%3A5.9.3#optional!builtin<compat/typescript>":
   version: 5.9.3
-  resolution: "typescript@npm:5.9.3"
+  resolution: "typescript@patch:typescript@npm%3A5.9.3#optional!builtin<compat/typescript>::version=5.9.3&hash=5786d5"
   bin:
     tsc: bin/tsc
     tsserver: bin/tsserver
-  checksum: 10c0/6bd7552ce39f97e711db5aa048f6f9995b53f1c52f7d8667c1abdc1700c68a76a308f579cd309ce6b53646deb4e9a1be7c813a93baaf0a28ccd536a30270e1c5
+  checksum: 10c0/ad09fdf7a756814dce65bc60c1657b40d44451346858eea230e10f2e95a289d9183b6e32e5c11e95acc0ccc214b4f36289dcad4bf1886b0adb84d711d336a430
   languageName: node
   linkType: hard
 
@@ -9954,16 +9964,6 @@ __metadata:
     tsc: bin/tsc
     tsserver: bin/tsserver
   checksum: 10c0/2f25c74e65663c248fa1ade2b8459d9ce5372ff9dad07067310f132966ebec1d93f6c42f0baf77a6b6a7a91460463f708e6887013aaade22111037457c6b25df
-  languageName: node
-  linkType: hard
-
-"typescript@patch:typescript@npm%3A^5#optional!builtin<compat/typescript>":
-  version: 5.9.3
-  resolution: "typescript@patch:typescript@npm%3A5.9.3#optional!builtin<compat/typescript>::version=5.9.3&hash=5786d5"
-  bin:
-    tsc: bin/tsc
-    tsserver: bin/tsserver
-  checksum: 10c0/ad09fdf7a756814dce65bc60c1657b40d44451346858eea230e10f2e95a289d9183b6e32e5c11e95acc0ccc214b4f36289dcad4bf1886b0adb84d711d336a430
   languageName: node
   linkType: hard
 
@@ -10120,7 +10120,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"uuid@npm:^14.0.2":
+"uuid@npm:14.0.2":
   version: 14.0.2
   resolution: "uuid@npm:14.0.2"
   bin:
@@ -10136,7 +10136,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"vite@npm:^8.3.4":
+"vite@npm:8.3.4":
   version: 8.3.4
   resolution: "vite@npm:8.3.4"
   dependencies:
@@ -10193,7 +10193,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"vitest@npm:^5.0.4":
+"vitest@npm:5.0.4":
   version: 5.0.4
   resolution: "vitest@npm:5.0.4"
   dependencies:
@@ -10590,16 +10590,16 @@ __metadata:
   languageName: node
   linkType: hard
 
+"zod@npm:3.25.76":
+  version: 3.25.76
+  resolution: "zod@npm:3.25.76"
+  checksum: 10c0/5718ec35e3c40b600316c5b4c5e4976f7fee68151bc8f8d90ec18a469be9571f072e1bbaace10f1e85cf8892ea12d90821b200e980ab46916a6166a4260a983c
+  languageName: node
+  linkType: hard
+
 "zod@npm:^3.25.0 || ^4.0.0":
   version: 4.4.2
   resolution: "zod@npm:4.4.2"
   checksum: 10c0/aa5097464c41cf22d715cbc29873ae6feaaf56e687b81d140458d7c01201e7b9de1ee46c8567b5458ee3c0068b8a82b2652535b5d39589fcb5562d861c83ded3
-  languageName: node
-  linkType: hard
-
-"zod@npm:^3.25.76":
-  version: 3.25.76
-  resolution: "zod@npm:3.25.76"
-  checksum: 10c0/5718ec35e3c40b600316c5b4c5e4976f7fee68151bc8f8d90ec18a469be9571f072e1bbaace10f1e85cf8892ea12d90821b200e980ab46916a6166a4260a983c
   languageName: node
   linkType: hard
