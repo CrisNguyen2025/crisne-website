@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
 import Script from "next/script";
-import { Inter, JetBrains_Mono, Fraunces, IBM_Plex_Serif, Newsreader } from "next/font/google";
+import { Inter, JetBrains_Mono, Fraunces, IBM_Plex_Serif } from "next/font/google";
 import { ThemeProvider } from "@/components/theme-provider";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { JsonLd } from "@/components/json-ld";
@@ -18,6 +18,7 @@ import { GlobalSearchPalette } from "@/components/search/GlobalSearchPalette";
 import { RoadmapWebMcpRegistrar } from "@/components/roadmap/RoadmapWebMcpRegistrar";
 import { PwaServiceWorkerRegistrar } from "@/components/news/PwaServiceWorkerRegistrar";
 import { PwaWelcomeSplash } from "@/components/pwa/PwaWelcomeSplash";
+import { PWA_WELCOME_INIT_SCRIPT } from "@/components/pwa/pwa-welcome-init";
 import { ToastProvider } from "@/components/ui/toast";
 import { RouteTopLoader } from "@/components/ui/route-top-loader";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
@@ -59,16 +60,6 @@ const ibmPlexSerif = IBM_Plex_Serif({
   preload: false,
   fallback: ["Georgia", "serif"],
   weight: ["400", "500"],
-});
-
-const newsreader = Newsreader({
-  variable: "--font-welcome-serif",
-  subsets: ["latin", "vietnamese"],
-  display: "swap",
-  preload: false,
-  fallback: ["Georgia", "serif"],
-  style: ["normal", "italic"],
-  weight: ["500"],
 });
 
 const SITE_URL = "https://crisne.blog";
@@ -173,10 +164,12 @@ export default function RootLayout({
     <html
       lang="en"
       data-design="apple"
-      className={`${inter.variable} ${jetbrainsMono.variable} ${fraunces.variable} ${ibmPlexSerif.variable} ${newsreader.variable} h-full antialiased`}
+      className={`${inter.variable} ${jetbrainsMono.variable} ${fraunces.variable} ${ibmPlexSerif.variable} h-full antialiased`}
       suppressHydrationWarning
     >
       <head>
+        {/* Plain inline script so the Welcome pre-paint state exists before the first paint */}
+        <script dangerouslySetInnerHTML={{ __html: PWA_WELCOME_INIT_SCRIPT }} />
         {/* Performance: Preconnect to external domains */}
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link
@@ -215,9 +208,6 @@ export default function RootLayout({
         </ThemeProvider>
         <Script id="theme-init" strategy="beforeInteractive">
           {`(function(){try{var t=window.localStorage.getItem("theme")||"light";var r=t==="system"?(window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"):(t==="dark"?"dark":"light");var d=document.documentElement;d.classList.remove("light","dark");d.classList.add(r);d.style.colorScheme=r;}catch(e){}})();`}
-        </Script>
-        <Script id="pwa-welcome-init" strategy="beforeInteractive">
-          {`(function(){try{var path=window.location.pathname;if(path==="/share"||path.indexOf("/share/")===0)return;var p=new URLSearchParams(window.location.search).get("welcome");var s=(window.matchMedia&&window.matchMedia("(display-mode: standalone)").matches)||window.navigator.standalone===true;var seen=false;try{seen=window.sessionStorage.getItem("crisne:welcome-seen")==="1";}catch(e){}if(p==="1"||(s&&!seen)){document.documentElement.dataset.pwaWelcome="pending";}}catch(e){}})();`}
         </Script>
         <Script
           id="Cookiebot"

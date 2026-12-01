@@ -11,11 +11,15 @@ import {
 import { Button } from "@/components/ui/button";
 import { useReducedMotion } from "@/hooks/use-reduced-motion";
 import { SHARE_PATH } from "@/lib/news/paths";
+import {
+  WELCOME_SEEN_KEY,
+  WELCOME_THEME_META_ATTR,
+} from "@/components/pwa/pwa-welcome-init";
 
-const WELCOME_SEEN_KEY = "crisne:welcome-seen";
-const WELCOME_AUTO_EXIT_MS = 1000;
+// The Welcome continues the OS splash: hold the same logo briefly, then fly it into the header.
+const WELCOME_AUTO_EXIT_MS = 300;
 const WELCOME_EXIT_DURATION_MS = 660;
-const WELCOME_REDUCED_HOLD_MS = 450;
+const WELCOME_REDUCED_HOLD_MS = 300;
 const WELCOME_REDUCED_EXIT_MS = 80;
 
 type SplashStage = "playing" | "exiting";
@@ -106,6 +110,16 @@ function clearWelcomePrePaintState(): void {
   if (typeof document !== "undefined") {
     delete document.documentElement.dataset.pwaWelcome;
   }
+}
+
+/**
+ * Hands the status bar back to the page theme-color. Only on dismiss: the hydration pass renders
+ * with the server snapshot (hidden), and removing the meta there would recolor the bar mid-splash.
+ */
+function removeWelcomeThemeColor(): void {
+  document
+    .querySelectorAll(`meta[${WELCOME_THEME_META_ATTR}]`)
+    .forEach((meta) => meta.remove());
 }
 
 function getStageDurationMs(
@@ -199,9 +213,9 @@ function resolveExitTransition(splash: HTMLElement | null): ExitInfo {
 }
 
 /**
- * Full-screen editorial launch splash shown on installed standalone PWA cold start
- * (once per session) or when previewed via `?welcome=1`.
- * Option B: Cat-ear logo stays still, blooms, then flies to the header target logo.
+ * Minimal launch splash shown on installed standalone PWA cold start (once per session)
+ * or when previewed via `?welcome=1`. It redraws the OS splash logo at the same size and
+ * place, holds it briefly, then flies it into the header target logo.
  */
 export function PwaWelcomeSplash() {
   const prefersReducedMotion = useReducedMotion();
@@ -217,7 +231,6 @@ export function PwaWelcomeSplash() {
   const hasStartedExitRef = useRef(false);
 
   const isVisible = shouldShowOnLaunch && !dismissed;
-  const utcYear = new Date().getUTCFullYear();
 
   const startExit = useCallback(() => {
     if (hasStartedExitRef.current) return;
@@ -254,6 +267,7 @@ export function PwaWelcomeSplash() {
         return;
       }
       clearWelcomePrePaintState();
+      removeWelcomeThemeColor();
       setDismissed(true);
     }, delayMs);
 
@@ -294,9 +308,6 @@ export function PwaWelcomeSplash() {
         aria-label="Skip welcome screen"
         className="welcome-splash-skip fixed inset-0 h-full w-full rounded-none p-0 hover:bg-transparent active:translate-y-0"
       />
-
-      <span className="welcome-splash-aura" aria-hidden="true" />
-      <span className="welcome-splash-ring" aria-hidden="true" />
 
       <div className="welcome-splash-bouncer" aria-hidden="true">
         <svg
@@ -371,14 +382,6 @@ export function PwaWelcomeSplash() {
           />
         </svg>
       </div>
-
-      <div className="welcome-splash-slogan">
-        <p className="welcome-splash-line1">Filter the noise.</p>
-        <p className="welcome-splash-line2">Keep what stays.</p>
-        <p className="welcome-splash-eyebrow">CRISNE</p>
-      </div>
-
-      <footer className="welcome-splash-footer">@{utcYear}</footer>
     </section>
   );
 }

@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 import { SHARE_QUICK_PATH } from "@/lib/news/paths";
 
-const PWA_ICON_VERSION = "2";
+const PWA_ICON_VERSION = "3";
 const pwaIcon192 = `/pwa-icon-192.png?v=${PWA_ICON_VERSION}`;
 const pwaIcon512 = `/pwa-icon-512.png?v=${PWA_ICON_VERSION}`;
 const pwaIconMaskable512 = `/pwa-icon-maskable-512.png?v=${PWA_ICON_VERSION}`;

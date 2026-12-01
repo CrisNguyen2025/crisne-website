@@ -20,7 +20,7 @@ Chỉ mục việc đang mở. Mỗi dòng trỏ tới nơi chứa chi tiết, k
 
 ## Hạ tầng, Nhánh chưa merge & Test thủ công
 
-- PWA Welcome splash Option B (logo bay về header `/news`, `start_url` → `/news` kèm `id: "/"`): code xong và verify ngày 2026-11-29 trên nhánh **`feat/pwa-splash-flight`** (tách từ `main`, chưa merge). Còn merge, rồi chạy W6, W7 trên Android thật: `.handoff/specs/TASK-pwa-splash-flight-001.md`, `tests/manual/pwa-welcome-splash.md`.
+- PWA Welcome splash Option A (tối giản, nối liền splash Android; thay Option B đã lên `main`): code xong và verify local ngày 2026-12-01, chưa commit. Còn commit/deploy, cài lại PWA rồi chạy W6–W8 trên Android thật (W8 chỉnh `--welcome-logo-w`, `--welcome-bar-offset` nếu lệch): `.handoff/specs/TASK-pwa-splash-minimal-001.md`, `tests/manual/pwa-welcome-splash.md`. Chưa làm: `theme-init` trong `app/layout.tsx` cũng dùng `beforeInteractive` nên chạy sau paint đầu (có thể nháy dark mode), chờ Owner quyết.
 
 - Nhánh chưa merge còn giữ chờ review: `feat/visual-hierarchy` (`fc7bb4b`, worktree `.claude/worktrees/visual-hierarchy`). Hai ref local `[gone]` còn lại (`feat/news-security-perf`, `feat/roadmap-assistant-routing-quality`, đã xoá remote/worktree) chờ Owner chạy `git branch -D` nếu muốn xoá nốt ref local.
 - Kịch bản manual test chưa chạy / cần re-run trên môi trường thật (`tests/manual/README.md`): `tests/manual/owner-memory.md` (M1–M17), `tests/manual/lesson-status.md`, và re-run N1–N10, N14 của `tests/manual/news-inbox.md` trên `/news`.

@@ -1,8 +1,20 @@
 /*
- * PWA Welcome Splash (Option B — Logo flight to News header)
- * GPU-only keyframes (transform, opacity) for 60fps mobile launch.
+ * PWA Welcome Splash (Option A — minimal, continues the OS splash)
+ * The Welcome redraws the OS splash logo at the same size and place, holds it, then flies it
+ * into the /news header logo. GPU-only keyframes (transform, opacity).
  * Always light (#f7f7f5) in both themes to match the OS splash from manifest background_color.
  */
+
+:root {
+  /* Logo box (36x30 viewBox) matching the cat-ear in public/pwa-icon-*.png as Android draws it
+     on the splash. Calibrate on a real device (tests/manual/pwa-welcome-splash.md, W8). */
+  --welcome-logo-w: 110px;
+  --welcome-logo-h: calc(var(--welcome-logo-w) * 30 / 36);
+  /* The OS splash centers on the whole screen; the standalone viewport starts below the status bar,
+     so the logo moves up by half the status bar height to stay in place. */
+  --welcome-bar-offset: 12px;
+  --welcome-logo-center-y: calc(50% - var(--welcome-bar-offset));
+}
 
 html[data-pwa-welcome="pending"],
 html[data-pwa-welcome="pending"] body,
@@ -20,8 +32,8 @@ html[data-pwa-welcome="pending"] body::before {
   background-color: #f7f7f5;
   background-image: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 30" fill="none"><defs><linearGradient id="g" x1="3.5" y1="4.2" x2="32" y2="25.4" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="%23059669"/><stop offset="0.5" stop-color="%2310B981"/><stop offset="1" stop-color="%2384CC16"/></linearGradient></defs><path d="M3.5 11.2L8.2 4.2L13.2 8.8C16 8.2 19.5 8.2 22.3 8.8L27.3 4.2L32 11.2" stroke="url(%23g)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M3.5 18H21.5" stroke="url(%23g)" stroke-width="3" stroke-linecap="round"/><path d="M3.5 25.4H13" stroke="url(%23g)" stroke-width="3" stroke-linecap="round"/></svg>');
   background-repeat: no-repeat;
-  background-position: center;
-  background-size: 76px 63px;
+  background-position: center calc(50vh - var(--welcome-bar-offset) - var(--welcome-logo-h) / 2);
+  background-size: var(--welcome-logo-w) var(--welcome-logo-h);
   pointer-events: none;
 }
 
@@ -32,19 +44,13 @@ html[data-pwa-welcome] [data-splash-target] {
 
 .welcome-splash {
   --welcome-bg: #f7f7f5;
-  --welcome-ink: #0e1014;
-  --welcome-muted: #5d6068;
-  --welcome-accent: #157a36;
   --welcome-ease-inout: cubic-bezier(0.4, 0, 0.2, 1);
-  --welcome-ease-in: cubic-bezier(0.4, 0, 1, 1);
-  --welcome-ease-bloom: cubic-bezier(0.16, 1, 0.3, 1);
   --welcome-ease-flight: cubic-bezier(0.2, 0, 0, 1);
 
   position: fixed;
   inset: 0;
   z-index: 9999;
   background: transparent;
-  color: var(--welcome-ink);
   user-select: none;
   pointer-events: auto;
 }
@@ -80,69 +86,14 @@ html[data-pwa-welcome] [data-splash-target] {
   pointer-events: none;
 }
 
-.welcome-splash-aura {
-  position: fixed;
-  left: 50%;
-  top: 50%;
-  width: 120px;
-  height: 120px;
-  margin-left: -60px;
-  margin-top: -60px;
-  border-radius: 9999px;
-  background: radial-gradient(
-    circle,
-    rgba(16, 185, 129, 0.24) 0%,
-    rgba(132, 204, 22, 0.1) 48%,
-    transparent 74%
-  );
-  opacity: 0;
-  transform: scale(0.82);
-  will-change: transform, opacity;
-  pointer-events: none;
-  z-index: 3;
-}
-
-.welcome-splash-ring {
-  position: fixed;
-  left: 50%;
-  top: 50%;
-  width: 90px;
-  height: 90px;
-  margin-left: -45px;
-  margin-top: -45px;
-  border-radius: 9999px;
-  border: 1.5px solid #10b981;
-  opacity: 0;
-  transform: scale(0.72);
-  will-change: transform, opacity;
-  pointer-events: none;
-  z-index: 3;
-}
-
-.welcome-splash[data-stage="playing"] .welcome-splash-aura {
-  animation: welcomeAuraBloom 810ms var(--welcome-ease-bloom) 0ms forwards;
-}
-
-.welcome-splash[data-stage="playing"] .welcome-splash-ring {
-  animation: welcomeRingBloom 990ms var(--welcome-ease-bloom) 60ms forwards;
-}
-
-.welcome-splash[data-stage="exiting"] .welcome-splash-aura {
-  animation: welcomeAuraLeaving 240ms var(--welcome-ease-in) 0ms forwards;
-}
-
-.welcome-splash[data-stage="exiting"] .welcome-splash-ring {
-  opacity: 0;
-}
-
 .welcome-splash-bouncer {
   position: fixed;
   left: 50%;
-  top: 50%;
-  width: 76px;
-  height: 63px;
-  margin-left: -38px;
-  margin-top: -31.5px;
+  top: var(--welcome-logo-center-y);
+  width: var(--welcome-logo-w);
+  height: var(--welcome-logo-h);
+  margin-left: calc(var(--welcome-logo-w) / -2);
+  margin-top: calc(var(--welcome-logo-h) / -2);
   z-index: 10;
   transform-origin: 50% 50%;
   will-change: transform, opacity;
@@ -153,8 +104,8 @@ html[data-pwa-welcome] [data-splash-target] {
 .welcome-logo-solid {
   position: absolute;
   inset: 0;
-  width: 76px;
-  height: 63px;
+  width: 100%;
+  height: 100%;
   display: block;
 }
 
@@ -182,100 +133,9 @@ html[data-pwa-welcome] [data-splash-target] {
   animation: welcomeLogoSolidIn 360ms var(--welcome-ease-inout) 260ms forwards;
 }
 
-/* Fallback fade (Option A) */
+/* Fallback fade when there is no header target */
 .welcome-splash[data-stage="exiting"][data-exit="fade"] .welcome-splash-bouncer {
   animation: welcomeLogoFadeCenter 340ms var(--welcome-ease-inout) 40ms forwards;
-}
-
-.welcome-splash-slogan {
-  position: fixed;
-  left: 0;
-  right: 0;
-  top: calc(50% + 44px);
-  margin-inline: auto;
-  max-width: 20rem;
-  padding-inline: 1rem;
-  text-align: center;
-  z-index: 4;
-  pointer-events: none;
-}
-
-.welcome-splash-line1,
-.welcome-splash-line2 {
-  font-family: var(--font-welcome-serif), Georgia, serif;
-  font-weight: 500;
-  letter-spacing: -0.02em;
-  opacity: 0;
-  transform: translate3d(0, 10px, 0);
-  will-change: transform, opacity;
-}
-
-.welcome-splash-line1 {
-  font-size: clamp(1.875rem, 7.6vw, 2.375rem);
-  line-height: 1.12;
-  color: var(--welcome-ink);
-}
-
-.welcome-splash-line2 {
-  margin-top: 0.125rem;
-  font-style: italic;
-  font-size: clamp(2rem, 8.2vw, 2.5rem);
-  line-height: 1.14;
-  color: var(--welcome-accent);
-}
-
-.welcome-splash-eyebrow {
-  margin-top: 1rem;
-  font-family: var(--font-geist-mono), ui-monospace, monospace;
-  font-size: 0.6875rem;
-  font-weight: 500;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--welcome-muted);
-  opacity: 0;
-  will-change: opacity;
-}
-
-.welcome-splash-footer {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: max(1.25rem, env(safe-area-inset-bottom));
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-family: var(--font-geist-mono), ui-monospace, monospace;
-  font-size: 0.75rem;
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  color: var(--welcome-muted);
-  opacity: 0;
-  z-index: 4;
-  pointer-events: none;
-  will-change: opacity;
-}
-
-/* Playing animations */
-.welcome-splash[data-stage="playing"] .welcome-splash-line1 {
-  animation: welcomeSloganLineIn 520ms var(--welcome-ease-bloom) 126ms forwards;
-}
-
-.welcome-splash[data-stage="playing"] .welcome-splash-line2 {
-  animation: welcomeSloganLineIn 520ms var(--welcome-ease-bloom) 207ms forwards;
-}
-
-.welcome-splash[data-stage="playing"] .welcome-splash-eyebrow {
-  animation: welcomeFadeIn 400ms var(--welcome-ease-bloom) 297ms forwards;
-}
-
-.welcome-splash[data-stage="playing"] .welcome-splash-footer {
-  animation: welcomeFadeIn 400ms var(--welcome-ease-bloom) 297ms forwards;
-}
-
-/* Exiting animations */
-.welcome-splash[data-stage="exiting"] .welcome-splash-slogan,
-.welcome-splash[data-stage="exiting"] .welcome-splash-footer {
-  animation: welcomeLeavingFade 180ms var(--welcome-ease-in) 0ms forwards;
 }
 
 @keyframes welcomeBackdropFadeOut {
@@ -284,72 +144,6 @@ html[data-pwa-welcome] [data-splash-target] {
   }
   100% {
     opacity: 0;
-  }
-}
-
-@keyframes welcomeAuraBloom {
-  0% {
-    opacity: 0;
-    transform: scale(0.82);
-  }
-  100% {
-    opacity: 0.55;
-    transform: scale(1);
-  }
-}
-
-@keyframes welcomeRingBloom {
-  0% {
-    opacity: 0;
-    transform: scale(0.72);
-  }
-  14% {
-    opacity: 0.5;
-    transform: scale(0.95);
-  }
-  100% {
-    opacity: 0;
-    transform: scale(2);
-  }
-}
-
-@keyframes welcomeSloganLineIn {
-  0% {
-    opacity: 0;
-    transform: translate3d(0, 10px, 0);
-  }
-  100% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
-}
-
-@keyframes welcomeFadeIn {
-  0% {
-    opacity: 0;
-  }
-  100% {
-    opacity: 1;
-  }
-}
-
-@keyframes welcomeLeavingFade {
-  0% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-  }
-}
-
-@keyframes welcomeAuraLeaving {
-  0% {
-    opacity: 0.55;
-    transform: scale(1);
-  }
-  100% {
-    opacity: 0;
-    transform: scale(1.06);
   }
 }
 
@@ -396,34 +190,10 @@ html[data-pwa-welcome] [data-splash-target] {
   .welcome-splash,
   .welcome-splash-backdrop,
   .welcome-splash-bouncer,
-  .welcome-splash-aura,
-  .welcome-splash-ring,
-  .welcome-splash-line1,
-  .welcome-splash-line2,
-  .welcome-splash-eyebrow,
-  .welcome-splash-footer,
   .welcome-logo-grad,
   .welcome-logo-solid {
     animation-duration: 0.01ms !important;
     animation-delay: 0ms !important;
     transition-duration: 0.01ms !important;
-  }
-
-  .welcome-splash-bouncer,
-  .welcome-splash-eyebrow,
-  .welcome-splash-footer {
-    opacity: 1;
-    transform: none;
-  }
-
-  .welcome-splash-line1,
-  .welcome-splash-line2 {
-    transform: none;
-    opacity: 1;
-  }
-
-  .welcome-splash-aura,
-  .welcome-splash-ring {
-    display: none !important;
   }
 }
