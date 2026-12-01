@@ -14,7 +14,7 @@ MAX_AUTHOR_CHARS = 120
 MAX_ERROR_CHARS = 500
 MIN_TAKEAWAY_CHARS = 5
 MAX_TAKEAWAY_CHARS = 240
-MAX_TAKEAWAYS = 10
+MAX_TAKEAWAYS = 20
 MAX_TAGS = 5
 
 # Exactly one content-type tag leads the tag list so the Owner can filter tips from news.

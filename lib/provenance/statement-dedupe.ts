@@ -132,7 +132,7 @@ export function stripEmphasisMarkers(text: string): string {
 export function buildRawDrafts(
   takeaways: string[],
   fallbackTldr?: string | null,
-  maxPerSource = 10
+  maxPerSource = 20
 ): StatementDraft[] {
   const cleaned = takeaways.map(stripEmphasisMarkers).filter(Boolean).slice(0, maxPerSource);
   if (cleaned.length > 0) {

@@ -11,7 +11,7 @@ import {
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 
-export const MAX_STATEMENTS_PER_SOURCE = 10;
+export const MAX_STATEMENTS_PER_SOURCE = 20;
 
 export const LESSON_STATUS_DISPLAY: Record<LessonStatus, string> = {
   target: "Mục tiêu",

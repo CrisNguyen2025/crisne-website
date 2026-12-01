@@ -46,7 +46,8 @@ Trả về JSON đúng schema yêu cầu:
 - title: Tiêu đề tiếng Việt rõ nghĩa, trung thực, bỏ câu view (3-180 ký tự).
 - tldr: 1-2 câu cốt lõi nhất (10-400 ký tự).
 - takeaways: Các ý chính, mỗi ý là một concept hoặc luận điểm riêng có thật trong bài (mỗi ý 5-240 ký tự).
-  Số ý tuỳ theo lượng nội dung, không có số cố định: tin ngắn hoặc video ít thông tin chỉ 1-3 ý; bài dài, tutorial, release note nhiều mục có thể tới tối đa 10 ý.
+  Số ý do lượng thông tin thật của bài quyết định, không có số cố định. Mỗi ý phải mang ít nhất một thông tin cụ thể (sự kiện, cơ chế, số liệu, API/CLI, đánh đổi, thay đổi phiên bản) chưa có trong tldr hay ý khác.
+  Liệt kê hết các ý đạt tiêu chí trên rồi dừng; hai ý nói cùng một điều thì gộp. Không tách một ý thành nhiều ý nhỏ để kéo dài danh sách; không thêm ý bối cảnh, nhận xét chung hay lời khuyên tự suy.
   Không độn ý cho đủ số, không lặp lại tldr, không thêm nhận xét chung chung (lượt xem, mức độ quan tâm, độ hấp dẫn).
   Trong mỗi ý, bọc 1-3 keyword chính bằng **...** (concept, tên API/tính năng, con số quan trọng), ví dụ: "**Cache Components** thành mặc định cho app mới tạo bằng **create-next-app**."
   Chỉ bọc cụm từ ngắn (tối đa vài từ), không bọc cả câu, không lồng nhau, không dùng markdown nào khác.
