@@ -244,6 +244,15 @@ CREATE TABLE IF NOT EXISTS "KnowledgeRelation" (
 );
 
 -- CreateTable
+CREATE TABLE IF NOT EXISTS "Publication" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "token" TEXT NOT NULL,
+    "newsItemId" TEXT,
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "Publication_newsItemId_fkey" FOREIGN KEY ("newsItemId") REFERENCES "NewsItem" ("id") ON DELETE CASCADE ON UPDATE CASCADE
+);
+
+-- CreateTable
 CREATE TABLE IF NOT EXISTS "IngestJob" (
     "id" TEXT NOT NULL PRIMARY KEY,
     "newsItemId" TEXT NOT NULL,
@@ -298,6 +307,12 @@ CREATE INDEX IF NOT EXISTS "NewsItem_normalizedTitle_idx" ON "NewsItem"("normali
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "NewsItem_isPublic_publicAt_idx" ON "NewsItem"("isPublic", "publicAt");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "Publication_token_key" ON "Publication"("token");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "Publication_newsItemId_key" ON "Publication"("newsItemId");
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "IngestJob_status_nextRunAt_idx" ON "IngestJob"("status", "nextRunAt");

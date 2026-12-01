@@ -207,6 +207,15 @@ CREATE TABLE "KnowledgeRelation" (
 );
 
 -- CreateTable
+CREATE TABLE "Publication" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "token" TEXT NOT NULL,
+    "newsItemId" TEXT,
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "Publication_newsItemId_fkey" FOREIGN KEY ("newsItemId") REFERENCES "NewsItem" ("id") ON DELETE CASCADE ON UPDATE CASCADE
+);
+
+-- CreateTable
 CREATE TABLE "IngestJob" (
     "id" TEXT NOT NULL PRIMARY KEY,
     "newsItemId" TEXT NOT NULL,
@@ -347,6 +356,12 @@ CREATE INDEX "KnowledgeRelation_toLessonId_idx" ON "KnowledgeRelation"("toLesson
 
 -- CreateIndex
 CREATE UNIQUE INDEX "KnowledgeRelation_fromLessonId_toLessonId_relationType_key" ON "KnowledgeRelation"("fromLessonId", "toLessonId", "relationType");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "Publication_token_key" ON "Publication"("token");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "Publication_newsItemId_key" ON "Publication"("newsItemId");
 
 -- CreateIndex
 CREATE INDEX "IngestJob_status_nextRunAt_idx" ON "IngestJob"("status", "nextRunAt");

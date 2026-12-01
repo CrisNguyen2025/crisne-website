@@ -238,6 +238,8 @@ export interface NewsItemDto {
   archivedAt: string | null;
   compactSummary: string | null;
   linkedLessons?: NewsLinkedLessonDto[];
+  /** Publication token (ADR-0022); set by the feed query only, undefined elsewhere. */
+  publicationToken?: string | null;
   createdAt: string;
   updatedAt: string;
 }

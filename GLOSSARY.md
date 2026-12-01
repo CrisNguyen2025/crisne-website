@@ -119,6 +119,10 @@ Một bài hoặc link được thu thập từ News Source, do Owner chia sẻ 
 _Also_: tin
 _Avoid_: article, bookmark, acquired item
 
+**Publication**:
+Link unlisted Owner tạo cho một News Item (sau này cho một Lesson) để ai có link đọc được bản read-only của đúng mục đó mà không cần đăng nhập; Owner thu hồi được bất cứ lúc nào.
+_Avoid_: public link, share link (trùng PWA Share Target), published item (trùng trạng thái duyệt của News Item)
+
 **Provenance**:
 Nguồn gốc của một câu trong Lesson: câu đó lấy từ News Item nào, đoạn trích làm căn cứ và thời điểm thu thập. Chỉ Owner thấy.
 _Also_: nguồn gốc

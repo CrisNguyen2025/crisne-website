@@ -21,6 +21,7 @@ import { dayjs } from "@/lib/roadmap/date-utils";
 import { lessonPath } from "@/lib/roadmap/paths";
 import { prefersReducedMotion } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { PublicationControl } from "@/components/publication/PublicationControl";
 import { EmphasisText } from "./EmphasisText";
 import { NewsDecisionBar, type NewsDismissStage, type NewsSaveStage } from "./NewsDecisionBar";
 import { PlatformIcon, formatNewsTitle, isPendingIngest } from "./NewsCard";
@@ -364,6 +365,11 @@ function ReaderActionToolbar({
         <ExternalLink className="size-4" />
         Mở nguồn gốc
       </a>
+      <PublicationControl
+        key={item.id}
+        endpoint={`/api/news/${encodeURIComponent(item.id)}/publication`}
+        initialToken={item.publicationToken}
+      />
       {linkedLesson && (
         <Link
           href={lessonPath(linkedLesson.roadmapSlug, linkedLesson.lessonSlug)}

@@ -2,6 +2,7 @@ import { auth } from "@/auth";
 import { NextResponse } from "next/server";
 import { hasValidAdminKey, isOwnerEmail } from "@/lib/auth/owner-access";
 import { SHARE_QUICK_PATH } from "@/lib/news/paths";
+import { PUBLICATION_PATH_PREFIX } from "@/lib/publication/paths";
 
 function isDevOwnerBypass(): boolean {
   return process.env.NODE_ENV === "development" && process.env.DEV_OWNER_BYPASS === "true";
@@ -35,6 +36,12 @@ export default auth((req) => {
   // Share target POST fallback only rewrites the form into GET /share?url=..., which stays guarded below.
   // Redirecting it to /login here would drop the POST body and lose the shared link.
   if (pathname === SHARE_QUICK_PATH) {
+    return NextResponse.next();
+  }
+
+  // Publication link (ADR-0022): the token in /p/<token> is the only read grant, checked by the page.
+  // The prefix keeps its trailing slash so /portfolio and /p itself stay guarded.
+  if (pathname.startsWith(PUBLICATION_PATH_PREFIX)) {
     return NextResponse.next();
   }
 

@@ -3,17 +3,20 @@
 import React, { Suspense } from "react";
 import { usePathname } from "next/navigation";
 import { NEWS_PATH } from "@/lib/news/paths";
+import { PUBLICATION_PATH_PREFIX } from "@/lib/publication/paths";
 import { FloatingChatBot } from "@/components/floating-bot/FloatingChatBotWrapper";
 import { RoadmapAssistantChatbot } from "@/components/roadmap/RoadmapAssistantChatbotWrapper";
 
 function ChatbotInner() {
   const pathname = usePathname();
 
-  // Abot stays off the News inbox and the share target, as before ADR-0019
+  // Abot stays off the News inbox and the share target, as before ADR-0019,
+  // and off Publication pages, which Visitors read without signing in (ADR-0022)
   if (
     pathname === NEWS_PATH ||
     pathname?.startsWith(`${NEWS_PATH}/`) ||
-    pathname?.startsWith("/share")
+    pathname?.startsWith("/share") ||
+    pathname?.startsWith(PUBLICATION_PATH_PREFIX)
   ) {
     return null;
   }

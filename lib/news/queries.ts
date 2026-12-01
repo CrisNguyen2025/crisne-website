@@ -283,6 +283,16 @@ async function attachLinkedLessons(items: NewsItemDto[]): Promise<NewsItemDto[]>
   );
 }
 
+async function attachPublicationTokens(items: NewsItemDto[]): Promise<NewsItemDto[]> {
+  if (items.length === 0) return items;
+  const rows = await prisma.publication.findMany({
+    where: { newsItemId: { in: items.map((item) => item.id) } },
+    select: { newsItemId: true, token: true },
+  });
+  const tokenByItemId = new Map(rows.map((row) => [row.newsItemId, row.token]));
+  return items.map((item) => ({ ...item, publicationToken: tokenByItemId.get(item.id) ?? null }));
+}
+
 export async function queryNewsFeed(
   params: NewsFeedQueryParams = {}
 ): Promise<NewsFeedResponseDto> {
@@ -325,7 +335,9 @@ export async function queryNewsFeed(
   ]);
 
   const hasMore = items.length > safeLimit;
-  const sliced = await attachLinkedLessons(items.slice(0, safeLimit));
+  const sliced = await attachPublicationTokens(
+    await attachLinkedLessons(items.slice(0, safeLimit))
+  );
 
   const duplicateIds = Array.from(
     new Set(

@@ -279,16 +279,18 @@
     {
       "id": "private-news",
       "name": "Private News Reader & Ingest Pipeline",
-      "summary": "Kho đọc tin private (/news, /feed-ingestion redirect sang) chỉ dành cho Owner (noindex); không có trang public (ADR-0019). Nhận link qua Paste UI, Android PWA Share Target (/share + sw.js) và RSS/Atom Cron (ETag/304), validate whitelist + chống SSRF + dedupe canonical URL/tiêu đề trên Turso, xử lý qua Python worker tách riêng (news-ingest-worker/) theo 3 tầng rẻ -> đắt và LLM JSON Zod không dùng agent.",
+      "summary": "Kho đọc tin private (/news, /feed-ingestion redirect sang) chỉ dành cho Owner (noindex); không có trang public, trừ Publication link /p/<token> read-only cho từng News Item (ADR-0022). Nhận link qua Paste UI, Android PWA Share Target (/share + sw.js) và RSS/Atom Cron (ETag/304), validate whitelist + chống SSRF + dedupe canonical URL/tiêu đề trên Turso, xử lý qua Python worker tách riêng (news-ingest-worker/) theo 3 tầng rẻ -> đắt và LLM JSON Zod không dùng agent.",
       "cohesionScore": 0.93,
       "adrs": [
         "ADR-0005",
         "ADR-0016",
         "ADR-0017",
-        "ADR-0019"
+        "ADR-0019",
+        "ADR-0022"
       ],
       "glossary": [
-        "Owner"
+        "Owner",
+        "Publication"
       ],
       "keyFiles": [
         "app/(news)/layout.tsx",
@@ -348,7 +350,17 @@
         "lib/provenance/markers.ts",
         "lib/provenance/integrate.ts",
         "lib/provenance/match-lessons.ts",
-        "lib/provenance/statement-dedupe.ts"
+        "lib/provenance/statement-dedupe.ts",
+        "lib/publication/paths.ts",
+        "lib/publication/token.ts",
+        "lib/publication/service.ts",
+        "lib/publication/news-item-adapter.ts",
+        "app/api/news/[id]/publication/route.ts",
+        "app/(publication)/layout.tsx",
+        "app/(publication)/p/[token]/page.tsx",
+        "components/publication/PublicationControl.tsx",
+        "components/publication/PublicNewsItemView.tsx",
+        "scripts/add-publication.ts"
       ],
       "dataModels": [
         "NewsItem",
@@ -798,6 +810,39 @@
       "summary": "Xếp hàng phân tích sâu lại một NewsItem",
       "handler": "app/api/news/[id]/reingest/route.ts#POST",
       "triggersFlow": "FLOW_NEWS_INGEST_PIPELINE"
+    },
+    {
+      "id": "EP_API_NEWS_PUBLICATION_POST",
+      "type": "api_route",
+      "path": "/api/news/[id]/publication",
+      "method": "POST",
+      "authRequirement": "owner_only",
+      "domainId": "private-news",
+      "summary": "Publish một News Item thành link unlisted /p/<token> (gọi lại trả link cũ), trả { token, path }; 404 nếu item không tồn tại",
+      "handler": "app/api/news/[id]/publication/route.ts#POST",
+      "triggersFlow": "FLOW_PUBLICATION_LINK"
+    },
+    {
+      "id": "EP_API_NEWS_PUBLICATION_DELETE",
+      "type": "api_route",
+      "path": "/api/news/[id]/publication",
+      "method": "DELETE",
+      "authRequirement": "owner_only",
+      "domainId": "private-news",
+      "summary": "Thu hồi Publication link của News Item (xoá dòng, link chết ngay); gọi lại vẫn 204",
+      "handler": "app/api/news/[id]/publication/route.ts#DELETE",
+      "triggersFlow": "FLOW_PUBLICATION_LINK"
+    },
+    {
+      "id": "EP_UI_PUBLICATION",
+      "type": "page",
+      "path": "/p/[token]",
+      "method": "GET",
+      "authRequirement": "none",
+      "domainId": "private-news",
+      "summary": "Trang read-only của Publication (ADR-0022): ai có link xem được, không cần đăng nhập; noindex, no-referrer, OpenGraph, không có Abot; token sai, đã thu hồi hoặc mục bị ẩn → 404",
+      "handler": "app/(publication)/p/[token]/page.tsx#PublicationPage",
+      "triggersFlow": "FLOW_PUBLICATION_LINK"
     },
     {
       "id": "EP_API_NEWS_REINGEST_BLOCKED",
@@ -2051,6 +2096,108 @@
       ]
     },
     {
+      "id": "FLOW_PUBLICATION_LINK",
+      "name": "Publication: Owner tạo link unlisted /p/<token> cho News Item, Visitor đọc bản read-only không cần đăng nhập",
+      "domainId": "private-news",
+      "actor": "Owner (publish, thu hồi) | Visitor (đọc)",
+      "trigger": "Owner bấm Publish / Copy link / Thu hồi trong NewsReaderPanel; Visitor mở link /p/<token>",
+      "preconditions": [
+        "Bảng Publication đã có trên DB (yarn db:publication --apply)",
+        "News Item có ingestStatus ready/partial và chưa bị bỏ qua thì trang /p/ mới hiển thị"
+      ],
+      "steps": [
+        {
+          "order": 1,
+          "layer": "Presentation_UI",
+          "component": "components/publication/PublicationControl.tsx",
+          "functionOrMethod": "handlePublish",
+          "action": "Owner bấm Publish trong ReaderActionToolbar (key={item.id}, initialToken lấy từ item.publicationToken); POST endpoint rồi tự copy window.location.origin + /p/<token>",
+          "callsNext": "app/api/news/[id]/publication/route.ts",
+          "dataPassed": "POST /api/news/<id>/publication"
+        },
+        {
+          "order": 2,
+          "layer": "Routing_Gateway",
+          "component": "app/api/news/[id]/publication/route.ts",
+          "functionOrMethod": "POST",
+          "action": "requireWriteAccess, kiểm News Item tồn tại (404), gọi publish",
+          "callsNext": "lib/publication/service.ts#publish",
+          "dataPassed": "{ type: 'news_item', id }"
+        },
+        {
+          "order": 3,
+          "layer": "Persistence",
+          "component": "lib/publication/service.ts",
+          "functionOrMethod": "publish",
+          "action": "upsert Publication theo newsItemId (unique); tạo token mới bằng createPublicationToken nếu chưa có, có rồi thì giữ token cũ",
+          "callsNext": "lib/publication/token.ts#createPublicationToken",
+          "dataPassed": "token (32 ký tự base64url)"
+        },
+        {
+          "order": 4,
+          "layer": "Routing_Gateway",
+          "component": "middleware.ts",
+          "action": "Visitor chưa đăng nhập mở /p/<token>: pathname.startsWith(PUBLICATION_PATH_PREFIX='/p/') → cho qua; /p, /portfolio, /api/* vẫn bị chặn",
+          "callsNext": "app/(publication)/p/[token]/page.tsx",
+          "dataPassed": "params { token }"
+        },
+        {
+          "order": 5,
+          "layer": "Presentation_Server",
+          "component": "app/(publication)/p/[token]/page.tsx",
+          "functionOrMethod": "loadPublication",
+          "action": "React cache() dùng chung cho generateMetadata và page: resolvePublication (kiểm dạng token trước khi query DB) → loadPublicNewsItem; null → notFound()",
+          "callsNext": "lib/publication/news-item-adapter.ts#loadPublicNewsItem",
+          "dataPassed": "{ type, id }"
+        },
+        {
+          "order": 6,
+          "layer": "Domain_Logic",
+          "component": "lib/publication/news-item-adapter.ts",
+          "functionOrMethod": "loadPublicNewsItem",
+          "action": "findFirst với where ingestStatus ∈ {ready, partial}, reviewStatus ≠ dismissed và select allowlist; lọc canonicalUrl chỉ giữ http(s)",
+          "callsNext": "components/publication/PublicNewsItemView.tsx",
+          "dataPassed": "PublicNewsItemDto { title, sourceHref, domain, author, thumbnailUrl, tldr, takeaways, publishedAt }"
+        },
+        {
+          "order": 7,
+          "layer": "Presentation_UI",
+          "component": "components/publication/PublicNewsItemView.tsx",
+          "action": "Render meta, title, link bài gốc (noopener noreferrer), TL;DR, ý chính trong app/(publication)/layout.tsx (noindex, no-referrer, không có Owner chrome); components/site-chatbot.tsx ẩn Abot trên /p/",
+          "dataPassed": "HTML"
+        },
+        {
+          "order": 8,
+          "layer": "Persistence",
+          "component": "lib/publication/service.ts",
+          "functionOrMethod": "unpublish",
+          "action": "Owner bấm Thu hồi (xác nhận 2 nhịp) → DELETE /api/news/[id]/publication → deleteMany theo newsItemId; publish lại sẽ ra token mới",
+          "dataPassed": "{ type: 'news_item', id }"
+        }
+      ],
+      "invariants": [
+        "Middleware chỉ miễn auth cho tiền tố '/p/' (có '/' cuối); /p, /portfolio, /pxyz vẫn về /login, /api/p/* vẫn 401",
+        "Trang /p/ chỉ đọc qua adapter allowlist; không bao giờ có personalNote, tags, News Source, reviewStatus/readState, Provenance, Lesson Status",
+        "Token sai dạng, không tồn tại, đã thu hồi, hoặc item dismissed/chưa ingest → cùng một 404",
+        "Nội dung live, không snapshot; trang force-dynamic, service worker không cache",
+        "Xoá News Item (kể cả purge 14 ngày) xoá Publication theo nhờ onDelete: Cascade (libSQL foreign_keys=1)",
+        "NewsItemDto.publicationToken là optional, chỉ queryNewsFeed gắn; PublicationControl không suy ra 'chưa publish' từ undefined vì bấm Publish lại vẫn trả link cũ"
+      ],
+      "failureModes": [
+        "Bảng Publication chưa có trên Turso: POST 500, feed /news lỗi ở attachPublicationTokens; chạy yarn db:publication --apply trước khi deploy",
+        "Turso tắt foreign_keys: xoá News Item để lại Publication mồ côi (resolve vẫn trả 404 vì adapter không thấy item)",
+        "Lộ link: ai cầm link cũng đọc được; Owner phải Thu hồi",
+        "navigator.clipboard bị chặn: toast lỗi kèm URL để copy tay"
+      ],
+      "relatedAdrs": [
+        "ADR-0002",
+        "ADR-0010",
+        "ADR-0017",
+        "ADR-0019",
+        "ADR-0022"
+      ]
+    },
+    {
       "id": "FLOW_ABOT_OWNER_MEMORY_MANAGE",
       "name": "Quản lý & nạp Owner Memory xuyên Thread cho Abot (ADR-0015)",
       "domainId": "roadmap-assistant-abot",
@@ -2693,7 +2840,8 @@
       "relations": [
         "source -> NewsSource?",
         "jobs -> IngestJob[]",
-        "provenances -> KnowledgeProvenance[]"
+        "provenances -> KnowledgeProvenance[]",
+        "publication -> Publication?"
       ],
       "invariants": [
         "canonicalUrl là duy nhất để dedupe ở mức URL",
@@ -2719,6 +2867,28 @@
       "relations": [],
       "invariants": [
         "Lưu canonicalUrl đã auto-purge để cron RSS không nạp lại trong 90 ngày; manual/share tự xoá tombstone khi re-add"
+      ]
+    },
+    {
+      "id": "MODEL_PUBLICATION",
+      "name": "Publication",
+      "source": "prisma",
+      "table": "Publication",
+      "domainId": "private-news",
+      "fields": [
+        "id",
+        "token",
+        "newsItemId",
+        "createdAt"
+      ],
+      "relations": [
+        "newsItem -> NewsItem? (onDelete: Cascade)"
+      ],
+      "invariants": [
+        "token unique, 24 byte base64url (32 ký tự), là quyền đọc duy nhất của /p/<token> (ADR-0022)",
+        "Mỗi dòng có đúng 1 FK đích khác null; newsItemId unique nên mỗi item có tối đa 1 link",
+        "Thêm loại nội dung (Lesson) = thêm 1 cột FK nullable unique + Cascade, không dùng polymorphic entityType/entityId",
+        "Thu hồi = xoá dòng; publish lại sinh token mới"
       ]
     },
     {
@@ -2960,7 +3130,7 @@
     },
     {
       "ruleId": "ADR-0019",
-      "title": "Owner-only site, no Public News (supersedes ADR-0018)",
+      "title": "Owner-only site, no Public News (supersedes ADR-0018; superseded by ADR-0022)",
       "summary": "Middleware bắt đăng nhập mọi trang trừ /login (không còn trang public); route riêng tư phải tự kiểm quyền vì middleware cho qua request có header key; WebMCP chỉ đăng ký read-only khi canWrite === true."
     },
     {
@@ -2972,6 +3142,11 @@
       "ruleId": "ADR-0021",
       "title": "Abot Add Context (+ Button), Slash Actions & Gmail Connector",
       "summary": "ChatComposer 2 hàng thống nhất với nút (+) chứa Actions (Slash + /quiz suggest Topic) và 1 Gmail Connector (OwnerConnector, gmail.readonly, AES-256-GCM tái sử dụng AUTH_GOOGLE_ID/SECRET) kèm cột ThreadMessage.contextJson."
+    },
+    {
+      "ruleId": "ADR-0022",
+      "title": "Owner-only site except Publication link /p/<token> (supersedes ADR-0019)",
+      "summary": "Giữ site chỉ dành cho Owner, chỉ mở thêm tiền tố /p/ cho Publication: link unlisted, mỗi News Item (sau này Lesson) có tối đa 1 link. Token 24 byte base64url là quyền đọc duy nhất. Nội dung live, thu hồi bằng cách xoá dòng. Adapter có allowlist, noindex + no-referrer, không có Abot; publish/unpublish gọi requireWriteAccess."
     }
   ]
 }

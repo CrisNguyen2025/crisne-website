@@ -26,8 +26,9 @@ Tài liệu tham chiếu chuẩn cho skill `cris-how-to-sync` khi đánh giá t�
 | **ADR-0016** | News Ingest Worker Độc lập | `news-ingest-worker` là service Python riêng chỉ trích xuất và tóm tắt từng `NewsItem`; mọi đối chiếu với `Lesson` (`match-lessons`) thuộc Abot. Hai service không gọi trực tiếp nhau. | Cho `news-ingest-worker` gọi trực tiếp Abot hoặc ghép logic RAG vào `news-ingest-worker`. |
 | **ADR-0017** | Statement Provenance (Owner-only) | Nguồn từ `NewsItem` gắn theo từng câu bằng marker rỗng `<span data-provenance-ref="<uuid>">` + `KnowledgeProvenance`. Chỉ `Owner` thấy (nạp client-side), không vào SSR/`full-export`/index Abot. Concept promotion từ chat không tạo Provenance. | Nhúng URL nguồn vào HTML bài học, lộ cho `Visitor`, hoặc tạo `KnowledgeProvenance` từ chat. |
 | **ADR-0018** | Superseded by ADR-0019 | Từng mở Public News; đã thay thế hoàn toàn bởi ADR-0019. | Dùng lại `isPublic`/`publicAt` để mở trang công khai không qua ADR mới. |
-| **ADR-0019** | Owner-Only Site, Bỏ Public News | Middleware bắt đăng nhập mọi trang trừ `/login` và technical endpoints (`/feed-ingestion` redirect `/news`); vì middleware cho qua request có header key, mọi route `/api/*` riêng tư tự kiểm `requireWriteAccess`. WebMCP giữ read-only và chỉ đăng ký khi `canWrite === true`. | Cấp WebMCP write tools cho `Visitor` / thực thi CUD không qua `Preview -> ok`, hoặc bỏ `requireWriteAccess` trong API route. |
+| **ADR-0019** | Superseded by ADR-0022 (Owner-Only Site, Bỏ Public News) | Middleware bắt đăng nhập mọi trang trừ `/login` và technical endpoints (`/feed-ingestion` redirect `/news`); vì middleware cho qua request có header key, mọi route `/api/*` riêng tư tự kiểm `requireWriteAccess`. WebMCP giữ read-only và chỉ đăng ký khi `canWrite === true`. | Cấp WebMCP write tools cho `Visitor` / thực thi CUD không qua `Preview -> ok`, hoặc bỏ `requireWriteAccess` trong API route. |
 | **ADR-0020** | Rovo Owner Memory & Observations | Tách `Explicit` (`source="explicit"`), `Suggested` (`pending` HITL từ chat/quiz), `Observed` (tổng hợp tuần từ `OwnerActivityEvent`/hoạt động 30d), Kill-switches (`OwnerPreference`), xoá cứng khi xoá Topic, chặn secret/PII-only/XML injection và cách ly Lesson draft mặc định (`include_owner_memory=False`). | Lưu secret/API key, auto-activate chat suggestions, nhồi `<owner_memory>` vào Lesson draft, hoặc để Visitor chạm endpoint/prompt bộ nhớ. |
+| **ADR-0022** | Owner-Only Site, trừ Publication link | Giữ mọi điều của ADR-0019, chỉ mở thêm đúng tiền tố `/p/` (có `/` cuối, không mở `/portfolio`). `Publication` có FK riêng cho từng loại nội dung, nullable, unique, `onDelete: Cascade`. Token 24 byte `base64url` là quyền đọc duy nhất: không tạo session, không mở `/api/*`. Token sai, đã thu hồi hoặc mục bị ẩn đều trả cùng 404. Trang `/p/` chỉ dùng adapter có allowlist (không có `personalNote`, tags, News Source, Lesson Status, Provenance), có `noindex` + `no-referrer`, không có Abot. Publish/unpublish gọi `requireWriteAccess`. | Mở trang gốc (`/news`, trang Lesson) cho Visitor; dùng lại `isPublic`/`publicAt`; select cả row vào trang `/p/`; ghép prefix `/p` thiếu `/`; polymorphic `entityType`/`entityId` không FK; cache trang `/p/` (link đã thu hồi vẫn đọc được). |
 
 ---
 
@@ -55,6 +56,7 @@ Tài liệu tham chiếu chuẩn cho skill `cris-how-to-sync` khi đánh giá t�
 | **Workflows** | `Workflow` | | `flow`, `pipeline`, `graph` |
 | **Workflows** | `Node` | | `step`, `block` |
 | **Workflows** | `Run` | | `execution`, `job` |
+| **News** | `Publication` | | `public link`, `share link`, `published item` |
 
 ---
 

@@ -176,6 +176,25 @@ describe("Private App Middleware Auth Guard", () => {
     expect(res.headers.get("location")).toBeNull();
   });
 
+  it("lets signed-out Visitors open a Publication link /p/<token> (ADR-0022)", async () => {
+    const res = (await middleware(
+      createRequest("/p/AbCdEfGhIjKlMnOpQrStUvWxYz012345"),
+      {} as never
+    )) as Response;
+    expect(res.status).toBe(200);
+    expect(res.headers.get("location")).toBeNull();
+  });
+
+  it("still guards paths that only look like the Publication prefix", async () => {
+    for (const path of ["/p", "/portfolio", "/pxyz", "/news"]) {
+      const res = (await middleware(createRequest(path), {} as never)) as Response;
+      expect(res.status).toBe(307);
+      expect(new URL(res.headers.get("location")!).pathname).toBe("/login");
+    }
+    const apiRes = (await middleware(createRequest("/api/p/abc"), {} as never)) as Response;
+    expect(apiRes.status).toBe(401);
+  });
+
   describe("matcher", () => {
     // Next.js anchors each matcher pattern to the whole pathname
     const runsMiddleware = (pathname: string) =>

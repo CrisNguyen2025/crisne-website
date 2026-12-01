@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded by ADR-0022
 ---
 
 # Site chỉ dành cho Owner, bỏ Public News

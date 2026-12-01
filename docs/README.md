@@ -36,9 +36,10 @@ Core docs được ghi trong buổi `/grill-with-docs` hoặc khi Owner yêu c�
 | [0016](adr/0016-news-ingest-worker-separate-service.md)       | News Ingest Worker là service Python riêng, chỉ xử lý từng News Item | accepted               |
 | [0017](adr/0017-owner-only-statement-provenance.md)           | Provenance gắn theo từng câu trong Lesson, chỉ Owner thấy    | accepted               |
 | [0018](adr/0018-owner-only-site-except-public-news.md)        | Site chỉ dành cho Owner, trừ Public News                     | superseded by ADR-0019 |
-| [0019](adr/0019-owner-only-site-no-public-news.md)           | Site chỉ dành cho Owner, bỏ Public News                      | accepted               |
+| [0019](adr/0019-owner-only-site-no-public-news.md)           | Site chỉ dành cho Owner, bỏ Public News                      | superseded by ADR-0022 |
 | [0020](adr/0020-rovo-owner-memory-and-observations.md)        | Rovo-style Owner Memory (Explicit + Observation), Kill-switch & Activity Event | accepted               |
 | [0021](adr/0021-abot-add-context-slash-actions-and-gmail-connector.md) | Nút thêm ngữ cảnh, lệnh Slash trước định tuyến và Gmail Connector một tài khoản | accepted               |
+| [0022](adr/0022-owner-only-site-except-publication-link.md)   | Site chỉ dành cho Owner, trừ Publication link `/p/<token>`   | accepted               |
 
 ## Sơ đồ Mermaid
 

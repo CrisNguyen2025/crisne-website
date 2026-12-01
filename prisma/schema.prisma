@@ -226,6 +226,7 @@ model NewsItem {
 
   jobs                  IngestJob[]
   provenances           KnowledgeProvenance[]
+  publication           Publication?
 
   @@index([reviewStatus, readState, createdAt])
   @@index([reviewStatus, dismissedAt])
@@ -286,6 +287,16 @@ model KnowledgeRelation {
   @@unique([fromLessonId, toLessonId, relationType])
   @@index([fromLessonId])
   @@index([toLessonId])
+}
+
+// Publication (ADR-0022): unlisted read-only link /p/<token> for one item. Exactly one target FK is set;
+// each target gets its own nullable unique FK with Cascade so deleting the item kills the link.
+model Publication {
+  id         String    @id @default(uuid(7))
+  token      String    @unique
+  newsItemId String?   @unique
+  newsItem   NewsItem? @relation(fields: [newsItemId], references: [id], onDelete: Cascade)
+  createdAt  DateTime  @default(now())
 }
 
 model IngestJob {
