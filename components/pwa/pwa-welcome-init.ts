@@ -3,7 +3,7 @@ import { SHARE_PATH } from "@/lib/news/paths";
 export const WELCOME_SEEN_KEY = "crisne:welcome-seen";
 
 /** Matches manifest `background_color`, so the status bar keeps the OS splash color while the Welcome plays. */
-export const WELCOME_THEME_COLOR = "#f7f7f5";
+export const WELCOME_THEME_COLOR = "#ffffff";
 
 /** Marks the temporary `<meta name="theme-color">` the init script inserts, so the splash can remove it on dismiss. */
 export const WELCOME_THEME_META_ATTR = "data-pwa-welcome-theme";

@@ -10,8 +10,9 @@ import {
   WELCOME_THEME_META_ATTR,
 } from "@/components/pwa/pwa-welcome-init";
 
-const HOLD_MS = 300;
-const EXIT_MS = 660;
+const HOLD_MS = 650;
+const EXIT_MS = 540;
+const REDUCED_HOLD_MS = 350;
 
 function runInitScript() {
   new Function(PWA_WELCOME_INIT_SCRIPT)();
@@ -80,7 +81,7 @@ describe("PwaWelcomeSplash", () => {
     it("sets pending and puts the splash theme-color first in <head> on a standalone cold start", () => {
       const pageMeta = document.createElement("meta");
       pageMeta.name = "theme-color";
-      pageMeta.content = "#ffffff";
+      pageMeta.content = "#050505";
       document.head.appendChild(pageMeta);
       mockMedia({ standalone: true });
 
@@ -126,7 +127,7 @@ describe("PwaWelcomeSplash", () => {
     expect(window.sessionStorage.getItem(WELCOME_SEEN_KEY)).toBeNull();
   });
 
-  it("plays once on standalone PWA cold start with only the logo, auto-exits and removes the welcome theme-color", () => {
+  it("plays once on standalone PWA cold start with circular emblem, Facebook-style footer, and removes welcome theme-color on dismiss", () => {
     mockMedia({ standalone: true });
     runInitScript();
     expect(document.documentElement.dataset.pwaWelcome).toBe("pending");
@@ -138,8 +139,11 @@ describe("PwaWelcomeSplash", () => {
     expect(splash.getAttribute("data-stage")).toBe("playing");
     expect(document.documentElement.dataset.pwaWelcome).toBe("playing");
     expect(window.sessionStorage.getItem(WELCOME_SEEN_KEY)).toBe("1");
-    expect(splash.querySelector(".welcome-splash-bouncer")).not.toBeNull();
-    expect(splash.textContent).toBe("");
+
+    const emblem = splash.querySelector("img.welcome-splash-emblem");
+    expect(emblem?.getAttribute("src")).toBe("/pwa-icon-192.png?v=4");
+    expect(screen.getByText("from")).toBeTruthy();
+    expect(screen.getByText("CrisNe")).toBeTruthy();
 
     act(() => {
       vi.advanceTimersByTime(HOLD_MS);
@@ -147,7 +151,6 @@ describe("PwaWelcomeSplash", () => {
     expect(screen.getByTestId("pwa-welcome-splash").getAttribute("data-stage")).toBe(
       "exiting",
     );
-    expect(welcomeThemeMetas()).toHaveLength(1);
 
     act(() => {
       vi.advanceTimersByTime(EXIT_MS);
@@ -159,17 +162,17 @@ describe("PwaWelcomeSplash", () => {
 
   it("uses flight exit when [data-splash-target] exists with valid geometry", () => {
     mockMedia({ standalone: true });
-    const targetSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    targetSvg.setAttribute("data-splash-target", "");
-    document.body.appendChild(targetSvg);
+    const targetImg = document.createElement("img");
+    targetImg.setAttribute("data-splash-target", "");
+    document.body.appendChild(targetImg);
 
-    vi.spyOn(targetSvg, "getBoundingClientRect").mockReturnValue({
+    vi.spyOn(targetImg, "getBoundingClientRect").mockReturnValue({
       top: 14,
       left: 16,
-      width: 24,
-      height: 20,
-      right: 40,
-      bottom: 34,
+      width: 28,
+      height: 28,
+      right: 44,
+      bottom: 42,
       x: 16,
       y: 14,
       toJSON: () => {},
@@ -190,24 +193,21 @@ describe("PwaWelcomeSplash", () => {
     expect(style).toContain("--welcome-fly-x");
     expect(style).toContain("--welcome-fly-y");
     expect(style).toContain("--welcome-fly-s");
-    expect(style).toContain("--welcome-fly-color");
 
     const flyX = splash.style.getPropertyValue("--welcome-fly-x");
     const flyY = splash.style.getPropertyValue("--welcome-fly-y");
     const flyS = splash.style.getPropertyValue("--welcome-fly-s");
-    const flyColor = splash.style.getPropertyValue("--welcome-fly-color");
 
     expect(flyX).not.toBe("");
     expect(flyY).not.toBe("");
     expect(flyS).not.toBe("");
-    expect(flyColor).not.toBe("");
 
     act(() => {
       vi.advanceTimersByTime(EXIT_MS);
     });
     expect(screen.queryByTestId("pwa-welcome-splash")).toBeNull();
 
-    document.body.removeChild(targetSvg);
+    document.body.removeChild(targetImg);
   });
 
   it("falls back to fade exit when no [data-splash-target] exists", () => {
@@ -289,7 +289,7 @@ describe("PwaWelcomeSplash", () => {
     );
   });
 
-  it("honors prefers-reduced-motion with the same hold and an 80ms fade exit", () => {
+  it("honors prefers-reduced-motion with accelerated hold and 80ms fade exit", () => {
     mockMedia({ standalone: true, reducedMotion: true });
 
     render(<PwaWelcomeSplash />);
@@ -298,7 +298,7 @@ describe("PwaWelcomeSplash", () => {
     );
 
     act(() => {
-      vi.advanceTimersByTime(HOLD_MS);
+      vi.advanceTimersByTime(REDUCED_HOLD_MS);
     });
     expect(screen.getByTestId("pwa-welcome-splash").getAttribute("data-stage")).toBe(
       "exiting",

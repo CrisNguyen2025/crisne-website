@@ -1472,7 +1472,7 @@ describe("news feed UI components", () => {
     expect(await screen.findByRole("button", { name: "Đang xem: Chờ xử lý (1/4)" })).toBeTruthy();
   });
 
-  it("renders the NewsLogo Cat-Ear Stack mark and News wordmark in place of CrisLogo in the feed header", () => {
+  it("renders the NewsLogo circular CrisNe emblem and News wordmark in place of CrisLogo in the feed header", () => {
     vi.stubGlobal("matchMedia", (query: string) => ({
       matches: true,
       media: query,
@@ -1497,9 +1497,9 @@ describe("news feed UI components", () => {
     );
 
     const brandLink = screen.getByRole("link", { name: "Về Crisne" });
-    const markSvg = brandLink.querySelector("svg[aria-hidden='true']");
-    expect(markSvg).toBeTruthy();
-    expect(markSvg?.querySelectorAll("path").length).toBe(3);
+    const markImg = brandLink.querySelector("img[data-splash-target]");
+    expect(markImg).toBeTruthy();
+    expect(markImg?.getAttribute("src")).toBe("/pwa-icon-192.png?v=4");
     const wordmark = within(brandLink).getByText("News");
     expect(wordmark.className).toContain("font-news-brand");
     expect(wordmark.textContent).not.toContain("md");
