@@ -14,8 +14,8 @@ describe("PWA manifest & icon assets", () => {
     expect(m.id).toBe("/");
     expect(m.start_url).toBe("/news");
     expect(m.scope).toBe("/");
-    expect(m.background_color).toBe("#f7f7f5");
-    expect(m.theme_color).toBe("#f7f7f5");
+    expect(m.background_color).toBe("#ffffff");
+    expect(m.theme_color).toBe("#ffffff");
 
     const icons = m.icons ?? [];
     expect(icons.length).toBeGreaterThanOrEqual(3);
@@ -24,13 +24,13 @@ describe("PWA manifest & icon assets", () => {
     expect(icons.some((icon) => icon.purpose === "maskable" && icon.sizes === "512x512")).toBe(true);
 
     for (const icon of icons) {
-      expect(icon.src).toContain("?v=2");
+      expect(icon.src).toContain("?v=3");
       expect(existsSync(publicPathFromUrl(icon.src))).toBe(true);
     }
 
     for (const shortcut of m.shortcuts ?? []) {
       for (const icon of shortcut.icons ?? []) {
-        expect(icon.src).toContain("?v=2");
+        expect(icon.src).toContain("?v=3");
         expect(existsSync(publicPathFromUrl(icon.src))).toBe(true);
       }
     }

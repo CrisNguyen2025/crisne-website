@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 import { SHARE_QUICK_PATH } from "@/lib/news/paths";
 
-const PWA_ICON_VERSION = "2";
+const PWA_ICON_VERSION = "3";
 const pwaIcon192 = `/pwa-icon-192.png?v=${PWA_ICON_VERSION}`;
 const pwaIcon512 = `/pwa-icon-512.png?v=${PWA_ICON_VERSION}`;
 const pwaIconMaskable512 = `/pwa-icon-maskable-512.png?v=${PWA_ICON_VERSION}`;
@@ -18,13 +18,14 @@ export default function manifest(): MetadataRoute.Manifest {
     id: "/",
     start_url: "/news",
     display: "standalone",
-    // Match warm editorial paper background (#f7f7f5) so Android status/nav bars and splash blend smoothly
-    background_color: "#f7f7f5",
-    theme_color: "#f7f7f5",
+    // Pure white splash & chrome to match the Facebook-style blue-on-white circular emblem
+    background_color: "#ffffff",
+    theme_color: "#ffffff",
     orientation: "portrait",
     scope: "/",
     lang: "en",
-    // Full-bleed opaque PNGs at declared sizes, with a dedicated safe-zoned maskable asset
+    // Transparent circular #0866FF emblem PNGs for `any` (prevents Android/HyperOS gray squircle border)
+    // paired with a full-bleed #0866FF safe-zoned maskable asset
     icons: [
       {
         src: pwaIcon192,

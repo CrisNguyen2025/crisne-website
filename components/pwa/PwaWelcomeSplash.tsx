@@ -8,15 +8,17 @@ import {
   useSyncExternalStore,
   type CSSProperties,
 } from "react";
+import { NEWS_BRAND_ICON_SRC } from "@/components/news/NewsLogo";
 import { Button } from "@/components/ui/button";
 import { useReducedMotion } from "@/hooks/use-reduced-motion";
 import { SHARE_PATH } from "@/lib/news/paths";
 
 const WELCOME_SEEN_KEY = "crisne:welcome-seen";
-const WELCOME_AUTO_EXIT_MS = 1000;
-const WELCOME_EXIT_DURATION_MS = 660;
-const WELCOME_REDUCED_HOLD_MS = 450;
+const WELCOME_AUTO_EXIT_MS = 650;
+const WELCOME_EXIT_DURATION_MS = 540;
+const WELCOME_REDUCED_HOLD_MS = 350;
 const WELCOME_REDUCED_EXIT_MS = 80;
+const DEFAULT_EMBLEM_SIZE = 80;
 
 type SplashStage = "playing" | "exiting";
 type ExitMode = "flight" | "fade";
@@ -152,7 +154,9 @@ function computeFlightStyles(
   const bouncerRect = bouncer?.getBoundingClientRect();
 
   const bHeight =
-    bouncerRect && bouncerRect.height > 0 ? bouncerRect.height : 63;
+    bouncerRect && bouncerRect.height > 0
+      ? bouncerRect.height
+      : DEFAULT_EMBLEM_SIZE;
   const fromCenterX =
     bouncerRect && bouncerRect.width > 0
       ? bouncerRect.left + bouncerRect.width / 2
@@ -167,15 +171,11 @@ function computeFlightStyles(
   const dx = toCenterX - fromCenterX;
   const dy = toCenterY - fromCenterY;
   const s = targetRect.height / bHeight;
-  const color =
-    window.getComputedStyle(target).color ||
-    "var(--editorial-accent-rail, #157a36)";
 
   return {
     "--welcome-fly-x": `${dx.toFixed(2)}px`,
     "--welcome-fly-y": `${dy.toFixed(2)}px`,
     "--welcome-fly-s": s.toFixed(4),
-    "--welcome-fly-color": color,
   } as CSSProperties;
 }
 
@@ -199,9 +199,10 @@ function resolveExitTransition(splash: HTMLElement | null): ExitInfo {
 }
 
 /**
- * Full-screen editorial launch splash shown on installed standalone PWA cold start
+ * Full-screen Facebook-style launch splash shown on installed standalone PWA cold start
  * (once per session) or when previewed via `?welcome=1`.
- * Option B: Cat-ear logo stays still, blooms, then flies to the header target logo.
+ * Clean white surface with centered circular CrisNe badge + subtle bottom signature,
+ * flying seamlessly into the News header logo on exit.
  */
 export function PwaWelcomeSplash() {
   const prefersReducedMotion = useReducedMotion();
@@ -217,13 +218,12 @@ export function PwaWelcomeSplash() {
   const hasStartedExitRef = useRef(false);
 
   const isVisible = shouldShowOnLaunch && !dismissed;
-  const utcYear = new Date().getUTCFullYear();
 
   const startExit = useCallback(() => {
     if (hasStartedExitRef.current) return;
     hasStartedExitRef.current = true;
 
-    // Measure before the stage flips so the logo and header target are still at rest.
+    // Measure before the stage flips so the emblem and header target are still at rest.
     const exit = prefersReducedMotion
       ? FADE_EXIT
       : resolveExitTransition(splashRef.current);
@@ -295,90 +295,22 @@ export function PwaWelcomeSplash() {
         className="welcome-splash-skip fixed inset-0 h-full w-full rounded-none p-0 hover:bg-transparent active:translate-y-0"
       />
 
-      <span className="welcome-splash-aura" aria-hidden="true" />
-      <span className="welcome-splash-ring" aria-hidden="true" />
-
       <div className="welcome-splash-bouncer" aria-hidden="true">
-        <svg
-          className="welcome-logo-grad"
-          width="76"
-          height="63"
-          viewBox="0 0 36 30"
-          fill="none"
-          aria-hidden="true"
-        >
-          <defs>
-            <linearGradient
-              id="crisne-welcome-cat-ear-grad"
-              x1="3.5"
-              y1="4.2"
-              x2="32"
-              y2="25.4"
-              gradientUnits="userSpaceOnUse"
-            >
-              <stop offset="0%" stopColor="#059669" />
-              <stop offset="50%" stopColor="#10B981" />
-              <stop offset="100%" stopColor="#84CC16" />
-            </linearGradient>
-          </defs>
-          <path
-            d="M3.5 11.2L8.2 4.2L13.2 8.8C16 8.2 19.5 8.2 22.3 8.8L27.3 4.2L32 11.2"
-            stroke="url(#crisne-welcome-cat-ear-grad)"
-            strokeWidth="3"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          <path
-            d="M3.5 18H21.5"
-            stroke="url(#crisne-welcome-cat-ear-grad)"
-            strokeWidth="3"
-            strokeLinecap="round"
-          />
-          <path
-            d="M3.5 25.4H13"
-            stroke="url(#crisne-welcome-cat-ear-grad)"
-            strokeWidth="3"
-            strokeLinecap="round"
-          />
-        </svg>
-
-        <svg
-          className="welcome-logo-solid"
-          width="76"
-          height="63"
-          viewBox="0 0 36 30"
-          fill="none"
-          aria-hidden="true"
-        >
-          <path
-            d="M3.5 11.2L8.2 4.2L13.2 8.8C16 8.2 19.5 8.2 22.3 8.8L27.3 4.2L32 11.2"
-            stroke="currentColor"
-            strokeWidth="3.4"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          <path
-            d="M3.5 18H21.5"
-            stroke="currentColor"
-            strokeWidth="3.4"
-            strokeLinecap="round"
-          />
-          <path
-            d="M3.5 25.4H13"
-            stroke="currentColor"
-            strokeWidth="3.4"
-            strokeLinecap="round"
-          />
-        </svg>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={NEWS_BRAND_ICON_SRC}
+          alt=""
+          width={DEFAULT_EMBLEM_SIZE}
+          height={DEFAULT_EMBLEM_SIZE}
+          decoding="sync"
+          className="welcome-splash-emblem"
+        />
       </div>
 
-      <div className="welcome-splash-slogan">
-        <p className="welcome-splash-line1">Filter the noise.</p>
-        <p className="welcome-splash-line2">Keep what stays.</p>
-        <p className="welcome-splash-eyebrow">CRISNE</p>
-      </div>
-
-      <footer className="welcome-splash-footer">@{utcYear}</footer>
+      <footer className="welcome-splash-footer">
+        <span className="welcome-splash-from">from</span>
+        <span className="welcome-splash-brand">CrisNe</span>
+      </footer>
     </section>
   );
 }

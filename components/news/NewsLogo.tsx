@@ -4,39 +4,25 @@ interface NewsLogoProps {
   className?: string;
 }
 
+export const NEWS_BRAND_ICON_SRC = "/pwa-icon-192.png?v=3";
+
 /**
- * News brand mark (Cat-Ear digest stack in accent strokes paired with Fraunces italic News wordmark).
+ * News brand mark (CrisNe circular #0866FF character emblem paired with Fraunces italic News wordmark).
  */
 export function NewsLogo({ className }: NewsLogoProps) {
   return (
     <span className={cn("inline-flex select-none items-center gap-2", className)}>
-      <svg
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
         data-splash-target=""
+        src={NEWS_BRAND_ICON_SRC}
+        alt=""
         aria-hidden="true"
-        viewBox="0 0 36 30"
-        fill="none"
-        className="h-5 w-auto shrink-0 text-[var(--editorial-accent-rail)] sm:h-6"
-      >
-        <path
-          d="M3.5 11.2L8.2 4.2L13.2 8.8C16 8.2 19.5 8.2 22.3 8.8L27.3 4.2L32 11.2"
-          stroke="currentColor"
-          strokeWidth="3.4"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <path
-          d="M3.5 18H21.5"
-          stroke="currentColor"
-          strokeWidth="3.4"
-          strokeLinecap="round"
-        />
-        <path
-          d="M3.5 25.4H13"
-          stroke="currentColor"
-          strokeWidth="3.4"
-          strokeLinecap="round"
-        />
-      </svg>
+        width={28}
+        height={28}
+        decoding="async"
+        className="h-6 w-6 shrink-0 rounded-full object-contain sm:h-7 sm:w-7"
+      />
       <span className="font-news-brand text-lg font-semibold italic leading-none tracking-tight text-foreground sm:text-xl">
         News
       </span>
