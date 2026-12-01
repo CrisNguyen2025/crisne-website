@@ -1,5 +1,6 @@
 import { signIn } from "@/auth";
-import { Lock, ShieldAlert } from "lucide-react";
+import { ShieldAlert } from "lucide-react";
+import { NEWS_BRAND_ICON_SRC } from "@/components/news/NewsLogo";
 
 interface LoginPageProps {
   searchParams: Promise<{
@@ -48,12 +49,19 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
   return (
     <main className="min-h-screen flex items-center justify-center p-4 bg-background">
       <div className="w-full max-w-[26rem] rounded-2xl border border-border/60 bg-card p-8 shadow-xl text-center">
-        <div className="mx-auto mb-6 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-          <Lock className="h-7 w-7" />
-        </div>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={NEWS_BRAND_ICON_SRC}
+          alt=""
+          aria-hidden="true"
+          width={56}
+          height={56}
+          decoding="async"
+          className="mx-auto mb-5 size-14 rounded-full object-contain shadow-sm"
+        />
 
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">
-          Cris.dev
+        <h1 className="font-news-brand text-2xl font-semibold italic tracking-tight text-foreground">
+          Crisne News
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">
           Workspace cá nhân riêng tư. Vui lòng đăng nhập bằng tài khoản Google của Owner để tiếp tục.

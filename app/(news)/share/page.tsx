@@ -93,9 +93,9 @@ export default async function SharePage({ searchParams }: SharePageProps) {
   const resolvedUrl = extractUrl(sp.url) ?? extractUrl(sp.text);
 
   if (!resolvedUrl) {
-    // No URL found — show dark Magnetic Orbit fallback matching ShareTargetClient
+    // No URL found — show clean Crisne Brand fallback matching ShareTargetClient
     return (
-      <div className="share-dark-surface flex min-h-dvh flex-col justify-between bg-background text-foreground">
+      <div className="share-brand-surface flex min-h-dvh flex-col justify-between bg-background text-foreground">
         <div className="relative flex flex-1 flex-col items-center justify-center overflow-hidden px-5 pt-[max(1.5rem,env(safe-area-inset-top))] pb-5">
           <div aria-hidden="true" className="share-dot-matrix pointer-events-none absolute inset-0" />
           <div className="share-medallion share-medallion-error relative flex size-24 items-center justify-center rounded-full border border-destructive/40">

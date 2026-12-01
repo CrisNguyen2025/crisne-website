@@ -138,7 +138,8 @@ describe("public/sw.js quick share", () => {
     const { boot, html } = await sw.bootOf(res);
     expect(boot.link).toBe("https://www.tiktok.com/@a/video/1");
     expect(html).toContain("Đang lưu");
-    expect(html).toContain('<meta name="theme-color" content="#08080a">');
+    expect(html).toContain('<meta name="theme-color" content="#ffffff">');
+    expect(html).toContain('/pwa-icon-192.png?v=5');
     expect(html).toContain("orbit-beam");
     expect(html).toContain("Quay lại TikTok được ngay");
     expect(html).not.toContain("@media (prefers-color-scheme: dark)");

@@ -132,7 +132,7 @@ describe("ShareTargetClient", () => {
     expect(screen.getByRole("button", { name: /Thử lại/i })).toBeTruthy();
   });
 
-  it("renders the always-dark orbit stage, TikTok handle context, and equalizer while loading", () => {
+  it("renders the Crisne brand orbit stage, TikTok handle context, and equalizer while loading", () => {
     vi.spyOn(newsService, "ingestNewsUrl").mockReturnValue(new Promise(() => {}));
     const { container } = render(
       <ShareTargetClient
@@ -140,8 +140,9 @@ describe("ShareTargetClient", () => {
         text="Mẹo thiết kế UI tối giản https://www.tiktok.com/@hudesign/video/7709495044721462536"
       />
     );
-    expect(container.querySelector(".share-dark-surface")).toBeTruthy();
+    expect(container.querySelector(".share-brand-surface")).toBeTruthy();
     expect(container.querySelector(".share-orbit-beam")).toBeTruthy();
+    expect(container.querySelector("img[src='/pwa-icon-192.png?v=5']")).toBeTruthy();
     expect(container.querySelector(".share-eq")).toBeTruthy();
     expect(screen.getByText("TikTok · @hudesign")).toBeTruthy();
     expect(screen.getByText("Mẹo thiết kế UI tối giản")).toBeTruthy();

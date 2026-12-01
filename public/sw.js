@@ -266,27 +266,31 @@ const SHARE_PAGE_HTML = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#08080a">
+<meta name="theme-color" content="#ffffff">
 <meta name="robots" content="noindex">
-<title>Lưu vào News</title>
+<title>Lưu vào Crisne News</title>
 <style>
   :root {
-    color-scheme: dark;
-    --bg: #08080a;
-    --card: #121215;
-    --glass: rgba(20, 20, 24, 0.86);
-    --ink: #f5f5f7;
-    --muted: #92929e;
-    --line: rgba(255, 255, 255, 0.1);
-    --btn-muted: rgba(255, 255, 255, 0.08);
-    --brand: #10b981;
-    --brand-bright: #34d399;
-    --brand-soft: rgba(16, 185, 129, 0.14);
-    --brand-border: rgba(52, 211, 153, 0.38);
-    --warn: #fbbf24;
-    --warn-soft: rgba(251, 191, 36, 0.14);
-    --danger: #ef6b5e;
-    --danger-soft: rgba(239, 107, 94, 0.14);
+    color-scheme: light;
+    --bg: #ffffff;
+    --card: #ffffff;
+    --glass: rgba(255, 255, 255, 0.92);
+    --ink: #1d1d1f;
+    --muted: #6e6e73;
+    --line: #e5e5ea;
+    --btn-muted: #f5f5f7;
+    --brand: #0066cc;
+    --brand-bright: #0866ff;
+    --brand-sky: #38bdf8;
+    --brand-soft: rgba(8, 102, 255, 0.1);
+    --brand-border: rgba(8, 102, 255, 0.34);
+    --ok: #059669;
+    --ok-soft: rgba(16, 185, 129, 0.12);
+    --ok-border: rgba(16, 185, 129, 0.34);
+    --warn: #b45309;
+    --warn-soft: rgba(245, 158, 11, 0.12);
+    --danger: #c83e32;
+    --danger-soft: rgba(200, 62, 50, 0.12);
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); }
@@ -311,10 +315,10 @@ const SHARE_PAGE_HTML = `<!doctype html>
     position: absolute;
     inset: 0;
     pointer-events: none;
-    background-image: radial-gradient(rgba(255, 255, 255, 0.09) 1px, transparent 1px);
-    background-size: 16px 16px;
-    mask-image: radial-gradient(circle at 50% 44%, rgba(0, 0, 0, 0.95) 0%, transparent 72%);
-    -webkit-mask-image: radial-gradient(circle at 50% 44%, rgba(0, 0, 0, 0.95) 0%, transparent 72%);
+    background-image: radial-gradient(rgba(8, 102, 255, 0.11) 1px, transparent 1px);
+    background-size: 18px 18px;
+    mask-image: radial-gradient(circle at 50% 44%, rgba(0, 0, 0, 0.85) 0%, transparent 68%);
+    -webkit-mask-image: radial-gradient(circle at 50% 44%, rgba(0, 0, 0, 0.85) 0%, transparent 68%);
   }
   .orbit-wrap {
     position: relative;
@@ -328,11 +332,11 @@ const SHARE_PAGE_HTML = `<!doctype html>
     height: 96px;
     border-radius: 50%;
     pointer-events: none;
-    border: 1px solid rgba(16, 185, 129, 0.4);
+    border: 1.5px solid rgba(8, 102, 255, 0.3);
     animation: sonar 2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
   }
   .sonar-2 {
-    border-color: rgba(132, 204, 22, 0.3);
+    border-color: rgba(56, 189, 248, 0.28);
     animation-delay: 1s;
   }
   .medallion {
@@ -343,29 +347,31 @@ const SHARE_PAGE_HTML = `<!doctype html>
     display: grid;
     place-items: center;
     border: 1px solid var(--line);
-    background: radial-gradient(circle, rgba(16, 185, 129, 0.16) 0%, var(--card) 72%);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 12px 32px -12px rgba(0, 0, 0, 0.75);
+    background: radial-gradient(circle, rgba(8, 102, 255, 0.1) 0%, var(--card) 72%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 14px 32px -14px rgba(8, 102, 255, 0.24);
   }
   body[data-state="saved"] .medallion,
   body[data-state="duplicate"] .medallion,
-  body[data-state="unknown"] .medallion { border-color: var(--brand-border); }
-  body[data-state="queued"] .medallion { border-color: rgba(251, 191, 36, 0.38); }
+  body[data-state="unknown"] .medallion { border-color: var(--ok-border); }
+  body[data-state="queued"] .medallion { border-color: rgba(245, 158, 11, 0.38); }
   body[data-state="auth"] .medallion,
   body[data-state="rejected"] .medallion,
   body[data-state="nolink"] .medallion {
-    border-color: rgba(239, 107, 94, 0.38);
-    background: radial-gradient(circle, rgba(239, 107, 94, 0.16) 0%, var(--card) 72%);
+    border-color: rgba(200, 62, 50, 0.38);
+    background: radial-gradient(circle, rgba(200, 62, 50, 0.12) 0%, var(--card) 72%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 14px 32px -14px rgba(200, 62, 50, 0.22);
   }
   .orbit-beam {
     position: absolute;
     inset: -4px;
     border-radius: 50%;
     pointer-events: none;
-    background: conic-gradient(from 0deg, transparent 0deg, transparent 250deg, rgba(16, 185, 129, 0.75) 330deg, #84cc16 360deg);
+    background: conic-gradient(from 0deg, transparent 0deg, transparent 230deg, rgba(8, 102, 255, 0.72) 320deg, #38bdf8 360deg);
     -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
     mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
     animation: turn 1.25s linear infinite;
   }
+  .medallion .mark { width: 76px; height: 76px; border-radius: 50%; object-fit: contain; display: block; }
   .medallion svg { width: 36px; height: 36px; }
   .medallion .ok, .medallion .wait, .medallion .bad { display: none; width: 40px; height: 40px; }
   body:not([data-state="sending"]) .orbit-beam,
@@ -438,7 +444,7 @@ const SHARE_PAGE_HTML = `<!doctype html>
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
     padding: 16px;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 18px 40px -15px rgba(0, 0, 0, 0.85);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 18px 40px -18px rgba(0, 0, 0, 0.14);
     animation: rise .22s ease-out;
   }
   .hairline {
@@ -448,20 +454,20 @@ const SHARE_PAGE_HTML = `<!doctype html>
     right: 0;
     height: 2px;
     overflow: hidden;
-    background: rgba(255, 255, 255, 0.06);
+    background: rgba(8, 102, 255, 0.1);
   }
   .hairline::after {
     content: "";
     position: absolute;
     inset: 0;
     width: 45%;
-    background: linear-gradient(90deg, transparent, var(--brand-bright), transparent);
+    background: linear-gradient(90deg, transparent, var(--brand-bright), var(--brand-sky), transparent);
     animation: beam 1.1s ease-in-out infinite;
   }
   body:not([data-state="sending"]) .hairline::after { display: none; }
   body[data-state="saved"] .hairline,
   body[data-state="duplicate"] .hairline,
-  body[data-state="unknown"] .hairline { background: linear-gradient(90deg, #059669, #84cc16); }
+  body[data-state="unknown"] .hairline { background: linear-gradient(90deg, var(--brand), var(--brand-sky)); }
   body[data-state="queued"] .hairline { background: var(--warn); }
   body[data-state="auth"] .hairline,
   body[data-state="rejected"] .hairline,
@@ -475,10 +481,13 @@ const SHARE_PAGE_HTML = `<!doctype html>
     flex: none;
     border-radius: 14px;
     background: var(--brand-soft);
-    color: var(--brand-bright);
+    color: var(--brand);
     display: grid;
     place-items: center;
   }
+  body[data-state="saved"] .capture-badge,
+  body[data-state="duplicate"] .capture-badge,
+  body[data-state="unknown"] .capture-badge { background: var(--ok-soft); color: var(--ok); }
   body[data-state="queued"] .capture-badge { background: var(--warn-soft); color: var(--warn); }
   body[data-state="auth"] .capture-badge,
   body[data-state="rejected"] .capture-badge,
@@ -536,7 +545,7 @@ const SHARE_PAGE_HTML = `<!doctype html>
     color: var(--ink);
     transition: opacity .15s ease;
   }
-  .actions a.primary { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+  .actions a.primary { background: var(--brand); border-color: var(--brand); color: #ffffff; }
   .actions a.dimmed { opacity: 0.45; }
   .actions a[hidden] { display: none; }
   .hint { margin: 10px 0 0; text-align: center; font-size: 12px; color: var(--muted); }
@@ -561,13 +570,10 @@ const SHARE_PAGE_HTML = `<!doctype html>
     <span class="sonar sonar-2" aria-hidden="true"></span>
     <span class="medallion" aria-hidden="true">
       <span class="orbit-beam"></span>
-      <svg class="mark" viewBox="0 0 36 30" fill="none" stroke="url(#g)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-        <defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="3" y1="4" x2="32" y2="26"><stop offset="0" stop-color="#059669"/><stop offset="0.55" stop-color="#10b981"/><stop offset="1" stop-color="#84cc16"/></linearGradient></defs>
-        <path d="M3.5 11.2L8.2 4.2L13.2 8.8C16 8.2 19.5 8.2 22.3 8.8L27.3 4.2L32 11.2"/><path d="M3.5 18H21.5"/><path d="M3.5 25.4H13"/>
-      </svg>
-      <svg class="ok" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
-      <svg class="wait" viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
-      <svg class="bad" viewBox="0 0 24 24" fill="none" stroke="#ef6b5e" stroke-width="2.6" stroke-linecap="round"><path d="M12 7v6M12 17h.01"/></svg>
+      <img class="mark" src="/pwa-icon-192.png?v=5" alt="" width="76" height="76">
+      <svg class="ok" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+      <svg class="wait" viewBox="0 0 24 24" fill="none" stroke="#b45309" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+      <svg class="bad" viewBox="0 0 24 24" fill="none" stroke="#c83e32" stroke-width="2.6" stroke-linecap="round"><path d="M12 7v6M12 17h.01"/></svg>
     </span>
   </div>
   <div class="hero-copy" aria-live="polite">

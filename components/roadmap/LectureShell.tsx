@@ -36,6 +36,7 @@ import { SwipeBackNavigator } from "@/components/ui/swipe-back-navigator";
 import { FloatingMenuBubble } from "@/components/ui/floating-menu-bubble";
 import { NAV_BACK, NAV_FORWARD } from "@/lib/navigation/transition-types";
 import { DesignMenu } from "@/components/design-menu";
+import { NEWS_BRAND_ICON_SRC } from "@/components/news/NewsLogo";
 import { useCollapseLeftNav, useIsAbotSidebarOpen } from "@/hooks/use-abot-sidebar";
 import { NEWS_PATH } from "@/lib/news/paths";
 import { ENABLE_SEARCH_FEATURES } from "@/lib/search/feature-flag";
@@ -682,12 +683,16 @@ export function LectureShell({
             transitionTypes={NAV_BACK}
             className="inline-flex shrink-0 items-center gap-2 text-sm font-semibold tracking-tight text-foreground transition-colors hover:text-[var(--editorial-accent)]"
           >
-            <span
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={NEWS_BRAND_ICON_SRC}
+              alt=""
               aria-hidden="true"
-              className="grid size-6 place-items-center rounded-md bg-primary text-xs font-semibold text-primary-foreground"
-            >
-              C
-            </span>
+              width={24}
+              height={24}
+              decoding="async"
+              className="size-6 shrink-0 rounded-full object-contain"
+            />
             <span className="hidden sm:inline">Crisne</span>
           </Link>
 

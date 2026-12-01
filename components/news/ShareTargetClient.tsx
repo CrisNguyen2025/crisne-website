@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertCircle, Check } from "lucide-react";
 import Link from "next/link";
+import { NEWS_BRAND_ICON_SRC } from "@/components/news/NewsLogo";
 import { Button } from "@/components/ui/button";
 import { NEWS_PATH } from "@/lib/news/paths";
 import { buildSharePreview, type SharePreviewMeta } from "@/lib/news/share-preview";
@@ -25,44 +26,18 @@ interface ShareTargetClientProps {
   text?: string;
 }
 
-function ShareCatEarMark() {
-  const gradientId = useId();
+function ShareBrandMark() {
   return (
-    <svg aria-hidden="true" viewBox="0 0 36 30" fill="none" className="size-9">
-      <defs>
-        <linearGradient
-          id={gradientId}
-          gradientUnits="userSpaceOnUse"
-          x1="3"
-          y1="4"
-          x2="32"
-          y2="26"
-        >
-          <stop offset="0" stopColor="#059669" />
-          <stop offset="0.55" stopColor="#10b981" />
-          <stop offset="1" stopColor="#84cc16" />
-        </linearGradient>
-      </defs>
-      <path
-        d="M3.5 11.2L8.2 4.2L13.2 8.8C16 8.2 19.5 8.2 22.3 8.8L27.3 4.2L32 11.2"
-        stroke={`url(#${gradientId})`}
-        strokeWidth="3"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M3.5 18H21.5"
-        stroke={`url(#${gradientId})`}
-        strokeWidth="3"
-        strokeLinecap="round"
-      />
-      <path
-        d="M3.5 25.4H13"
-        stroke={`url(#${gradientId})`}
-        strokeWidth="3"
-        strokeLinecap="round"
-      />
-    </svg>
+    /* eslint-disable-next-line @next/next/no-img-element */
+    <img
+      src={NEWS_BRAND_ICON_SRC}
+      alt=""
+      aria-hidden="true"
+      width={76}
+      height={76}
+      decoding="async"
+      className="size-[76px] rounded-full object-contain"
+    />
   );
 }
 
@@ -138,7 +113,7 @@ function ShareOrbitStage({
           {isLoading && (
             <>
               <span className="share-orbit-beam pointer-events-none absolute -inset-1 rounded-full" />
-              <ShareCatEarMark />
+              <ShareBrandMark />
             </>
           )}
           {isSuccess && (
@@ -216,7 +191,7 @@ export function ShareTargetClient({ url, title, text }: ShareTargetClientProps) 
   const primaryTitle = preview.caption ?? labelWithHandle;
 
   return (
-    <div className="share-dark-surface flex min-h-dvh flex-col justify-between bg-background text-foreground">
+    <div className="share-brand-surface flex min-h-dvh flex-col justify-between bg-background text-foreground">
       <ShareOrbitStage
         status={state.status}
         contextLabel={preview.contextLabel}
@@ -240,7 +215,8 @@ export function ShareTargetClient({ url, title, text }: ShareTargetClientProps) 
             <span
               aria-hidden="true"
               className={cn(
-                "flex size-10 shrink-0 items-center justify-center rounded-2xl bg-[var(--status-known-bg)] text-[var(--status-known)]",
+                "flex size-10 shrink-0 items-center justify-center rounded-2xl bg-[var(--editorial-accent-soft)] text-[var(--editorial-accent)]",
+                state.status === "success" && "bg-[var(--status-known-bg)] text-[var(--status-known)]",
                 state.status === "error" && "bg-destructive/15 text-destructive"
               )}
             >
