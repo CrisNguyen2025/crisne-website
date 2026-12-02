@@ -19,6 +19,7 @@ from dataclasses import dataclass
 import re
 from typing import Any, Awaitable, Callable, Optional, Sequence
 
+from rag_service.core.retrieval.transform import has_history_backref, is_ellipsis_followup
 from rag_service.domains.roadmap.retrieval.relevance import asks_about_current_page
 from rag_service.domains.roadmap.router.grounding import build_grounding
 from rag_service.domains.roadmap.router.intent_router import Decision, IntentRouter
@@ -59,7 +60,7 @@ class RouteOutcome:
     def decided_by(self) -> str:
         """The phase that settled this route: where to look first when it is wrong."""
         u = self.decision.understanding
-        if self.method in ("scope", "page_context"):
+        if self.method in ("scope", "page_context", "followup"):
             return "P4_scope"
         if self.plan is not None:
             if self.plan.reason.startswith("system 2"):
@@ -126,6 +127,26 @@ def _is_open_page_query(decision: Decision, page_context: Optional[dict]) -> boo
     if not asks_about_current_page(u.flat):
         return False
     return u.act.value in ("question", "statement") or bool(_OPEN_PAGE_READ_VERB_RE.search(u.flat))
+
+
+def _is_followup_backref_query(decision: Decision, content: str, history: Sequence[Any]) -> bool:
+    """Multi-turn follow-up pointing back to the previous turn's entity ('nó làm được gì?', 'ưu nhược điểm?')."""
+    if not history:
+        return False
+    u = decision.understanding
+    allow_intent = decision.intent is None or (
+        decision.intent == IntentType.KNOWLEDGE_QUERY and decision.sub_intent == KnowledgeSubIntent.SEARCH
+    )
+    if (
+        not allow_intent
+        or u.has_change_verb
+        or u.write_blocker is not None
+        or u.asks_usage
+        or u.target in (Target.OFF_TOPIC, Target.ASSISTANT)
+        or u.act.value in ("recall", "greeting", "plan")
+    ):
+        return False
+    return has_history_backref(content) or is_ellipsis_followup(content)
 
 
 def is_write_candidate(gate: WriteGate) -> bool:
@@ -235,6 +256,15 @@ async def decide_route(
             needs_cud_extraction=False,
         )
         return RouteOutcome(found, "page_context", decision, WriteGate(WRITE_NONE))
+
+    if _is_followup_backref_query(decision, content, history):
+        found = IntentClassificationResult(
+            intent=IntentType.KNOWLEDGE_QUERY,
+            confidence=0.88,
+            sub_intent=KnowledgeSubIntent.SEARCH,
+            needs_cud_extraction=False,
+        )
+        return RouteOutcome(found, "followup", decision, WriteGate(WRITE_NONE))
 
     scope, scope_outcome = await _check_scope_route(decision, content, scope_fn)
     if scope_outcome is not None:

@@ -90,6 +90,16 @@ def test_heuristic_compound_split_without_llm():
     assert split_compound_parts("Cách cài đặt và cấu hình Docker") == ()
 
 
+def test_ellipsis_followup_triggers_plan_only_with_history():
+    llm = FakeLLM('{"rewrite": "Ưu nhược điểm của Hybrid Search là gì", "variants": [], "parts": []}')
+    assert asyncio.run(plan_queries("ưu nhược điểm?", [], llm)).queries() == ["ưu nhược điểm?"]
+    assert llm.prompts == []
+    plan = asyncio.run(plan_queries("ưu nhược điểm?", HISTORY, llm))
+    assert len(llm.prompts) == 1
+    assert plan.rewritten is True
+    assert "Ưu nhược điểm của Hybrid Search là gì" in plan.queries()
+
+
 def test_merge_ranked_fuses_by_id_and_keeps_order():
     a, b, c = _doc("a"), _doc("b"), _doc("c")
     merged = merge_ranked([[(a, 1.0), (b, 0.5)], [(b, 0.9), (c, 0.2)]], limit=3)

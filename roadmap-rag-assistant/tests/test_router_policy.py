@@ -231,6 +231,49 @@ def test_gate_action_keeps_a_route_level_confirmation():
     assert gate.mode == WRITE_CONFIRM
 
 
+def test_third_person_followup_is_not_assistant_usage_and_routes_to_knowledge():
+    import asyncio
+    from rag_service.core.augmentation.history import Turn
+    from rag_service.domains.roadmap.router.intent_router import IntentRouter
+    from rag_service.domains.roadmap.router.policy import Target
+    from rag_service.domains.roadmap.router.route_decision import decide_route
+    from rag_service.domains.roadmap.router.schemas import IntentType
+    from rag_service.domains.roadmap.router.understanding import understand
+
+    u_third = understand("Nó làm được gì?")
+    assert not u_third.asks_usage
+    assert u_third.target != Target.ASSISTANT
+
+    u_bot = understand("Bạn làm được gì?")
+    assert u_bot.asks_usage
+    assert u_bot.target == Target.ASSISTANT
+
+    history = [
+        Turn("user", "ReAct Framework là gì?"),
+        Turn("assistant", "ReAct là mô hình tư duy của Agent luân phiên suy luận và hành động."),
+    ]
+    router = IntentRouter()
+    out_pronoun = asyncio.run(decide_route(router, "Nó làm được gì?", history=history))
+    assert out_pronoun.intent_res.intent == IntentType.KNOWLEDGE_QUERY
+    assert out_pronoun.method == "followup"
+
+    out_ellipsis = asyncio.run(decide_route(router, "ưu nhược điểm?", history=history))
+    assert out_ellipsis.intent_res.intent == IntentType.KNOWLEDGE_QUERY
+    assert out_ellipsis.method == "followup"
+
+
+def test_uppercase_teencode_cud_and_compare_without_question_mark():
+    from rag_service.domains.roadmap.router.intent_router import IntentRouter
+    from rag_service.domains.roadmap.router.schemas import IntentType
+
+    router = IntentRouter()
+    cud = router.decide("XOÁ BÀI REDIS DC KO")
+    assert cud.intent == IntentType.ROADMAP_CUD
+
+    cmp_dec = router.decide("so sánh RAG và fine-tuning")
+    assert cmp_dec.intent == IntentType.KNOWLEDGE_QUERY
+
+
 def test_router_contract_is_in_sync(capsys):
     """Routing changes need review: run `python -m evals router-check`, read the diff, then `--accept`."""
     from evals.router.check import main

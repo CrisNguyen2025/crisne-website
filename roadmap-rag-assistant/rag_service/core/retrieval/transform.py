@@ -39,6 +39,14 @@ HISTORY_BACKREF = re.compile(
     r"\b(?:đó|đấy|nọ|kia|nó|vừa\s+rồi|vừa\s+nãy|trước\s+đó|cái\s+đó|bài\s+đó|ở\s+trên)\b",
     re.IGNORECASE,
 )
+# Short subject-less follow-up questions ("ưu nhược điểm?", "ví dụ thực tế?", "dùng khi nào?")
+ELLIPSIS_FOLLOWUP = re.compile(
+    r"^\s*(?:ưu\s+nhược\s+điểm|ưu\s+điểm|nhược\s+điểm|hạn\s+chế|lợi\s+ích|ví\s+dụ(?:\s+thực\s+tế)?"
+    r"|cách\s+dùng|dùng\s+khi\s+nào|áp\s+dụng\s+khi\s+nào|ứng\s+dụng|chi\s+tiết\s+hơn"
+    r"|giải\s+thích\s+thêm|kể\s+thêm|nói\s+rõ\s+hơn|còn\s+gì\s+nữa|hoạt\s+động\s+(?:ra\s+)?sao"
+    r"|làm\s+được\s+gì)\b",
+    re.IGNORECASE,
+)
 # Questions that compare or list several things
 COMPOUND = re.compile(r"\b(so\s+sánh|khác\s+nhau|khác\s+gì|giữa|so\s+với|và|vs\.?)\b|\s-\s|/", re.IGNORECASE)
 COMPARE_SIGNAL = re.compile(
@@ -76,12 +84,18 @@ class QueryPlan:
         return out
 
 
+def is_ellipsis_followup(query: str) -> bool:
+    """True for short subject-less follow-up questions that rely on the previous turn's entity."""
+    text = query.strip()
+    return bool(text) and len(text.split()) <= 6 and bool(ELLIPSIS_FOLLOWUP.search(text))
+
+
 def needs_plan(query: str, turns: Sequence[Any]) -> bool:
-    """Only a question that points back to the conversation ("bài đó") is worth an LLM call.
+    """Only a question that points back to the conversation ("bài đó", "nó", or short ellipsis) is worth an LLM call.
 
     Measured on the retrieval eval, other questions gain little (mrr about +0.02) for one extra call each.
     """
-    return bool(turns) and bool(REFERENCE.search(query))
+    return bool(turns) and (bool(REFERENCE.search(query)) or is_ellipsis_followup(query))
 
 
 def is_compound(query: str) -> bool:

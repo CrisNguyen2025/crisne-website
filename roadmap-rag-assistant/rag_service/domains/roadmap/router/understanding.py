@@ -286,13 +286,20 @@ def _resolve_understanding_act(
     return SpeechAct.STATEMENT
 
 
+_THIRD_PERSON_SUBJECT = re.compile(
+    r"^\s*(?:no|cai\s+(?:do|nay|kia)|bai\s+(?:do|nay|tren)|thang\s+(?:do|nay)"
+    r"|(?:cong\s+cu|ky\s+thuat|mo\s+hinh|framework|cach)\s+(?:do|nay))\b"
+)
+_ASSISTANT_MENTION = re.compile(r"\b(?:ban|abot|bot|tro\s+ly|he\s+thong|app|web|website)\b")
+
+
 def understand(text: str, known_place: Optional[Callable[[str], bool]] = None) -> Understanding:
     """Read the act and the target of a message. Sub-millisecond, no LLM.
 
     known_place: is this name a topic or layer of the roadmap? (the catalog, when the caller has it). Without it
     a place named without its noun ("layer trong fe") reads as another system.
     """
-    raw = normalize_vietnamese(text).lower().strip()
+    raw = normalize_vietnamese(text.lower()).strip()
     lower = strip_noise(raw)
     flat = fold(lower)
     # Folded cue twins only for a message typed without diacritics (policy.py: "đầu" must not read as "đâu")
@@ -308,7 +315,8 @@ def understand(text: str, known_place: Optional[Callable[[str], bool]] = None) -
     cue_head = head if accented else fold(head)
     after_greeting = GREETING_PREFIX.sub("", raw, count=1)
 
-    capability = not has_verb and CAPABILITY_QUESTION.search(flat) is not None
+    third_person_ref = _THIRD_PERSON_SUBJECT.search(flat) is not None and _ASSISTANT_MENTION.search(flat) is None
+    capability = not has_verb and not third_person_ref and CAPABILITY_QUESTION.search(flat) is not None
     usage_how_to = (
         has_verb and has_object and how_to.search(cue_head if imperative else (lower if accented else flat)) is not None
         and (not imperative or end_question.search(cue_head) is not None)

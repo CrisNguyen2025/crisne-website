@@ -233,7 +233,8 @@ IDENTITY_STATEMENT = re.compile(
 SEARCH_WORDS = [
     "tìm", "kiếm", "tra cứu", "có bài nào", "danh sách", "liệt kê", "list",
     "giải thích", "hướng dẫn", "là gì", "thế nào", "làm sao", "search", "what is", "how to", "show me", "which",
-    "tại sao", "như thế nào", "để làm gì", "dùng để", "khác nhau", "what are", "difference", "differences"
+    "tại sao", "như thế nào", "để làm gì", "dùng để", "khác nhau", "so sánh",
+    "what are", "difference", "differences",
 ]
 
 # Questions without "?" or a search word: "topic này có mấy bài", "bài Docker nằm ở đâu", "... làm được gì".
