@@ -14,6 +14,7 @@ from rag_service.core.retrieval.transform import (
     merge_ranked,
     parse_plan,
     plan_queries,
+    split_compound_parts,
 )
 
 
@@ -74,6 +75,19 @@ def test_only_a_reference_to_the_conversation_calls_the_llm():
     assert llm.prompts == []
     asyncio.run(plan_queries("bài đó là gì", HISTORY, llm))
     assert len(llm.prompts) == 1
+
+
+def test_heuristic_compound_split_without_llm():
+    llm = FakeLLM('{"rewrite": "unused", "variants": [], "parts": []}')
+    q = "So sánh nhanh RAG, Query Rewriting, ReAct và nêu đủ 4 chỉ số đánh giá của RAGAS?"
+    plan = asyncio.run(plan_queries(q, [], llm))
+    assert llm.prompts == []
+    assert plan.rewritten is False
+    assert plan.parts == ("RAG", "Query Rewriting", "ReAct", "nêu đủ 4 chỉ số đánh giá của RAGAS")
+
+    noisy = "ê b ơi cho mình hỏi cái rag vs query rewriting nó hoạt động ntn v ạ"
+    assert split_compound_parts(noisy) == ("rag", "query rewriting")
+    assert split_compound_parts("Cách cài đặt và cấu hình Docker") == ()
 
 
 def test_merge_ranked_fuses_by_id_and_keeps_order():

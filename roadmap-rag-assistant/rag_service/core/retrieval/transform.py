@@ -41,6 +41,21 @@ HISTORY_BACKREF = re.compile(
 )
 # Questions that compare or list several things
 COMPOUND = re.compile(r"\b(so\s+sánh|khác\s+nhau|khác\s+gì|giữa|so\s+với|và|vs\.?)\b|\s-\s|/", re.IGNORECASE)
+COMPARE_SIGNAL = re.compile(
+    r"\b(so\s+sánh|phân\s+biệt|khác\s+nhau|khác\s+gì|so\s+với|vs\.?)\b",
+    re.IGNORECASE,
+)
+_COMPARE_LEAD = re.compile(
+    r"^(?:(?:ê|này|ơi|bạn|b|cho\s+(?:mình|tôi)\s+hỏi|giúp\s+(?:mình|tôi)|hãy|thử)\s+)*"
+    r"(?:so\s+sánh(?:\s+nhanh)?|phân\s+biệt|sự\s+khác\s+nhau|khác\s+nhau|khác\s+gì)(?:\s+giữa)?\s+"
+    r"|(?:^(?:(?:ê|này|bạn|b|ơi)\s+)*(?:cho\s+(?:mình|tôi)\s+hỏi|giải\s+thích(?:\s+giúp|\s+hộ)?)\s+(?:cái|về)?\s*)",
+    re.IGNORECASE,
+)
+_COMPARE_TAIL = re.compile(
+    r"\s+(?:nó\s+hoạt\s+động|hoạt\s+động|khác\s+nhau|khác\s+gì|như\s+thế\s+nào|ntn|là\s+gì|với\s+nhau).*$",
+    re.IGNORECASE,
+)
+_COMPARE_SPLIT = re.compile(r"\s*(?:,|;|\bvs\.?\b|\bso\s+với\b|\bvà\b)\s*", re.IGNORECASE)
 JSON_OBJECT = re.compile(r"\{.*\}", re.DOTALL)
 
 
@@ -71,6 +86,25 @@ def needs_plan(query: str, turns: Sequence[Any]) -> bool:
 
 def is_compound(query: str) -> bool:
     return bool(COMPOUND.search(query))
+
+
+def split_compound_parts(query: str, max_parts: int = 4) -> Tuple[str, ...]:
+    """Split an explicit comparison query into sub-queries without calling an LLM."""
+    text = query.strip().rstrip("?.! ")
+    if not text or not COMPARE_SIGNAL.search(text):
+        return ()
+    body = _COMPARE_LEAD.sub("", text).strip()
+    body = _COMPARE_TAIL.sub("", body).strip(" ,;?.!")
+    raw_parts = [p.strip(" ,;?.!\"'`()") for p in _COMPARE_SPLIT.split(body)]
+    parts: List[str] = []
+    for part in raw_parts:
+        if len(part) < 2 or part.lower() == text.lower():
+            continue
+        if part not in parts:
+            parts.append(part)
+    if len(parts) < 2:
+        return ()
+    return tuple(parts[:max_parts])
 
 
 def has_history_backref(query: str) -> bool:
@@ -156,10 +190,13 @@ def _text_of(content: Any) -> str:
 async def plan_queries(query: str, turns: Sequence[Any], llm: Any, page_hint: str = "") -> QueryPlan:
     """One LLM call for the plan, only when needs_plan says so.
 
-    No model, no reference to the conversation, a timeout or an error keeps the original query.
+    Explicit comparison queries without history still get zero-LLM heuristic parts so multi-entity
+    lookups do not miss a subject in the top-k pool.
     """
-    if llm is None or not query.strip() or not needs_plan(query, turns):
+    if not query.strip():
         return QueryPlan(query)
+    if llm is None or not needs_plan(query, turns):
+        return QueryPlan(query, parts=split_compound_parts(query))
     try:
         message = await asyncio.wait_for(
             ainvoke_prompt(llm, build_prompt_parts(query, turns, page_hint=page_hint)), REWRITE_TIMEOUT
