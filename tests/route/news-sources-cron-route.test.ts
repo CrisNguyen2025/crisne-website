@@ -42,6 +42,11 @@ const jsonRequest = (
 
 const idContext = (id: string) => ({ params: Promise.resolve({ id }) });
 
+// Feed dates stay inside the freshness window (new sources pull the last 7 days) whatever day the suite runs
+// Whole seconds: RFC 822 pubDate has no milliseconds
+const POST_1_PUBLISHED_AT = new Date(Math.floor((Date.now() - 86_400_000) / 1000) * 1000);
+const POST_2_PUBLISHED_AT = new Date(POST_1_PUBLISHED_AT.getTime() + 3_600_000);
+
 const SAMPLE_RSS_XML = `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0">
   <channel>
@@ -49,12 +54,12 @@ const SAMPLE_RSS_XML = `<?xml version="1.0" encoding="UTF-8"?>
     <item>
       <title>Bài số 1 từ RSS</title>
       <link>https://custom-eng.blog/posts/post-1?utm_source=rss</link>
-      <pubDate>Sun, 22 Nov 2026 06:00:00 GMT</pubDate>
+      <pubDate>${POST_1_PUBLISHED_AT.toUTCString()}</pubDate>
     </item>
     <item>
       <title>Bài số 2 từ RSS</title>
       <link>https://custom-eng.blog/posts/post-2</link>
-      <pubDate>Sun, 22 Nov 2026 07:00:00 GMT</pubDate>
+      <pubDate>${POST_2_PUBLISHED_AT.toUTCString()}</pubDate>
     </item>
   </channel>
 </rss>`;
@@ -284,7 +289,7 @@ describe("news sources CRUD & cron RSS sync routes", () => {
     expect(items[0].reviewStatus).toBe("draft");
     expect(items[0].origin).toBe("cron");
     expect(items[0].sourceId).toBe(okSource.id);
-    expect(items[0].publishedAt?.toISOString()).toBe("2026-11-22T06:00:00.000Z");
+    expect(items[0].publishedAt?.toISOString()).toBe(POST_1_PUBLISHED_AT.toISOString());
     expect(JSON.parse(items[0].tags)).toEqual([]);
 
     // Subsequent GET /api/news/cron with CRON_SECRET uses stored ETag -> 304 Not Modified
@@ -394,6 +399,52 @@ describe("news sources CRUD & cron RSS sync routes", () => {
     );
     expect(res.status).toBe(200);
     expect((await res.json()).totalQueued).toBe(2);
+  });
+
+  it("skips posts older than the freshness window unless Owner backfills one source", async () => {
+    const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toUTCString();
+    const mixedAgeXml = `<?xml version="1.0" encoding="UTF-8"?>
+      <rss version="2.0"><channel><title>Mixed</title>
+        <item><title>Fresh</title><link>https://custom-eng.blog/fresh</link><pubDate>${daysAgo(1)}</pubDate></item>
+        <item><title>Stale</title><link>https://custom-eng.blog/stale</link><pubDate>${daysAgo(30)}</pubDate></item>
+      </channel></rss>`;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(mixedAgeXml, { status: 200 }))
+    );
+
+    const createRes = await sourcesPost(
+      jsonRequest("http://localhost/api/news/sources", "POST", {
+        name: "Mixed",
+        feedUrl: "https://custom-eng.blog/mixed.xml",
+      })
+    );
+    const source = (await createRes.json()).source;
+
+    const firstRes = await cronPost(
+      jsonRequest("http://localhost/api/news/cron", "POST", { sourceId: source.id })
+    );
+    const first = await firstRes.json();
+    expect(first.totalQueued).toBe(1);
+    expect(first.results[0]).toMatchObject({ queued: 1, skippedStale: 1 });
+    expect(first.results[0].skippedOverCap).toBeUndefined();
+
+    // backfillDays needs a single source, so "Quét tất cả" can never pull old posts
+    const rejected = await cronPost(
+      jsonRequest("http://localhost/api/news/cron", "POST", { backfillDays: 60 })
+    );
+    expect(rejected.status).toBe(400);
+
+    const backfillRes = await cronPost(
+      jsonRequest("http://localhost/api/news/cron", "POST", { sourceId: source.id, backfillDays: 60 })
+    );
+    const backfill = await backfillRes.json();
+    expect(backfill.totalQueued).toBe(1);
+    expect(backfill.totalDuplicates).toBe(1);
+    expect(backfill.results[0].skippedStale).toBeUndefined();
+    expect(
+      (await prisma.newsItem.findMany({ select: { canonicalUrl: true } })).map((i) => i.canonicalUrl).sort()
+    ).toEqual(["https://custom-eng.blog/fresh", "https://custom-eng.blog/stale"]);
   });
 
   it("auto-discovers RSS XML from a blog homepage URL on POST and PATCH, rejecting HTML without feeds", async () => {
@@ -618,13 +669,15 @@ describe("news sources CRUD & cron RSS sync routes", () => {
   });
 
   it("filters prereleases on GitHub releases.atom, falls back to stable Releases API, and hydrates live titles in scan history", async () => {
+    const canaryPublishedAt = new Date(Date.now() - 86_400_000).toISOString();
+    const stablePublishedAt = new Date(Date.now() - 3 * 86_400_000).toISOString();
     const canaryAtom = `<?xml version="1.0" encoding="UTF-8"?>
       <feed xmlns="http://www.w3.org/2005/Atom">
         <title>Release notes from next.js</title>
         <entry>
           <title>v16.5.0-canary.76</title>
           <link rel="alternate" href="https://github.com/vercel/next.js/releases/tag/v16.5.0-canary.76" />
-          <updated>2026-11-30T23:17:39Z</updated>
+          <updated>${canaryPublishedAt}</updated>
         </entry>
       </feed>`;
 
@@ -647,7 +700,7 @@ describe("news sources CRUD & cron RSS sync routes", () => {
                 html_url: "https://github.com/vercel/next.js/releases/tag/v16.5.0-canary.76",
                 draft: false,
                 prerelease: true,
-                published_at: "2026-11-30T23:17:39Z",
+                published_at: canaryPublishedAt,
               },
               {
                 tag_name: "v16.4.6",
@@ -655,7 +708,7 @@ describe("news sources CRUD & cron RSS sync routes", () => {
                 html_url: "https://github.com/vercel/next.js/releases/tag/v16.4.6",
                 draft: false,
                 prerelease: false,
-                published_at: "2026-11-09T20:33:38Z",
+                published_at: stablePublishedAt,
               },
             ]),
             { status: 200, headers: { "Content-Type": "application/json" } }

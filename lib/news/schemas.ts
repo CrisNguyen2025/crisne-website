@@ -131,10 +131,17 @@ export const UpdateNewsSourceSchema = z
   });
 export type UpdateNewsSourceRequest = z.infer<typeof UpdateNewsSourceSchema>;
 
-export const CronSyncRequestSchema = z.object({
-  sourceId: z.string().trim().min(1).optional(),
-  maxItemsPerSource: z.number().int().min(1).max(30).optional(),
-});
+export const CronSyncRequestSchema = z
+  .object({
+    sourceId: z.string().trim().min(1).optional(),
+    maxItemsPerSource: z.number().int().min(1).max(30).optional(),
+    // Owner pulls older posts on purpose: one source only, so a routine scan never backfills
+    backfillDays: z.number().int().min(1).max(365).optional(),
+  })
+  .refine((data) => data.backfillDays === undefined || data.sourceId !== undefined, {
+    message: "backfillDays chỉ dùng khi quét một nguồn (cần sourceId).",
+    path: ["backfillDays"],
+  });
 export type CronSyncRequest = z.infer<typeof CronSyncRequestSchema>;
 
 export const ReingestRequestSchema = z.object({
@@ -348,11 +355,15 @@ export interface CronSyncSourceResult {
   skippedErrors: number;
   skippedReasons?: CronSkippedReasonDto[];
   queuedItems?: NewsSourceScanItemDto[];
+  /** Entries published before the freshness cutoff; returned in the response only, not stored. */
+  skippedStale?: number;
+  /** Fresh entries dropped by the per-source cap; returned in the response only, not stored. */
+  skippedOverCap?: number;
   notModified?: boolean;
   error: string | null;
 }
 
-/** What started a scan: the hourly Vercel Cron, "Quét ngay" on one source, or "Quét tất cả ngay". */
+/** What started a scan: the daily Vercel Cron, "Quét ngay" on one source, or "Quét tất cả ngay". */
 export const NewsSourceScanTriggerSchema = z.enum(["cron", "manual", "manual_all"]);
 export type NewsSourceScanTrigger = z.infer<typeof NewsSourceScanTriggerSchema>;
 

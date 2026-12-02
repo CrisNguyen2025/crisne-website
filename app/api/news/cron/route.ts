@@ -105,6 +105,7 @@ async function handleCronSync(
     const summary = await syncNewsSourcesCron({
       sourceId: parsed.data.sourceId,
       maxItemsPerSource: parsed.data.maxItemsPerSource,
+      backfillDays: parsed.data.backfillDays,
       // The daily Vercel Cron honours each source's fetchIntervalDays; "Quét tất cả ngay" from the UI pulls everything
       onlyDue: isScheduled,
     });

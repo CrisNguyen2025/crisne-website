@@ -606,16 +606,76 @@ export async function fetchFeedXmlSafely(
   return result.kind === "ok" ? result.xml : "";
 }
 
+const MAX_ITEMS_PER_SOURCE_CAP = 30;
+
 function resolveDefaultCronMaxItems(): number {
   const raw = Number(process.env.NEWS_CRON_MAX_ITEMS_PER_SOURCE);
   if (Number.isFinite(raw) && raw >= 1) {
-    return Math.min(Math.trunc(raw), 30);
+    return Math.min(Math.trunc(raw), MAX_ITEMS_PER_SOURCE_CAP);
   }
-  return 10;
+  return MAX_ITEMS_PER_SOURCE_CAP;
 }
 
 const HOUR_MS = 60 * 60_000;
 const DAY_MS = 24 * HOUR_MS;
+
+/** A never-fetched source only pulls posts from the last week. */
+export const NEWS_FRESHNESS_FIRST_FETCH_DAYS = 7;
+/** Hard floor: an automatic scan never pulls posts older than this, even after a long outage. */
+export const NEWS_FRESHNESS_MAX_AGE_DAYS = 14;
+// Feeds often publish late or with a wrong timezone, so the watermark reaches back past the last pull
+const FRESHNESS_GRACE_MS = 48 * HOUR_MS;
+/** Undated entries cannot be judged by age, so they keep the old count limit. */
+export const NEWS_UNDATED_ENTRY_LIMIT = 10;
+
+/**
+ * Oldest `publishedAt` a scan accepts. `backfillDays` (a manual scan of one source) overrides the
+ * window; otherwise it starts just before the last pull, never earlier than the hard floor.
+ */
+export function computeFreshnessCutoff(
+  source: { lastFetchedAt: Date | null },
+  options: { now: number; backfillDays?: number }
+): number {
+  if (options.backfillDays) {
+    return options.now - options.backfillDays * DAY_MS;
+  }
+  const floor = options.now - NEWS_FRESHNESS_MAX_AGE_DAYS * DAY_MS;
+  if (!source.lastFetchedAt) {
+    return Math.max(floor, options.now - NEWS_FRESHNESS_FIRST_FETCH_DAYS * DAY_MS);
+  }
+  return Math.max(floor, source.lastFetchedAt.getTime() - FRESHNESS_GRACE_MS);
+}
+
+/**
+ * Keeps entries published at or after `cutoff` (undated ones up to NEWS_UNDATED_ENTRY_LIMIT),
+ * then caps the total at `maxItems`. Entries must be sorted newest first, so the cap drops the oldest.
+ */
+export function selectFreshEntries(
+  entries: ParsedFeedEntry[],
+  options: { cutoff: number; maxItems: number }
+): { entries: ParsedFeedEntry[]; skippedStale: number; skippedOverCap: number } {
+  const undatedLimit = Math.min(NEWS_UNDATED_ENTRY_LIMIT, options.maxItems);
+  const selected: ParsedFeedEntry[] = [];
+  let skippedStale = 0;
+  let skippedOverCap = 0;
+  let undatedCount = 0;
+
+  for (const entry of entries) {
+    const publishedMs = entry.publishedAt ? Date.parse(entry.publishedAt) : Number.NaN;
+    const isUndated = Number.isNaN(publishedMs);
+    if (!isUndated && publishedMs < options.cutoff) {
+      skippedStale++;
+      continue;
+    }
+    if (selected.length >= options.maxItems || (isUndated && undatedCount >= undatedLimit)) {
+      skippedOverCap++;
+      continue;
+    }
+    if (isUndated) undatedCount++;
+    selected.push(entry);
+  }
+  return { entries: selected, skippedStale, skippedOverCap };
+}
 // The daily cron fires anywhere within its hour, so runs are 23-25h apart. A slack of 22h counts
 // cron days instead of exact hours: a daily source pulls every run unless it was pulled in the last 2h,
 // and a 3-day source never pulls on day 2 (at most 48h59m elapsed, below 3 days - 22h = 50h).
@@ -641,27 +701,31 @@ interface SyncSourceInput {
   domain: string;
   etag: string | null;
   lastModified: string | null;
+  lastFetchedAt: Date | null;
 }
 
 interface SyncSourceOptions {
   preloadedSourceDomains: string[];
   maxItems: number;
+  now: number;
+  backfillDays?: number;
   lookupFn?: HostLookupFn;
   fetchFn?: typeof fetch;
 }
 
+/** Feed entries worth considering (GitHub prereleases removed), newest first and not yet capped. */
 async function resolveSyncFeedEntries(
   source: SyncSourceInput,
   parsedEntries: ParsedFeedEntry[],
   opts: SyncSourceOptions
 ): Promise<ParsedFeedEntry[]> {
   if (!isGithubVersionFeedUrl(source.feedUrl)) {
-    return parsedEntries.slice(0, opts.maxItems);
+    return parsedEntries;
   }
 
   const { entries: stableEntries, filteredPrereleaseCount } = filterStableVersionEntries(parsedEntries);
   if (stableEntries.length > 0 || filteredPrereleaseCount === 0) {
-    return stableEntries.slice(0, opts.maxItems);
+    return stableEntries;
   }
 
   const ghInfo = parseGithubRepoFeedUrl(source.feedUrl);
@@ -672,7 +736,7 @@ async function resolveSyncFeedEntries(
       fetchFn: opts.fetchFn,
     });
     if (apiEntries.length > 0) {
-      return apiEntries.slice(0, opts.maxItems);
+      return apiEntries;
     }
   }
   return [];
@@ -737,6 +801,28 @@ async function ingestFeedEntriesForSource(
   return { queued, duplicates, skippedErrors, skippedReasons, queuedItems };
 }
 
+type FreshnessCounts = Pick<CronSyncSourceResult, "skippedStale" | "skippedOverCap">;
+
+/** Feed entries to enqueue for this scan, plus the non-zero freshness counters for the response. */
+async function selectSyncFeedEntries(
+  source: SyncSourceInput,
+  parsedEntries: ParsedFeedEntry[],
+  opts: SyncSourceOptions
+): Promise<{ entries: ParsedFeedEntry[]; counts: FreshnessCounts }> {
+  const candidates = await resolveSyncFeedEntries(source, parsedEntries, opts);
+  const fresh = selectFreshEntries(candidates, {
+    cutoff: computeFreshnessCutoff(source, { now: opts.now, backfillDays: opts.backfillDays }),
+    maxItems: opts.maxItems,
+  });
+  return {
+    entries: fresh.entries,
+    counts: {
+      ...(fresh.skippedStale > 0 ? { skippedStale: fresh.skippedStale } : {}),
+      ...(fresh.skippedOverCap > 0 ? { skippedOverCap: fresh.skippedOverCap } : {}),
+    },
+  };
+}
+
 async function syncSingleNewsSource(
   source: SyncSourceInput,
   opts: SyncSourceOptions
@@ -746,6 +832,7 @@ async function syncSingleNewsSource(
   let skippedErrors = 0;
   let skippedReasons: CronSkippedReasonDto[] = [];
   let queuedItems: NewsSourceScanItemDto[] = [];
+  let freshnessCounts: FreshnessCounts = {};
   let notModified = false;
   let sourceError: string | null = null;
 
@@ -782,8 +869,9 @@ async function syncSingleNewsSource(
         const parsedEntries = isJson
           ? parseJsonFeed(feedRes.xml, source.feedUrl).entries
           : (xmlParsed?.entries ?? []);
-        const entriesToIngest = await resolveSyncFeedEntries(source, parsedEntries, opts);
-        const counts = await ingestFeedEntriesForSource(source, entriesToIngest, opts);
+        const fresh = await selectSyncFeedEntries(source, parsedEntries, opts);
+        freshnessCounts = fresh.counts;
+        const counts = await ingestFeedEntriesForSource(source, fresh.entries, opts);
         queued = counts.queued;
         duplicates = counts.duplicates;
         skippedErrors = counts.skippedErrors;
@@ -817,6 +905,7 @@ async function syncSingleNewsSource(
     skippedErrors,
     ...(skippedReasons.length > 0 ? { skippedReasons } : {}),
     ...(queuedItems.length > 0 ? { queuedItems } : {}),
+    ...freshnessCounts,
     ...(notModified ? { notModified: true } : {}),
     error: sourceError,
   };
@@ -847,6 +936,8 @@ export async function syncNewsSourcesCron(
     /** Scheduled runs only: pull just the sources due at this hour (see `isNewsSourceDue`). */
     onlyDue?: boolean;
     maxItemsPerSource?: number;
+    /** Manual scan of one source only: pull posts from the last N days, ignoring the freshness window. */
+    backfillDays?: number;
     timeBudgetMs?: number;
     lookupFn?: HostLookupFn;
     fetchFn?: typeof fetch;
@@ -854,7 +945,10 @@ export async function syncNewsSourcesCron(
 ): Promise<CronSyncSummary> {
   const startedAt = Date.now();
   const timeBudgetMs = options.timeBudgetMs ?? DEFAULT_CRON_TIME_BUDGET_MS;
-  const maxItems = Math.min(Math.max(1, options.maxItemsPerSource ?? resolveDefaultCronMaxItems()), 30);
+  const maxItems = Math.min(
+    Math.max(1, options.maxItemsPerSource ?? resolveDefaultCronMaxItems()),
+    MAX_ITEMS_PER_SOURCE_CAP
+  );
   const [candidateSources, allEnabledSources] = await Promise.all([
     prisma.newsSource.findMany({
       where: options.sourceId ? { id: options.sourceId } : { enabled: true },
@@ -872,6 +966,8 @@ export async function syncNewsSourcesCron(
   const syncOpts: SyncSourceOptions = {
     preloadedSourceDomains: allEnabledSources.map((s) => s.domain),
     maxItems,
+    now: startedAt,
+    backfillDays: options.sourceId ? options.backfillDays : undefined,
     lookupFn: createMemoizedLookupFn(options.lookupFn),
     fetchFn: options.fetchFn,
   };

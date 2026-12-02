@@ -47,7 +47,7 @@
 | `NEWS_WORKER_INTERNAL_KEY` | 🟡 🔗 | Phải khớp `INTERNAL_API_KEY` của `news-ingest-worker` |
 | `NEWS_ALLOWED_DOMAINS` | 🟡 | Domain whitelist bổ sung (phân tách dấu phẩy) ngoài danh sách mặc định |
 | `CRON_SECRET` | 🔴 | Bắt buộc trên Vercel Production (`openssl rand -hex 32`, không bọc dấu nháy). Thiếu → Vercel Cron không gửi `Authorization: Bearer` và bị `401` |
-| `NEWS_CRON_MAX_ITEMS_PER_SOURCE` | 🟡 | Số bài tối đa lấy mỗi nguồn khi cron không truyền `maxItemsPerSource` (`1..30`, mặc định `10`) |
+| `NEWS_CRON_MAX_ITEMS_PER_SOURCE` | 🟡 | Trần an toàn số bài mỗi nguồn mỗi lần quét khi không truyền `maxItemsPerSource` (`1..30`, mặc định `30`); bài được chọn theo cửa sổ thời gian, xem `.handoff/PLAN-news-freshness.md` |
 | `GITHUB_TOKEN` | 🟡 | Token GitHub (read-only public) tăng rate limit khi fallback GitHub Releases API để lọc bản stable cho repo nhiều canary (như `vercel/next.js`) |
 
 ### AI — Cris AI (`/api/chat`)
