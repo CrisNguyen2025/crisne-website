@@ -25,6 +25,9 @@ Per kind (all optional unless noted):
 `steps`: the final state of every step, in the order they started. A routing step exists only
 when the intent router runs (commands like /plan or a pending confirmation skip it). A tool step
 that is `done` has finished; whether it succeeded is in its `result`.
+
+`thinking` events ({delta}, owner only) stream the reasoning of a reasoning model while the
+`generation` step runs; the UI shows them in that step. They are never part of the answer.
 """
 
 from __future__ import annotations

@@ -471,7 +471,7 @@ const MessageItem = React.memo(function MessageItem({
 
   // Step events from the server when it sends them; tool calls for older servers.
   const stepItems: StepItem[] = msg.steps?.length
-    ? toStepItems(msg.id, msg.steps, isLive)
+    ? toStepItems(msg.id, msg.steps, isLive, msg.thinking)
     : toolCalls.map((tc, idx) => ({
         id: `${msg.id}-${idx}`,
         label: formatToolDisplayName(tc.name),

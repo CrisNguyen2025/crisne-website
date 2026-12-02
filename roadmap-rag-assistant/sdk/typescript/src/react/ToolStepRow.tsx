@@ -95,6 +95,8 @@ export function ToolStepRow({
   onToggle,
 }: ToolStepRowProps) {
   const canExpand = !running && (!!detail || (items && items.length > 0)) && !!onToggle;
+  // A running step with text already (the model's reasoning) shows it live, without a toggle
+  const showBody = canExpand ? expanded : running && !!detail;
 
   return (
     <div className="text-xs">
@@ -148,8 +150,8 @@ export function ToolStepRow({
         </span>
       </button>
 
-      {canExpand && expanded && (
-        <div className="ml-5 mt-1 mr-1 rounded-md bg-[color:var(--chat-surface,#F4F3F0)]/70 border border-[color:var(--chat-border,#E6E4DF)] px-2.5 py-1.5 text-[11px] leading-relaxed text-[color:var(--chat-text-secondary,#4D4B46)] whitespace-pre-wrap break-words">
+      {showBody && (
+        <div className="ml-5 mt-1 mr-1 rounded-md bg-[color:var(--chat-surface,#F4F3F0)]/70 border border-[color:var(--chat-border,#E6E4DF)] px-2.5 py-1.5 text-[11px] leading-relaxed text-[color:var(--chat-text-secondary,#4D4B46)] whitespace-pre-wrap break-words max-h-48 overflow-y-auto overscroll-contain">
           {detail && <div className={items?.length ? "mb-1" : ""}>{detail}</div>}
           {items && items.length > 0 && (
             <ul className="space-y-0.5">

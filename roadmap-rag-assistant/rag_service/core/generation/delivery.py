@@ -18,6 +18,11 @@ def token_event(delta: str) -> dict:
     return {"type": "token", "delta": delta}
 
 
+def thinking_event(delta: str) -> dict:
+    """A piece of the model's reasoning while it answers (owner only); never part of the answer."""
+    return {"type": "thinking", "delta": delta}
+
+
 MAX_SOURCES = 3
 
 

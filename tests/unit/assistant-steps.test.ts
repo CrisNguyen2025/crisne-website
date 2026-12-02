@@ -5,6 +5,7 @@ import {
   formatStepDetail,
   formatStepLabel,
   formatStepSummary,
+  toStepItems,
 } from "@/roadmap-rag-assistant/sdk/typescript/src/react/utils/formatters";
 
 const step = (s: Partial<AssistantStepEvent>): AssistantStepEvent => ({
@@ -39,6 +40,17 @@ describe("step formatters (contract: rag_service/steps.py)", () => {
       formatStepDetail(step({ kind: "guard", grounding: "issues", ungrounded_terms: ["Frontend"], invalid_links: ["fe"] }))
     ).toBe("Tên không có trong dữ liệu: Frontend\nĐã gỡ link tới topic không tồn tại: fe");
     expect(formatStepDetail(step({ kind: "guard", grounding: "ok" }))).toBeUndefined();
+  });
+
+  it("puts the model's thinking on the generation step only", () => {
+    const items = toStepItems(
+      "m",
+      [step({ id: "route" }), step({ id: "answer", kind: "generation", status: "running" })],
+      true,
+      "Người dùng chào."
+    );
+    expect(items.map((i) => i.detail)).toEqual([undefined, "Người dùng chào."]);
+    expect(toStepItems("m", [step({ id: "answer", kind: "generation" })], false, "  ")[0].detail).toBeUndefined();
   });
 });
 

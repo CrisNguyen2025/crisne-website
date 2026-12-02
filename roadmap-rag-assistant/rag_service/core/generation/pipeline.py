@@ -33,7 +33,7 @@ from rag_service.core.augmentation.context import (
     select_documents,
     synthesize_prompt_parts,
 )
-from rag_service.core.generation.delivery import metadata_event, token_event
+from rag_service.core.generation.delivery import metadata_event, thinking_event, token_event
 from rag_service.core.generation.faithfulness import unsupported_claims
 from rag_service.core.generation.grounding import FAIL_PATTERNS
 from rag_service.core.generation.profile import DomainProfile
@@ -49,6 +49,17 @@ class GenerationFailed(Exception):
     def __init__(self, reason: str, detail: str = "") -> None:
         super().__init__(detail or reason)
         self.reason = reason
+
+
+def _filter_stream_delta(delta: str, setup: dict[str, Any], clean: list[str]) -> str:
+    """One streamed text delta through the channels and filters; the cleaned text is kept in `clean`."""
+    channel, cite, tracker = setup["channel"], setup["cite"], setup["tracker"]
+    text = channel.feed(delta) if channel else delta
+    if cite:
+        text = cite.feed(text)
+    clean.append(text)
+    filtered = setup["claims"].feed(setup["pii"].feed(setup["links"].feed(text)))
+    return tracker.feed(filtered) if tracker else filtered
 
 
 def _flush_stream_tail(
@@ -282,13 +293,12 @@ class GenerationPipeline:
         pii, claims, tracker, hold = setup["pii"], setup["claims"], setup["tracker"], setup["hold"]
         result = StreamResult()
         try:
-            async for delta in astream(llm, setup["prompt_parts"], result):  # S2
-                text = channel.feed(delta) if channel else delta
-                if cite:
-                    text = cite.feed(text)
-                clean.append(text)
-                filtered = claims.feed(pii.feed(links.feed(text)))
-                safe = tracker.feed(filtered) if tracker else filtered
+            # The model's reasoning may quote the prompt, retrieved data or Owner Memory: owner only
+            async for kind, delta in astream(llm, setup["prompt_parts"], result, reasoning=is_owner()):  # S2
+                if kind == "reasoning":
+                    yield False, thinking_event(delta)
+                    continue
+                safe = _filter_stream_delta(delta, setup, clean)
                 if not safe:
                     continue
                 if hold:

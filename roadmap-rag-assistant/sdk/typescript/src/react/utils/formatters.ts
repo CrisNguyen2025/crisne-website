@@ -138,8 +138,13 @@ export function formatStepDetail(step: AssistantStepEvent): string | undefined {
   return undefined;
 }
 
-/** Timeline rows for a message's step events. */
-export function toStepItems(msgId: string, steps: AssistantStepEvent[], isLive: boolean): StepItem[] {
+/** Timeline rows for a message's step events; `thinking` (the model's reasoning) belongs to the generation step. */
+export function toStepItems(
+  msgId: string,
+  steps: AssistantStepEvent[],
+  isLive: boolean,
+  thinking?: string
+): StepItem[] {
   return steps.map((st) => {
     // A step left running after the stream stopped (stop button, dropped connection)
     const interrupted = !isLive && st.status === 'running';
@@ -157,7 +162,7 @@ export function toStepItems(msgId: string, steps: AssistantStepEvent[], isLive: 
       endedAt: st.endedAt,
       running: isLive && st.status === 'running',
       interrupted,
-      detail: formatStepDetail(st),
+      detail: (st.kind === 'generation' && thinking?.trim()) || formatStepDetail(st),
       items: st.items,
     };
   });

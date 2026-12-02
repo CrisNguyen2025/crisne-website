@@ -23,9 +23,19 @@ class StreamResult:
         return getattr(self.merged, "content", "") or ""
 
 
-async def astream(llm: Any, prompt: str | PromptParts, result: StreamResult) -> AsyncGenerator[str, None]:
-    """Yield text deltas; exceptions propagate so the pipeline can trip the circuit breaker."""
+async def astream(
+    llm: Any, prompt: str | PromptParts, result: StreamResult, reasoning: bool = False
+) -> AsyncGenerator[tuple[str, str], None]:
+    """Yield ("text", delta), plus ("reasoning", delta) when `reasoning` is asked for.
+
+    Exceptions propagate so the pipeline can trip the circuit breaker. Reasoning models (gpt-oss on
+    Groq) stream their reasoning apart from the answer; LangChain puts it in
+    `additional_kwargs["reasoning_content"]`. It is never part of the answer text.
+    """
     async for chunk in astream_prompt(llm, prompt):
         result.merged = chunk if result.merged is None else result.merged + chunk
+        thought = (getattr(chunk, "additional_kwargs", None) or {}).get("reasoning_content") if reasoning else None
+        if isinstance(thought, str) and thought:
+            yield "reasoning", thought
         if getattr(chunk, "content", None):
-            yield chunk.content
+            yield "text", chunk.content

@@ -145,6 +145,8 @@ def _dispatch_fallback_event(ev: dict, state: _SseTurnState) -> str | None:
         delta = ev.get("delta", "")
         state.accumulated_tokens.append(delta)
         return _sse_line("token", {"delta": delta})
+    if ev_type == "thinking":  # owner only, filtered by the generation pipeline
+        return _sse_line("thinking", {"delta": ev.get("delta", "")})
     if ev_type == "step":
         return _record_step_event(ev, state)
     if ev_type == "change_review":
