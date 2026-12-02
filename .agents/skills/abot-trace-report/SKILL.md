@@ -108,7 +108,8 @@ Một turn đi tuần tự qua các chặng sau:
 - Ngưỡng confidence coi là đoán mò ở chitchat: `UNCLEAR_CONFIDENCE` trong `domains/roadmap/agent.py`
 - Cửa sổ lịch sử dùng cho query rewrite / router: `HISTORY_TURNS` trong `core/retrieval/transform.py`; cắt ký tự mỗi tin nhắn trong prompt: `history_max_chars` trong `core/generation/profile.py`
 - Trần nạp `Owner Memory`: `DEFAULT_MAX_ITEMS`, `DEFAULT_MAX_CHARS` trong `core/memory/store.py`
-- Số kết quả tra cứu mặc định: `limit=4` trong `domains/roadmap/agent.py` (` RERANK_POOL` trong `core/retrieval/rerank.py` khi bật rerank)
+- Số kết quả tra cứu mặc định: `limit=4` trong `domains/roadmap/agent.py` (`RERANK_POOL` trong `core/retrieval/rerank.py` khi bật rerank)
+- Ngưỡng cắt tài liệu theo điểm tương đối trước khi vào LLM: `min_relative_score` trong `domains/roadmap/profile.py` (mặc định `0.5` ở `core/generation/profile.py`, áp dụng tại `select_documents` trong `core/augmentation/context.py`)
 - Timeout LLM chat: `timeout=25.0` trong `domains/roadmap/agent.py`; timeout nháp bài học: `DRAFT_TIMEOUT` trong `domains/roadmap/lesson_content.py`; timeout HTTP adapter / memory API: `10.0` trong `adapters/http_adapter.py` và `core/memory/store.py`
 - Độ dài tối đa của `message`: `MAX_MESSAGE_CHARS` trong `core/guards.py` / `api/schemas.py`
 - Loại observation chuẩn: chỉ gồm `AGENT`, `SPAN`, `TOOL`, `RETRIEVER`, `GENERATION`. Cột Loại ghi đúng `type` trong trace.
@@ -120,10 +121,11 @@ Một turn đi tuần tự qua các chặng sau:
 - **Pre-route & Router:** Turn có bị bắt nhầm ở `pre_route` không? Nếu qua `intent-router`, `act`/`target`/`intent`/`sub_intent`/`scope` có khớp câu hỏi không? Có cờ `router_disagreement` hay `system2_unavailable` không?
 - **Data Lineage (Ngữ cảnh & Truy xuất):**
   - `load-thread-context` có nạp đúng `active_topic_slug` / `active_lesson_id` và `history_turns` mong đợi không?
-  - `plan_queries` có viết lại (`rewritten`) làm méo nghĩa câu hỏi không?
-  - `dropped_by_gate` trong `retrieve-live-knowledge` có vô tình loại mất bài đúng chủ đề không? Hoặc `select_documents` có cắt mất bài ở `dropped_documents` không?
+  - `plan_queries` có viết lại (`rewritten`) làm méo nghĩa câu hỏi không? Ngược lại, với **câu hỏi kép (so sánh/liệt kê ≥ 3 thực thể) hoặc câu hỏi nhiễu nặng ở lượt đầu** (`history_turns == 0`, `queries == 1`, `rewritten == false`), kiểm tra xem việc `needs_plan` (`core/retrieval/transform.py`) không tách câu có làm hụt thực thể khỏi top `limit` hoặc kéo điểm BM25 xuống không.
+  - `dropped_by_gate` trong `retrieve-live-knowledge` có vô tình loại mất bài đúng chủ đề không?
+  - **RRF single-channel drop (`dropped_documents > 0`)**: luôn đối chiếu `retrieve-live-knowledge.output` với `synthesize-answer.metadata.sections.documents`. Với RRF (`k=60`), bài khớp 2 kênh đạt `~0.0328` còn bài khớp 1 kênh đạt `~0.0156–0.0164` (~48–50% `best`). Nếu `select_documents` (`core/augmentation/context.py`) cắt mất bài đúng chủ đề khiến LLM báo *"hệ thống chưa có bài"* hoặc tự suy diễn → gắn **bug/risk (Lost BEFORE Generation / False Negative)**.
   - Với `Owner`, `load-owner-memory` hoặc `load-provenance` có bị thiếu hay lỗi `WARNING` không?
-- **Generation & Guardrails:** Câu trả lời có khớp dữ liệu `<context>` không? Có `invalid_citations`, `removed_links`, `dropped_claims`, `llm_fallback` hay `grounding_fallback` không?
+- **Generation & Guardrails:** Câu trả lời có khớp dữ liệu `<context>` không? Có `invalid_citations`, `removed_links`, `dropped_claims`, `llm_fallback` hay `grounding_fallback` không? Phân biệt rõ **Lost in the Middle** (tài liệu *có mặt* ở vị trí giữa `<context>` sau `reorder_documents` nhưng LLM vẫn bỏ sót chi tiết) với **Lost BEFORE Generation** (tài liệu bị rơi từ `limit`, `dropped_by_gate`, hoặc `dropped_documents` trước khi vào prompt).
 - **Actor Isolation:** Nếu Actor là `Visitor`, có lộ dữ liệu riêng của `Owner` (`Lesson Status`, `Owner Memory`, `Provenance`) hoặc gợi ý lệnh ghi gây hiểu nhầm UX không?
 - **Hiệu năng & Span trống:** Có `level` `WARNING`/`ERROR` hoặc bước chậm bất thường không? Lấy `totalLatencyMs` của root trừ tổng `latencyMs` của các bước con mức `depth == 1`: nếu khoảng trống không có span chiếm trên 50% tổng thời gian (và không phải do `typing_delay` stream từ từ), đề xuất bọc `start_step` quanh đoạn code chạy trong khoảng đó kèm `file:line`.
 

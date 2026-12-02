@@ -143,7 +143,15 @@ def test_document_body_and_injection_are_isolated():
 def test_relative_score_cutoff_and_max_documents():
     sources = [(_doc("a"), 0.033), (_doc("b"), 0.030), (_doc("c"), 0.012), (_doc("d"), 0.020)]
     kept = select_documents(GenerationRequest(mode="rag", query="q", sources=sources), PROFILE)
-    assert [d.id for d in kept] == ["a", "b", "d"]  # c < 0.5 × best
+    assert [d.id for d in kept] == ["a", "b", "d"]
+
+    rrf_single_channel = [
+        (_doc("both"), 0.0328),
+        (_doc("single-rank2"), 0.0161),
+        (_doc("noise"), 0.0120),
+    ]
+    kept_rrf = select_documents(GenerationRequest(mode="rag", query="q", sources=rrf_single_channel), PROFILE)
+    assert [d.id for d in kept_rrf] == ["both", "single-rank2"]
 
     many = [(_doc(str(i)), 1.0) for i in range(9)]
     assert len(select_documents(GenerationRequest(mode="rag", query="q", sources=many), PROFILE)) == 4
