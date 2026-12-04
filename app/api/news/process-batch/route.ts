@@ -257,7 +257,7 @@ export async function POST(req: NextRequest) {
       return integrateErrorResponse(outcome);
     }
 
-    await linkRelatedLessons(outcome.lesson.id, body.relatedLessonIds);
+    await linkRelatedLessons(outcome.lesson.id, body.relatedLessonIds, body.relatedLessons);
     notifyRoadmapChanged();
     recordDraftEditScoreAsync(body.draftMeta);
 

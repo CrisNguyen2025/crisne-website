@@ -207,6 +207,7 @@ model NewsItem {
   thumbnailUrl          String?
   tldr                  String?
   takeaways             String      @default("[]")
+  summaryMeta           String?
   tags                  String      @default("[]")
   personalNote          String?
 
@@ -320,6 +321,7 @@ model IngestJob {
   newsItemId  String
   newsItem    NewsItem  @relation(fields: [newsItemId], references: [id], onDelete: Cascade)
   kind        String    @default("full") // "full" | "ingest" | "process"
+  preset      String?
   status      String    @default("pending") // "pending" | "running" | "done" | "failed"
   stage       String?
   forceDeep   Boolean   @default(false)

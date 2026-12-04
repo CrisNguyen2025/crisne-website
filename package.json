@@ -29,6 +29,7 @@
     "db:news-stale": "ts-node --compiler-options '{\"module\":\"CommonJS\"}' scripts/dismiss-stale-news.ts",
     "db:publication": "ts-node --compiler-options '{\"module\":\"CommonJS\"}' scripts/add-publication.ts",
     "db:news-upgrade-v2": "ts-node --compiler-options '{\"module\":\"CommonJS\"}' scripts/add-news-upgrade-v2.ts",
+    "db:news-summary-v3": "ts-node --compiler-options '{\"module\":\"CommonJS\"}' scripts/add-news-summary-v3.ts",
     "db:knowledge-provenance": "ts-node --compiler-options '{\"module\":\"CommonJS\"}' scripts/add-knowledge-provenance.ts",
     "db:knowledge-relations": "ts-node --compiler-options '{\"module\":\"CommonJS\"}' scripts/add-knowledge-relations.ts",
     "db:news-source-index": "ts-node --compiler-options '{\"module\":\"CommonJS\"}' scripts/add-news-item-source-index.ts",

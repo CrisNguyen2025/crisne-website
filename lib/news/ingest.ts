@@ -9,19 +9,24 @@ import {
 } from "./dedupe";
 import { allocateUniqueNewsSlug, buildBaseNewsSlug, isEligibleNewsTitleForSlug } from "./slug";
 import {
+  type ExtractionMethod,
+  ExtractionMethodSchema,
   type IngestJobKind,
   type IngestRequest,
   type IngestStage,
   type JobCompleteRequest,
   type NewsItemDto,
+  type SummarizePreset,
+  SummarizePresetSchema,
   normalizeTagList,
   parseJsonStringArray,
   serializeNewsItem,
+  serializeNewsSummaryMeta,
 } from "./schemas";
 import { type ResolveUrlOptions, resolveAndValidateUrl } from "./url-guard";
 import { notifyNewsWorker } from "./worker-trigger";
 
-const JOB_LEASE_DURATION_MS = 10 * 60_000;
+const JOB_LEASE_DURATION_MS = 12 * 60_000;
 
 export interface EnqueueNewsOptions extends ResolveUrlOptions {
   skipWake?: boolean;
@@ -37,6 +42,8 @@ export interface ClaimedJobDto {
   jobId: string;
   newsItemId: string;
   kind: IngestJobKind;
+  preset: SummarizePreset | null;
+  extractionMethod: ExtractionMethod | null;
   sourceUrl: string;
   canonicalUrl: string;
   domain: string;
@@ -197,7 +204,7 @@ export async function enqueueNewsUrl(
 export async function reingestNewsItem(
   newsItemId: string,
   forceDeep = true,
-  options: { skipWake?: boolean; kind?: IngestJobKind } = {}
+  options: { skipWake?: boolean; kind?: IngestJobKind; preset?: SummarizePreset | null } = {}
 ): Promise<{ item: NewsItemDto; jobId: string } | null> {
   const existing = await prisma.newsItem.findUnique({
     where: { id: newsItemId },
@@ -206,6 +213,7 @@ export async function reingestNewsItem(
   if (!existing) return null;
 
   const jobKind = options.kind ?? "process";
+  const preset = options.preset ?? null;
 
   const updated = await prisma.$transaction(async (tx) => {
     // Supersede any job still pending/running so only the new job can complete the item
@@ -230,6 +238,7 @@ export async function reingestNewsItem(
         newsItemId: item.id,
         status: "pending",
         kind: jobKind,
+        preset,
         stage: jobKind === "summarize" ? "summarizing" : "queued",
         forceDeep,
       },
@@ -244,7 +253,8 @@ export async function reingestNewsItem(
 }
 
 export async function resummarizeNewsItem(
-  newsItemId: string
+  newsItemId: string,
+  preset?: SummarizePreset
 ): Promise<{ mode: "summarize" | "reingest"; item: NewsItemDto; jobId: string } | null> {
   const existing = await prisma.newsItem.findUnique({
     where: { id: newsItemId },
@@ -258,6 +268,7 @@ export async function resummarizeNewsItem(
   const mode = hasSnapshotOrFallback ? "summarize" : "reingest";
   const result = await reingestNewsItem(newsItemId, true, {
     kind: hasSnapshotOrFallback ? "summarize" : "process",
+    preset: preset ?? null,
   });
   if (!result) return null;
   return { mode, ...result };
@@ -465,6 +476,8 @@ export async function claimNextIngestJob(
     jobId: candidate.id,
     newsItemId: candidate.newsItemId,
     kind: jobKind,
+    preset: SummarizePresetSchema.safeParse(candidate.preset).data ?? null,
+    extractionMethod: ExtractionMethodSchema.safeParse(candidate.newsItem.extractionMethod).data ?? null,
     sourceUrl: candidate.newsItem.sourceUrl,
     canonicalUrl: candidate.newsItem.canonicalUrl,
     domain: candidate.newsItem.domain,
@@ -494,7 +507,7 @@ interface IngestOutcomeBuild {
 }
 
 async function buildIngestOutcomeUpdate(
-  job: { id: string; attempts: number; maxAttempts: number; newsItemId: string; newsItem: { domain: string; personalNote: string | null; tags: string; title: string; author: string | null; thumbnailUrl: string | null; slug: string | null; normalizedTitle: string | null; publishedAt: Date | null } },
+  job: { id: string; preset: string | null; attempts: number; maxAttempts: number; newsItemId: string; newsItem: { domain: string; personalNote: string | null; tags: string; title: string; author: string | null; thumbnailUrl: string | null; slug: string | null; normalizedTitle: string | null; publishedAt: Date | null } },
   payload: JobCompleteRequest
 ): Promise<IngestOutcomeBuild> {
   if (payload.outcome === "ready") {
@@ -510,6 +523,13 @@ async function buildIngestOutcomeUpdate(
       !job.newsItem.slug && isEligibleNewsTitleForSlug(payload.summary.title) ? payload.summary.title : null;
 
     const resolvedAuthor = payload.author ?? job.newsItem.author;
+    const summaryMetaJson = serializeNewsSummaryMeta({
+      whyItMatters: payload.summary.whyItMatters ?? null,
+      caveats: payload.summary.caveats ?? [],
+      codeOrCommands: payload.summary.codeOrCommands ?? [],
+      signalLevel: payload.summary.signalLevel ?? null,
+      preset: SummarizePresetSchema.safeParse(job.preset).data ?? null,
+    });
     return {
       slugTitleForAllocation,
       itemData: {
@@ -518,10 +538,13 @@ async function buildIngestOutcomeUpdate(
         thumbnailUrl: payload.thumbnailUrl ?? job.newsItem.thumbnailUrl,
         tldr: payload.summary.tldr,
         takeaways: JSON.stringify(payload.summary.takeaways),
+        summaryMeta: summaryMetaJson,
         tags: JSON.stringify(normalizedTags),
         searchText: buildNewsSearchText({
           title: payload.summary.title,
           tldr: payload.summary.tldr,
+          whyItMatters: payload.summary.whyItMatters ?? null,
+          caveats: payload.summary.caveats ?? [],
           domain: job.newsItem.domain,
           author: resolvedAuthor,
           personalNote: job.newsItem.personalNote,

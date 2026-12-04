@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { parseJsonStringArray } from "@/lib/news/schemas";
+import { parseJsonStringArray, parseNewsSummaryMeta } from "@/lib/news/schemas";
 import type {
   MatchLessonsResponseDto,
   MatchRecommendedAction,
@@ -18,6 +18,7 @@ const UpstreamMatchItemSchema = z
     score: z.number(),
     duplicate_warning: z.boolean().optional(),
     version_update_hint: z.boolean().optional(),
+    contradiction_warning: z.boolean().optional(),
   })
   .passthrough();
 
@@ -85,11 +86,24 @@ export interface MatchCandidateItem {
   title: string;
   tldr: string | null;
   takeaways: string;
+  summaryMeta?: string | null;
   tags: string;
 }
 
 export interface BatchMatchCandidateItem extends MatchCandidateItem {
   id: string;
+}
+
+function extractMetaPayload(summaryMeta?: string | null): {
+  why_it_matters?: string;
+  caveats?: string[];
+} {
+  const parsed = parseNewsSummaryMeta(summaryMeta);
+  if (!parsed) return {};
+  return {
+    ...(parsed.whyItMatters ? { why_it_matters: parsed.whyItMatters } : {}),
+    ...(parsed.caveats.length > 0 ? { caveats: parsed.caveats } : {}),
+  };
 }
 
 function mapSuggestedGroup(
@@ -124,6 +138,7 @@ function mapMatchResponse(
       score: m.score,
       duplicateWarning: Boolean(m.duplicate_warning),
       versionUpdateHint: Boolean(m.version_update_hint),
+      contradictionWarning: Boolean(m.contradiction_warning),
     })),
     ...(raw.suggested_new_group
       ? { suggestedNewGroup: mapSuggestedGroup(raw.suggested_new_group) }
@@ -153,6 +168,7 @@ export async function fetchMatchLessonsFromAbot(
       title: newsItem.title,
       tldr: newsItem.tldr ?? "",
       takeaways: parseJsonStringArray(newsItem.takeaways),
+      ...extractMetaPayload(newsItem.summaryMeta),
       tags: parseJsonStringArray(newsItem.tags),
       limit: 5,
     }),
@@ -191,6 +207,7 @@ export async function fetchMatchLessonsBatchFromAbot(
           title: item.title,
           tldr: item.tldr ?? "",
           takeaways: parseJsonStringArray(item.takeaways),
+          ...extractMetaPayload(item.summaryMeta),
           tags: parseJsonStringArray(item.tags),
         })),
         limit: 5,
@@ -226,7 +243,14 @@ const UpstreamSuggestGroupsResponseSchema = z.object({
 });
 
 export async function suggestNewGroupsFromAbot(
-  items: { id: string; title: string; tldr: string | null; takeaways?: string; tags: string }[],
+  items: {
+    id: string;
+    title: string;
+    tldr: string | null;
+    takeaways?: string;
+    summaryMeta?: string | null;
+    tags: string;
+  }[],
   config: { baseUrl: string; internalKey: string }
 ): Promise<Record<string, SuggestedNewGroupDto>> {
   if (items.length === 0) return {};
@@ -245,6 +269,7 @@ export async function suggestNewGroupsFromAbot(
             title: item.title,
             tldr: item.tldr ?? "",
             takeaways: parseJsonStringArray(item.takeaways),
+            ...extractMetaPayload(item.summaryMeta),
             tags: parseJsonStringArray(item.tags),
           })),
         }),

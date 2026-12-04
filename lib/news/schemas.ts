@@ -73,13 +73,45 @@ const OptionalDateStringSchema = z
   .nullable()
   .optional();
 
+export const MAX_TAKEAWAY_LENGTH = 320;
+
+export const SummarizePresetSchema = z.enum(["balanced", "deep_technical", "actionable"]);
+export type SummarizePreset = z.infer<typeof SummarizePresetSchema>;
+
+export const SignalLevelSchema = z.enum(["high", "medium", "low"]);
+export type SignalLevel = z.infer<typeof SignalLevelSchema>;
+
+export const NewsCodeSnippetSchema = z.object({
+  label: z.string().trim().max(120).nullable().optional(),
+  language: z.string().trim().max(24).nullable().optional(),
+  code: z.string().trim().min(1).max(600),
+});
+export type NewsCodeSnippet = z.infer<typeof NewsCodeSnippetSchema>;
+
+export const NewsSummaryMetaSchema = z.object({
+  whyItMatters: z.string().trim().min(5).max(360).nullable().optional(),
+  caveats: z.array(z.string().trim().min(5).max(280)).max(5).optional().default([]),
+  codeOrCommands: z.array(NewsCodeSnippetSchema).max(4).optional().default([]),
+  signalLevel: SignalLevelSchema.nullable().optional(),
+  preset: SummarizePresetSchema.nullable().optional(),
+});
+export type NewsSummaryMeta = z.infer<typeof NewsSummaryMetaSchema>;
+
+export const ResummarizeRequestSchema = z.object({
+  preset: SummarizePresetSchema.optional(),
+});
+
 export const NewsSummaryOutputSchema = z.object({
   title: z.string().trim().min(3).max(180),
   tldr: z.string().trim().min(10).max(400),
-  // Keep in sync with MAX_TAKEAWAYS in news-ingest-worker/news_worker/schemas.py
-  takeaways: z.array(z.string().trim().min(5).max(240)).min(1).max(20),
+  // Keep in sync with MAX_TAKEAWAY_CHARS / MAX_TAKEAWAYS in news-ingest-worker/news_worker/schemas.py
+  takeaways: z.array(z.string().trim().min(5).max(MAX_TAKEAWAY_LENGTH)).min(1).max(20),
   tags: z.array(z.string().trim().min(1).max(32)).min(1).max(5),
   language: z.enum(["vi", "en", "other"]),
+  whyItMatters: z.string().trim().min(5).max(360).nullable().optional(),
+  caveats: z.array(z.string().trim().min(5).max(280)).max(5).optional(),
+  codeOrCommands: z.array(NewsCodeSnippetSchema).max(4).optional(),
+  signalLevel: SignalLevelSchema.nullable().optional(),
 });
 
 export const IngestJobKindSchema = z.enum(["process", "summarize"]);
@@ -195,7 +227,7 @@ export const UpdateNewsItemSchema = z
     personalNote: z.string().max(4000).nullable().optional(),
     title: z.string().trim().min(3).max(180).optional(),
     tldr: z.string().trim().min(10).max(400).nullable().optional(),
-    takeaways: z.array(z.string().trim().min(5).max(240)).min(1).max(20).optional(),
+    takeaways: z.array(z.string().trim().min(5).max(MAX_TAKEAWAY_LENGTH)).min(1).max(20).optional(),
   })
   .refine((data) => Object.keys(data).length > 0, {
     message: "At least one field must be provided",
@@ -267,6 +299,7 @@ export interface NewsItemDto {
   thumbnailUrl: string | null;
   tldr: string | null;
   takeaways: string[];
+  summaryMeta?: NewsSummaryMeta | null;
   tags: string[];
   personalNote: string | null;
   ingestStatus: IngestStatus;
@@ -501,6 +534,45 @@ export function normalizeTagList(tags: string[], maxTags = 5): string[] {
   return result;
 }
 
+export function parseNewsSummaryMeta(raw: string | null | undefined): NewsSummaryMeta | null {
+  if (!raw) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    const validated = NewsSummaryMetaSchema.safeParse(parsed);
+    if (!validated.success) return null;
+    const data = validated.data;
+    const hasContent =
+      Boolean(data.whyItMatters) ||
+      data.caveats.length > 0 ||
+      data.codeOrCommands.length > 0 ||
+      Boolean(data.signalLevel) ||
+      Boolean(data.preset);
+    return hasContent ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+export function serializeNewsSummaryMeta(meta: Partial<NewsSummaryMeta>): string | null {
+  const validated = NewsSummaryMetaSchema.safeParse(meta);
+  if (!validated.success) return null;
+  const data = validated.data;
+  const hasContent =
+    Boolean(data.whyItMatters) ||
+    data.caveats.length > 0 ||
+    data.codeOrCommands.length > 0 ||
+    Boolean(data.signalLevel) ||
+    Boolean(data.preset);
+  if (!hasContent) return null;
+  return JSON.stringify({
+    ...(data.whyItMatters ? { whyItMatters: data.whyItMatters } : {}),
+    ...(data.caveats.length > 0 ? { caveats: data.caveats } : {}),
+    ...(data.codeOrCommands.length > 0 ? { codeOrCommands: data.codeOrCommands } : {}),
+    ...(data.signalLevel ? { signalLevel: data.signalLevel } : {}),
+    ...(data.preset ? { preset: data.preset } : {}),
+  });
+}
+
 export function serializeNewsItem(
   row: NewsItem,
   linkedLessons?: NewsLinkedLessonDto[]
@@ -519,6 +591,7 @@ export function serializeNewsItem(
     thumbnailUrl: row.thumbnailUrl,
     tldr: row.tldr,
     takeaways: parseJsonStringArray(row.takeaways),
+    summaryMeta: parseNewsSummaryMeta(row.summaryMeta),
     tags: parseJsonStringArray(row.tags),
     personalNote: row.personalNote,
     ingestStatus: (IngestStatusSchema.safeParse(row.ingestStatus).data ?? "queued") as IngestStatus,

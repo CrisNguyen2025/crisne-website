@@ -147,3 +147,51 @@ def test_summary_repairs_unbalanced_emphasis_dedupes_takeaways_and_drops_generic
 
     only_generic = make_summary(tags=["news", "tech"])
     assert only_generic.tags == ["news", "tech"]
+
+
+def test_summary_allows_320_chars_trims_on_sentence_boundary_and_validates_meta() -> None:
+    long_takeaway = (
+        "Prompt Caching giữ cố định prefix system prompt và tool schemas giữa các lượt gọi API để tái sử dụng KV cache trên server. "
+        "Nhờ vậy độ trễ time-to-first-token giảm đáng kể khi agent chạy nhiều vòng tool calling nối tiếp nhau. "
+        "Tuy nhiên nếu chèn timestamp động vào đầu prompt thì toàn bộ cache prefix phía sau sẽ bị miss hoàn toàn ngay lập tức trong mọi request."
+    )
+    assert len(long_takeaway) > 320
+    summary = make_summary(
+        takeaways=[long_takeaway],
+        whyItMatters="Giảm 60% chi phí token khi agent lặp nhiều bước.",
+        caveats=["Không dùng timestamp động ở đầu system prompt."],
+        codeOrCommands=[{"label": "Enable cache", "language": "ts", "code": "cacheControl: 'ephemeral'"}],
+        signalLevel="high",
+    )
+    assert len(summary.takeaways[0]) <= 320
+    assert summary.takeaways[0].endswith(".")
+    assert summary.signalLevel == "high"
+    assert len(summary.codeOrCommands) == 1
+
+
+async def test_summarize_fast_path_preserves_job_extraction_method(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured_method: list[str | None] = []
+
+    async def fake_summarize(job, extracted_text, settings, fallback_title=None, extraction_method=None):
+        captured_method.append(extraction_method)
+        return make_summary()
+
+    monkeypatch.setattr(processor, "summarize_content", fake_summarize)
+    client = AsyncMock()
+    job = make_job().model_copy(
+        update={
+            "kind": "summarize",
+            "preset": "deep_technical",
+            "extractionMethod": "whisper",
+            "rawText": "Transcript whisper đã lưu sẵn trên R2.",
+        }
+    )
+
+    outcome = await processor.process_single_job(job, client, Settings())
+    assert outcome == "ready"
+    assert captured_method == ["whisper"]
+    sent = client.complete_job.await_args.args[1]
+    assert isinstance(sent, JobCompleteReadyPayload)
+    assert sent.extractionMethod == "whisper"

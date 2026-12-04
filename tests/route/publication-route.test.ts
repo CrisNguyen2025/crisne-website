@@ -161,4 +161,58 @@ describe("Publication API, page and feed (ADR-0022)", () => {
     expect(byId.get(publishedId)).toBe(token);
     expect(byId.get(plainId)).toBeNull();
   });
+
+  it("allows only whyItMatters and caveats from summaryMeta on /p/<token> (ADR-0022)", async () => {
+    const canonicalUrl = `https://example.com/post-${crypto.randomUUID()}`;
+    const row = await prisma.newsItem.create({
+      data: {
+        sourceUrl: canonicalUrl,
+        canonicalUrl,
+        domain: "example.com",
+        platform: "article",
+        origin: "manual",
+        title: "Bài phân tích Prompt Caching",
+        tldr: "Tóm tắt ngắn gọn về Prompt Caching.",
+        takeaways: JSON.stringify(["Giữ ổn định prefix giữa các lượt gọi."]),
+        summaryMeta: JSON.stringify({
+          whyItMatters: "Giảm 60% chi phí token trong vòng lặp agent.",
+          caveats: ["Không chèn timestamp động vào đầu system prompt."],
+          codeOrCommands: [{ label: "CLI", language: "bash", code: "SECRET_SNIPPET_NOT_PUBLIC" }],
+          signalLevel: "high",
+          preset: "deep_technical",
+        }),
+        tags: JSON.stringify([OWNER_ONLY_TAG]),
+        personalNote: OWNER_ONLY_NOTE,
+        ingestStatus: "ready",
+        reviewStatus: "published",
+      },
+      select: { id: true },
+    });
+
+    const dto = await loadPublicNewsItem(row.id);
+    expect(dto).not.toBeNull();
+    expect(dto?.whyItMatters).toBe("Giảm 60% chi phí token trong vòng lặp agent.");
+    expect(dto?.caveats).toEqual(["Không chèn timestamp động vào đầu system prompt."]);
+    expect(Object.keys(dto ?? {}).sort()).toEqual([
+      "author",
+      "caveats",
+      "domain",
+      "publishedAt",
+      "sourceHref",
+      "takeaways",
+      "thumbnailUrl",
+      "title",
+      "tldr",
+      "whyItMatters",
+    ]);
+
+    const token = await publish({ type: "news_item", id: row.id });
+    const html = renderToStaticMarkup(await PublicationPage(tokenProps(token)));
+    expect(html).toContain("Giảm 60% chi phí token trong vòng lặp agent.");
+    expect(html).toContain("Không chèn timestamp động vào đầu system prompt.");
+    expect(html).not.toContain("SECRET_SNIPPET_NOT_PUBLIC");
+    expect(html).not.toContain("deep_technical");
+    expect(html).not.toContain("Tín hiệu cao");
+    expect(html).not.toContain(OWNER_ONLY_NOTE);
+  });
 });

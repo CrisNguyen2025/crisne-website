@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
+import { buildNewsSearchText } from "@/lib/news/dedupe";
 import {
   IngestRequestSchema,
   JobCompleteRequestSchema,
+  MAX_TAKEAWAY_LENGTH,
   NewsSummaryOutputSchema,
+  UpdateNewsItemSchema,
+  parseNewsSummaryMeta,
+  serializeNewsSummaryMeta,
 } from "@/lib/news/schemas";
 
 describe("news Zod schemas", () => {
@@ -81,5 +86,55 @@ describe("news Zod schemas", () => {
   it("applies default origin='manual' to IngestRequestSchema", () => {
     const parsed = IngestRequestSchema.parse({ url: "https://youtube.com/watch?v=abc123" });
     expect(parsed.origin).toBe("manual");
+  });
+
+  it("allows up to 320 chars per takeaway in both output and inline update schemas", () => {
+    const point320 = "A".repeat(MAX_TAKEAWAY_LENGTH);
+    const point321 = "A".repeat(MAX_TAKEAWAY_LENGTH + 1);
+    expect(
+      NewsSummaryOutputSchema.safeParse({
+        title: "Release notes v3",
+        tldr: "Cập nhật mới mở rộng giới hạn câu tóm tắt lên 320 ký tự.",
+        takeaways: [point320],
+        tags: ["nextjs"],
+        language: "vi",
+      }).success
+    ).toBe(true);
+    expect(
+      NewsSummaryOutputSchema.safeParse({
+        title: "Release notes v3",
+        tldr: "Cập nhật mới mở rộng giới hạn câu tóm tắt lên 320 ký tự.",
+        takeaways: [point321],
+        tags: ["nextjs"],
+        language: "vi",
+      }).success
+    ).toBe(false);
+    expect(UpdateNewsItemSchema.safeParse({ takeaways: [point320] }).success).toBe(true);
+    expect(UpdateNewsItemSchema.safeParse({ takeaways: [point321] }).success).toBe(false);
+  });
+
+  it("serializes/parses summaryMeta and includes whyItMatters and caveats in buildNewsSearchText", () => {
+    const json = serializeNewsSummaryMeta({
+      whyItMatters: "Giúp giảm latency cold start tới 40%.",
+      caveats: ["Chỉ áp dụng khi bật Fluid Compute."],
+      codeOrCommands: [{ label: "Install", language: "bash", code: "yarn add next@16" }],
+      signalLevel: "high",
+      preset: "deep_technical",
+    });
+    expect(json).not.toBeNull();
+    const parsed = parseNewsSummaryMeta(json);
+    expect(parsed?.signalLevel).toBe("high");
+    expect(parsed?.preset).toBe("deep_technical");
+    expect(parsed?.caveats).toEqual(["Chỉ áp dụng khi bật Fluid Compute."]);
+    expect(parseNewsSummaryMeta("not-json")).toBeNull();
+
+    const search = buildNewsSearchText({
+      title: "Fluid Compute",
+      tldr: "Tối ưu serverless.",
+      whyItMatters: "Giảm latency cold start.",
+      caveats: ["Giới hạn vùng Singapore"],
+    });
+    expect(search).toContain("cold start");
+    expect(search).toContain("singapore");
   });
 });

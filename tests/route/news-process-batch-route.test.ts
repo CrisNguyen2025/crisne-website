@@ -578,4 +578,54 @@ describe("batch news processing routes (/process-batch, /archive, /match-batch)"
 
     expect(res.status).toBe(400);
   });
+
+  it("persists contradicts relations via relatedLessons and renders structured blocks in draft", async () => {
+    const { roadmap, relatedLesson, itemA } = await seedTwoSavedItems();
+    const res = await processBatchPost(
+      jsonReq("http://localhost/api/news/process-batch", {
+        mode: "create_lesson",
+        roadmapSlug: roadmap.slug,
+        title: "Structured & Contradicting Lesson",
+        relatedLessons: [{ lessonId: relatedLesson.id, type: "contradicts" }],
+        sources: [
+          {
+            newsItemId: itemA.id,
+            statements: [
+              {
+                statementId: "S1",
+                text: "Chunk nhỏ 200 token tăng recall.",
+                excerpt: "Giảm 49% lỗi mất ngữ cảnh.",
+                authorType: "ai_generated",
+              },
+            ],
+          },
+        ],
+        draft: {
+          sections: [
+            {
+              placement: "new_h2",
+              heading: "So sánh",
+              blocks: [
+                {
+                  kind: "callout",
+                  calloutTone: "warning",
+                  text: "Khác với BM25 thuần.",
+                  statementIds: ["S1"],
+                },
+              ],
+            },
+          ],
+        },
+      })
+    );
+
+    expect(res.status).toBe(201);
+    const body = await res.json();
+    const lesson = await prisma.roadmapItem.findUniqueOrThrow({ where: { id: body.lesson.id } });
+    expect(lesson.content).toContain('<blockquote data-callout-type="warning">');
+
+    const relations = await prisma.knowledgeRelation.findMany();
+    expect(relations).toHaveLength(1);
+    expect(relations[0].relationType).toBe("contradicts");
+  });
 });

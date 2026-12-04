@@ -141,6 +141,7 @@ describe("LessonDraftPreview", () => {
     expect(screen.getByText("Bài đã có")).toBeTruthy();
     expect(screen.getByText("Ý đã có trong bài")).toBeTruthy();
 
+    fireEvent.click(screen.getByRole("button", { name: /1 ý bỏ qua/ }));
     fireEvent.click(screen.getByRole("button", { name: "Khôi phục" }));
     expect(onChange).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -254,11 +255,131 @@ describe("LessonDraftPreview", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: /1 ý bỏ qua/i }));
+    fireEvent.click(screen.getByRole("button", { name: /1 ý bỏ qua/ }));
     fireEvent.click(screen.getByRole("button", { name: "Khôi phục" }));
 
     const next = onChange.mock.lastCall![0];
     expect(next.sections).toEqual([
       expect.objectContaining({ placement: "existing_h2", heading: "Tổng quan" }),
     ]);
+  });
+
+  it("renders bullet_list, callout, code blocks with source domain chips and edits bullet_list items", () => {
+    const onChange = vi.fn();
+    render(
+      <LessonDraftPreview
+        {...makeProps({
+          onChange,
+          statementSourceById: {
+            S1: "vercel.com",
+            S2: "github.com",
+            S3: "nextjs.org",
+          },
+          sections: [
+            {
+              placement: "new_h2",
+              heading: "Triển khai",
+              blocks: [
+                {
+                  kind: "bullet_list",
+                  text: "- Bước 1\n- Bước 2",
+                  items: ["Bước 1", "Bước 2"],
+                  statementIds: ["S1", "S2"],
+                },
+                {
+                  kind: "callout",
+                  calloutTone: "warning",
+                  text: "Cảnh báo caching.",
+                  statementIds: ["S3"],
+                },
+                {
+                  kind: "code",
+                  language: "bash",
+                  text: "yarn next build",
+                  statementIds: ["S1"],
+                },
+              ],
+            },
+          ],
+          originalBlockTextByKey: {
+            "S1,S2": "Bước 1\nBước 2",
+            S3: "Cảnh báo caching.",
+            S1: "yarn next build",
+          },
+        })}
+      />
+    );
+
+    expect(screen.getByText(/vercel\.com, github\.com/)).toBeTruthy();
+    expect(screen.getByText("Bước 1")).toBeTruthy();
+    expect(screen.getByText("Cảnh báo caching.")).toBeTruthy();
+    expect(screen.getByText("yarn next build")).toBeTruthy();
+    expect(screen.getByText("bash")).toBeTruthy();
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Tuỳ chọn đoạn" })[0]);
+    fireEvent.change(screen.getByLabelText("Sửa đoạn"), {
+      target: { value: "Bước 1 mới\nBước 2 mới" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Lưu đoạn" }));
+
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        editedBlocks: 1,
+        sections: [
+          expect.objectContaining({
+            blocks: expect.arrayContaining([
+              expect.objectContaining({
+                kind: "bullet_list",
+                items: ["Bước 1 mới", "Bước 2 mới"],
+              }),
+            ]),
+          }),
+        ],
+      })
+    );
+  });
+
+  it("spills restored skipped statement into a continuation section when the last section already has 10 blocks", () => {
+    const onChange = vi.fn();
+    const tenBlocks = Array.from({ length: 10 }, (_, idx) => ({
+      kind: "paragraph" as const,
+      subheading: null,
+      text: `Đoạn có sẵn ${idx + 1}`,
+      statementIds: [`S${idx + 1}`],
+    }));
+
+    render(
+      <LessonDraftPreview
+        {...makeProps({
+          onChange,
+          sections: [
+            {
+              placement: "new_h2",
+              heading: "Tổng hợp RAG",
+              blocks: tenBlocks,
+            },
+          ],
+          skipped: [{ statementId: "S11", reason: "noise" }],
+          statementTextById: { S11: "Ý bổ sung từ nguồn thứ 11" },
+          rawStatements: [{ id: "S11", text: "Ý bổ sung từ nguồn thứ 11" }],
+          originalBlockTextByKey: {},
+        })}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /1 ý bỏ qua/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Khôi phục" }));
+
+    expect(onChange).toHaveBeenCalledTimes(1);
+    const next = onChange.mock.calls[0][0];
+    expect(next.sections).toHaveLength(2);
+    expect(next.sections[0].blocks).toHaveLength(10);
+    expect(next.sections[1]).toEqual(
+      expect.objectContaining({
+        placement: "new_h2",
+        heading: "Tổng hợp RAG (tiếp)",
+        blocks: [expect.objectContaining({ text: "Ý bổ sung từ nguồn thứ 11", statementIds: ["S11"] })],
+      })
+    );
   });
 });

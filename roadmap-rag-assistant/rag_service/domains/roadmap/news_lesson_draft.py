@@ -24,12 +24,13 @@ from rag_service.pii import contains_secret
 
 PROMPT_NEWS_LESSON_DRAFT = register_prompt(
     "abot-news-lesson-draft",
-    "1.0",
+    "1.1",
     "News -> Lesson structured draft",
 )
 
 INTERNAL_DRAFT_TIMEOUT_SECONDS = 14.0
-TOTAL_DRAFT_TIMEOUT_SECONDS = 25.0
+INTERNAL_DRAFT_LARGE_TIMEOUT_SECONDS = 19.0
+TOTAL_DRAFT_TIMEOUT_SECONDS = 26.0
 
 _PLACEHOLDER_RE = re.compile(r"\[điền vào đây\]|\bTODO\s*:|:\s*\.\.\.(?:\s|$)", re.IGNORECASE)
 _INTERNAL_TAG_RE = re.compile(
@@ -82,14 +83,15 @@ def _build_draft_prompt(
         "hãy tạo bản nháp JSON có cấu trúc để tích hợp vào Lesson sao cho đọc liền mạch.\n"
         "Quy tắc bắt buộc:\n"
         "1. Chỉ trả về JSON hợp lệ theo schema: "
-        '{"sections":[{"placement":"existing_h2"|"new_h2","heading":"...","blocks":[{"subheading":"...|null","text":"...","statement_ids":["S1"]}]}],"skipped":[{"statement_id":"S1","reason":"covered_in_lesson"|"merged_duplicate"|"noise"}]}\n'
-        "2. Gộp các ý cùng nghĩa từ nhiều nguồn vào cùng một block và liệt kê đủ các id trong statement_ids.\n"
-        "3. Ưu tiên placement='existing_h2' khi ý phù hợp với một tiêu đề H2 đã có trong outline; nếu không khớp hoặc là bài mới, dùng placement='new_h2'.\n"
-        "4. Nếu nội dung Lesson hiện có đã nói rõ ý đó rồi thì KHÔNG viết lại, đưa id vào skipped với reason='covered_in_lesson'.\n"
-        "5. Mỗi id đầu vào phải xuất hiện ở ít nhất một block hoặc trong skipped. Không được tự bịa id ngoài danh sách.\n"
-        "6. Viết tiếng Việt tự nhiên, giữ nguyên các thuật ngữ kỹ thuật tiếng Anh.\n"
-        "7. Không thêm thông tin ngoài các ý được cung cấp. Trường text phải là plain text, không chứa HTML hoặc markdown.\n"
-        "8. Không trả placeholder (TODO, [điền vào đây], ...) và không lộ thông tin bí mật."
+        '{"sections":[{"placement":"existing_h2"|"new_h2","heading":"...","blocks":[{"kind":"paragraph"|"bullet_list"|"callout"|"code","subheading":"...|null","text":"...","items":["..."]|null,"callout_tone":"info"|"warning"|null,"language":"...|null","statement_ids":["S1"]}]}],"skipped":[{"statement_id":"S1","reason":"covered_in_lesson"|"merged_duplicate"|"noise"}]}\n'
+        "2. Chọn kind phù hợp cho từng block: 'paragraph' cho mạch giải thích liền mạch; 'bullet_list' kèm items (2-8 mục) cho danh sách bước/cơ chế/so sánh; 'callout' kèm callout_tone ('info'|'warning') cho hạn chế hoặc lưu ý quan trọng; 'code' kèm language chỉ khi ý nguồn có CLI/API/config thực tế.\n"
+        "3. Gộp các ý cùng nghĩa từ nhiều nguồn vào cùng một block và liệt kê đủ các id trong statement_ids.\n"
+        "4. Ưu tiên placement='existing_h2' khi ý phù hợp với một tiêu đề H2 đã có trong outline; nếu không khớp hoặc là bài mới, dùng placement='new_h2'.\n"
+        "5. Nếu nội dung Lesson hiện có đã nói rõ ý đó rồi thì KHÔNG viết lại, đưa id vào skipped với reason='covered_in_lesson'.\n"
+        "6. Mỗi id đầu vào phải xuất hiện ở ít nhất một block hoặc trong skipped. Không được tự bịa id ngoài danh sách.\n"
+        "7. Viết tiếng Việt tự nhiên, giữ nguyên các thuật ngữ kỹ thuật tiếng Anh.\n"
+        "8. Không thêm thông tin ngoài các ý được cung cấp. Trường text phải là plain text, không chứa thẻ HTML.\n"
+        "9. Không trả placeholder (TODO, [điền vào đây], ...) và không lộ thông tin bí mật."
     )
 
     outline_lines = "\n".join(f"- {escape_prompt_data(h)}" for h in h2_headings) or "(chưa có mục H2)"
@@ -128,42 +130,44 @@ def _build_draft_prompt(
     )
 
 
-def _validate_and_normalize_response(
-    raw_text: str,
-    req: DraftNewsLessonRequest,
-    *,
-    h2_headings: Sequence[str],
-) -> DraftNewsLessonResponse:
-    # 1. Parse JSON + Pydantic schema
-    try:
-        parsed = json.loads(_extract_json_payload(raw_text))
-        resp = DraftNewsLessonResponse.model_validate(parsed)
-    except (json.JSONDecodeError, ValidationError, TypeError) as exc:
-        raise DraftValidationError(f"JSON bản nháp không hợp lệ: {exc}") from exc
-
-    # 2. Check statement_ids subset and full coverage
+def _check_statement_coverage(resp: DraftNewsLessonResponse, req: DraftNewsLessonRequest) -> None:
     input_ids = [s.id for s in req.statements]
     input_id_set = set(input_ids)
-    covered_ids: set[str] = set()
+    used_in_blocks: set[str] = set()
 
     for sec in resp.sections:
         for block in sec.blocks:
             for sid in block.statement_ids:
                 if sid not in input_id_set:
                     raise DraftValidationError(f"statement_id không hợp lệ: {sid}")
-                covered_ids.add(sid)
+                used_in_blocks.add(sid)
 
+    deduped_skipped = []
+    seen_skipped: set[str] = set()
     for skip in resp.skipped:
         if skip.statement_id not in input_id_set:
             raise DraftValidationError(f"statement_id trong skipped không hợp lệ: {skip.statement_id}")
-        covered_ids.add(skip.statement_id)
+        if skip.statement_id in used_in_blocks or skip.statement_id in seen_skipped:
+            continue
+        seen_skipped.add(skip.statement_id)
+        deduped_skipped.append(skip)
+    resp.skipped = deduped_skipped
 
+    covered_ids = used_in_blocks | seen_skipped
     missing_ids = [sid for sid in input_ids if sid not in covered_ids]
     if missing_ids:
         raise DraftValidationError(f"Thiếu statement_id chưa được xử lý: {', '.join(missing_ids)}")
 
-    # 3. Match existing_h2 against outline (unmatched -> new_h2)
+
+def _normalize_section_placements(
+    resp: DraftNewsLessonResponse,
+    req: DraftNewsLessonRequest,
+    h2_headings: Sequence[str],
+) -> None:
     for sec in resp.sections:
+        if req.mode == "create_lesson":
+            sec.placement = "new_h2"
+            continue
         if sec.placement == "existing_h2":
             matched = _match_existing_h2(sec.heading, h2_headings)
             if matched is not None:
@@ -171,14 +175,21 @@ def _validate_and_normalize_response(
             else:
                 sec.placement = "new_h2"
 
-    # 4. Placeholder, internal tag, and secret checks
+
+def _iter_section_texts(sec: Any) -> list[str]:
+    texts = [sec.heading]
+    for block in sec.blocks:
+        if block.subheading:
+            texts.append(block.subheading)
+        texts.append(block.text)
+        if block.items:
+            texts.extend(block.items)
+    return texts
+
+
+def _check_draft_safety(resp: DraftNewsLessonResponse) -> None:
     for sec in resp.sections:
-        texts_to_check = [sec.heading]
-        for block in sec.blocks:
-            if block.subheading:
-                texts_to_check.append(block.subheading)
-            texts_to_check.append(block.text)
-        for txt in texts_to_check:
+        for txt in _iter_section_texts(sec):
             if _INTERNAL_TAG_RE.search(txt):
                 raise DraftValidationError("Bản nháp chứa thẻ hệ thống nội bộ không hợp lệ.")
             if contains_secret(txt):
@@ -186,12 +197,56 @@ def _validate_and_normalize_response(
             if _PLACEHOLDER_RE.search(txt):
                 raise DraftValidationError("Bản nháp vẫn còn nội dung giữ chỗ (TODO / ...).")
 
-    # 5. create_lesson forces all sections to new_h2
-    if req.mode == "create_lesson":
-        for sec in resp.sections:
-            sec.placement = "new_h2"
 
+def _validate_and_normalize_response(
+    raw_text: str,
+    req: DraftNewsLessonRequest,
+    *,
+    h2_headings: Sequence[str],
+) -> DraftNewsLessonResponse:
+    try:
+        parsed = json.loads(_extract_json_payload(raw_text))
+        resp = DraftNewsLessonResponse.model_validate(parsed)
+    except (json.JSONDecodeError, ValidationError, TypeError) as exc:
+        raise DraftValidationError(f"JSON bản nháp không hợp lệ: {exc}") from exc
+
+    _check_statement_coverage(resp, req)
+    _normalize_section_placements(resp, req, h2_headings)
+    _check_draft_safety(resp)
     return resp
+
+
+def _start_generation_obs(trace: Any, prompt_id: str, attempt: int) -> Any:
+    if trace is None or not hasattr(trace, "start_observation"):
+        return None
+    try:
+        return trace.start_observation(
+            name=f"draft-attempt-{attempt + 1}",
+            as_type="generation",
+            input={"prompt_id": prompt_id, "attempt": attempt + 1},
+        )
+    except Exception:
+        return None
+
+
+def _attempt_timeout(
+    req: DraftNewsLessonRequest,
+    existing_plain: str,
+    remaining: float,
+) -> float:
+    base = (
+        INTERNAL_DRAFT_LARGE_TIMEOUT_SECONDS
+        if (len(req.statements) > 12 or len(existing_plain) > 4000)
+        else INTERNAL_DRAFT_TIMEOUT_SECONDS
+    )
+    return min(base, remaining)
+
+
+def _record_usage(total_usage: dict[str, int], message: Any) -> dict[str, int] | None:
+    attempt_usage = usage_from_langchain(message)
+    for key, val in (attempt_usage or {}).items():
+        total_usage[key] = total_usage.get(key, 0) + val
+    return attempt_usage
 
 
 async def draft_news_lesson(
@@ -219,9 +274,7 @@ async def draft_news_lesson(
             "statement_count": len(req.statements),
         },
     )
-    trace_id: Optional[str] = None
-    if trace is not None:
-        trace_id = getattr(trace, "trace_id", None) or getattr(trace, "id", None)
+    trace_id = (getattr(trace, "trace_id", None) or getattr(trace, "id", None)) if trace else None
 
     last_error: Optional[DraftValidationError] = None
     trace_output: Optional[dict[str, Any]] = None
@@ -232,29 +285,27 @@ async def draft_news_lesson(
             remaining = deadline - time.monotonic()
             if remaining <= 0.5:
                 raise asyncio.TimeoutError("Total draft wall timeout exceeded")
-            attempt_timeout = min(INTERNAL_DRAFT_TIMEOUT_SECONDS, remaining)
             parts = _build_draft_prompt(
                 req,
                 h2_headings=h2_headings,
                 existing_plain=existing_plain,
                 strict_retry_reason=str(last_error) if attempt == 1 and last_error else None,
             )
-            gen_obs = None
-            if trace is not None and hasattr(trace, "start_observation"):
-                try:
-                    gen_obs = trace.start_observation(
-                        name=f"draft-attempt-{attempt + 1}",
-                        as_type="generation",
-                        input={"prompt_id": parts.prompt_id, "attempt": attempt + 1},
+            gen_obs = _start_generation_obs(trace, parts.prompt_id, attempt)
+            try:
+                message = await asyncio.wait_for(
+                    ainvoke_prompt(llm, parts),
+                    _attempt_timeout(req, existing_plain, remaining),
+                )
+            except asyncio.TimeoutError:
+                if attempt == 0 and (deadline - time.monotonic()) >= 7.5:
+                    last_error = DraftValidationError(
+                        "Lần gọi trước quá thời gian; hãy rút gọn câu chữ và chỉ trả JSON hợp lệ."
                     )
-                except Exception:
-                    gen_obs = None
-            message = await asyncio.wait_for(ainvoke_prompt(llm, parts), attempt_timeout)
+                    continue
+                raise
             raw_text = str(getattr(message, "content", message) or "")
-            attempt_usage = usage_from_langchain(message)
-            if attempt_usage:
-                for key, val in attempt_usage.items():
-                    total_usage[key] = total_usage.get(key, 0) + val
+            attempt_usage = _record_usage(total_usage, message)
             if gen_obs is not None:
                 end_step(gen_obs, output=raw_text[:1000], usage_details=attempt_usage)
             try:

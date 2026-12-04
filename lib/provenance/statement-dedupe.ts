@@ -1,11 +1,15 @@
 import type { NewsItemDto } from "@/lib/news/schemas";
 import type { MatchLessonsResponseDto } from "@/lib/provenance/relations";
-import { MAX_STATEMENTS_PER_BATCH } from "@/lib/provenance/schemas";
+import {
+  MAX_STATEMENTS_PER_BATCH,
+  MAX_STATEMENTS_PER_INTEGRATION,
+} from "@/lib/provenance/schemas";
 
 export interface StatementDraft {
   original: string;
   text: string;
   isSelected: boolean;
+  kind?: "takeaway" | "caveat";
   isLowSignal?: boolean;
   duplicateOfTitle?: string | null;
 }
@@ -150,17 +154,40 @@ interface DraftRef {
 }
 
 function initDraftsForItem(item: NewsItemDto): { drafts: StatementDraft[]; filtered: number } {
-  const baseDrafts = buildRawDrafts(item.takeaways, item.tldr);
+  const baseDrafts: StatementDraft[] = buildRawDrafts(item.takeaways, item.tldr).map((draft) => ({
+    ...draft,
+    kind: "takeaway" as const,
+  }));
+  const baseTokens = baseDrafts.map((d) => tokenizeStatement(d.text));
+  for (const rawCaveat of item.summaryMeta?.caveats ?? []) {
+    const cleanCaveat = stripEmphasisMarkers(rawCaveat);
+    if (!cleanCaveat) continue;
+    const caveatTokens = tokenizeStatement(cleanCaveat);
+    if (baseTokens.some((tok) => areStatementsOverlapping(caveatTokens, tok))) continue;
+    baseTokens.push(caveatTokens);
+    baseDrafts.push({
+      original: cleanCaveat,
+      text: cleanCaveat,
+      isSelected: true,
+      kind: "caveat",
+    });
+  }
   const hasMultiple = baseDrafts.length > 1;
   let filtered = 0;
+  let selectedSoFar = 0;
   const drafts = baseDrafts.map((draft) => {
     const lowSignal = isLowSignalStatement(draft.text);
-    if (!lowSignal) return draft;
+    let isSelected = draft.isSelected && !(lowSignal && hasMultiple);
+    if (isSelected && selectedSoFar >= MAX_STATEMENTS_PER_INTEGRATION) {
+      isSelected = false;
+    }
+    if (isSelected) selectedSoFar += 1;
+    if (!lowSignal) return { ...draft, isSelected };
     if (hasMultiple) {
       filtered += 1;
       return { ...draft, isSelected: false, isLowSignal: true };
     }
-    return { ...draft, isLowSignal: true };
+    return { ...draft, isSelected, isLowSignal: true };
   });
   return { drafts, filtered };
 }
@@ -200,6 +227,28 @@ function resolveDraftCollision(
   return 1;
 }
 
+function trimSelectionFromTail(
+  selectedItems: NewsItemDto[],
+  nextDrafts: Record<string, StatementDraft[]>,
+  selectedCount: number,
+  maxSelected: number,
+  onlyNewSet: Set<string> | null
+): number {
+  let count = selectedCount;
+  for (let i = selectedItems.length - 1; i >= 0 && count > maxSelected; i--) {
+    const item = selectedItems[i];
+    if (onlyNewSet && !onlyNewSet.has(item.id)) continue;
+    const list = nextDrafts[item.id] ?? [];
+    for (let j = list.length - 1; j >= 0 && count > maxSelected; j--) {
+      if (list[j].isSelected) {
+        list[j] = { ...list[j], isSelected: false };
+        count -= 1;
+      }
+    }
+  }
+  return count;
+}
+
 function enforceSelectionCap(
   selectedItems: NewsItemDto[],
   nextDrafts: Record<string, StatementDraft[]>,
@@ -210,16 +259,16 @@ function enforceSelectionCap(
     (sum, item) => sum + (nextDrafts[item.id] ?? []).filter((d) => d.isSelected).length,
     0
   );
-  for (let i = selectedItems.length - 1; i >= 0 && selectedCount > maxSelected; i--) {
-    const item = selectedItems[i];
-    if (!newlyPreparedSet.has(item.id)) continue;
-    const list = nextDrafts[item.id] ?? [];
-    for (let j = list.length - 1; j >= 0 && selectedCount > maxSelected; j--) {
-      if (list[j].isSelected) {
-        list[j] = { ...list[j], isSelected: false };
-        selectedCount -= 1;
-      }
-    }
+  if (selectedCount <= maxSelected) return;
+  selectedCount = trimSelectionFromTail(
+    selectedItems,
+    nextDrafts,
+    selectedCount,
+    maxSelected,
+    newlyPreparedSet
+  );
+  if (selectedCount > maxSelected) {
+    trimSelectionFromTail(selectedItems, nextDrafts, selectedCount, maxSelected, null);
   }
 }
 
@@ -281,25 +330,80 @@ export interface TargetSuggestionResolution {
   lessonId: string;
 }
 
-function findAppendTarget(
+export interface MixedTopicsWarning {
+  isMixed: boolean;
+  topics: Array<{ slug: string; title: string; count: number }>;
+}
+
+export function detectMixedTopics(
   selectedItems: NewsItemDto[],
   matchByItemId: Record<string, MatchLessonsResponseDto>
+): MixedTopicsWarning {
+  const counts = new Map<string, { slug: string; title: string; count: number }>();
+  for (const item of selectedItems) {
+    const match = matchByItemId[item.id];
+    const slug = match?.suggestedTopicSlug?.trim();
+    if (!slug) continue;
+    const prev = counts.get(slug);
+    if (prev) {
+      prev.count += 1;
+    } else {
+      counts.set(slug, {
+        slug,
+        title: match.suggestedTopicTitle?.trim() || slug,
+        count: 1,
+      });
+    }
+  }
+  const topics = Array.from(counts.values()).sort((a, b) => b.count - a.count);
+  return { isMixed: topics.length >= 2, topics };
+}
+
+function findAppendTarget(
+  selectedItems: NewsItemDto[],
+  matchByItemId: Record<string, MatchLessonsResponseDto>,
+  majorityTopicSlug: string | null
 ): TargetSuggestionResolution | null {
+  const candidates = new Map<
+    string,
+    { count: number; target: TargetSuggestionResolution }
+  >();
   for (const item of selectedItems) {
     const match = matchByItemId[item.id];
     const top = match?.matches[0];
     const isAppendAction =
       match?.recommendedAction === "append_update" ||
       match?.recommendedAction === "append_existing";
-    if (top && (top.versionUpdateHint || top.duplicateWarning || isAppendAction)) {
-      return {
-        mode: "append_to_lesson",
-        topicMode: "existing",
-        topicSlug: top.topicSlug || match?.suggestedTopicSlug || "",
-        newTopicTitle: "",
-        section: top.section ?? match?.suggestedSection ?? "",
-        lessonId: top.lessonId,
-      };
+    if (!top || (!top.versionUpdateHint && !top.duplicateWarning && !isAppendAction)) continue;
+
+    const resolvedTopicSlug = top.topicSlug || match?.suggestedTopicSlug || "";
+    const existing = candidates.get(top.lessonId);
+    if (existing) {
+      existing.count += 1;
+    } else {
+      candidates.set(top.lessonId, {
+        count: 1,
+        target: {
+          mode: "append_to_lesson",
+          topicMode: "existing",
+          topicSlug: resolvedTopicSlug,
+          newTopicTitle: "",
+          section: top.section ?? match?.suggestedSection ?? "",
+          lessonId: top.lessonId,
+        },
+      });
+    }
+  }
+  if (candidates.size === 0) return null;
+  const sorted = Array.from(candidates.values()).sort((a, b) => b.count - a.count);
+  for (const entry of sorted) {
+    if (
+      selectedItems.length === 1 ||
+      !majorityTopicSlug ||
+      entry.target.topicSlug === majorityTopicSlug ||
+      entry.count >= Math.ceil(selectedItems.length / 2)
+    ) {
+      return entry.target;
     }
   }
   return null;
@@ -392,9 +496,10 @@ export function pickMajorityTarget(
   selectedItems: NewsItemDto[],
   matchByItemId: Record<string, MatchLessonsResponseDto>
 ): TargetSuggestionResolution {
+  const majorityTopic = voteMajorityTopicTarget(selectedItems, matchByItemId);
   return (
-    findAppendTarget(selectedItems, matchByItemId) ??
-    voteMajorityTopicTarget(selectedItems, matchByItemId) ??
+    findAppendTarget(selectedItems, matchByItemId, majorityTopic?.topicSlug ?? null) ??
+    majorityTopic ??
     resolveNewGroupTarget(selectedItems, matchByItemId)
   );
 }

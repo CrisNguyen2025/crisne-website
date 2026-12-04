@@ -97,9 +97,17 @@ export function StatementDraftCard({
             className="block field-sizing-content min-h-11 w-full resize-none overflow-hidden border-0 bg-transparent p-0 text-base leading-relaxed text-foreground placeholder:text-muted-foreground focus:outline-none sm:text-sm"
           />
 
-          {(isEdited || isEmpty || (!draft.isSelected && (draft.duplicateOfTitle || draft.isLowSignal))) && (
+          {(isEdited ||
+            isEmpty ||
+            draft.kind === "caveat" ||
+            (!draft.isSelected && (draft.duplicateOfTitle || draft.isLowSignal))) && (
             <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-xs">
               <div className="flex flex-wrap items-center gap-1.5">
+                {draft.kind === "caveat" && (
+                  <span className="rounded-md bg-[var(--status-learning-bg)] px-1.5 py-0.5 font-medium text-[var(--status-learning)]">
+                    Lưu ý / Hạn chế
+                  </span>
+                )}
                 {isEmpty && (
                   <span className="font-medium text-destructive">Ý đang trống sẽ không được lưu</span>
                 )}

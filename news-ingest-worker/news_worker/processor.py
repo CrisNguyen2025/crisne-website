@@ -33,7 +33,7 @@ async def process_single_job(
             snapshot_text = (job.rawText or job.feedFallbackText or "").strip()
             if snapshot_text:
                 await client.report_stage(job.jobId, "summarizing")
-                method = "article" if job.rawText else "description"
+                method = job.extractionMethod or ("article" if job.rawText else "description")
                 summary = await summarize_content(
                     job=job,
                     extracted_text=snapshot_text,

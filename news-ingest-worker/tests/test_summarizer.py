@@ -160,3 +160,89 @@ def test_system_prompt_has_no_hard_takeaway_count_cap() -> None:
     assert "tối đa 10" not in prompt_lower
     assert "tối đa 20" not in prompt_lower
     assert "1-3 ý" not in prompt_lower
+
+
+def test_source_profile_and_preset_instructions() -> None:
+    gh_rel = make_job().model_copy(update={"canonicalUrl": "https://github.com/vercel/next.js/releases/tag/v16.0.0"})
+    assert summarizer.resolve_source_profile(gh_rel, "article")[0] == "github_release"
+    arxiv = make_job().model_copy(update={"domain": "arxiv.org", "canonicalUrl": "https://arxiv.org/abs/2501.00001"})
+    assert summarizer.resolve_source_profile(arxiv, "article")[0] == "arxiv_pdf"
+    yt = make_job().model_copy(update={"platform": "youtube", "domain": "youtube.com"})
+    assert summarizer.resolve_source_profile(yt, "captions")[0] == "short_video"
+
+    deep_job = make_job().model_copy(update={"preset": "deep_technical"})
+    prompt = summarizer._build_user_prompt(deep_job, "Technical content about KV cache.")
+    assert "Đào sâu kỹ thuật" in prompt
+
+
+async def test_post_validator_triggers_one_repair_retry_on_ai_slop(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    summarizer.clear_rate_limit_cooldowns()
+    slop_output = NewsSummaryOutput(
+        title="Next.js cập nhật mới",
+        tldr="Bài viết này giới thiệu về Next.js 16 và Turbopack mới.",
+        takeaways=["Bài viết này giới thiệu về Next.js 16 và Turbopack mới."],
+        tags=["nextjs"],
+        language="en",
+    )
+    clean_output = NewsSummaryOutput(
+        title="Next.js 16 bật Turbopack mặc định",
+        tldr="Next.js 16 chuyển Turbopack thành bundler mặc định cho cả dev và build.",
+        takeaways=["Turbopack giảm 45% thời gian build trên dự án lớn."],
+        tags=["nextjs"],
+        language="en",
+        signalLevel="high",
+    )
+
+    calls = 0
+
+    def fake_generate(**kwargs):
+        nonlocal calls
+        calls += 1
+        return SimpleNamespace(parsed=slop_output if calls == 1 else clean_output, text="")
+
+    fake_client = SimpleNamespace(models=SimpleNamespace(generate_content=fake_generate))
+    monkeypatch.setattr(summarizer.genai, "Client", lambda api_key: fake_client)
+
+    settings = Settings(gemini_api_key="test-gemini", groq_api_key="")
+    result = await summarizer.summarize_content(make_job(), "Next.js 16 release details.", settings)
+
+    assert calls == 2
+    assert result.tldr.startswith("Next.js 16 chuyển Turbopack")
+    assert result.signalLevel == "high"
+
+
+async def test_map_reduce_summarizes_multi_section_long_article(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    summarizer.clear_rate_limit_cooldowns()
+    final_output = NewsSummaryOutput(
+        title="Tổng hợp kiến trúc RAG dài kỳ",
+        tldr="Hệ thống dùng hybrid retrieval kết hợp BM25 và embedding để nâng độ chính xác.",
+        takeaways=["Hybrid search giảm miss rate trên truy vấn thuật ngữ chuyên ngành."],
+        tags=["rag"],
+        language="vi",
+    )
+    prompts_seen: list[str] = []
+
+    def fake_generate(**kwargs):
+        prompts_seen.append(str(kwargs.get("contents", "")))
+        config = kwargs.get("config")
+        if getattr(config, "response_mime_type", None) == "application/json":
+            return SimpleNamespace(parsed=final_output, text="")
+        return SimpleNamespace(parsed=None, text="- Điểm chính kỹ thuật từ phần này.")
+
+    fake_client = SimpleNamespace(models=SimpleNamespace(generate_content=fake_generate))
+    monkeypatch.setattr(summarizer.genai, "Client", lambda api_key: fake_client)
+
+    long_multi = "\n\n".join(
+        f"## Section {i}\n" + ("Benchmark latency p95 đạt 42ms với BM25 + vector index. " * 120)
+        for i in range(6)
+    )
+    assert len(long_multi) > summarizer.MAX_INPUT_CHARS
+    settings = Settings(gemini_api_key="test-gemini-mr", gemini_api_keys="", groq_api_key="", groq_api_keys="")
+    result = await summarizer.summarize_content(make_job(), long_multi, settings)
+
+    assert result.title == "Tổng hợp kiến trúc RAG dài kỳ"
+    assert len(prompts_seen) == 4

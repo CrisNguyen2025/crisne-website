@@ -269,3 +269,183 @@ def test_draft_news_lesson_endpoint_requires_internal_key(monkeypatch):
     client = TestClient(app)
     res = client.post("/internal/draft-news-lesson", json=_base_request().model_dump())
     assert res.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_draft_news_lesson_supports_structured_block_kinds_and_secret_in_items():
+    llm = _SequenceLlm(
+        [
+            json.dumps(
+                {
+                    "sections": [
+                        {
+                            "placement": "existing_h2",
+                            "heading": "Kiến trúc",
+                            "blocks": [
+                                {
+                                    "kind": "bullet_list",
+                                    "text": "",
+                                    "items": ["Bước 1: Chuẩn hoá tool schema", "Bước 2: Validate JSON"],
+                                    "statement_ids": ["S1"],
+                                },
+                                {
+                                    "kind": "code",
+                                    "language": "bash",
+                                    "text": "npx mcp-inspector",
+                                    "statement_ids": ["S2"],
+                                },
+                            ],
+                        }
+                    ],
+                    "skipped": [],
+                }
+            )
+        ]
+    )
+    resp = await draft_news_lesson(_base_request(), llm=llm)
+    blk_list, blk_code = resp.sections[0].blocks
+    assert blk_list.kind == "bullet_list"
+    assert blk_list.items == ["Bước 1: Chuẩn hoá tool schema", "Bước 2: Validate JSON"]
+    assert blk_list.text.startswith("- Bước 1")
+    assert blk_code.kind == "code"
+    assert blk_code.language == "bash"
+
+    secret_in_items = json.dumps(
+        {
+            "sections": [
+                {
+                    "placement": "existing_h2",
+                    "heading": "Kiến trúc",
+                    "blocks": [
+                        {
+                            "kind": "bullet_list",
+                            "items": ["OK item", "Token sk-1234567890abcdef1234567890"],
+                            "statement_ids": ["S1", "S2"],
+                        }
+                    ],
+                }
+            ],
+            "skipped": [],
+        }
+    )
+    llm_secret = _SequenceLlm([secret_in_items, secret_in_items])
+    with pytest.raises(DraftValidationError):
+        await draft_news_lesson(_base_request(), llm=llm_secret)
+
+
+def test_matched_lesson_item_supports_contradiction_warning():
+    from rag_service.api.schemas import MatchedLessonItem
+
+    item = MatchedLessonItem(
+        lesson_id="l-1",
+        lesson_slug="slug-1",
+        title="Sync vs Async",
+        topic_slug="arch",
+        topic_title="Arch",
+        score=0.81,
+        contradiction_warning=True,
+    )
+    assert item.contradiction_warning is True
+
+
+@pytest.mark.asyncio
+async def test_draft_normalizes_callout_tone_aliases_on_first_call():
+    payload = json.dumps(
+        {
+            "sections": [
+                {
+                    "placement": "new_h2",
+                    "heading": "Lưu ý vận hành",
+                    "blocks": [
+                        {
+                            "kind": "callout",
+                            "callout_tone": "caution",
+                            "text": "Kiểm tra RAM khi nạp batch lớn.",
+                            "statement_ids": ["S1"],
+                        },
+                        {
+                            "kind": "callout",
+                            "callout_tone": "danger",
+                            "text": "Không chạy migration trước deploy app.",
+                            "statement_ids": ["S2"],
+                        },
+                    ],
+                }
+            ],
+            "skipped": [],
+        }
+    )
+    llm = _SequenceLlm([payload])
+    resp = await draft_news_lesson(_base_request(), llm=llm)
+    assert len(llm.prompts) == 1
+    assert resp.sections[0].blocks[0].callout_tone == "warning"
+    assert resp.sections[0].blocks[1].callout_tone == "error"
+
+
+@pytest.mark.asyncio
+async def test_draft_dedupes_statement_present_in_both_blocks_and_skipped():
+    payload = json.dumps(
+        {
+            "sections": [
+                {
+                    "placement": "new_h2",
+                    "heading": "Cơ chế",
+                    "blocks": [
+                        {
+                            "kind": "paragraph",
+                            "text": "MCP chuẩn hoá và trả JSON có cấu trúc.",
+                            "statement_ids": ["S1", "S2"],
+                        }
+                    ],
+                }
+            ],
+            "skipped": [{"statement_id": "S1", "reason": "merged_duplicate"}],
+        }
+    )
+    llm = _SequenceLlm([payload])
+    resp = await draft_news_lesson(_base_request(), llm=llm)
+    assert resp.skipped == []
+
+
+@pytest.mark.asyncio
+async def test_draft_retries_when_first_attempt_times_out_within_wall_budget(monkeypatch):
+    import asyncio
+
+    import rag_service.domains.roadmap.news_lesson_draft as draft_mod
+
+    monkeypatch.setattr(draft_mod, "INTERNAL_DRAFT_TIMEOUT_SECONDS", 0.05)
+    monkeypatch.setattr(draft_mod, "TOTAL_DRAFT_TIMEOUT_SECONDS", 10.0)
+
+    class _TimeoutThenSuccessLlm:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        async def ainvoke(self, _prompt: str) -> _FakeResponse:
+            self.calls += 1
+            if self.calls == 1:
+                await asyncio.sleep(0.2)
+            return _FakeResponse(
+                json.dumps(
+                    {
+                        "sections": [
+                            {
+                                "placement": "new_h2",
+                                "heading": "Tóm lược",
+                                "blocks": [
+                                    {
+                                        "kind": "paragraph",
+                                        "text": "MCP chuẩn hoá JSON.",
+                                        "statement_ids": ["S1", "S2"],
+                                    }
+                                ],
+                            }
+                        ],
+                        "skipped": [],
+                    }
+                )
+            )
+
+    llm = _TimeoutThenSuccessLlm()
+    resp = await draft_news_lesson(_base_request(), llm=llm)
+    assert llm.calls == 2
+    assert len(resp.sections) == 1

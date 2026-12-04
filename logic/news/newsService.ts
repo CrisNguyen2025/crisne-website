@@ -26,6 +26,7 @@ import type {
   NewsSourcePreviewCandidateDto,
   NewsSourcePreviewDto,
   NewsWorkerHealthDto,
+  SummarizePreset,
   UpdateNewsItemRequest,
   UpdateNewsSourceRequest,
 } from "@/lib/news/schemas";
@@ -507,10 +508,17 @@ export async function triggerNewsCronSync(payload?: {
 }
 
 export async function resummarizeNewsItem(
-  id: string
+  id: string,
+  preset?: SummarizePreset
 ): Promise<{ mode: "summarize" | "reingest"; item: NewsItemDto; jobId: string }> {
   const res = await fetch(`/api/news/${encodeURIComponent(id)}/resummarize`, {
     method: "POST",
+    ...(preset
+      ? {
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ preset }),
+        }
+      : {}),
   });
   if (!res.ok) {
     const err = await parseErrorMessage(res, "Không thể tóm tắt lại bài tin.");

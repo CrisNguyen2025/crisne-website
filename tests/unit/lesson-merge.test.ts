@@ -5,6 +5,7 @@ import {
   mergeDraftIntoContent,
 } from "@/lib/provenance/lesson-merge";
 import { buildProvenanceMarker } from "@/lib/provenance/markers";
+import { stripProvenanceMarkers } from "@/lib/publication/lesson-adapter";
 
 const KEY_OLD = "11111111-1111-4111-8111-111111111111";
 const KEY_S1 = "22222222-2222-4222-8222-222222222222";
@@ -148,5 +149,52 @@ describe("lesson-merge", () => {
     expect(result.html).toBe(
       `<h2>Tổng quan</h2><p>Cũ.</p><h2>Cập nhật 2026</h2><h3>Agentic RAG</h3><p>Gộp từ hai nguồn.${buildProvenanceMarker(KEY_S1)}${buildProvenanceMarker(KEY_S2)}</p>`
     );
+  });
+
+  it("renders bullet_list, callout, and code blocks with provenance markers and strips empty code marker paragraphs for /p", () => {
+    const result = mergeDraftIntoContent(
+      "",
+      [
+        {
+          placement: "new_h2",
+          heading: "Thực hành",
+          blocks: [
+            {
+              kind: "bullet_list",
+              text: "- Bước 1\n- Bước 2",
+              items: ["Bước 1", "Bước 2"],
+              statementIds: ["S1"],
+            },
+            {
+              kind: "callout",
+              calloutTone: "warning",
+              text: "Cẩn thận cache invalidation.",
+              statementIds: ["S2"],
+            },
+            {
+              kind: "code",
+              language: "bash",
+              text: "yarn next build --turbopack",
+              statementIds: ["S1"],
+            },
+          ],
+        },
+      ],
+      markerFor
+    );
+
+    expect(result.html).toContain(
+      `<ul><li>Bước 1</li><li>Bước 2${buildProvenanceMarker(KEY_S1)}</li></ul>`
+    );
+    expect(result.html).toContain(
+      `<blockquote data-callout-type="warning"><p>Cẩn thận cache invalidation.${buildProvenanceMarker(KEY_S2)}</p></blockquote>`
+    );
+    expect(result.html).toContain(
+      `<pre><code class="language-bash">yarn next build --turbopack</code></pre><p>${buildProvenanceMarker(KEY_S1)}</p>`
+    );
+
+    const stripped = stripProvenanceMarkers(result.html);
+    expect(stripped).not.toContain("data-provenance-ref");
+    expect(stripped).not.toContain("<p></p>");
   });
 });

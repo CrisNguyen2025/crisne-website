@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { parseJsonStringArray } from "@/lib/news/schemas";
+import { parseJsonStringArray, parseNewsSummaryMeta } from "@/lib/news/schemas";
 
 /**
  * Read-only view of a News Item behind a Publication link (ADR-0022). Selects an explicit allowlist so
@@ -15,6 +15,8 @@ export interface PublicNewsItemDto {
   thumbnailUrl: string | null;
   tldr: string | null;
   takeaways: string[];
+  whyItMatters: string | null;
+  caveats: string[];
   publishedAt: string | null;
 }
 
@@ -26,6 +28,7 @@ const PUBLIC_NEWS_ITEM_SELECT = {
   thumbnailUrl: true,
   tldr: true,
   takeaways: true,
+  summaryMeta: true,
   publishedAt: true,
 } satisfies Prisma.NewsItemSelect;
 
@@ -50,6 +53,7 @@ export async function loadPublicNewsItem(id: string): Promise<PublicNewsItemDto 
     select: PUBLIC_NEWS_ITEM_SELECT,
   });
   if (!row) return null;
+  const meta = parseNewsSummaryMeta(row.summaryMeta);
   return {
     title: row.title,
     sourceHref: toSafeHttpHref(row.canonicalUrl),
@@ -58,6 +62,8 @@ export async function loadPublicNewsItem(id: string): Promise<PublicNewsItemDto 
     thumbnailUrl: row.thumbnailUrl,
     tldr: row.tldr,
     takeaways: parseJsonStringArray(row.takeaways),
+    whyItMatters: meta?.whyItMatters ?? null,
+    caveats: meta?.caveats ?? [],
     publishedAt: row.publishedAt ? row.publishedAt.toISOString() : null,
   };
 }

@@ -1,8 +1,15 @@
 import { escapeHtml } from "./markers";
 
+export type DraftBlockKind = "paragraph" | "bullet_list" | "callout" | "code";
+export type DraftCalloutTone = "info" | "warning" | "success" | "error";
+
 export interface DraftBlockInput {
+  kind?: DraftBlockKind;
   subheading?: string | null;
   text: string;
+  items?: string[] | null;
+  calloutTone?: DraftCalloutTone | null;
+  language?: string | null;
   statementIds: string[];
 }
 
@@ -108,6 +115,43 @@ export function ensureHtml(content: string): string {
     .join("");
 }
 
+const SAFE_CODE_LANG_RE = /^[a-z0-9+#._-]{1,24}$/i;
+const VALID_CALLOUT_TONES = new Set<DraftCalloutTone>(["info", "warning", "success", "error"]);
+
+function renderSingleDraftBlockHtml(
+  block: DraftBlockInput,
+  markers: string
+): string {
+  const kind: DraftBlockKind = block.kind ?? "paragraph";
+  if (kind === "bullet_list") {
+    const items = (block.items ?? []).map((it) => it.trim()).filter(Boolean);
+    if (items.length > 0) {
+      const listItems = items
+        .map((it, idx) =>
+          idx === items.length - 1
+            ? `<li>${escapeHtml(it)}${markers}</li>`
+            : `<li>${escapeHtml(it)}</li>`
+        )
+        .join("");
+      return `<ul>${listItems}</ul>`;
+    }
+  }
+  if (kind === "callout") {
+    const tone: DraftCalloutTone =
+      block.calloutTone && VALID_CALLOUT_TONES.has(block.calloutTone) ? block.calloutTone : "info";
+    return `<blockquote data-callout-type="${tone}"><p>${escapeHtml(block.text.trim())}${markers}</p></blockquote>`;
+  }
+  if (kind === "code") {
+    const rawLang = block.language?.trim() ?? "";
+    const langAttr =
+      rawLang && SAFE_CODE_LANG_RE.test(rawLang)
+        ? ` class="language-${escapeHtml(rawLang.toLowerCase())}"`
+        : "";
+    return `<pre><code${langAttr}>${escapeHtml(block.text.trim())}</code></pre><p>${markers}</p>`;
+  }
+  return `<p>${escapeHtml(block.text.trim())}${markers}</p>`;
+}
+
 export function renderDraftBlocksHtml(
   blocks: readonly DraftBlockInput[],
   markerFor: (statementId: string) => string
@@ -118,7 +162,7 @@ export function renderDraftBlocksHtml(
         ? `<h3>${escapeHtml(block.subheading.trim())}</h3>`
         : "";
       const markers = block.statementIds.map((id) => markerFor(id)).join("");
-      return `${subheadingHtml}<p>${escapeHtml(block.text.trim())}${markers}</p>`;
+      return `${subheadingHtml}${renderSingleDraftBlockHtml(block, markers)}`;
     })
     .join("");
 }

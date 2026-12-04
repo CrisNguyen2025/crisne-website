@@ -39,6 +39,7 @@ export interface MatchLessonCandidateDto {
   score: number;
   duplicateWarning: boolean;
   versionUpdateHint: boolean;
+  contradictionWarning?: boolean;
 }
 
 export interface SuggestedNewGroupDto {

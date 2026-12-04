@@ -9,6 +9,8 @@ import {
   ArrowRight,
   BookmarkCheck,
   Check,
+  ChevronDown,
+  Copy,
   ExternalLink,
   Loader2,
   Pencil,
@@ -20,7 +22,13 @@ import {
 } from "lucide-react";
 import { useTinderSwipe } from "@/hooks/use-tinder-swipe";
 import { formatNewsContentType } from "@/lib/news/content-type";
-import type { ExtractionMethod, NewsItemDto } from "@/lib/news/schemas";
+import {
+  MAX_TAKEAWAY_LENGTH,
+  type ExtractionMethod,
+  type NewsItemDto,
+  type SignalLevel,
+  type SummarizePreset,
+} from "@/lib/news/schemas";
 import { dayjs } from "@/lib/roadmap/date-utils";
 import { lessonPath } from "@/lib/roadmap/paths";
 import { prefersReducedMotion } from "@/lib/utils";
@@ -60,7 +68,7 @@ interface NewsReaderPanelProps {
   /** Re-queues a failed or partial item; the retry button is hidden when omitted */
   onRetry?: (item: NewsItemDto) => void;
   /** Re-summarizes an extracted item using stored raw text or RSS fallback. */
-  onResummarize?: (item: NewsItemDto) => void;
+  onResummarize?: (item: NewsItemDto, preset?: SummarizePreset) => void;
   /** Opens another item by id in the reader, e.g. the possible duplicate */
   onOpenItem?: (itemId: string) => void;
   /** Skip the mount fade-in when hosted inside MobileNewsDrawer so the slide transition stays crisp */
@@ -264,6 +272,49 @@ function ReaderGestureOverlays({
   );
 }
 
+const SIGNAL_BADGES: Record<SignalLevel, { label: string; className: string }> = {
+  high: {
+    label: "Tín hiệu cao",
+    className: "bg-[var(--status-known-bg)] text-[var(--status-known)]",
+  },
+  medium: {
+    label: "Tín hiệu vừa",
+    className: "bg-muted text-foreground",
+  },
+  low: {
+    label: "Tham khảo nhanh",
+    className: "bg-muted text-muted-foreground",
+  },
+};
+
+const PRESET_OPTIONS: Array<{
+  value: SummarizePreset;
+  label: string;
+  description: string;
+}> = [
+  {
+    value: "balanced",
+    label: "Cân bằng",
+    description: "Cơ chế chính, vì sao đáng chú ý & lưu ý",
+  },
+  {
+    value: "deep_technical",
+    label: "Đào sâu kỹ thuật",
+    description: "Kiến trúc, benchmark, trade-offs & edge cases",
+  },
+  {
+    value: "actionable",
+    label: "Thực chiến / Code",
+    description: "Cách áp dụng, CLI/API snippet & caveats",
+  },
+];
+
+const PRESET_LABELS: Record<SummarizePreset, string> = {
+  balanced: "Cân bằng",
+  deep_technical: "Đào sâu kỹ thuật",
+  actionable: "Thực chiến / Code",
+};
+
 function ReaderMetaBar({
   item,
   publishedAt,
@@ -275,6 +326,14 @@ function ReaderMetaBar({
   contentTypeLabel: string | null;
   onCloseDrawer?: () => void;
 }) {
+  const signalMeta = item.summaryMeta?.signalLevel
+    ? SIGNAL_BADGES[item.summaryMeta.signalLevel]
+    : null;
+  const presetLabel =
+    item.summaryMeta?.preset && item.summaryMeta.preset !== "balanced"
+      ? PRESET_LABELS[item.summaryMeta.preset]
+      : null;
+
   return (
     <div className="flex min-w-0 items-start gap-2">
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
@@ -292,6 +351,16 @@ function ReaderMetaBar({
         {contentTypeLabel && (
           <span className="rounded-md bg-[var(--editorial-accent-soft)] px-1.5 py-0.5 font-medium text-[var(--editorial-accent)]">
             {contentTypeLabel}
+          </span>
+        )}
+        {signalMeta && (
+          <span className={`rounded-md px-1.5 py-0.5 font-medium ${signalMeta.className}`}>
+            {signalMeta.label}
+          </span>
+        )}
+        {presetLabel && (
+          <span className="rounded-md border border-border px-1.5 py-0.5 text-muted-foreground">
+            {presetLabel}
           </span>
         )}
       </div>
@@ -390,10 +459,31 @@ function ReaderActionToolbar({
   isEditingSummary: boolean;
   isRetrying?: boolean;
   onToggleEditSummary: () => void;
-  onResummarize?: (item: NewsItemDto) => void;
+  onResummarize?: (item: NewsItemDto, preset?: SummarizePreset) => void;
   onOpenAskAbot: () => void;
   onOpenExternal: (item: NewsItemDto) => void;
 }) {
+  const [presetMenuOpen, setPresetMenuOpen] = useState(false);
+  const presetWrapRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!presetMenuOpen) return;
+    const handlePointerDown = (e: PointerEvent) => {
+      if (presetWrapRef.current && !presetWrapRef.current.contains(e.target as Node)) {
+        setPresetMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setPresetMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [presetMenuOpen]);
+
   const linkedLesson = item.archivedAt ? item.linkedLessons?.[0] : undefined;
   return (
     <div className="mt-4 flex flex-wrap items-center gap-1.5 border-b border-border pb-4 sm:mt-3 sm:pb-3">
@@ -426,17 +516,48 @@ function ReaderActionToolbar({
         </Button>
       )}
       {onResummarize && (item.ingestStatus === "ready" || item.ingestStatus === "partial") && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          disabled={isRetrying}
-          onClick={() => onResummarize(item)}
-          className="h-9 gap-1.5 rounded-full px-3 text-xs sm:h-8 sm:text-sm cursor-pointer"
-        >
-          <RotateCw className={`size-3.5${isRetrying ? " animate-spin" : ""}`} aria-hidden="true" />
-          <span>Tóm tắt lại</span>
-        </Button>
+        <div ref={presetWrapRef} className="relative">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={isRetrying}
+            aria-haspopup="menu"
+            aria-expanded={presetMenuOpen}
+            onClick={() => setPresetMenuOpen((prev) => !prev)}
+            className="h-9 gap-1.5 rounded-full px-3 text-xs sm:h-8 sm:text-sm cursor-pointer"
+          >
+            <RotateCw className={`size-3.5${isRetrying ? " animate-spin" : ""}`} aria-hidden="true" />
+            <span>Tóm tắt lại</span>
+            <ChevronDown className="size-3.5 text-muted-foreground" aria-hidden="true" />
+          </Button>
+          {presetMenuOpen && (
+            <div
+              role="menu"
+              aria-label="Chọn kiểu tóm tắt lại"
+              className="absolute left-0 top-full z-30 mt-1.5 w-64 rounded-xl border border-border bg-card p-1.5 shadow-lg"
+            >
+              {PRESET_OPTIONS.map((opt) => (
+                <Button
+                  key={opt.value}
+                  type="button"
+                  role="menuitem"
+                  variant="ghost"
+                  onClick={() => {
+                    setPresetMenuOpen(false);
+                    onResummarize(item, opt.value);
+                  }}
+                  className="h-auto w-full flex-col items-start gap-0.5 rounded-lg px-2.5 py-2 text-left cursor-pointer"
+                >
+                  <span className="text-xs font-semibold text-foreground">{opt.label}</span>
+                  <span className="text-xs font-normal text-muted-foreground whitespace-normal">
+                    {opt.description}
+                  </span>
+                </Button>
+              ))}
+            </div>
+          )}
+        </div>
       )}
       {(item.ingestStatus === "ready" || item.ingestStatus === "partial") && (
         <Button
@@ -469,6 +590,53 @@ function ReaderProgressHairline({ variant }: { variant: "save" | "dismiss" | nul
   return (
     <div aria-hidden="true" className={prefix}>
       <div className={`${prefix}-bar`} />
+    </div>
+  );
+}
+
+function ReaderCodeSnippetCard({
+  label,
+  language,
+  code,
+}: {
+  label?: string | null;
+  language?: string | null;
+  code: string;
+}) {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard?.writeText(code);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setCopied(false);
+    }
+  };
+
+  return (
+    <div className="overflow-hidden rounded-xl border border-border bg-muted/40">
+      <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-1.5 text-xs text-muted-foreground">
+        <span className="truncate font-medium text-foreground">
+          {label || language || "Snippet"}
+          {label && language ? ` · ${language}` : ""}
+        </span>
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          onClick={() => void handleCopy()}
+          aria-label={copied ? "Đã sao chép lệnh" : "Sao chép lệnh"}
+          className="h-6 gap-1 px-2 text-xs cursor-pointer"
+        >
+          {copied ? <Check className="size-3" aria-hidden="true" /> : <Copy className="size-3" aria-hidden="true" />}
+          <span>{copied ? "Đã chép" : "Chép"}</span>
+        </Button>
+      </div>
+      <pre className="overflow-x-auto p-3 font-mono text-xs leading-relaxed text-foreground">
+        <code>{code}</code>
+      </pre>
     </div>
   );
 }
@@ -512,6 +680,7 @@ function ReaderArticleBody({
   onDismiss: (item: NewsItemDto) => void;
   onRetry?: (item: NewsItemDto) => void;
 }) {
+  const summaryMeta = item.summaryMeta;
   return (
     <div className="news-article-body-blocks min-w-0">
       {safeThumbnailUrl && !thumbFailed && (
@@ -575,8 +744,17 @@ function ReaderArticleBody({
           aria-label="Tóm tắt chính"
           className="mt-6 border-l-2 border-[var(--editorial-accent)] pl-4 sm:mt-4"
         >
-          <p className="[overflow-wrap:anywhere] text-base leading-relaxed text-foreground sm:text-[15px]">
+          <p className="[overflow-wrap:anywhere] text-base leading-relaxed text-foreground sm:text-sm">
             {item.archivedAt ? (item.compactSummary || item.tldr) : item.tldr}
+          </p>
+        </section>
+      )}
+
+      {summaryMeta?.whyItMatters && (
+        <section className="mt-5 rounded-xl border border-border bg-muted/30 px-3.5 py-2.5 sm:mt-4">
+          <h2 className={SECTION_LABEL}>Vì sao đáng chú ý</h2>
+          <p className="mt-1 [overflow-wrap:anywhere] text-sm leading-relaxed text-foreground">
+            {summaryMeta.whyItMatters}
           </p>
         </section>
       )}
@@ -584,13 +762,42 @@ function ReaderArticleBody({
       {item.takeaways.length > 0 && (
         <section className="mt-7 sm:mt-5">
           <h2 className={SECTION_LABEL}>Ý chính</h2>
-          <ul className="mt-2.5 list-disc space-y-2.5 pl-5 text-base leading-relaxed text-foreground [overflow-wrap:anywhere] sm:mt-2 sm:space-y-2 sm:text-[15px]">
+          <ul className="mt-2.5 list-disc space-y-2.5 pl-5 text-base leading-relaxed text-foreground [overflow-wrap:anywhere] sm:mt-2 sm:space-y-2 sm:text-sm">
             {item.takeaways.map((point, index) => (
               <li key={index}>
                 <EmphasisText text={point} />
               </li>
             ))}
           </ul>
+        </section>
+      )}
+
+      {summaryMeta && summaryMeta.caveats.length > 0 && (
+        <section className="mt-6 rounded-xl border border-[var(--status-learning-border)] bg-[var(--status-learning-bg)] px-3.5 py-3 sm:mt-5">
+          <h2 className="text-xs font-semibold uppercase tracking-wide text-[var(--status-learning)]">
+            Lưu ý & Hạn chế
+          </h2>
+          <ul className="mt-1.5 list-disc space-y-1.5 pl-4 text-sm leading-relaxed text-foreground [overflow-wrap:anywhere]">
+            {summaryMeta.caveats.map((caveat, index) => (
+              <li key={index}>{caveat}</li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {summaryMeta && summaryMeta.codeOrCommands.length > 0 && (
+        <section className="mt-6 space-y-2.5 sm:mt-5">
+          <h2 className={SECTION_LABEL}>Lệnh & Code chính</h2>
+          <div className="space-y-2">
+            {summaryMeta.codeOrCommands.map((snippet, index) => (
+              <ReaderCodeSnippetCard
+                key={`${snippet.label ?? "cmd"}-${index}`}
+                label={snippet.label}
+                language={snippet.language}
+                code={snippet.code}
+              />
+            ))}
+          </div>
         </section>
       )}
     </div>
@@ -631,8 +838,8 @@ function ReaderSummaryEditor({
       setError("TL;DR cần từ 10 đến 400 ký tự (hoặc để trống).");
       return;
     }
-    if (cleanTakeaways.length === 0 || cleanTakeaways.some((t) => t.length > 240)) {
-      setError("Cần ít nhất 1 ý chính (5–240 ký tự mỗi dòng).");
+    if (cleanTakeaways.length === 0 || cleanTakeaways.some((t) => t.length > MAX_TAKEAWAY_LENGTH)) {
+      setError(`Cần ít nhất 1 ý chính (5–${MAX_TAKEAWAY_LENGTH} ký tự mỗi dòng).`);
       return;
     }
     setError(null);

@@ -206,5 +206,7 @@ Cấu hình service tách riêng: Language **Docker** · Root Directory `news-in
 | `GITHUB_TOKEN` | 🟡 | Token GitHub (read-only public) tăng rate limit khi trích xuất repo/release trong worker |
 
 > Lưu ý DB migration (News Upgrade v2): chạy `yarn db:news-upgrade-v2` để kiểm tra dry-run, rồi `yarn db:news-upgrade-v2 --apply` lên Turso trước khi deploy bản mới dùng `searchText` / `canonicalEntityKey` / `Publication.roadmapItemId` / Tier 2 `NewsSource`.
+>
+> Lưu ý deploy & DB migration (News Summary v3): chạy `yarn db:news-summary-v3` (dry-run) rồi `yarn db:news-summary-v3 --apply` lên Turso (`NewsItem.summaryMeta`, `IngestJob.preset`, đều nullable). Khi deploy (Pha C), **deploy `roadmap-rag-assistant` và Next.js trước `news-ingest-worker`** để Next.js nhận `takeaways` 320 ký tự và `summaryMeta` trước khi worker phát payload mới. Worker giữ `+0` env var mới (không dùng `LANGFUSE_*`).
 
 > Lưu ý nguồn Cron RSS: `vercel.json` cấu hình Vercel Cron chạy `GET /api/news/cron` hằng ngày lúc `00:00 UTC` (`07:00 VN`, khớp `lib/news/cron-schedule.ts`). Bắt buộc set `CRON_SECRET` trên Vercel Production rồi **Redeploy**. Nếu domain bật proxy qua Cloudflare (Orange Cloud), thêm WAF Custom Rule **Skip** (Bot Fight Mode / Managed Rules) cho `(http.request.uri.path eq "/api/news/cron" and http.user_agent eq "vercel-cron/1.0")`. Nếu cần quét dày hơn, có thể bổ sung GitHub Actions hoặc cron ngoài gọi `POST /api/news/cron` kèm `Authorization: Bearer <CRON_SECRET>`.

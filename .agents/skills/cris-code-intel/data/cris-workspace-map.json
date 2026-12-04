@@ -873,7 +873,7 @@
       "method": "POST",
       "authRequirement": "owner_only",
       "domainId": "private-news",
-      "summary": "Tóm tắt lại NewsItem dùng rawText snapshot từ R2 Private (hoặc fallback reingest nếu thiếu)",
+      "summary": "Tóm tắt lại NewsItem theo preset (balanced | deep_technical | actionable) dùng rawText snapshot từ R2 Private (hoặc fallback reingest nếu thiếu)",
       "handler": "app/api/news/[id]/resummarize/route.ts#POST",
       "triggersFlow": "FLOW_NEWS_INGEST_PIPELINE"
     },
@@ -1937,7 +1937,7 @@
           "layer": "AI_Orchestration",
           "component": "news-ingest-worker/news_worker/processor.py",
           "functionOrMethod": "process_single_job",
-          "action": "Claim job qua API, chạy extract_content (tầng 1 -> Whisper -> Vision trong /tmp rồi xoá sạch), gọi summarizer không agent/tool trả về JSON",
+          "action": "Claim job qua API (kèm IngestJob.preset và ClaimedJob.extractionMethod), chạy extract_content (tầng 1 -> Whisper -> Vision trong /tmp rồi xoá sạch), clip_content_structured / map-reduce (<= 3 chunk), gọi summarizer theo source profile + preset kèm post-validation & 1-shot repair trong 180s wall budget trả về JSON",
           "callsNext": "app/api/news/jobs/[id]/complete/route.ts#POST",
           "dataPassed": "JobCompleteReadyPayload | JobCompletePartialPayload | JobCompleteFailedPayload"
         },
@@ -1946,7 +1946,7 @@
           "layer": "Domain_Logic",
           "component": "lib/news/ingest.ts",
           "functionOrMethod": "completeIngestJob",
-          "action": "Validate JSON bằng JobCompleteRequestSchema, gắn cờ trùng tiêu đề trong 72h nếu có, cấp slug duy nhất từ tiêu đề qua lib/news/slug.ts#allocateUniqueNewsSlug (giữ nguyên khi reingest), cập nhật NewsItem và IngestJob",
+          "action": "Validate JSON bằng JobCompleteRequestSchema (takeaway tối đa 320 ký tự), lưu summaryMeta (whyItMatters, caveats, codeOrCommands, signalLevel, preset), nạp whyItMatters + caveats vào searchText, gắn cờ trùng tiêu đề trong 72h nếu có, cấp slug duy nhất từ tiêu đề qua lib/news/slug.ts#allocateUniqueNewsSlug (giữ nguyên khi reingest), cập nhật NewsItem và IngestJob",
           "callsNext": null,
           "dataPassed": "Serialized NewsItemDto"
         }
@@ -1980,7 +1980,7 @@
           "order": 1,
           "layer": "Presentation_UI",
           "component": "components/news/NewsFeedClient.tsx",
-          "action": "Đồng bộ bộ lọc view/origin/contentType/readState/tag/q/sort qua nuqs, render NewsCompactCard cho savedArchived; NewsReaderPanel bỏ Đưa vào Lesson/Xoá ở toolbar trên; NewsDecisionBar 50/50 mobile ([Lưu / Đã lưu / Đưa lại Đã lưu] + [Xoá] 2 nhịp); ở Đã lưu mở ProcessNewsSheet nén nhanh (Archive-only) sang Lưu trữ",
+          "action": "Đồng bộ bộ lọc view/origin/contentType/readState/tag/q/sort qua nuqs, render NewsCompactCard cho savedArchived; NewsReaderPanel hiển thị summaryMeta (signalLevel, whyItMatters, caveats, codeOrCommands) và menu preset Tóm tắt lại (giữ nguyên không thêm Đưa vào Lesson/Xoá ở toolbar desktop); NewsDecisionBar 50/50 mobile ([Lưu / Đã lưu / Đưa lại Đã lưu] + [Xoá] 2 nhịp); ở Đã lưu mở ProcessNewsSheet nén nhanh (Archive-only) sang Lưu trữ",
           "callsNext": "logic/news/newsService.ts#updateNewsItem",
           "dataPassed": "{ readState, isSaved, isArchived, compactSummary, reviewStatus, tags, personalNote }"
         },
@@ -2032,7 +2032,7 @@
           "order": 1,
           "layer": "Presentation_UI",
           "component": "components/news/ProcessNewsSheet.tsx",
-          "action": "Bước 1 chọn bài Đã lưu (tuỳ chọn 'Abot gợi ý nhóm' gọi /api/news/match-batch hoặc chọn nhanh '+ Tham khảo / Ngoài K-Hub' để Lưu trữ); Bước 2 tự khử trùng ý liên bài và lọc ý nhiễu qua statement-dedupe.ts, pre-fill Topic/Section/append_to_lesson, gán statementId S1..Sn, sửa ý, gắn relates và bản nén Compact; bấm 'Xem bản nháp →'",
+          "action": "Tách module UI dưới components/news/process/* (useProcessSession theo dõi staleMatches, ShortlistClusterStep, ArchiveStep, SynthesizeStep): Bước 1 nút thủ công 'Abot gợi ý nhóm' cache sessionStorage hiện Cluster Cards ('Cụm đề xuất'), nút 1 chạm 'Xử lý cụm này →' / 'Lưu trữ tất cả (N)', cảnh báo trộn Topic; Bước 2 khử trùng via statement-dedupe.ts (tối đa 14 ý/nguồn & 30 ý/batch, gồm summaryMeta.caveats, không nạp personalNote vào statement/prompt per ADR-0020/ADR-0022 — personalNote chỉ hiện chỉ-đọc), nén luôn bài 0 ý trùng lặp sang Lưu trữ qua archiveNewsItems, pre-fill Topic/Section/append_to_lesson, chọn relates/contradicts (relatedLessons) và Compact; bấm 'Xem bản nháp →'",
           "callsNext": "logic/news/newsService.ts#draftNewsLesson",
           "dataPassed": "DraftLessonRequest { mode, lessonId?, statements[{ id, newsItemId, text }] }"
         },
@@ -2050,7 +2050,7 @@
           "layer": "AI_Service",
           "component": "roadmap-rag-assistant/rag_service/domains/roadmap/news_lesson_draft.py",
           "functionOrMethod": "draft_news_lesson",
-          "action": "Prompt abot-news-lesson-draft: gộp ý cùng nghĩa, ưu tiên chèn vào H2 có sẵn, bỏ ý bài đã có (skipped), validate statement_ids/heading/secret/placeholder, retry 1 lần; không ghi DB/index",
+          "action": "Prompt abot-news-lesson-draft v1.1: trả 4 kind DraftLessonBlock (paragraph | bullet_list | callout | code), gộp ý cùng nghĩa, ưu tiên chèn vào H2 có sẵn, bỏ ý bài đã có (skipped), validate statement_ids/heading/secret/placeholder, retry 1 lần; không ghi DB/index",
           "callsNext": "components/news/LessonDraftPreview.tsx",
           "dataPassed": "DraftNewsLessonResponse { sections[], skipped[], trace_id }"
         },
@@ -2058,16 +2058,16 @@
           "order": 4,
           "layer": "Presentation_UI",
           "component": "components/news/LessonDraftPreview.tsx",
-          "action": "Bước 3 hiện cả bài sau khi ghép (khối mới tô nền, mục cũ không đổi thu gọn, chip 'N đoạn mới ↓'); bottom sheet ⋯ Sửa đoạn / Đổi mục / Bỏ khối, khôi phục ý bị skip, 'Dùng bản thô'; bấm Chốt",
+          "action": "Bước 3 hiện cả bài sau khi ghép với 4 kind block cấu trúc & chip nguồn S1..Sn trên từng block (khối mới tô nền, mục cũ không đổi thu gọn, chip 'N đoạn mới ↓'); bottom sheet ⋯ Sửa đoạn / Đổi mục / Bỏ khối, khôi phục ý bị skip, 'Dùng bản thô'; bấm Chốt",
           "callsNext": "logic/news/newsService.ts#processNewsBatch",
-          "dataPassed": "ProcessBatchRequest { mode, sources[], relatedLessonIds[], draft?, draftMeta? }"
+          "dataPassed": "ProcessBatchRequest { mode, sources[], relatedLessonIds[], relatedLessons?, draft?, draftMeta? }"
         },
         {
           "order": 5,
           "layer": "Routing_Gateway",
           "component": "app/api/news/process-batch/route.ts",
           "functionOrMethod": "POST",
-          "action": "requireWriteAccess, validate ProcessBatchRequestSchema (draft ⊆ statementId), kiểm ready/không dismissed, sinh claimRefKey; có draft thì mergeDraftIntoContent chèn vào cuối đúng mục H2 (không xoá nội dung cũ, không tìm thấy H2 thì relocatedSections), không có draft thì nối buildStatementsHtml cuối bài",
+          "action": "requireWriteAccess, validate ProcessBatchRequestSchema (draft ⊆ statementId, relatedLessons[{ lessonId, type }] song song relatedLessonIds), kiểm ready/không dismissed, sinh claimRefKey; có draft thì mergeDraftIntoContent hỗ trợ 4 block kind (block code đặt <p><span data-provenance-ref></span></p> ngay sau </pre>) chèn vào cuối đúng mục H2 (không xoá nội dung cũ, không tìm thấy H2 thì relocatedSections), không có draft thì nối buildStatementsHtml cuối bài",
           "callsNext": "lib/roadmap/create-lesson.ts#createLesson",
           "dataPassed": "Sources & Statements đã gắn claimRefKey"
         },
@@ -2076,7 +2076,7 @@
           "layer": "Persistence",
           "component": "lib/roadmap/create-lesson.ts",
           "functionOrMethod": "createLesson",
-          "action": "Trong transaction tạo/nối Lesson + ghi KnowledgeProvenance cho statement được dùng, gắn KnowledgeRelation đối xứng (relatedLessonIds), đóng dấu archivedAt + compactSummary cho từng NewsItem nguồn; sau đó notifyRoadmapChanged() và after() ghi score Langfuse news_draft_edit_ratio",
+          "action": "Trong transaction tạo/nối Lesson + ghi KnowledgeProvenance cho statement được dùng, gắn KnowledgeRelation đối xứng (relatedLessons relates/contradicts song song relatedLessonIds), đóng dấu archivedAt + compactSummary cho từng NewsItem nguồn; sau đó notifyRoadmapChanged() và after() ghi score Langfuse news_draft_edit_ratio",
           "callsNext": "lib/roadmap/rag-reindex.ts#notifyRoadmapChanged",
           "dataPassed": "{ lesson, provenanceCount, archivedCount, relocatedSections? }"
         },
@@ -2111,7 +2111,9 @@
         "ADR-0010",
         "ADR-0014",
         "ADR-0017",
-        "ADR-0019"
+        "ADR-0019",
+        "ADR-0020",
+        "ADR-0022"
       ]
     },
     {
@@ -2318,15 +2320,15 @@
           "layer": "Domain_Logic",
           "component": "lib/publication/news-item-adapter.ts",
           "functionOrMethod": "loadPublicNewsItem",
-          "action": "findFirst với where ingestStatus ∈ {ready, partial}, reviewStatus ≠ dismissed và select allowlist; lọc canonicalUrl chỉ giữ http(s)",
+          "action": "findFirst với where ingestStatus ∈ {ready, partial}, reviewStatus ≠ dismissed và select allowlist; parse summaryMeta chỉ lọc allowlist whyItMatters & caveats (không lộ signalLevel, preset, codeOrCommands, personalNote); lọc canonicalUrl chỉ giữ http(s)",
           "callsNext": "components/publication/PublicNewsItemView.tsx",
-          "dataPassed": "PublicNewsItemDto { title, sourceHref, domain, author, thumbnailUrl, tldr, takeaways, publishedAt }"
+          "dataPassed": "PublicNewsItemDto { title, sourceHref, domain, author, thumbnailUrl, tldr, takeaways, whyItMatters, caveats, publishedAt }"
         },
         {
           "order": 7,
           "layer": "Presentation_UI",
           "component": "components/publication/PublicNewsItemView.tsx",
-          "action": "Render meta, title, link bài gốc (noopener noreferrer), TL;DR, ý chính trong app/(publication)/layout.tsx (noindex, no-referrer, không có Owner chrome); components/site-chatbot.tsx ẩn Abot trên /p/",
+          "action": "Render meta, title, link bài gốc (noopener noreferrer), TL;DR, whyItMatters, caveats, ý chính trong app/(publication)/layout.tsx (noindex, no-referrer, không có Owner chrome); components/site-chatbot.tsx ẩn Abot trên /p/",
           "dataPassed": "HTML"
         },
         {
@@ -2504,16 +2506,16 @@
           "layer": "Routing_Gateway",
           "component": "app/api/news/[id]/match-lessons/route.ts",
           "functionOrMethod": "POST",
-          "action": "Kiểm quyền Owner, nạp NewsItem rồi gọi nội bộ POST /internal/match-lessons-batch (fallback /internal/match-lessons + /internal/suggest-news-groups nếu backend cũ) kèm x-internal-key",
+          "action": "Kiểm quyền Owner, nạp NewsItem (kèm summaryMeta whyItMatters/caveats tùy chọn) rồi gọi nội bộ POST /internal/match-lessons-batch (fallback /internal/match-lessons + /internal/suggest-news-groups nếu backend cũ) kèm x-internal-key",
           "callsNext": "roadmap-rag-assistant/rag_service/api/routes.py#match_lessons_batch_internal",
-          "dataPassed": "{ title, tldr, takeaways, tags }"
+          "dataPassed": "{ title, tldr, takeaways, why_it_matters?, caveats?, tags }"
         },
         {
           "order": 3,
           "layer": "AI_Service",
           "component": "roadmap-rag-assistant/rag_service/domains/roadmap/linking_advisor.py",
           "functionOrMethod": "match_news_batch",
-          "action": "Lọc tín hiệu sạch sau bước pre-LLM cleaner (cleaner.py), chấm điểm đa tín hiệu chuẩn hoá + Out-of-Scope gate, consensus voting Topic/Section/append_update, gợi ý nhóm new_section/new_topic và bỏ qua tin reference_only",
+          "action": "Lọc tín hiệu sạch (gồm takeaways, why_it_matters, caveats), pre-warm query_vector qua to_thread không chặn event loop, chấm điểm đa tín hiệu + fallback BM25 cho Lesson mới chưa xong embedding, nhận diện contradiction tiếng Việt, gợi ý nhóm new_section/new_topic với dữ liệu escaped",
           "callsNext": "app/api/news/process-batch/route.ts#POST",
           "dataPassed": "MatchLessonsResponse"
         },
@@ -2980,6 +2982,7 @@
         "thumbnailUrl",
         "tldr",
         "takeaways",
+        "summaryMeta",
         "tags",
         "personalNote",
         "ingestStatus",
@@ -3065,6 +3068,7 @@
         "newsItemId",
         "status",
         "stage",
+        "preset",
         "forceDeep",
         "attempts",
         "maxAttempts",

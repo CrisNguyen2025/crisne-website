@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireWriteAccess } from "@/lib/auth/write-access";
 import { resummarizeNewsItem } from "@/lib/news/ingest";
+import { ResummarizeRequestSchema } from "@/lib/news/schemas";
 
 export const dynamic = "force-dynamic";
 
@@ -11,9 +12,27 @@ export async function POST(
   const denied = await requireWriteAccess(req);
   if (denied) return denied;
 
+  let rawBody: unknown = {};
+  const bodyText = await req.text();
+  if (bodyText.trim()) {
+    try {
+      rawBody = JSON.parse(bodyText);
+    } catch {
+      return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+    }
+  }
+
+  const parsed = ResummarizeRequestSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: "Validation failed", issues: parsed.error.issues },
+      { status: 400 }
+    );
+  }
+
   try {
     const { id } = await context.params;
-    const result = await resummarizeNewsItem(id);
+    const result = await resummarizeNewsItem(id, parsed.data.preset);
     if (!result) {
       return NextResponse.json({ error: "News item not found" }, { status: 404 });
     }

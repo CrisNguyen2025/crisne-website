@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import logging
 import re
 from urllib.parse import urlparse
 
@@ -8,6 +9,8 @@ import httpx
 
 from news_worker.config import Settings
 from news_worker.extractors.base import ExtractionResult
+
+log = logging.getLogger(__name__)
 
 _REPO_RE = re.compile(r"^/([^/]+)/([^/]+?)(?:\.git)?/?$")
 _ISSUE_PR_RE = re.compile(r"^/([^/]+)/([^/]+)/(issues|pull)/(\d+)(?:/.*)?$")
@@ -70,8 +73,8 @@ async def _fetch_repo_summary(
             try:
                 decoded = base64.b64decode(encoded).decode("utf-8", errors="replace")
                 parts.append("\n## README\n" + decoded[:16_000])
-            except Exception:
-                pass
+            except Exception as exc:
+                log.debug("Failed to decode GitHub README for %s/%s: %s", owner, repo, exc)
 
     owner_info = repo_data.get("owner") or {}
     return ExtractionResult(

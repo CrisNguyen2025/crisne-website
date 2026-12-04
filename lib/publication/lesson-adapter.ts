@@ -24,7 +24,10 @@ const PROVENANCE_SPAN_RE =
 const PROVENANCE_ATTR_RE = /\bdata-provenance-ref\s*=\s*(?:"[^"]*"|'[^']*')/gi;
 
 export function stripProvenanceMarkers(html: string): string {
-  return html.replace(PROVENANCE_SPAN_RE, "").replace(PROVENANCE_ATTR_RE, "");
+  return html
+    .replace(PROVENANCE_SPAN_RE, "")
+    .replace(PROVENANCE_ATTR_RE, "")
+    .replace(/<p>\s*<\/p>/gi, "");
 }
 
 function toSafeHttpHref(rawUrl: string): string | null {

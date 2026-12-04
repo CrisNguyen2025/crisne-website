@@ -1858,10 +1858,10 @@ export function NewsFeedClient({
   );
 
   const handleResummarize = useCallback(
-    async (item: NewsItemDto) => {
+    async (item: NewsItemDto, preset?: Parameters<typeof newsService.resummarizeNewsItem>[1]) => {
       setRetryingId(item.id);
       try {
-        const res = await newsService.resummarizeNewsItem(item.id);
+        const res = await newsService.resummarizeNewsItem(item.id, preset);
         await refreshFeed({ invalidateCache: true });
         toast(
           res.mode === "summarize"
@@ -2341,7 +2341,7 @@ export function NewsFeedClient({
         onSendToLesson={handleSendToLesson}
         onOpenItem={handleOpenItem}
         onRetry={handleRetry}
-        onResummarize={(target) => void handleResummarize(target)}
+        onResummarize={(target, preset) => void handleResummarize(target, preset)}
       />
     ),
     [

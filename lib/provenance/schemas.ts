@@ -1,8 +1,9 @@
 import { z } from "zod";
 import { LESSON_STATUSES } from "@/lib/roadmap/status";
 import { PROVENANCE_AUTHOR_TYPES } from "./dto";
+import { RELATION_TYPES } from "./relations";
 
-export const MAX_STATEMENTS_PER_INTEGRATION = 10;
+export const MAX_STATEMENTS_PER_INTEGRATION = 14;
 export const MAX_STATEMENTS_PER_BATCH = 30;
 export const MAX_BATCH_SOURCES = 20;
 export const MAX_MATCH_BATCH_IDS = 50;
@@ -10,6 +11,8 @@ export const MAX_ARCHIVE_BATCH_IDS = 50;
 export const MAX_COMPACT_SUMMARY_LENGTH = 320;
 export const MAX_STATEMENT_LENGTH = 1000;
 export const MAX_EXCERPT_LENGTH = 1000;
+export const MAX_DRAFT_SECTIONS = 6;
+export const MAX_BLOCKS_PER_SECTION = 10;
 
 export const IntegrationStatementSchema = z.object({
   statementId: z.string().trim().min(1).max(16).optional(),
@@ -43,16 +46,32 @@ const BatchSourcesSchema = z
     `At most ${MAX_STATEMENTS_PER_BATCH} statements per batch`
   );
 
+export const DRAFT_BLOCK_KINDS = ["paragraph", "bullet_list", "callout", "code"] as const;
+export type DraftBlockKind = (typeof DRAFT_BLOCK_KINDS)[number];
+export const CALLOUT_TONES = ["info", "warning", "success", "error"] as const;
+export type DraftCalloutTone = (typeof CALLOUT_TONES)[number];
+export const MAX_DRAFT_BLOCK_TEXT_LENGTH = 1200;
+
 export const DraftBlockSchema = z.object({
+  kind: z.enum(DRAFT_BLOCK_KINDS).optional(),
   subheading: z.string().trim().max(120).nullable().optional(),
-  text: z.string().trim().min(1).max(600),
+  text: z.string().trim().min(1).max(MAX_DRAFT_BLOCK_TEXT_LENGTH),
+  items: z.array(z.string().trim().min(1).max(320)).min(1).max(8).nullable().optional(),
+  calloutTone: z.enum(CALLOUT_TONES).nullable().optional(),
+  language: z.string().trim().max(24).nullable().optional(),
   statementIds: z.array(z.string().trim().min(1)).min(1),
 });
+
+export const RelatedLessonLinkSchema = z.object({
+  lessonId: z.string().trim().min(1),
+  type: z.enum(RELATION_TYPES),
+});
+export type RelatedLessonLinkInput = z.infer<typeof RelatedLessonLinkSchema>;
 
 export const DraftSectionSchema = z.object({
   placement: z.enum(["existing_h2", "new_h2"]),
   heading: z.string().trim().min(1).max(120),
-  blocks: z.array(DraftBlockSchema).min(1).max(10),
+  blocks: z.array(DraftBlockSchema).min(1).max(MAX_BLOCKS_PER_SECTION),
 });
 
 export const DraftSkippedSchema = z.object({
@@ -61,7 +80,7 @@ export const DraftSkippedSchema = z.object({
 });
 
 export const DraftResultSchema = z.object({
-  sections: z.array(DraftSectionSchema).max(6),
+  sections: z.array(DraftSectionSchema).max(MAX_DRAFT_SECTIONS),
   skipped: z.array(DraftSkippedSchema),
   traceId: z.string().nullable(),
 });
@@ -107,7 +126,7 @@ export const DraftMetaSchema = z.object({
 export type DraftMeta = z.infer<typeof DraftMetaSchema>;
 
 export const ProcessBatchDraftSchema = z.object({
-  sections: z.array(DraftSectionSchema).min(1).max(6),
+  sections: z.array(DraftSectionSchema).min(1).max(MAX_DRAFT_SECTIONS),
 });
 
 function validateDraftStatementIds(
@@ -163,6 +182,7 @@ export const ProcessBatchRequestSchema = z
       status: z.enum(LESSON_STATUSES).optional().default("target"),
       sources: BatchSourcesSchema,
       relatedLessonIds: RelatedLessonIdsSchema,
+      relatedLessons: z.array(RelatedLessonLinkSchema).max(10).optional(),
       draft: ProcessBatchDraftSchema.optional(),
       draftMeta: DraftMetaSchema.optional(),
     }),
@@ -171,6 +191,7 @@ export const ProcessBatchRequestSchema = z
       lessonId: z.string().trim().min(1),
       sources: BatchSourcesSchema,
       relatedLessonIds: RelatedLessonIdsSchema,
+      relatedLessons: z.array(RelatedLessonLinkSchema).max(10).optional(),
       draft: ProcessBatchDraftSchema.optional(),
       draftMeta: DraftMetaSchema.optional(),
     }),

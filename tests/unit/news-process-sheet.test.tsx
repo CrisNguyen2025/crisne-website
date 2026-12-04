@@ -94,6 +94,7 @@ describe("ProcessNewsSheet (Flow 2+) & NewsCompactCard", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     consumeRoadmapRefreshPending();
+    window.sessionStorage.clear();
   });
 
   afterEach(() => {
@@ -874,5 +875,254 @@ describe("ProcessNewsSheet (Flow 2+) & NewsCompactCard", () => {
     fireEvent.click(screen.getByRole("button", { name: /Chốt → Lesson/ }));
     await waitFor(() => expect(processSpy).toHaveBeenCalledTimes(1));
     expect(processSpy.mock.calls[0][0]).not.toHaveProperty("draft");
+  });
+
+  it("shows cluster cards with 1-click actions, mixed-topic warning, read-only personalNote (never sent to Abot), and contradicts relation toggle", async () => {
+    const aiItem = makeSavedItem({
+      id: "sv-c-1",
+      title: "RAG Chunking Study",
+      personalNote: "GHI_CHU_MAT_RIENG_CUA_OWNER",
+      summaryMeta: {
+        whyItMatters: "Tăng độ chính xác retrieval.",
+        caveats: ["Giới hạn chunk 512 token."],
+        codeOrCommands: [],
+        signalLevel: "high",
+      },
+    });
+    const feItem = makeSavedItem({ id: "sv-c-2", title: "CSS Anchor Positioning" });
+    const refItem = makeSavedItem({ id: "sv-c-3", title: "Random Coffee Notes" });
+
+    vi.spyOn(newsService, "matchNewsBatchLessons").mockResolvedValue({
+      results: {
+        "sv-c-1": {
+          suggestedTopicSlug: "ai-arch",
+          suggestedTopicTitle: "AI Architecture",
+          suggestedSection: "RAG",
+          matches: [
+            {
+              lessonId: "l-contra",
+              lessonSlug: "fixed-chunking",
+              title: "Fixed Size Chunking",
+              topicSlug: "ai-arch",
+              topicTitle: "AI Architecture",
+              section: "RAG",
+              score: 0.85,
+              duplicateWarning: false,
+              versionUpdateHint: false,
+              contradictionWarning: true,
+            },
+          ],
+        },
+        "sv-c-2": {
+          suggestedTopicSlug: "frontend",
+          suggestedTopicTitle: "Frontend",
+          suggestedSection: "CSS",
+          matches: [],
+        },
+        "sv-c-3": {
+          suggestedTopicSlug: null,
+          suggestedTopicTitle: null,
+          suggestedSection: null,
+          matches: [],
+        },
+      },
+      failedIds: [],
+    });
+    vi.spyOn(roadmapService, "fetchAllRoadmaps").mockResolvedValue({
+      roadmaps: [{ id: "t-1", slug: "ai-arch", title: "AI Architecture", order: 0, isLocked: false, _count: { items: 1 } }],
+    });
+    vi.spyOn(roadmapService, "fetchRoadmapBySlug").mockResolvedValue({
+      roadmap: { id: "t-1", slug: "ai-arch", title: "AI Architecture", order: 0, isLocked: false },
+      items: [],
+      sections: ["RAG"],
+    });
+    const draftSpy = vi.spyOn(newsService, "draftNewsLesson").mockResolvedValue({
+      mode: "raw",
+      reason: "unavailable",
+      lessonContent: "",
+      lessonUpdatedAt: null,
+    });
+    const processSpy = vi.spyOn(newsService, "processNewsBatch").mockResolvedValue({
+      kind: "created",
+      lesson: { id: "l-new", slug: "rag-chunking", roadmapSlug: "ai-arch" },
+      provenanceCount: 2,
+      archivedCount: 1,
+    });
+
+    render(
+      <ProcessNewsSheet
+        open={true}
+        items={[aiItem, feItem, refItem]}
+        onClose={vi.fn()}
+        onDeleteItem={async () => {}}
+        onCompleted={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Abot gợi ý nhóm" }));
+    expect(await screen.findByRole("button", { name: /Lưu trữ tất cả \(1\)/ })).toBeTruthy();
+
+    // Selecting across two Topics warns the Owner ("RAG Chunking Study" is already auto-checked)
+    expect((screen.getByLabelText("Chọn RAG Chunking Study") as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(screen.getByLabelText("Chọn CSS Anchor Positioning"));
+    expect(screen.getByText(/Đang chọn trộn nhiều Topic/)).toBeTruthy();
+
+    // 1-click Xử lý cụm này jumps to Bước 2 with the cluster's ready items
+    const processClusterBtns = screen.getAllByRole("button", { name: /Xử lý cụm này/ });
+    fireEvent.click(processClusterBtns[0]);
+    await waitFor(() => expect(screen.getByText("Bước 2/3")).toBeTruthy());
+
+    // personalNote is displayed read-only to Owner, caveats included in statements, and contradicts candidate auto-selected as contradicts
+    expect(screen.getByText(/GHI_CHU_MAT_RIENG_CUA_OWNER/)).toBeTruthy();
+    expect(screen.getByText("Lưu ý / Hạn chế")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Fixed Size Chunking.*Trái chiều\?/ }));
+    expect(screen.getByRole("button", { name: "Đổi loại liên kết cho Fixed Size Chunking" }).textContent).toBe("Trái chiều");
+
+    fireEvent.click(screen.getByRole("button", { name: /Xem bản nháp/ }));
+    await waitFor(() => expect(draftSpy).toHaveBeenCalledTimes(1));
+    expect(JSON.stringify(draftSpy.mock.calls[0][0])).not.toContain("GHI_CHU_MAT_RIENG_CUA_OWNER");
+
+    fireEvent.click(screen.getByRole("button", { name: /Chốt → Lesson/ }));
+    await waitFor(() => expect(processSpy).toHaveBeenCalledTimes(1));
+    const submittedPayload = processSpy.mock.calls[0][0];
+    expect(submittedPayload.relatedLessons).toEqual([{ lessonId: "l-contra", type: "contradicts" }]);
+    expect(JSON.stringify(submittedPayload)).not.toContain("GHI_CHU_MAT_RIENG_CUA_OWNER");
+  });
+
+  it("archives zero-statement duplicate items in a cluster cleanly without creating provenance and refreshes stale matches for remaining items", async () => {
+    const itemMain = makeSavedItem({
+      id: "sv-z-1",
+      title: "Contextual Retrieval Primary",
+      takeaways: [
+        "Contextual embeddings với BM25 hybrid giảm 49% lỗi retrieval chunk trên tập tài liệu lớn",
+      ],
+    });
+    const itemDup = makeSavedItem({
+      id: "sv-z-2",
+      title: "Contextual Retrieval Duplicate",
+      takeaways: [
+        "Contextual embeddings với BM25 hybrid giảm 49% lỗi retrieval chunk",
+      ],
+    });
+    const itemOther = makeSavedItem({
+      id: "sv-z-3",
+      title: "MCP Streamable Transport",
+      takeaways: ["Streamable HTTP hỗ trợ kết nối hai chiều."],
+    });
+
+    const matchSpy = vi
+      .spyOn(newsService, "matchNewsBatchLessons")
+      .mockResolvedValue({
+        results: {
+          "sv-z-1": {
+            suggestedTopicSlug: "ai",
+            suggestedTopicTitle: "AI",
+            suggestedSection: "RAG",
+            confidence: 0.9,
+            recommendedAction: "create_in_section",
+            matches: [],
+          },
+          "sv-z-2": {
+            suggestedTopicSlug: "ai",
+            suggestedTopicTitle: "AI",
+            suggestedSection: "RAG",
+            confidence: 0.88,
+            recommendedAction: "create_in_section",
+            matches: [],
+          },
+          "sv-z-3": {
+            suggestedTopicSlug: "mcp",
+            suggestedTopicTitle: "MCP",
+            suggestedSection: "Core",
+            confidence: 0.85,
+            recommendedAction: "create_in_section",
+            matches: [],
+          },
+        },
+        failedIds: [],
+      });
+
+    vi.spyOn(roadmapService, "fetchAllRoadmaps").mockResolvedValue({
+      roadmaps: [{ id: "rm-1", title: "AI", slug: "ai", description: null, order: 0, _count: { items: 1 } }],
+    });
+    vi.spyOn(roadmapService, "fetchRoadmapBySlug").mockResolvedValue({
+      roadmap: { id: "rm-1", title: "AI", slug: "ai", description: null },
+      items: [],
+      sections: ["RAG"],
+    } as never);
+    vi.spyOn(newsService, "draftNewsLesson").mockResolvedValue({
+      mode: "raw",
+      reason: "unavailable",
+      lessonContent: "",
+      lessonUpdatedAt: null,
+    });
+    const processSpy = vi.spyOn(newsService, "processNewsBatch").mockResolvedValue({
+      kind: "created",
+      lesson: { id: "l-new", slug: "ctx", roadmapSlug: "ai" },
+      provenanceCount: 1,
+      archivedCount: 1,
+    });
+    const archiveSpy = vi.spyOn(newsService, "archiveNewsItems").mockResolvedValue({
+      archivedCount: 1,
+    });
+    const onCompleted = vi.fn();
+
+    function ControlledSheetWrapper() {
+      const [sheetItems, setSheetItems] = React.useState([itemMain, itemDup, itemOther]);
+      return (
+        <ProcessNewsSheet
+          open
+          items={sheetItems}
+          onClose={vi.fn()}
+          onDeleteItem={vi.fn()}
+          onCompleted={(payload) => {
+            onCompleted(payload);
+            const archivedSet = new Set(payload.archivedIds);
+            setSheetItems((prev) =>
+              prev.map((it) =>
+                archivedSet.has(it.id) ? { ...it, archivedAt: "2026-12-04T00:00:00.000Z" } : it
+              )
+            );
+          }}
+        />
+      );
+    }
+
+    render(<ControlledSheetWrapper />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Abot gợi ý nhóm" }));
+    await waitFor(() => expect(matchSpy).toHaveBeenCalledTimes(1));
+
+    const processClusterBtns = screen.getAllByRole("button", { name: /Xử lý cụm này/ });
+    fireEvent.click(processClusterBtns[0]);
+    await waitFor(() => expect(screen.getByText("Bước 2/3")).toBeTruthy());
+
+    expect(screen.getByText("0 ý được chọn")).toBeTruthy();
+    expect(screen.getByText(/Có 1 bài không còn ý nào được chọn/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /Xem bản nháp/ }));
+    await waitFor(() => expect(screen.getByText("Bước 3/3")).toBeTruthy());
+
+    fireEvent.click(screen.getByRole("button", { name: /Chốt → Lesson/ }));
+    await waitFor(() => expect(processSpy).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(archiveSpy).toHaveBeenCalledTimes(1));
+
+    expect(processSpy.mock.calls[0][0].sources.map((s) => s.newsItemId)).toEqual(["sv-z-1"]);
+    expect(archiveSpy.mock.calls[0][0]).toEqual([
+      expect.objectContaining({ newsItemId: "sv-z-2" }),
+    ]);
+    expect(onCompleted).toHaveBeenCalledWith(
+      expect.objectContaining({
+        archivedIds: ["sv-z-1", "sv-z-2"],
+      })
+    );
+
+    // Returning to Bước 1 with remaining item shows stale notice and refreshes all remaining IDs on suggest
+    await waitFor(() =>
+      expect(screen.getByText(/K-Hub vừa cập nhật Lesson mới/)).toBeTruthy()
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Abot gợi ý nhóm" }));
+    await waitFor(() => expect(matchSpy).toHaveBeenCalledTimes(2));
+    expect(matchSpy.mock.calls[1][0]).toEqual(["sv-z-3"]);
   });
 });

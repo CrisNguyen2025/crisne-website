@@ -18,8 +18,12 @@ function buildPublicNewsMarkdown(item: PublicNewsItemDto): string {
   const lines = [`# ${item.title}`, "", formatPublicNewsMeta(item)];
   if (item.sourceHref) lines.push("", `Nguồn: ${item.sourceHref}`);
   if (item.tldr) lines.push("", `> ${item.tldr}`);
+  if (item.whyItMatters) lines.push("", "## Vì sao đáng chú ý", "", item.whyItMatters);
   if (item.takeaways.length > 0) {
     lines.push("", "## Ý chính", "", ...item.takeaways.map((point) => `- ${point}`));
+  }
+  if (item.caveats.length > 0) {
+    lines.push("", "## Lưu ý & Hạn chế", "", ...item.caveats.map((caveat) => `- ${caveat}`));
   }
   return lines.join("\n").trim();
 }
@@ -55,6 +59,13 @@ export function PublicNewsItemView({ item }: { item: PublicNewsItemDto }) {
         </section>
       )}
 
+      {item.whyItMatters && (
+        <section className="mt-5 rounded-xl border border-border bg-muted/30 px-4 py-3">
+          <h2 className={SECTION_LABEL}>Vì sao đáng chú ý</h2>
+          <p className="mt-1 text-sm leading-relaxed text-foreground">{item.whyItMatters}</p>
+        </section>
+      )}
+
       {item.takeaways.length > 0 && (
         <section className="mt-7">
           <h2 className={SECTION_LABEL}>Ý chính</h2>
@@ -63,6 +74,19 @@ export function PublicNewsItemView({ item }: { item: PublicNewsItemDto }) {
               <li key={index}>
                 <EmphasisText text={point} />
               </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {item.caveats.length > 0 && (
+        <section className="mt-6 rounded-xl border border-[var(--status-learning-border)] bg-[var(--status-learning-bg)] px-4 py-3">
+          <h2 className="text-xs font-semibold uppercase tracking-wide text-[var(--status-learning)]">
+            Lưu ý & Hạn chế
+          </h2>
+          <ul className="mt-1.5 list-disc space-y-1.5 pl-4 text-sm leading-relaxed text-foreground">
+            {item.caveats.map((caveat, index) => (
+              <li key={index}>{caveat}</li>
             ))}
           </ul>
         </section>

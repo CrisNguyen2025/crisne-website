@@ -19,8 +19,12 @@ const UpstreamDraftResponseSchema = z.object({
       heading: z.string(),
       blocks: z.array(
         z.object({
+          kind: z.enum(["paragraph", "bullet_list", "callout", "code"]).optional(),
           subheading: z.string().nullable().optional(),
           text: z.string(),
+          items: z.array(z.string()).nullable().optional(),
+          callout_tone: z.enum(["info", "warning", "success", "error"]).nullable().optional(),
+          language: z.string().nullable().optional(),
           statement_ids: z.array(z.string()),
         })
       ),
@@ -112,8 +116,12 @@ export async function fetchNewsLessonDraftFromAbot(
       placement: sec.placement,
       heading: sec.heading,
       blocks: sec.blocks.map((b) => ({
+        kind: b.kind ?? "paragraph",
         subheading: b.subheading ?? null,
         text: b.text,
+        items: b.items ?? null,
+        calloutTone: b.callout_tone ?? null,
+        language: b.language ?? null,
         statementIds: b.statement_ids,
       })),
     })),

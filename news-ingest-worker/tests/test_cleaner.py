@@ -3,8 +3,10 @@ from __future__ import annotations
 from news_worker.extractors.cleaner import (
     clean_extracted_text,
     clip_content_smart,
+    clip_content_structured,
     dedupe_consecutive_lines,
     is_substantive_description,
+    split_content_chunks,
     strip_transcript_noise,
 )
 
@@ -91,3 +93,22 @@ def test_clip_content_smart_preserves_head_mid_and_tail_on_clean_boundaries() ->
     assert "MID_INSIGHT" in clipped
     assert "TAIL_CONCLUSION" in clipped
     assert "\n...\n" in clipped
+
+
+def test_clip_content_structured_keeps_headings_code_and_benchmarks_and_splits_chunks() -> None:
+    intro = "Giới thiệu ngắn về cập nhật runtime."
+    filler = "\n\n".join(f"Đoạn văn phụ dài số {i} " + ("filler text " * 40) for i in range(12))
+    heading = "## Breaking Changes & Benchmark\nLatency p95 giảm 35% khi bật cache."
+    code_blk = "```bash\nnpx next@16 upgrade --turbopack\n```"
+    tail = "Kết luận: luôn kiểm tra migration guide trước khi deploy."
+
+    full = f"{intro}\n\n{filler}\n\n{heading}\n\n{code_blk}\n\n{tail}"
+    clipped = clip_content_structured(full, max_chars=2400)
+    assert len(clipped) <= 2400
+    assert "## Breaking Changes & Benchmark" in clipped
+    assert "npx next@16 upgrade --turbopack" in clipped
+    assert "Kết luận:" in clipped
+
+    chunks = split_content_chunks(full, chunk_chars=2200, max_chunks=3)
+    assert 1 <= len(chunks) <= 3
+    assert all(len(c) <= 2200 for c in chunks)

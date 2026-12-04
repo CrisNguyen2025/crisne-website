@@ -16,6 +16,7 @@ import {
   type UpdateNewsItemRequest,
   normalizeTagList,
   parseJsonStringArray,
+  parseNewsSummaryMeta,
   serializeNewsItem,
 } from "./schemas";
 
@@ -492,6 +493,7 @@ export async function updateNewsItem(
       archivedAt: true,
       title: true,
       tldr: true,
+      summaryMeta: true,
       domain: true,
       author: true,
       personalNote: true,
@@ -541,9 +543,12 @@ export async function updateNewsItem(
     input.personalNote !== undefined ||
     input.takeaways !== undefined
   ) {
+    const existingMeta = parseNewsSummaryMeta(existing.summaryMeta);
     data.searchText = buildNewsSearchText({
       title: nextTitle,
       tldr: nextTldr,
+      whyItMatters: existingMeta?.whyItMatters,
+      caveats: existingMeta?.caveats,
       domain: existing.domain,
       author: existing.author,
       personalNote: nextNote,

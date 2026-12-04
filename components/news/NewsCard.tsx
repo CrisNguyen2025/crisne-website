@@ -203,7 +203,7 @@ export const NewsCard = React.memo(function NewsCard({
     surfaceClass = "bg-card hover:bg-muted/40 active:bg-muted/60";
   }
 
-  let titleToneClass = "[overflow-wrap:anywhere] font-sans text-base leading-snug sm:text-[15px]";
+  let titleToneClass = "[overflow-wrap:anywhere] font-sans text-base leading-snug sm:text-sm";
   if (isPending) {
     titleToneClass = "break-all font-mono text-sm font-normal text-muted-foreground";
   } else if (isUnread || isSelected) {
@@ -285,7 +285,7 @@ export const NewsCard = React.memo(function NewsCard({
       </h2>
 
       {item.tldr && (
-        <p className="mt-1 hidden [overflow-wrap:anywhere] text-[13px] leading-snug text-muted-foreground sm:line-clamp-1">
+        <p className="mt-1 hidden [overflow-wrap:anywhere] text-xs leading-snug text-muted-foreground sm:line-clamp-1">
           {item.tldr}
         </p>
       )}
@@ -294,8 +294,13 @@ export const NewsCard = React.memo(function NewsCard({
           {formatNewsExtractionHint(item.extractionError)}
         </p>
       )}
-      {visibleTags.length > 0 && (
-        <div className="mt-1.5 flex flex-wrap gap-1 sm:mt-1">
+      {(visibleTags.length > 0 || item.summaryMeta?.signalLevel === "high") && (
+        <div className="mt-1.5 flex flex-wrap items-center gap-1 sm:mt-1">
+          {item.summaryMeta?.signalLevel === "high" && (
+            <span className="rounded bg-[var(--status-known-bg)] px-1.5 py-0.5 text-xs font-medium leading-none text-[var(--status-known)]">
+              Tín hiệu cao
+            </span>
+          )}
           {visibleTags.map((tag) => (
             <span
               key={tag}

@@ -14,6 +14,11 @@ import {
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import { type DraftSectionInput, normalizeHeading, stripTags } from "@/lib/provenance/lesson-merge";
+import {
+  MAX_BLOCKS_PER_SECTION,
+  MAX_DRAFT_BLOCK_TEXT_LENGTH,
+  MAX_DRAFT_SECTIONS,
+} from "@/lib/provenance/schemas";
 import { contentToHtml } from "@/lib/roadmap/content-utils";
 import { cn } from "@/lib/utils";
 
@@ -39,6 +44,7 @@ export interface LessonDraftPreviewProps {
   sections: DraftSectionInput[];
   skipped: DraftSkippedItem[];
   statementTextById: Record<string, string>;
+  statementSourceById?: Record<string, string>;
   rawStatements: Array<{ id: string; text: string }>;
   originalBlockTextByKey: Record<string, string>;
   editedBlocks: number;
@@ -124,6 +130,90 @@ function findMatchingGroupIndex(
   });
 }
 
+const CALLOUT_TONE_STYLES: Record<
+  "info" | "warning" | "success" | "error",
+  { label: string; className: string }
+> = {
+  info: {
+    label: "Ghi chú",
+    className: "border-[var(--editorial-accent)]/40 bg-[var(--editorial-accent-soft)]/50 text-foreground",
+  },
+  warning: {
+    label: "Lưu ý",
+    className: "border-[var(--status-learning-border)] bg-[var(--status-learning-bg)] text-foreground",
+  },
+  success: {
+    label: "Khuyến nghị",
+    className: "border-[var(--status-known-border)] bg-[var(--status-known-bg)] text-foreground",
+  },
+  error: {
+    label: "Cảnh báo",
+    className: "border-destructive/40 bg-destructive/10 text-foreground",
+  },
+};
+
+function formatBlockSourceLabel(
+  statementIds: string[],
+  statementSourceById?: Record<string, string>
+): string {
+  const countLabel = `ⓢ ${statementIds.length} nguồn`;
+  if (!statementSourceById) return countLabel;
+  const names = Array.from(
+    new Set(statementIds.map((id) => statementSourceById[id]?.trim()).filter(Boolean))
+  );
+  if (names.length === 0) return countLabel;
+  return `${countLabel} · ${names.slice(0, 2).join(", ")}${names.length > 2 ? "…" : ""}`;
+}
+
+function renderDraftBlockContent(block: DraftSectionInput["blocks"][number]) {
+  const kind = block.kind ?? "paragraph";
+  if (kind === "bullet_list") {
+    const items =
+      block.items && block.items.length > 0
+        ? block.items
+        : block.text
+            .split(/\r?\n/)
+            .map((ln) => ln.replace(/^[-•*]\s+/, "").trim())
+            .filter(Boolean);
+    if (items.length > 0) {
+      return (
+        <ul className="list-disc space-y-1 pl-5 text-sm leading-relaxed text-foreground">
+          {items.map((item, idx) => (
+            <li key={idx}>{item}</li>
+          ))}
+        </ul>
+      );
+    }
+  }
+  if (kind === "callout") {
+    const tone = block.calloutTone ?? "info";
+    const toneMeta = CALLOUT_TONE_STYLES[tone] ?? CALLOUT_TONE_STYLES.info;
+    return (
+      <div className={cn("rounded-lg border px-3 py-2 text-sm leading-relaxed", toneMeta.className)}>
+        <span className="mb-1 block text-xs font-semibold uppercase tracking-wide opacity-80">
+          {toneMeta.label}
+        </span>
+        <p>{block.text}</p>
+      </div>
+    );
+  }
+  if (kind === "code") {
+    return (
+      <div className="overflow-hidden rounded-lg border border-border bg-card">
+        {block.language && (
+          <div className="border-b border-border px-2.5 py-1 text-xs font-medium text-muted-foreground">
+            {block.language}
+          </div>
+        )}
+        <pre className="overflow-x-auto p-2.5 font-mono text-xs leading-relaxed text-foreground">
+          <code>{block.text}</code>
+        </pre>
+      </div>
+    );
+  }
+  return <p className="text-sm leading-relaxed text-foreground">{block.text}</p>;
+}
+
 function countEditedBlocks(
   sections: DraftSectionInput[],
   originalBlockTextByKey: Record<string, string>
@@ -133,7 +223,11 @@ function countEditedBlocks(
     for (const blk of sec.blocks) {
       const key = blk.statementIds.join(",");
       const original = originalBlockTextByKey[key];
-      if (original !== undefined && original !== blk.text.trim()) {
+      const currentText =
+        blk.kind === "bullet_list" && blk.items && blk.items.length > 0
+          ? blk.items.join("\n")
+          : blk.text.trim();
+      if (original !== undefined && original !== currentText && original !== blk.text.trim()) {
         edited += 1;
       }
     }
@@ -150,6 +244,7 @@ export function LessonDraftPreview({
   sections,
   skipped,
   statementTextById,
+  statementSourceById,
   rawStatements,
   originalBlockTextByKey,
   editedBlocks,
@@ -270,9 +365,131 @@ export function LessonDraftPreview({
     const blk = sec?.blocks[blockIndex];
     if (!sec || !blk) return;
     setEditingTarget({ sectionIndex, blockIndex });
-    setEditText(blk.text);
+    const initialEdit =
+      blk.kind === "bullet_list" && blk.items && blk.items.length > 0
+        ? blk.items.join("\n")
+        : blk.text;
+    setEditText(initialEdit);
     setTargetHeadingChoice(sec.heading);
     setCustomNewHeading("");
+  };
+
+  const buildUpdatedDraftBlock = (
+    sourceBlock: DraftSectionInput["blocks"][number],
+    trimmedText: string
+  ) => {
+    const baseBlock = {
+      ...sourceBlock,
+      text: trimmedText.slice(0, MAX_DRAFT_BLOCK_TEXT_LENGTH),
+    };
+    if (sourceBlock.kind !== "bullet_list") return baseBlock;
+    const nextItems = trimmedText
+      .split(/\r?\n/)
+      .map((ln) => ln.replace(/^[-•*]\s+/, "").trim())
+      .filter(Boolean)
+      .slice(0, 8);
+    if (nextItems.length === 0) return baseBlock;
+    return {
+      ...baseBlock,
+      items: nextItems,
+      text: nextItems.map((it) => `- ${it}`).join("\n").slice(0, MAX_DRAFT_BLOCK_TEXT_LENGTH),
+    };
+  };
+
+  const findLastIndexWithRoom = (list: DraftSectionInput[]): number => {
+    for (let i = list.length - 1; i >= 0; i -= 1) {
+      if (list[i].blocks.length < MAX_BLOCKS_PER_SECTION) return i;
+    }
+    return -1;
+  };
+
+  const appendBlockWithinCaps = (
+    currentSections: DraftSectionInput[],
+    block: DraftSectionInput["blocks"][number],
+    fallbackSection: { placement: "existing_h2" | "new_h2"; heading: string }
+  ): DraftSectionInput[] => {
+    if (currentSections.length === 0) {
+      return [{ ...fallbackSection, blocks: [block] }];
+    }
+    const roomIdx = findLastIndexWithRoom(currentSections);
+    if (roomIdx !== -1) {
+      return currentSections.map((sec, idx) =>
+        idx === roomIdx ? { ...sec, blocks: [...sec.blocks, block] } : sec
+      );
+    }
+    if (currentSections.length < MAX_DRAFT_SECTIONS) {
+      const baseHeading = currentSections[currentSections.length - 1]?.heading || fallbackSection.heading;
+      const continuationHeading = `${baseHeading} (tiếp)`.slice(0, 120);
+      return [...currentSections, { placement: "new_h2", heading: continuationHeading, blocks: [block] }];
+    }
+    const lastIdx = currentSections.length - 1;
+    const lastSection = currentSections[lastIdx];
+    const lastBlock = lastSection.blocks[lastSection.blocks.length - 1];
+    const mergedStatementIds = Array.from(
+      new Set([...lastBlock.statementIds, ...block.statementIds])
+    );
+    const mergedText = [lastBlock.text.trim(), block.text.trim()]
+      .filter(Boolean)
+      .join("\n\n")
+      .slice(0, MAX_DRAFT_BLOCK_TEXT_LENGTH);
+    const mergedBlock = { ...lastBlock, text: mergedText, statementIds: mergedStatementIds };
+    return currentSections.map((sec, idx) =>
+      idx === lastIdx ? { ...sec, blocks: [...sec.blocks.slice(0, -1), mergedBlock] } : sec
+    );
+  };
+
+  const applyEditedBlockToSections = (
+    sectionIndex: number,
+    blockIndex: number,
+    updatedBlock: DraftSectionInput["blocks"][number],
+    nextHeading: string
+  ) => {
+    const sourceHeading = sections[sectionIndex]?.heading ?? "";
+    const isMovingSection =
+      Boolean(nextHeading) && normalizeHeading(nextHeading) !== normalizeHeading(sourceHeading);
+    if (!isMovingSection) {
+      return sections.map((sec, idx) =>
+        idx === sectionIndex
+          ? {
+              ...sec,
+              blocks: sec.blocks.map((blk, bIdx) => (bIdx === blockIndex ? updatedBlock : blk)),
+            }
+          : sec
+      );
+    }
+
+    const withoutSource = sections
+      .map((sec, idx) =>
+        idx === sectionIndex
+          ? { ...sec, blocks: sec.blocks.filter((_, bIdx) => bIdx !== blockIndex) }
+          : sec
+      )
+      .filter((s) => s.blocks.length > 0);
+    const targetIdx = withoutSource.findIndex(
+      (s) => normalizeHeading(s.heading) === normalizeHeading(nextHeading)
+    );
+    if (targetIdx !== -1 && withoutSource[targetIdx].blocks.length < MAX_BLOCKS_PER_SECTION) {
+      return withoutSource.map((sec, idx) =>
+        idx === targetIdx ? { ...sec, blocks: [...sec.blocks, updatedBlock] } : sec
+      );
+    }
+    if (targetIdx === -1 && withoutSource.length < MAX_DRAFT_SECTIONS) {
+      const isExisting = existingH2Headings.some(
+        (h) => normalizeHeading(h) === normalizeHeading(nextHeading)
+      );
+      return [
+        ...withoutSource,
+        {
+          placement: isExisting ? ("existing_h2" as const) : ("new_h2" as const),
+          heading: nextHeading,
+          blocks: [updatedBlock],
+        },
+      ];
+    }
+    return appendBlockWithinCaps(withoutSource, updatedBlock, {
+      placement: "new_h2",
+      heading: nextHeading,
+    });
   };
 
   const handleSaveBlockEdit = () => {
@@ -285,50 +502,15 @@ export function LessonDraftPreview({
     const sourceBlock = sourceSection?.blocks[blockIndex];
     if (!sourceSection || !sourceBlock) return;
 
-    const updatedBlock = { ...sourceBlock, text: trimmed.slice(0, 600) };
+    const updatedBlock = buildUpdatedDraftBlock(sourceBlock, trimmed);
     const nextHeading =
       targetHeadingChoice === "__new__" ? customNewHeading.trim() : targetHeadingChoice;
-
-    let nextSections = sections.map((sec, idx) =>
-      idx === sectionIndex
-        ? { ...sec, blocks: sec.blocks.filter((_, bIdx) => bIdx !== blockIndex) }
-        : sec
+    const nextSections = applyEditedBlockToSections(
+      sectionIndex,
+      blockIndex,
+      updatedBlock,
+      nextHeading
     );
-
-    if (nextHeading && normalizeHeading(nextHeading) !== normalizeHeading(sourceSection.heading)) {
-      const targetIdx = nextSections.findIndex(
-        (s) => normalizeHeading(s.heading) === normalizeHeading(nextHeading)
-      );
-      if (targetIdx !== -1) {
-        nextSections[targetIdx] = {
-          ...nextSections[targetIdx],
-          blocks: [...nextSections[targetIdx].blocks, updatedBlock],
-        };
-      } else {
-        const isExisting = existingH2Headings.some(
-          (h) => normalizeHeading(h) === normalizeHeading(nextHeading)
-        );
-        nextSections.push({
-          placement: isExisting ? "existing_h2" : "new_h2",
-          heading: nextHeading,
-          blocks: [updatedBlock],
-        });
-      }
-      nextSections = nextSections.filter((s) => s.blocks.length > 0);
-    } else {
-      nextSections = nextSections.map((sec, idx) =>
-        idx === sectionIndex
-          ? {
-              ...sec,
-              blocks: [
-                ...sec.blocks.slice(0, blockIndex),
-                updatedBlock,
-                ...sec.blocks.slice(blockIndex),
-              ],
-            }
-          : sec
-      );
-    }
 
     onChange({
       sections: nextSections,
@@ -405,19 +587,10 @@ export function LessonDraftPreview({
       text: text.slice(0, 600),
       statementIds: [statementId],
     };
-    const nextSections =
-      sections.length > 0
-        ? sections.map((sec, idx) =>
-            idx === sections.length - 1
-              ? { ...sec, blocks: [...sec.blocks, restoredBlock] }
-              : sec
-          )
-        : [
-            // Reusing an existing H2 must stay existing_h2, or the server appends a second <h2> with the same name
-            existingH2Headings[0]
-              ? { placement: "existing_h2" as const, heading: existingH2Headings[0], blocks: [restoredBlock] }
-              : { placement: "new_h2" as const, heading: "Cập nhật mới", blocks: [restoredBlock] },
-          ];
+    const nextSections = appendBlockWithinCaps(sections, restoredBlock, {
+      placement: existingH2Headings[0] ? "existing_h2" : "new_h2",
+      heading: existingH2Headings[0] || "Cập nhật mới",
+    });
 
     const nextSkipped = skipped.filter((s) => s.statementId !== statementId);
     onChange({
@@ -592,7 +765,7 @@ export function LessonDraftPreview({
                                       Mới
                                     </span>
                                     <span className="text-xs text-muted-foreground tabular-nums">
-                                      ⓢ {block.statementIds.length} nguồn
+                                      {formatBlockSourceLabel(block.statementIds, statementSourceById)}
                                     </span>
                                   </div>
                                   {block.subheading && (
@@ -600,9 +773,7 @@ export function LessonDraftPreview({
                                       {block.subheading}
                                     </h3>
                                   )}
-                                  <p className="text-sm leading-relaxed text-foreground">
-                                    {block.text}
-                                  </p>
+                                  {renderDraftBlockContent(block)}
                                 </div>
 
                                 <Button
@@ -661,7 +832,7 @@ export function LessonDraftPreview({
             <textarea
               id="draft-block-editor"
               rows={4}
-              maxLength={600}
+              maxLength={MAX_DRAFT_BLOCK_TEXT_LENGTH}
               value={editText}
               onChange={(e) => setEditText(e.target.value)}
               className="w-full rounded-xl border border-border bg-background p-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"

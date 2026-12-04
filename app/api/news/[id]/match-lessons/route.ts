@@ -31,6 +31,7 @@ export async function POST(req: NextRequest, context: RouteContext) {
         title: true,
         tldr: true,
         takeaways: true,
+        summaryMeta: true,
         tags: true,
       },
     });

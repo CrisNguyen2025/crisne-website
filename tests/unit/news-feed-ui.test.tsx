@@ -1976,4 +1976,41 @@ describe("news feed UI components", () => {
       });
     });
   });
+
+  it("renders summaryMeta blocks and triggers resummarize preset menu without adding desktop Send-to-Lesson button", () => {
+    const onResummarize = vi.fn();
+    const richItem = makeItem({
+      isSaved: true,
+      summaryMeta: {
+        whyItMatters: "Giảm độ trễ TTFT trên Vercel Functions.",
+        caveats: ["Chỉ hỗ trợ Fluid Compute trên Node 22."],
+        codeOrCommands: [{ label: "Upgrade", language: "bash", code: "yarn add next@16" }],
+        signalLevel: "high",
+        preset: "deep_technical",
+      },
+    });
+    render(
+      <NewsReaderPanel
+        item={richItem}
+        onToggleRead={vi.fn()}
+        onToggleSave={vi.fn()}
+        onDismiss={vi.fn()}
+        onDelete={vi.fn()}
+        onUpdateTags={vi.fn(async () => {})}
+        onOpenExternal={vi.fn()}
+        onResummarize={onResummarize}
+      />
+    );
+
+    expect(screen.getByText("Tín hiệu cao")).toBeTruthy();
+    expect(screen.getByText("Đào sâu kỹ thuật")).toBeTruthy();
+    expect(screen.getByText("Giảm độ trễ TTFT trên Vercel Functions.")).toBeTruthy();
+    expect(screen.getByText("Chỉ hỗ trợ Fluid Compute trên Node 22.")).toBeTruthy();
+    expect(screen.getByText("yarn add next@16")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Đưa vào Lesson/i })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /Tóm tắt lại/i }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Đào sâu kỹ thuật/i }));
+    expect(onResummarize).toHaveBeenCalledWith(richItem, "deep_technical");
+  });
 });

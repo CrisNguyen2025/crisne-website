@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Literal, Optional
+from typing import Annotated, Any, Literal, Optional
 
-from pydantic import field_validator, BaseModel, Field
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 
@@ -145,6 +145,8 @@ class MatchLessonsRequest(BaseModel):
     title: str = Field(min_length=1, max_length=300)
     tldr: str = Field(default="", max_length=1000)
     takeaways: list[Annotated[str, Field(max_length=400)]] = Field(default_factory=list, max_length=20)
+    why_it_matters: str = Field(default="", max_length=600)
+    caveats: list[Annotated[str, Field(max_length=400)]] = Field(default_factory=list, max_length=10)
     tags: list[Annotated[str, Field(max_length=64)]] = Field(default_factory=list, max_length=15)
     limit: int = Field(default=5, ge=1, le=10)
 
@@ -159,6 +161,7 @@ class MatchedLessonItem(BaseModel):
     score: float
     duplicate_warning: bool = False
     version_update_hint: bool = False
+    contradiction_warning: bool = False
 
 
 MatchRecommendedAction = Literal[
@@ -188,6 +191,8 @@ class SuggestNewsGroupItemInput(BaseModel):
     title: str = Field(min_length=1, max_length=300)
     tldr: str = Field(default="", max_length=1000)
     takeaways: list[Annotated[str, Field(max_length=400)]] = Field(default_factory=list, max_length=20)
+    why_it_matters: str = Field(default="", max_length=600)
+    caveats: list[Annotated[str, Field(max_length=400)]] = Field(default_factory=list, max_length=10)
     tags: list[Annotated[str, Field(max_length=64)]] = Field(default_factory=list, max_length=15)
     candidate_topic_slug: Optional[str] = Field(default=None, max_length=128)
 
@@ -214,6 +219,8 @@ class MatchLessonsBatchItemInput(BaseModel):
     title: str = Field(min_length=1, max_length=300)
     tldr: str = Field(default="", max_length=1000)
     takeaways: list[Annotated[str, Field(max_length=400)]] = Field(default_factory=list, max_length=20)
+    why_it_matters: str = Field(default="", max_length=600)
+    caveats: list[Annotated[str, Field(max_length=400)]] = Field(default_factory=list, max_length=10)
     tags: list[Annotated[str, Field(max_length=64)]] = Field(default_factory=list, max_length=15)
 
 
@@ -246,10 +253,83 @@ class DraftNewsLessonRequest(BaseModel):
     statements: list[DraftStatement] = Field(min_length=1, max_length=30)
 
 
+DraftBlockKind = Literal["paragraph", "bullet_list", "callout", "code"]
+DraftCalloutTone = Literal["info", "warning", "success", "error"]
+
+_CALLOUT_TONE_ALIASES: dict[str, DraftCalloutTone] = {
+    "info": "info",
+    "tip": "info",
+    "hint": "info",
+    "note": "info",
+    "abstract": "info",
+    "summary": "info",
+    "warning": "warning",
+    "warn": "warning",
+    "caution": "warning",
+    "important": "warning",
+    "alert": "warning",
+    "attention": "warning",
+    "success": "success",
+    "check": "success",
+    "done": "success",
+    "ok": "success",
+    "error": "error",
+    "danger": "error",
+    "critical": "error",
+    "bug": "error",
+    "fail": "error",
+    "failure": "error",
+}
+
+
 class DraftLessonBlock(BaseModel):
+    kind: DraftBlockKind = "paragraph"
     subheading: Optional[str] = Field(default=None, max_length=120)
-    text: str = Field(min_length=1, max_length=600)
+    text: str = Field(default="", max_length=1200)
+    items: Optional[list[Annotated[str, Field(min_length=1, max_length=320)]]] = Field(
+        default=None,
+        max_length=8,
+    )
+    callout_tone: Optional[DraftCalloutTone] = None
+    language: Optional[str] = Field(default=None, max_length=24)
     statement_ids: list[str] = Field(min_length=1)
+
+    @field_validator("callout_tone", mode="before")
+    @classmethod
+    def _normalize_callout_tone(cls, raw: Any) -> Optional[DraftCalloutTone]:
+        if raw is None:
+            return None
+        cleaned = str(raw).strip().lower()
+        if not cleaned:
+            return None
+        return _CALLOUT_TONE_ALIASES.get(cleaned, "info")
+
+    @model_validator(mode="after")
+    def normalize_structured_block(self) -> "DraftLessonBlock":
+        cleaned_text = self.text.strip()
+        if self.kind == "bullet_list":
+            cleaned_items = [it.strip() for it in (self.items or []) if it.strip()]
+            if cleaned_items:
+                self.items = cleaned_items[:8]
+                if not cleaned_text:
+                    self.text = "\n".join(f"- {it}" for it in self.items)[:1200]
+                else:
+                    self.text = cleaned_text
+                return self
+            lines = [ln.lstrip("-•* ").strip() for ln in cleaned_text.splitlines() if ln.strip()]
+            if len(lines) >= 2:
+                self.items = lines[:8]
+                self.text = cleaned_text
+                return self
+            self.kind = "paragraph"
+            self.items = None
+
+        if not cleaned_text:
+            raise ValueError("DraftLessonBlock.text must not be empty")
+        self.text = cleaned_text
+        if self.kind == "callout" and self.callout_tone is None:
+            self.callout_tone = "info"
+        return self
 
 
 class DraftLessonSection(BaseModel):
@@ -269,11 +349,20 @@ class DraftNewsLessonResponse(BaseModel):
     trace_id: Optional[str] = None
 
 
+class AskNewsCodeSnippet(BaseModel):
+    label: str = Field(default="", max_length=120)
+    snippet: str = Field(default="", max_length=1000)
+    language: Optional[str] = Field(default=None, max_length=32)
+
+
 class AskNewsContextRequest(BaseModel):
     title: str = Field(min_length=1, max_length=240)
     domain: str = Field(default="", max_length=120)
     tldr: str = Field(default="", max_length=1000)
     takeaways: list[Annotated[str, Field(max_length=400)]] = Field(default_factory=list, max_length=20)
+    why_it_matters: str = Field(default="", max_length=600)
+    caveats: list[Annotated[str, Field(max_length=400)]] = Field(default_factory=list, max_length=10)
+    code_or_commands: list[AskNewsCodeSnippet] = Field(default_factory=list, max_length=6)
     personal_note: str = Field(default="", max_length=4000)
     question: str = Field(min_length=2, max_length=600)
     limit: int = Field(default=4, ge=1, le=8)

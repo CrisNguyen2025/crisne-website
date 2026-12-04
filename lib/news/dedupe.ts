@@ -74,6 +74,8 @@ export function computeTitleSimilarity(titleA: string, titleB: string): number {
 export function buildNewsSearchText(input: {
   title: string;
   tldr?: string | null;
+  whyItMatters?: string | null;
+  caveats?: readonly string[];
   domain?: string | null;
   author?: string | null;
   personalNote?: string | null;
@@ -82,6 +84,8 @@ export function buildNewsSearchText(input: {
   const parts = [
     input.title,
     input.tldr ?? "",
+    input.whyItMatters ?? "",
+    ...(input.caveats ?? []),
     input.domain ?? "",
     input.author ?? "",
     input.personalNote ?? "",

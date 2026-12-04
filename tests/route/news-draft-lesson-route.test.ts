@@ -144,6 +144,63 @@ describe("POST /api/news/draft-lesson", () => {
     expect(json.draft.sections[0].blocks[0].statementIds).toEqual(["S1"]);
   });
 
+  it("maps structured block fields (kind, items, calloutTone, language) from Abot", async () => {
+    const { lesson, item } = await seedLessonAndItem();
+    vi.stubEnv("RAG_SERVICE_URL", "http://127.0.0.1:8000");
+    vi.stubEnv("RAG_INTERNAL_KEY", "test-key");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            sections: [
+              {
+                placement: "existing_h2",
+                heading: "Kiến trúc",
+                blocks: [
+                  {
+                    kind: "bullet_list",
+                    text: "- Điểm A\n- Điểm B",
+                    items: ["Điểm A", "Điểm B"],
+                    statement_ids: ["S1"],
+                  },
+                  {
+                    kind: "callout",
+                    callout_tone: "warning",
+                    text: "Lưu ý quan trọng.",
+                    statement_ids: ["S1"],
+                  },
+                ],
+              },
+            ],
+            skipped: [],
+            trace_id: "trace-struct",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      )
+    );
+
+    const res = await draftLessonPost(
+      jsonReq({
+        mode: "append_to_lesson",
+        lessonId: lesson.id,
+        title: lesson.title,
+        statements: [{ id: "S1", newsItemId: item.id, text: "Nội dung." }],
+      })
+    );
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.draft.sections[0].blocks[0]).toMatchObject({
+      kind: "bullet_list",
+      items: ["Điểm A", "Điểm B"],
+    });
+    expect(json.draft.sections[0].blocks[1]).toMatchObject({
+      kind: "callout",
+      calloutTone: "warning",
+    });
+  });
+
   it("converts unmatched existing_h2 heading to new_h2", async () => {
     const { lesson, item } = await seedLessonAndItem();
     vi.stubEnv("RAG_SERVICE_URL", "http://127.0.0.1:8000");

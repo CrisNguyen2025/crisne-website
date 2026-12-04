@@ -1,45 +1,65 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { duplicateResponse } from "@/lib/roadmap/duplicates";
-import { canonicalLessonPair, isMissingTableError } from "@/lib/provenance/relations";
+import {
+  type KnowledgeRelationType,
+  canonicalLessonPair,
+  isMissingTableError,
+} from "@/lib/provenance/relations";
 
 export async function linkRelatedLessons(
   lessonId: string,
-  relatedLessonIds: string[] | undefined
+  relatedLessonIds: string[] | undefined,
+  relatedLessons?: Array<{ lessonId: string; type: KnowledgeRelationType }>
 ): Promise<void> {
-  if (!relatedLessonIds?.length) return;
-  const uniqueTargets = Array.from(new Set(relatedLessonIds.filter((tid) => tid !== lessonId)));
-  if (uniqueTargets.length === 0) return;
+  const typeByTargetId = new Map<string, KnowledgeRelationType>();
+  for (const rawId of relatedLessonIds ?? []) {
+    const tid = rawId.trim();
+    if (tid && tid !== lessonId && !typeByTargetId.has(tid)) {
+      typeByTargetId.set(tid, "relates");
+    }
+  }
+  for (const link of relatedLessons ?? []) {
+    const tid = link.lessonId.trim();
+    if (tid && tid !== lessonId) {
+      typeByTargetId.set(tid, link.type);
+    }
+  }
+  if (typeByTargetId.size === 0) return;
 
   try {
     const existingTargets = await prisma.roadmapItem.findMany({
-      where: { id: { in: uniqueTargets } },
+      where: { id: { in: Array.from(typeByTargetId.keys()) } },
       select: { id: true },
     });
     if (existingTargets.length === 0) return;
 
-    const pairs = existingTargets.map((target) => canonicalLessonPair(lessonId, target.id));
+    const candidateRecords = existingTargets.map((target) => {
+      const [fromLessonId, toLessonId] = canonicalLessonPair(lessonId, target.id);
+      const relationType = typeByTargetId.get(target.id) ?? "relates";
+      return { fromLessonId, toLessonId, relationType };
+    });
+
     const existingRelations = await prisma.knowledgeRelation.findMany({
       where: {
-        relationType: "relates",
-        OR: pairs.map(([fromLessonId, toLessonId]) => ({ fromLessonId, toLessonId })),
+        OR: candidateRecords.map((rec) => ({
+          fromLessonId: rec.fromLessonId,
+          toLessonId: rec.toLessonId,
+          relationType: rec.relationType,
+        })),
       },
-      select: { fromLessonId: true, toLessonId: true },
+      select: { fromLessonId: true, toLessonId: true, relationType: true },
     });
     const existingKeys = new Set(
-      existingRelations.map((rel) => `${rel.fromLessonId}\0${rel.toLessonId}`)
+      existingRelations.map((rel) => `${rel.fromLessonId}\0${rel.toLessonId}\0${rel.relationType}`)
     );
-    const missingPairs = pairs.filter(
-      ([fromLessonId, toLessonId]) => !existingKeys.has(`${fromLessonId}\0${toLessonId}`)
+    const missingRecords = candidateRecords.filter(
+      (rec) => !existingKeys.has(`${rec.fromLessonId}\0${rec.toLessonId}\0${rec.relationType}`)
     );
-    if (missingPairs.length === 0) return;
+    if (missingRecords.length === 0) return;
 
     await prisma.knowledgeRelation.createMany({
-      data: missingPairs.map(([fromLessonId, toLessonId]) => ({
-        fromLessonId,
-        toLessonId,
-        relationType: "relates",
-      })),
+      data: missingRecords,
     });
   } catch (relError) {
     if (!isMissingTableError(relError, "KnowledgeRelation")) {

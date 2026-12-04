@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireWriteAccess } from "@/lib/auth/write-access";
-import { parseJsonStringArray } from "@/lib/news/schemas";
+import { parseJsonStringArray, parseNewsSummaryMeta } from "@/lib/news/schemas";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -67,6 +67,7 @@ export async function POST(
         domain: true,
         tldr: true,
         takeaways: true,
+        summaryMeta: true,
         personalNote: true,
       },
     });
@@ -74,6 +75,7 @@ export async function POST(
       return NextResponse.json({ error: "News item not found" }, { status: 404 });
     }
 
+    const summaryMeta = parseNewsSummaryMeta(item.summaryMeta);
     const upstreamUrl = `${baseUrl.replace(/\/$/, "")}/internal/ask-news-context`;
     const upstreamRes = await fetch(upstreamUrl, {
       method: "POST",
@@ -86,6 +88,11 @@ export async function POST(
         domain: item.domain,
         tldr: item.tldr ?? "",
         takeaways: parseJsonStringArray(item.takeaways),
+        ...(summaryMeta?.whyItMatters ? { why_it_matters: summaryMeta.whyItMatters } : {}),
+        ...(summaryMeta && summaryMeta.caveats.length > 0 ? { caveats: summaryMeta.caveats } : {}),
+        ...(summaryMeta && summaryMeta.codeOrCommands.length > 0
+          ? { code_or_commands: summaryMeta.codeOrCommands }
+          : {}),
         personal_note: item.personalNote ?? "",
         question: parsed.data.question,
       }),

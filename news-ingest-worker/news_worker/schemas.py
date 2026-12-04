@@ -13,9 +13,17 @@ MAX_TITLE_CHARS = 240
 MAX_AUTHOR_CHARS = 120
 MAX_ERROR_CHARS = 500
 MIN_TAKEAWAY_CHARS = 5
-MAX_TAKEAWAY_CHARS = 240
+MAX_TAKEAWAY_CHARS = 320
 MAX_TAKEAWAYS = 20
 MAX_TAGS = 5
+MAX_WHY_IT_MATTERS_CHARS = 360
+MAX_CAVEAT_CHARS = 280
+MAX_CAVEATS = 5
+MAX_CODE_SNIPPETS = 4
+MAX_CODE_CHARS = 600
+
+SummarizePreset = Literal["balanced", "deep_technical", "actionable"]
+SignalLevel = Literal["high", "medium", "low"]
 
 # Exactly one content-type tag leads the tag list so the Owner can filter tips from news.
 # Keep in sync with NEWS_CONTENT_TYPE_TAGS in lib/news/content-type.ts.
@@ -56,6 +64,25 @@ def _repair_emphasis_markers(text: str) -> str:
     if text.count("**") % 2 == 1:
         return text.replace("**", "").strip()
     return text
+
+
+def _trim_sentence_boundary(text: str, limit: int) -> str:
+    cleaned = " ".join(text.strip().split())
+    if len(cleaned) <= limit:
+        return _repair_emphasis_markers(cleaned)
+    window = cleaned[:limit]
+    min_cut = limit // 2
+    best_cut = -1
+    for sep in (". ", "; ", "! ", "? "):
+        idx = window.rfind(sep)
+        if idx >= min_cut:
+            best_cut = max(best_cut, idx + 1)
+    if best_cut != -1:
+        return _repair_emphasis_markers(window[:best_cut].strip())
+    space_idx = window.rfind(" ")
+    if space_idx >= min_cut:
+        return _repair_emphasis_markers(window[:space_idx].strip())
+    return _repair_emphasis_markers(window.strip())
 
 
 def _is_near_duplicate_takeaway(candidate: str, existing: str) -> bool:
@@ -114,6 +141,8 @@ class ClaimedJob(BaseModel):
     jobId: str
     newsItemId: str
     kind: Literal["process", "summarize"] = "process"
+    preset: SummarizePreset | None = None
+    extractionMethod: ExtractionMethod | None = None
     sourceUrl: str
     canonicalUrl: str
     domain: str
@@ -126,12 +155,39 @@ class ClaimedJob(BaseModel):
     attempts: int = 1
 
 
+class CodeSnippetItem(BaseModel):
+    label: str | None = None
+    language: str | None = None
+    code: str = Field(min_length=1, max_length=MAX_CODE_CHARS)
+
+    @field_validator("label", mode="before")
+    @classmethod
+    def clip_label(cls, value: object) -> object:
+        return _clip_optional(value, 120)
+
+    @field_validator("language", mode="before")
+    @classmethod
+    def clip_language(cls, value: object) -> object:
+        return _clip_optional(value, 24)
+
+    @field_validator("code", mode="before")
+    @classmethod
+    def clip_code(cls, value: object) -> object:
+        if isinstance(value, str):
+            return value.strip()[:MAX_CODE_CHARS]
+        return value
+
+
 class NewsSummaryOutput(BaseModel):
     title: str = Field(min_length=3, max_length=180)
     tldr: str = Field(min_length=10, max_length=400)
     takeaways: list[str] = Field(min_length=1, max_length=MAX_TAKEAWAYS)
     tags: list[str] = Field(min_length=1, max_length=MAX_TAGS)
     language: Literal["vi", "en", "other"]
+    whyItMatters: str | None = None
+    caveats: list[str] = Field(default_factory=list, max_length=MAX_CAVEATS)
+    codeOrCommands: list[CodeSnippetItem] = Field(default_factory=list, max_length=MAX_CODE_SNIPPETS)
+    signalLevel: SignalLevel | None = None
     # Merged into `tags` below and left out of the payload sent to Next.js
     contentType: ContentType | None = Field(default=None, exclude=True)
 
@@ -147,8 +203,45 @@ class NewsSummaryOutput(BaseModel):
     @classmethod
     def trim_tldr(cls, value: object) -> object:
         if isinstance(value, str):
-            return value.replace("**", "").strip()[:400]
+            return _trim_sentence_boundary(value.replace("**", ""), 400)
         return value
+
+    @field_validator("whyItMatters", mode="before")
+    @classmethod
+    def trim_why_it_matters(cls, value: object) -> object:
+        if not isinstance(value, str):
+            return value
+        trimmed = _trim_sentence_boundary(value.replace("**", ""), MAX_WHY_IT_MATTERS_CHARS)
+        return trimmed if len(trimmed) >= MIN_TAKEAWAY_CHARS else None
+
+    @field_validator("caveats", mode="before")
+    @classmethod
+    def normalize_caveats(cls, value: object) -> object:
+        if not isinstance(value, list):
+            return value or []
+        cleaned: list[str] = []
+        for item in value:
+            text = _trim_sentence_boundary(str(item).replace("**", ""), MAX_CAVEAT_CHARS)
+            if len(text) < MIN_TAKEAWAY_CHARS:
+                continue
+            if any(_is_near_duplicate_takeaway(text, prev) for prev in cleaned):
+                continue
+            cleaned.append(text)
+        return cleaned[:MAX_CAVEATS]
+
+    @field_validator("codeOrCommands", mode="before")
+    @classmethod
+    def normalize_code_snippets(cls, value: object) -> object:
+        if not isinstance(value, list):
+            return value or []
+        kept: list[object] = []
+        for entry in value:
+            if isinstance(entry, dict) and not str(entry.get("code") or "").strip():
+                continue
+            kept.append(entry)
+            if len(kept) >= MAX_CODE_SNIPPETS:
+                break
+        return kept
 
     @field_validator("takeaways", mode="before")
     @classmethod
@@ -156,7 +249,7 @@ class NewsSummaryOutput(BaseModel):
         if isinstance(value, list):
             cleaned: list[str] = []
             for item in value:
-                text = _repair_emphasis_markers(str(item).strip()[:MAX_TAKEAWAY_CHARS])
+                text = _trim_sentence_boundary(str(item), MAX_TAKEAWAY_CHARS)
                 if len(text) < MIN_TAKEAWAY_CHARS:
                     continue
                 dup_idx = next(

@@ -637,6 +637,8 @@ async def match_lessons_internal(req: MatchLessonsRequest) -> MatchLessonsRespon
         title=req.title,
         tldr=req.tldr,
         takeaways=req.takeaways,
+        why_it_matters=req.why_it_matters,
+        caveats=req.caveats,
         tags=req.tags,
         limit=req.limit,
     )

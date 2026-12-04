@@ -19,6 +19,7 @@ interface MatchRow {
   title: string;
   tldr: string | null;
   takeaways: string;
+  summaryMeta: string | null;
   tags: string;
 }
 
@@ -108,6 +109,7 @@ export async function POST(req: NextRequest) {
         title: true,
         tldr: true,
         takeaways: true,
+        summaryMeta: true,
         tags: true,
       },
     });
