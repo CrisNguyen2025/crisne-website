@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from news_worker.config import Settings
-from news_worker.extractors import article, media, tiktok, youtube
+from news_worker.extractors import article, github, media, pdf_arxiv, tiktok, x_twitter, youtube
 from news_worker.extractors.base import (
     ExtractionResult,
     count_meaningful_words,
@@ -289,11 +289,39 @@ async def _extract_tiktok_photo_post(
     return info.result(text, "vision")
 
 
+def _apply_feed_fallback(result: ExtractionResult, job: ClaimedJob) -> ExtractionResult:
+    if (not result.text.strip() or result.method == "metadata_only") and (job.feedFallbackText or "").strip():
+        fallback = (job.feedFallbackText or "").strip()
+        if len(fallback) >= 40:
+            return ExtractionResult(
+                text=fallback,
+                method="description",
+                title=result.title,
+                author=result.author,
+                thumbnail_url=result.thumbnail_url,
+                published_at=result.published_at,
+            )
+    return result
+
+
+async def _extract_article_family(url: str, settings: Settings) -> ExtractionResult:
+    for specialized in (
+        github.extract_github(url, settings),
+        pdf_arxiv.extract_pdf_or_arxiv(url, settings),
+        x_twitter.extract_x_twitter(url),
+    ):
+        res = await specialized
+        if res is not None and (res.text.strip() or res.method != "metadata_only"):
+            return res
+    return await article.extract_article(url)
+
+
 async def extract_content(job: ClaimedJob, settings: Settings) -> ExtractionResult:
     url = job.canonicalUrl
 
     if job.platform in {"article", "rss"}:
-        return await article.extract_article(url)
+        res = await _extract_article_family(url, settings)
+        return _apply_feed_fallback(res, job)
 
     photo_video_url = tiktok.photo_url_to_video_url(url) if job.platform == "tiktok" else None
     lookup_url = photo_video_url or url
@@ -301,17 +329,26 @@ async def extract_content(job: ClaimedJob, settings: Settings) -> ExtractionResu
         url, lookup_url, photo_video_url is not None, job, settings
     )
     if early is not None:
-        return early
+        return _apply_feed_fallback(early, job)
 
     if not job.forceDeep and is_substantive_description(
         info.description, settings.min_description_chars
     ):
         return info.result(info.description.strip(), "description")
 
-    if job.platform == "tiktok" and (photo_video_url is not None or info.is_audio_only):
-        return await _extract_tiktok_photo_post(url, lookup_url, job.jobId, settings, info)
+    if job.skipHeavyMedia:
+        res = info.result(
+            "",
+            "metadata_only",
+            "Bỏ qua xử lý video/ảnh nặng cho nguồn cron (chỉ chạy khi Đọc sâu).",
+        )
+        return _apply_feed_fallback(res, job)
 
-    return await _extract_video_tiers(
+    if job.platform == "tiktok" and (photo_video_url is not None or info.is_audio_only):
+        res = await _extract_tiktok_photo_post(url, lookup_url, job.jobId, settings, info)
+        return _apply_feed_fallback(res, job)
+
+    res = await _extract_video_tiers(
         url=url,
         job_id=job.jobId,
         settings=settings,
@@ -323,3 +360,4 @@ async def extract_content(job: ClaimedJob, settings: Settings) -> ExtractionResu
         duration=info.duration,
         media_url=info.media_url,
     )
+    return _apply_feed_fallback(res, job)

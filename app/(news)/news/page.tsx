@@ -6,6 +6,7 @@ import { isOwnerEmail } from "@/lib/auth/owner-access";
 import { NEWS_PATH } from "@/lib/news/paths";
 import { queryNewsFeed } from "@/lib/news/queries";
 import {
+  IngestStatusSchema,
   NewsContentTypeTagSchema,
   NewsFeedSortSchema,
   NewsFeedViewSchema,
@@ -34,6 +35,8 @@ interface FeedIngestionPageProps {
     tag?: string;
     contentType?: string;
     readState?: string;
+    sourceId?: string;
+    ingestStatus?: string;
     q?: string;
     sort?: string;
     item?: string;
@@ -53,6 +56,7 @@ export default async function FeedIngestionPage({ searchParams }: FeedIngestionP
   const originParsed = NewsOriginSchema.safeParse(sp.origin);
   const contentTypeParsed = NewsContentTypeTagSchema.safeParse(sp.contentType);
   const readStateParsed = ReadStateSchema.safeParse(sp.readState);
+  const ingestStatusParsed = IngestStatusSchema.safeParse(sp.ingestStatus);
   const sortParsed = NewsFeedSortSchema.safeParse(sp.sort);
 
   const initialParams = {
@@ -61,6 +65,8 @@ export default async function FeedIngestionPage({ searchParams }: FeedIngestionP
     tag: sp.tag?.trim().toLowerCase() || undefined,
     contentType: contentTypeParsed.success ? contentTypeParsed.data : undefined,
     readState: readStateParsed.success ? readStateParsed.data : undefined,
+    sourceId: sp.sourceId?.trim() || undefined,
+    ingestStatus: ingestStatusParsed.success ? ingestStatusParsed.data : undefined,
     q: sp.q?.trim() || undefined,
     sort: sortParsed.success ? sortParsed.data : ("latest" as const),
   };

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from typing import Any
 
 from google import genai
@@ -184,6 +185,22 @@ def _summarize_with_groq_sync(prompt: str, settings: Settings, api_key: str) -> 
     return NewsSummaryOutput.model_validate_json(raw_text)
 
 
+KEY_COOLDOWN_SECONDS = 60.0
+_KEY_COOLDOWN_UNTIL: dict[str, float] = {}
+
+
+def clear_rate_limit_cooldowns() -> None:
+    _KEY_COOLDOWN_UNTIL.clear()
+
+
+def _is_rate_limit_error(exc: BaseException) -> bool:
+    message = str(exc).lower()
+    if "429" in message or "resource_exhausted" in message or "rate limit" in message:
+        return True
+    response = getattr(exc, "response", None)
+    return getattr(response, "status_code", None) == 429
+
+
 async def summarize_content(
     job: ClaimedJob,
     extracted_text: str,
@@ -199,7 +216,11 @@ async def summarize_content(
     )
 
     last_error: Exception | None = None
+    now = time.monotonic()
+
     for api_key in settings.get_gemini_keys():
+        if _KEY_COOLDOWN_UNTIL.get(f"gemini:{api_key}", 0.0) > now:
+            continue
         try:
             return await asyncio.wait_for(
                 asyncio.to_thread(_summarize_with_gemini_sync, prompt, settings, api_key),
@@ -207,8 +228,12 @@ async def summarize_content(
             )
         except Exception as exc:
             last_error = exc
+            if _is_rate_limit_error(exc):
+                _KEY_COOLDOWN_UNTIL[f"gemini:{api_key}"] = time.monotonic() + KEY_COOLDOWN_SECONDS
 
     for api_key in settings.get_groq_keys():
+        if _KEY_COOLDOWN_UNTIL.get(f"groq:{api_key}", 0.0) > now:
+            continue
         try:
             return await asyncio.wait_for(
                 asyncio.to_thread(_summarize_with_groq_sync, prompt, settings, api_key),
@@ -216,6 +241,8 @@ async def summarize_content(
             )
         except Exception as exc:
             last_error = exc
+            if _is_rate_limit_error(exc):
+                _KEY_COOLDOWN_UNTIL[f"groq:{api_key}"] = time.monotonic() + KEY_COOLDOWN_SECONDS
 
     if last_error is not None:
         raise last_error

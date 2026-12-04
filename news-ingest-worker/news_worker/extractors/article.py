@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from urllib.parse import urljoin
 
 import httpx
@@ -17,12 +18,14 @@ ALLOWED_HTML_CONTENT_TYPES = {
     "text/html",
     "application/xhtml+xml",
     "text/plain",
+    "text/markdown",
+    "text/x-markdown",
     "application/xml",
     "text/xml",
 }
 
 
-async def _read_html_with_limit(response: httpx.Response) -> str:
+async def _read_body_with_limit(response: httpx.Response) -> tuple[str, str]:
     content_type = response.headers.get("content-type", "").split(";")[0].strip().lower()
     if content_type not in ALLOWED_HTML_CONTENT_TYPES:
         raise ValueError(f"Unsupported content-type for article: {content_type}")
@@ -45,18 +48,18 @@ async def _read_html_with_limit(response: httpx.Response) -> str:
         chunks.append(chunk)
 
     encoding = response.encoding or "utf-8"
-    return b"".join(chunks).decode(encoding, errors="replace")
+    return b"".join(chunks).decode(encoding, errors="replace"), content_type
 
 
-async def _safe_fetch_html(url: str) -> tuple[str, str]:
+async def _safe_fetch_article(url: str) -> tuple[str, str, str]:
     current = url
     async with httpx.AsyncClient(
         timeout=15.0,
         follow_redirects=False,
         headers={
             "User-Agent": "Mozilla/5.0 (compatible; CrisneNewsBot/1.0; +https://crisne.blog)",
-            # Some sites (e.g. nextjs.org) negotiate text/markdown for `*/*`; ask for HTML explicitly
-            "Accept": "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
+            # Prefer text/markdown (e.g. Cloudflare / llms.txt markdown negotiation), fall back to HTML
+            "Accept": "text/markdown, text/html;q=0.9, application/xhtml+xml;q=0.8, */*;q=0.7",
         },
     ) as client:
         for _ in range(MAX_REDIRECTS + 1):
@@ -69,9 +72,26 @@ async def _safe_fetch_html(url: str) -> tuple[str, str]:
                     current = urljoin(current, location)
                     continue
                 response.raise_for_status()
-                html = await _read_html_with_limit(response)
-                return html, current
+                body, content_type = await _read_body_with_limit(response)
+                return body, current, content_type
     raise RuntimeError("Too many redirects while fetching article")
+
+
+def _extract_markdown(markdown: str) -> ExtractionResult:
+    cleaned = markdown.strip()
+    if not cleaned:
+        return ExtractionResult(
+            text="",
+            method="metadata_only",
+            error="Nội dung Markdown trả về trống.",
+        )
+    title_match = re.search(r"^\s*#\s+(.+)$", cleaned, flags=re.MULTILINE)
+    title = title_match.group(1).strip()[:240] if title_match else None
+    return ExtractionResult(
+        text=cleaned,
+        method="article",
+        title=title,
+    )
 
 
 def _extract_sync(html: str, final_url: str) -> ExtractionResult:
@@ -112,8 +132,10 @@ def _extract_sync(html: str, final_url: str) -> ExtractionResult:
 
 async def extract_article(url: str) -> ExtractionResult:
     try:
-        html, final_url = await _safe_fetch_html(url)
-        return await asyncio.to_thread(_extract_sync, html, final_url)
+        body, final_url, content_type = await _safe_fetch_article(url)
+        if content_type in {"text/markdown", "text/x-markdown"}:
+            return _extract_markdown(body)
+        return await asyncio.to_thread(_extract_sync, body, final_url)
     except Exception as exc:
         return ExtractionResult(
             text="",

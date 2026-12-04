@@ -62,6 +62,7 @@ import {
   STATUS_ICON,
   STATUS_TRIGGER_TONE,
 } from "./LessonStatus";
+import { PublicationControl } from "@/components/publication/PublicationControl";
 import { ProvenanceChips } from "./ProvenanceChip";
 import { RelatedLessons } from "./RelatedLessons";
 import { useLessonProvenance } from "./useLessonProvenance";
@@ -705,10 +706,17 @@ export function LessonEditorialReader({
 
           <div className="mt-5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border pb-4 text-xs text-muted-foreground">
             {canWrite && (
-              <LessonStatusMenu
-                currentStatus={currentStatus}
-                onChangeStatus={handleChangeStatus}
-              />
+              <div className="flex flex-wrap items-center gap-2">
+                <LessonStatusMenu
+                  currentStatus={currentStatus}
+                  onChangeStatus={handleChangeStatus}
+                />
+                <PublicationControl
+                  key={`${lesson.id}:${provenance.publicationToken ?? ""}`}
+                  endpoint={`/api/v1/roadmaps/items/${encodeURIComponent(lesson.id)}/publication`}
+                  initialToken={provenance.publicationToken}
+                />
+              </div>
             )}
 
             <span className="tabular-nums">

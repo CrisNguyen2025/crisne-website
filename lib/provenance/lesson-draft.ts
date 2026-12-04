@@ -74,7 +74,7 @@ export async function fetchNewsLessonDraftFromAbot(
           source_title: s.sourceTitle,
         })),
       }),
-      signal: AbortSignal.timeout(25_000),
+      signal: AbortSignal.timeout(30_000),
     });
   } catch (err) {
     const isTimeout =

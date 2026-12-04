@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireWriteAccess } from "@/lib/auth/write-access";
 import { queryNewsFeed } from "@/lib/news/queries";
 import {
+  IngestStatusSchema,
   NewsContentTypeTagSchema,
   NewsFeedSortSchema,
   NewsFeedViewSchema,
@@ -21,9 +22,12 @@ export async function GET(req: NextRequest) {
   const originParsed = NewsOriginSchema.safeParse(sp.get("origin") ?? undefined);
   const contentTypeParsed = NewsContentTypeTagSchema.safeParse(sp.get("contentType") ?? undefined);
   const readStateParsed = ReadStateSchema.safeParse(sp.get("readState") ?? undefined);
+  const ingestStatusParsed = IngestStatusSchema.safeParse(sp.get("ingestStatus") ?? undefined);
   const sortParsed = NewsFeedSortSchema.safeParse(sp.get("sort") ?? undefined);
+  const rawSourceId = sp.get("sourceId")?.trim().slice(0, 64) || undefined;
   const rawTag = sp.get("tag")?.trim().toLowerCase().slice(0, 64) || undefined;
   const rawQuery = sp.get("q")?.trim().slice(0, 200) || undefined;
+  const rawCursor = sp.get("cursor")?.trim().slice(0, 64) || undefined;
   const limitParam = sp.get("limit");
   const parsedLimit = limitParam ? Math.trunc(Number(limitParam)) : 50;
   const limit =
@@ -36,9 +40,12 @@ export async function GET(req: NextRequest) {
       tag: rawTag,
       contentType: contentTypeParsed.success ? contentTypeParsed.data : undefined,
       readState: readStateParsed.success ? readStateParsed.data : undefined,
+      sourceId: rawSourceId,
+      ingestStatus: ingestStatusParsed.success ? ingestStatusParsed.data : undefined,
       q: rawQuery,
       sort: sortParsed.success ? sortParsed.data : undefined,
       limit,
+      cursor: rawCursor,
     });
     return NextResponse.json(data, {
       headers: { "Cache-Control": "no-store, max-age=0" },

@@ -426,4 +426,42 @@ describe("news feed query & item [id] GET/PATCH routes", () => {
     expect(unarchRes.status).toBe(200);
     expect((await unarchRes.json()).item.archivedAt).toBeNull();
   });
+
+  it("updates personalNote, title, tldr, and takeaways and refreshes searchText", async () => {
+    const item = await prisma.newsItem.create({
+      data: {
+        sourceUrl: "https://nextjs.org/blog/edit-test",
+        canonicalUrl: "https://nextjs.org/blog/edit-test",
+        domain: "nextjs.org",
+        platform: "article",
+        origin: "manual",
+        title: "Tiêu đề ban đầu",
+        tldr: "Tóm tắt ban đầu đủ mười ký tự.",
+        takeaways: JSON.stringify(["Ý gốc ban đầu."]),
+        ingestStatus: "ready",
+        reviewStatus: "published",
+      },
+    });
+
+    const patchRes = await newsItemPatch(
+      jsonRequest(`http://localhost/api/news/${item.id}`, "PATCH", {
+        personalNote: "  Ghi chú kiến trúc   ",
+        title: "Tiêu đề đã biên tập",
+        tldr: "Tóm tắt mới súc tích hơn nhiều.",
+        takeaways: ["Ý thứ nhất đã chỉnh.", "Ý thứ hai mới thêm."],
+      }),
+      idContext(item.id)
+    );
+    expect(patchRes.status).toBe(200);
+    const body = await patchRes.json();
+    expect(body.item.personalNote).toBe("Ghi chú kiến trúc");
+    expect(body.item.title).toBe("Tiêu đề đã biên tập");
+    expect(body.item.takeaways).toEqual(["Ý thứ nhất đã chỉnh.", "Ý thứ hai mới thêm."]);
+
+    const searchRes = await newsListGet(
+      jsonRequest("http://localhost/api/news?view=all&q=kien+truc", "GET")
+    );
+    expect(searchRes.status).toBe(200);
+    expect((await searchRes.json()).items.map((i: { id: string }) => i.id)).toContain(item.id);
+  });
 });

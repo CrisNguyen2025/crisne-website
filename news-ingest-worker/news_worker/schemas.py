@@ -113,12 +113,16 @@ ExtractionMethod = Literal[
 class ClaimedJob(BaseModel):
     jobId: str
     newsItemId: str
+    kind: Literal["process", "summarize"] = "process"
     sourceUrl: str
     canonicalUrl: str
     domain: str
     platform: Literal["youtube", "tiktok", "article", "rss"]
     origin: Literal["cron", "share", "manual"]
     forceDeep: bool = False
+    skipHeavyMedia: bool = False
+    feedFallbackText: str | None = None
+    rawText: str | None = None
     attempts: int = 1
 
 
@@ -205,6 +209,12 @@ class JobCompleteReadyPayload(BaseModel):
     author: str | None = None
     thumbnailUrl: str | None = None
     publishedAt: str | None = None
+    rawText: str | None = None
+
+    @field_validator("rawText", mode="before")
+    @classmethod
+    def clip_raw_text(cls, value: object) -> object:
+        return _clip_optional(value, 120_000)
 
     @field_validator("author", mode="before")
     @classmethod
@@ -226,6 +236,12 @@ class JobCompletePartialPayload(BaseModel):
     thumbnailUrl: str | None = None
     publishedAt: str | None = None
     extractionMethod: ExtractionMethod = "metadata_only"
+    rawText: str | None = None
+
+    @field_validator("rawText", mode="before")
+    @classmethod
+    def clip_partial_raw_text(cls, value: object) -> object:
+        return _clip_optional(value, 120_000)
 
     @field_validator("extractionError", mode="before")
     @classmethod

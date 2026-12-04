@@ -94,6 +94,8 @@ export type HostLookupFn = (hostname: string) => Promise<LookupAddress[]>;
 
 export interface ResolveUrlOptions {
   extraAllowedDomains?: string[];
+  /** Allow any public hostname without checking the domain whitelist while still enforcing full SSRF/IP/protocol/port guards. */
+  allowAnyPublicDomain?: boolean;
   resolveRedirects?: boolean;
   lookupFn?: HostLookupFn;
   fetchFn?: typeof fetch;
@@ -262,10 +264,18 @@ async function defaultLookupFn(hostname: string): Promise<LookupAddress[]> {
   return dns.promises.lookup(hostname, { all: true });
 }
 
-export async function assertPublicHostname(
+const ALLOWED_HTTP_PORTS = new Set(["", "80", "443", "8080", "8443"]);
+
+export function assertSafeHttpPort(parsed: URL): void {
+  if (!ALLOWED_HTTP_PORTS.has(parsed.port)) {
+    throw new UrlGuardError("INVALID_URL", 400, `Cổng URL không được phép: ${parsed.port}`);
+  }
+}
+
+export async function resolvePublicAddresses(
   hostname: string,
   lookupFn: HostLookupFn = defaultLookupFn
-): Promise<void> {
+): Promise<LookupAddress[]> {
   const clean = normalizeHost(hostname);
   if (
     !clean ||
@@ -283,7 +293,7 @@ export async function assertPublicHostname(
     if (isPrivateIp(clean)) {
       throw new UrlGuardError("SSRF_BLOCKED", 403, `Địa chỉ IP nội bộ không được phép: ${clean}`);
     }
-    return;
+    return [{ address: clean, family: clean.includes(":") ? 6 : 4 }];
   }
 
   let addresses: LookupAddress[];
@@ -302,6 +312,14 @@ export async function assertPublicHostname(
       throw new UrlGuardError("SSRF_BLOCKED", 403, `Tên miền trỏ về IP nội bộ không được phép: ${clean}`);
     }
   }
+  return addresses;
+}
+
+export async function assertPublicHostname(
+  hostname: string,
+  lookupFn: HostLookupFn = defaultLookupFn
+): Promise<void> {
+  await resolvePublicAddresses(hostname, lookupFn);
 }
 
 function detectPlatform(domain: string): NewsPlatform {
@@ -444,7 +462,8 @@ async function validateRedirectTarget(
   location: string,
   current: URL,
   allowedDomains: string[],
-  lookupFn: HostLookupFn
+  lookupFn: HostLookupFn,
+  allowAnyPublicDomain: boolean
 ): Promise<URL> {
   let nextUrl: URL;
   try {
@@ -457,10 +476,15 @@ async function validateRedirectTarget(
     throw new UrlGuardError("UNSUPPORTED_PROTOCOL", 400, "Redirect tới protocol không được hỗ trợ.");
   }
   assertNoUrlCredentials(nextUrl, "Redirect trả về URL chứa thông tin đăng nhập không hợp lệ.");
+  assertSafeHttpPort(nextUrl);
 
   await assertPublicHostname(nextUrl.hostname, lookupFn);
   // Chained short links (t.co → bit.ly → …) are allowed as hops; the final target is checked by the caller
-  if (!isShortLinkHostname(nextUrl.hostname) && !isDomainAllowed(nextUrl.hostname, allowedDomains)) {
+  if (
+    !allowAnyPublicDomain &&
+    !isShortLinkHostname(nextUrl.hostname) &&
+    !isDomainAllowed(nextUrl.hostname, allowedDomains)
+  ) {
     throw new UrlGuardError(
       "DOMAIN_NOT_ALLOWED",
       403,
@@ -474,7 +498,8 @@ async function followRedirectsSafely(
   initialUrl: URL,
   allowedDomains: string[],
   lookupFn: HostLookupFn,
-  fetchFn: typeof fetch
+  fetchFn: typeof fetch,
+  allowAnyPublicDomain: boolean
 ): Promise<URL> {
   let current = initialUrl;
 
@@ -488,7 +513,13 @@ async function followRedirectsSafely(
     if (hop === MAX_REDIRECT_HOPS) {
       throw new UrlGuardError("TOO_MANY_REDIRECTS", 400, "Link rút gọn chuyển hướng quá nhiều lần.");
     }
-    current = await validateRedirectTarget(location, current, allowedDomains, lookupFn);
+    current = await validateRedirectTarget(
+      location,
+      current,
+      allowedDomains,
+      lookupFn,
+      allowAnyPublicDomain
+    );
   }
 
   return current;
@@ -513,15 +544,17 @@ export async function resolveAndValidateUrl(
     throw new UrlGuardError("UNSUPPORTED_PROTOCOL", 400, "Chỉ hỗ trợ URL http hoặc https.");
   }
   assertNoUrlCredentials(parsed);
+  assertSafeHttpPort(parsed);
 
   const allowedDomains = getAllowedDomains(options.extraAllowedDomains);
+  const allowAnyPublicDomain = Boolean(options.allowAnyPublicDomain);
   const lookupFn = options.lookupFn ?? defaultLookupFn;
   const fetchFn = options.fetchFn ?? fetch;
 
   const isShortLink = isShortLinkHostname(parsed.hostname);
   // Short-link hosts (t.co, bit.ly) are only a hop: the whitelist applies to where they lead,
   // checked below. If resolving fails, the final URL is still the short link and gets rejected.
-  if (!isShortLink && !isDomainAllowed(parsed.hostname, allowedDomains)) {
+  if (!allowAnyPublicDomain && !isShortLink && !isDomainAllowed(parsed.hostname, allowedDomains)) {
     throw new UrlGuardError(
       "DOMAIN_NOT_ALLOWED",
       403,
@@ -533,10 +566,10 @@ export async function resolveAndValidateUrl(
 
   const shouldResolve = options.resolveRedirects ?? isShortLink;
   const finalUrl = shouldResolve
-    ? await followRedirectsSafely(parsed, allowedDomains, lookupFn, fetchFn)
+    ? await followRedirectsSafely(parsed, allowedDomains, lookupFn, fetchFn, allowAnyPublicDomain)
     : parsed;
 
-  if (!isDomainAllowed(finalUrl.hostname, allowedDomains)) {
+  if (!allowAnyPublicDomain && !isDomainAllowed(finalUrl.hostname, allowedDomains)) {
     throw new UrlGuardError(
       "DOMAIN_NOT_ALLOWED",
       403,

@@ -116,6 +116,12 @@ export async function createNewsSource(
           : {}),
         // Set explicitly: databases migrated earlier still carry the old column default (11)
         fetchHour: input.fetchHour ?? NEWS_SOURCE_DEFAULT_FETCH_HOUR,
+        ...(input.allowExternalLinks !== undefined
+          ? { allowExternalLinks: input.allowExternalLinks }
+          : {}),
+        ...(input.defaultTopicSlug !== undefined
+          ? { defaultTopicSlug: input.defaultTopicSlug?.trim() || null }
+          : {}),
       },
     });
     return serializeNewsSource(created);
@@ -136,11 +142,17 @@ function buildSourceUpdateData(
   return {
     ...(input.name !== undefined ? { name: input.name.trim() } : {}),
     ...(input.feedUrl !== undefined ? { feedUrl: nextFeedUrl } : {}),
-    ...(feedUrlChanged ? { etag: null, lastModified: null, lastError: null } : {}),
+    ...(feedUrlChanged
+      ? { etag: null, lastModified: null, lastError: null, consecutiveFailures: 0, nextFetchAt: null }
+      : {}),
     ...(input.domain !== undefined || input.feedUrl !== undefined ? { domain: nextDomain } : {}),
     ...(input.enabled !== undefined ? { enabled: input.enabled } : {}),
     ...(input.fetchIntervalDays !== undefined ? { fetchIntervalDays: input.fetchIntervalDays } : {}),
     ...(input.fetchHour !== undefined ? { fetchHour: input.fetchHour } : {}),
+    ...(input.allowExternalLinks !== undefined ? { allowExternalLinks: input.allowExternalLinks } : {}),
+    ...(input.defaultTopicSlug !== undefined
+      ? { defaultTopicSlug: input.defaultTopicSlug?.trim() || null }
+      : {}),
   };
 }
 

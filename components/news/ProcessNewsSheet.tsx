@@ -13,7 +13,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import type { NewsItemDto } from "@/lib/news/schemas";
+import type { NewsItemDto, NewsSourceDto } from "@/lib/news/schemas";
 import type { MatchLessonCandidateDto, MatchLessonsResponseDto } from "@/lib/provenance/relations";
 import {
   MAX_BATCH_SOURCES,
@@ -62,6 +62,7 @@ type TargetMode = ProcessBatchRequest["mode"];
 interface ProcessNewsSheetProps {
   open: boolean;
   items: NewsItemDto[];
+  sources?: NewsSourceDto[];
   /** Items pre-selected when the sheet opens (reader long-press shortcut) */
   initialItemIds?: string[];
   /** Step to open on; "synthesize" needs initialItemIds that are saved and ready, otherwise it falls back to the shortlist */
@@ -73,6 +74,28 @@ interface ProcessNewsSheetProps {
     viewAfter?: "savedArchived";
     message: string;
   }) => void;
+}
+
+function resolveDefaultTopicFromSources(
+  selectedItems: NewsItemDto[],
+  sources: NewsSourceDto[]
+): string {
+  const bySourceId = new Map(sources.map((s) => [s.id, s.defaultTopicSlug?.trim() ?? ""]));
+  const counts = new Map<string, number>();
+  for (const item of selectedItems) {
+    const slug = item.sourceId ? bySourceId.get(item.sourceId) : "";
+    if (!slug) continue;
+    counts.set(slug, (counts.get(slug) ?? 0) + 1);
+  }
+  let bestSlug = "";
+  let bestCount = 0;
+  for (const [slug, count] of counts) {
+    if (count > bestCount) {
+      bestSlug = slug;
+      bestCount = count;
+    }
+  }
+  return bestSlug;
 }
 
 interface TopicClusterPill {
@@ -1080,7 +1103,7 @@ interface ProcessSheetFooterProps {
   hasTooManyForLesson: boolean;
   isBusyRow: boolean;
   isSubmitting: boolean;
-  isDraftLoading: boolean;
+  isLoading: boolean;
   isDraftEmpty: boolean;
   onOpenArchive: () => void;
   onOpenSynthesize: () => void;
@@ -1098,7 +1121,7 @@ function ProcessSheetFooter({
   hasTooManyForLesson,
   isBusyRow,
   isSubmitting,
-  isDraftLoading,
+  isLoading,
   isDraftEmpty,
   onOpenArchive,
   onOpenSynthesize,
@@ -1209,7 +1232,7 @@ function ProcessSheetFooter({
         </Button>
         <Button
           type="button"
-          disabled={isSubmitting || isDraftLoading || isDraftEmpty}
+          disabled={isSubmitting || isLoading || isDraftEmpty}
           onClick={onConfirmSynthesize}
           className="h-10 w-full gap-1.5 rounded-full text-xs font-semibold cursor-pointer sm:h-9"
         >
@@ -1228,6 +1251,7 @@ function ProcessSheetFooter({
 export function ProcessNewsSheet({
   open,
   items,
+  sources = [],
   initialItemIds,
   initialStep = "shortlist",
   onClose,
@@ -1255,7 +1279,7 @@ export function ProcessNewsSheet({
   const [deletingRowId, setDeletingRowId] = useState<string | null>(null);
   const [isMatching, setIsMatching] = useState(false);
   const [matchByItemId, setMatchByItemId] = useState<Record<string, MatchLessonsResponseDto>>({});
-  const [isDraftLoading, setIsDraftLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
   const [draftState, setDraftState] = useState<{
     mode: "draft" | "raw";
     rawReason?: "unavailable" | "invalid_draft" | "timeout";
@@ -1475,9 +1499,14 @@ export function ProcessNewsSheet({
     setAutoFilteredCount(prepared.autoFilteredCount);
 
     const target = pickMajorityTarget(selectedItems, matchByItemId);
+    const sourceDefaultTopicSlug =
+      target.mode === "create_lesson" && !target.topicSlug
+        ? resolveDefaultTopicFromSources(selectedItems, sources)
+        : "";
+    const resolvedTopicSlug = target.topicSlug || sourceDefaultTopicSlug;
     setMode(target.mode);
-    setTopicMode(target.topicMode);
-    setTopicSlug(target.topicSlug);
+    setTopicMode(resolvedTopicSlug ? "existing" : target.topicMode);
+    setTopicSlug(resolvedTopicSlug);
     setNewTopicTitle(target.newTopicTitle);
     setSection(target.section);
     setLessonId(target.lessonId);
@@ -1491,12 +1520,17 @@ export function ProcessNewsSheet({
       setIsLoadingTopics(true);
       roadmapService
         .fetchAllRoadmaps()
-        .then((data) => setTopics(data.roadmaps))
+        .then((data) => {
+          setTopics(data.roadmaps);
+          if (resolvedTopicSlug && !data.roadmaps.some((r) => r.slug === resolvedTopicSlug)) {
+            setTopicSlug("");
+          }
+        })
         .catch(() => setErrorMessage("Không tải được danh sách Topic."))
         .finally(() => setIsLoadingTopics(false));
     }
-    if (target.topicSlug) {
-      loadOutlineForTopic(target.topicSlug);
+    if (resolvedTopicSlug) {
+      loadOutlineForTopic(resolvedTopicSlug);
     }
   };
 
@@ -1633,7 +1667,7 @@ export function ProcessNewsSheet({
     }
 
     setStep("draft");
-    setIsDraftLoading(true);
+    setIsLoading(true);
     scrollToTop();
 
     const targetTitle =
@@ -1652,7 +1686,7 @@ export function ProcessNewsSheet({
       statements: flatStatements,
     });
 
-    setIsDraftLoading(false);
+    setIsLoading(false);
 
     if (response.mode === "draft") {
       const originalBlockTextByKey: Record<string, string> = {};
@@ -1678,10 +1712,10 @@ export function ProcessNewsSheet({
         rawStatements: flatStatements.map(({ id, text }) => ({ id, text })),
       });
     } else {
-      setDraftState({
+      setDraftState((prev) => ({
         mode: "raw",
         rawReason: response.reason,
-        lessonContent: response.lessonContent,
+        lessonContent: response.lessonContent || prev.lessonContent,
         sections: [],
         skipped: [],
         traceId: null,
@@ -1692,12 +1726,12 @@ export function ProcessNewsSheet({
         originalBlockTextByKey: {},
         statementTextById,
         rawStatements: flatStatements.map(({ id, text }) => ({ id, text })),
-      });
+      }));
     }
   };
 
   const handleSwitchToRaw = () => {
-    setIsDraftLoading(false);
+    setIsLoading(false);
     setDraftState((prev) => ({
       ...prev,
       mode: "raw",
@@ -1943,7 +1977,7 @@ export function ProcessNewsSheet({
           {step === "draft" && (
             <LessonDraftPreview
               mode={draftState.mode}
-              isLoading={isDraftLoading}
+              isLoading={isLoading}
               rawReason={draftState.rawReason}
               lessonMode={mode}
               lessonContent={draftState.lessonContent}
@@ -1981,7 +2015,7 @@ export function ProcessNewsSheet({
           hasTooManyForLesson={hasTooManyForLesson}
           isBusyRow={Boolean(deletingRowId)}
           isSubmitting={isSubmitting}
-          isDraftLoading={isDraftLoading}
+          isLoading={isLoading}
           isDraftEmpty={
             draftState.mode === "draft" &&
             draftState.sections.reduce((sum, sec) => sum + sec.blocks.length, 0) === 0

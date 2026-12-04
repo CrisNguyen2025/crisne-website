@@ -3,15 +3,9 @@
 import React, { useEffect, useRef } from "react";
 import { RotateCcw } from "lucide-react";
 import type { LessonStatus } from "@/lib/roadmap/status";
-import {
-  buildRawDrafts,
-  stripEmphasisMarkers,
-  type StatementDraft,
-} from "@/lib/provenance/statement-dedupe";
+import type { StatementDraft } from "@/lib/provenance/statement-dedupe";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-
-export const MAX_STATEMENTS_PER_SOURCE = 20;
 
 export const LESSON_STATUS_DISPLAY: Record<LessonStatus, string> = {
   target: "Mục tiêu",
@@ -29,17 +23,6 @@ export const LESSON_STATUS_ACTIVE_PILL_CLASS: Record<LessonStatus, string> = {
 };
 
 export type { StatementDraft };
-
-export function plainTakeaway(text: string): string {
-  return stripEmphasisMarkers(text);
-}
-
-export function toStatementDrafts(
-  takeaways: string[],
-  fallbackTldr?: string | null
-): StatementDraft[] {
-  return buildRawDrafts(takeaways, fallbackTldr, MAX_STATEMENTS_PER_SOURCE);
-}
 
 function syncTextareaHeight(el: HTMLTextAreaElement | null) {
   if (!el) return;

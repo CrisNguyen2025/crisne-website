@@ -269,3 +269,28 @@ class DraftNewsLessonResponse(BaseModel):
     trace_id: Optional[str] = None
 
 
+class AskNewsContextRequest(BaseModel):
+    title: str = Field(min_length=1, max_length=240)
+    domain: str = Field(default="", max_length=120)
+    tldr: str = Field(default="", max_length=1000)
+    takeaways: list[Annotated[str, Field(max_length=400)]] = Field(default_factory=list, max_length=20)
+    personal_note: str = Field(default="", max_length=4000)
+    question: str = Field(min_length=2, max_length=600)
+    limit: int = Field(default=4, ge=1, le=8)
+
+
+class AskNewsRelatedLesson(BaseModel):
+    lesson_id: str
+    lesson_slug: str
+    topic_slug: str
+    topic_title: str
+    title: str
+    section: Optional[str] = None
+
+
+class AskNewsContextResponse(BaseModel):
+    answer: str
+    related_lessons: list[AskNewsRelatedLesson] = Field(default_factory=list)
+    trace_id: Optional[str] = None
+
+

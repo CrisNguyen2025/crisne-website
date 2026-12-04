@@ -14,6 +14,10 @@ _VERSION_RE = re.compile(
     r"\b(?:v?\d+\.\d+(?:\.\d+)?|release|changelog|breaking\s+change|deprecat\w*)\b",
     re.IGNORECASE,
 )
+_CONTRADICTION_RE = re.compile(
+    r"\b(?:deprecat\w*|replac\w*|instead\s+of|no\s+longer|obsolete|supersed\w*|thay\s+the|ngung\s+ho\s+tro|khong\s+con|trai\s+nguoc)\b",
+    re.IGNORECASE,
+)
 _EMPHASIS_RE = re.compile(r"\*\*([^*]{2,60})\*\*")
 _NEWS_PREFIX_RE = re.compile(
     r"^(?:\[(?:hot|new|tin\s*moi|release|update|video|guide)\]\s*"
@@ -199,6 +203,15 @@ def _has_version_update_signal(
     if len(shared_distinct) >= 2:
         return True
     return len(shared_distinct) >= 1 and (len(shared_distinct) / len(distinct_lesson)) >= 0.5
+
+
+def detect_contradiction_signal(news_text: str, lesson_title: str) -> bool:
+    if not _CONTRADICTION_RE.search(fold(news_text)):
+        return False
+    distinct_lesson = _distinctive_tokens(lesson_title)
+    if not distinct_lesson:
+        return False
+    return len(distinct_lesson & _tokens(news_text)) >= 1
 
 
 def _derive_evergreen_lesson_title(raw_title: str) -> str:
@@ -531,6 +544,7 @@ def _build_match_entry(doc: Any, score: float, signals: _NewsSignals) -> dict[st
             lesson_title,
             news_title=signals.clean_title,
         ),
+        "contradiction_warning": detect_contradiction_signal(signals.signal_text, lesson_title),
     }
 
 

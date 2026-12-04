@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useId, useMemo, useState } from "react";
+import React, { useId, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
   ChevronDown,
   Clock,
+  Download,
   History,
   Loader2,
   Pencil,
@@ -15,6 +16,7 @@ import {
   RefreshCw,
   Rss,
   Trash2,
+  Upload,
   X,
 } from "lucide-react";
 import { ActionMenu } from "@/components/ui/action-menu";
@@ -31,6 +33,8 @@ import {
   FeedLinkField,
   FetchScheduleFields,
   type FetchSchedule,
+  type SourceTier2Options,
+  SourceTier2OptionFields,
   formatFeedUrl,
   formatFetchInterval,
   useFeedLink,
@@ -93,8 +97,13 @@ interface NewsSourceEditFormProps {
 /** Inline editor for one configured source: same fields as the add form plus the name; sends only what changed. */
 function NewsSourceEditForm({ source, isSaving, onSave, onCancel }: NewsSourceEditFormProps) {
   const initialSchedule = getFetchSchedule(source);
+  const initialTier2: SourceTier2Options = {
+    allowExternalLinks: Boolean(source.allowExternalLinks),
+    defaultTopicSlug: source.defaultTopicSlug ?? "",
+  };
   const [name, setName] = useState(source.name);
   const [schedule, setSchedule] = useState<FetchSchedule>(initialSchedule);
+  const [tier2, setTier2] = useState<SourceTier2Options>(initialTier2);
   const link = useFeedLink(source.feedUrl);
   const nameId = useId();
   const isBusy = isSaving || link.isPreviewing;
@@ -115,6 +124,13 @@ function NewsSourceEditForm({ source, isSaving, onSave, onCancel }: NewsSourceEd
 
     if (schedule.fetchIntervalDays !== initialSchedule.fetchIntervalDays) {
       patch.fetchIntervalDays = schedule.fetchIntervalDays;
+    }
+    if (tier2.allowExternalLinks !== initialTier2.allowExternalLinks) {
+      patch.allowExternalLinks = tier2.allowExternalLinks;
+    }
+    const nextTopic = tier2.defaultTopicSlug.trim();
+    if (nextTopic !== initialTier2.defaultTopicSlug) {
+      patch.defaultTopicSlug = nextTopic || null;
     }
 
     if (Object.keys(patch).length === 0) {
@@ -147,6 +163,7 @@ function NewsSourceEditForm({ source, isSaving, onSave, onCancel }: NewsSourceEd
 
       <FeedLinkField link={link} disabled={isSaving} />
       <FetchScheduleFields value={schedule} onChange={setSchedule} disabled={isSaving} />
+      <SourceTier2OptionFields value={tier2} onChange={setTier2} disabled={isSaving} />
 
       <div className="flex justify-end gap-2 pt-1">
         <Button
@@ -387,6 +404,21 @@ function SourceCard({
           <span className="rounded-md bg-muted/70 px-1.5 py-0.5 font-medium text-foreground/80">
             {formatFetchInterval(source.fetchIntervalDays)}
           </span>
+          {source.allowExternalLinks && (
+            <span className="rounded-md bg-[var(--editorial-accent-soft)] px-1.5 py-0.5 font-medium text-[var(--editorial-accent)]">
+              Link ngoài
+            </span>
+          )}
+          {source.defaultTopicSlug && (
+            <span className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-foreground/80">
+              #{source.defaultTopicSlug}
+            </span>
+          )}
+          {Boolean(source.consecutiveFailures && source.consecutiveFailures > 0 && source.nextFetchAt) && (
+            <span className="rounded-md bg-[var(--status-learning-bg)] px-1.5 py-0.5 font-medium text-[var(--status-learning)]">
+              Tạm giãn ({source.consecutiveFailures} lỗi)
+            </span>
+          )}
           <span aria-hidden="true">·</span>
           <span className="[overflow-wrap:anywhere]">{formatPullTime(source.lastFetchedAt)}</span>
         </div>
@@ -441,108 +473,128 @@ interface SourcesManagerSheetProps {
   onChanged: () => void;
 }
 
-export function SourcesManagerSheet({
-  open,
-  initialSources,
-  onClose,
-  onChanged,
-}: SourcesManagerSheetProps) {
-  const { toast } = useToast();
-  const createErrorId = useId();
-  const createNameId = useId();
+function formatOpmlImportToast(summary: {
+  imported: number;
+  skipped: number;
+  errors: unknown[];
+}): { message: string; level: "success" | "error" } {
+  const errorSuffix = summary.errors.length > 0 ? ` · ${summary.errors.length} lỗi` : "";
+  const level = summary.errors.length > 0 && summary.imported === 0 ? "error" : "success";
+  return {
+    message: `Đã nhập OPML: +${summary.imported} nguồn mới · ${summary.skipped} đã có${errorSuffix}`,
+    level,
+  };
+}
 
-  const [sources, setSources] = useState<NewsSourceDto[]>(initialSources);
-  const [prevInitialSources, setPrevInitialSources] = useState<NewsSourceDto[]>(initialSources);
-  if (initialSources !== prevInitialSources) {
-    setPrevInitialSources(initialSources);
-    setSources(initialSources);
-  }
+function buildCreateSourcePayload(
+  createName: string,
+  preview: { feedTitle?: string | null; resolvedFeedUrl: string; siteHost: string },
+  schedule: FetchSchedule,
+  tier2: SourceTier2Options
+) {
+  const topicSlug = tier2.defaultTopicSlug.trim();
+  return {
+    name: (createName.trim() || preview.feedTitle?.trim() || preview.siteHost).slice(0, 120),
+    feedUrl: preview.resolvedFeedUrl,
+    domain: preview.siteHost || undefined,
+    enabled: true,
+    ...schedule,
+    ...(tier2.allowExternalLinks ? { allowExternalLinks: true } : {}),
+    ...(topicSlug ? { defaultTopicSlug: topicSlug } : {}),
+  };
+}
 
-  const [activeTab, setActiveTab] = useState<SheetTab>(
-    initialSources.length === 0 ? "add" : "list"
-  );
-  const [wasOpen, setWasOpen] = useState(open);
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open) {
-      setActiveTab(sources.length === 0 ? "add" : "list");
-    }
-  }
-
-  const [createName, setCreateName] = useState("");
-  // A detected feed fills the name only while the Owner has not typed one
-  const createLink = useFeedLink("", {
-    onDetected: (preview) =>
-      setCreateName((current) => (current.trim() ? current : (preview.feedTitle ?? ""))),
-  });
-  const [createSchedule, setCreateSchedule] = useState<FetchSchedule>(DEFAULT_FETCH_SCHEDULE);
-  const [isCreating, setIsCreating] = useState(false);
-  const [isSyncingAll, setIsSyncingAll] = useState(false);
-  const [syncingSourceId, setSyncingSourceId] = useState<string | null>(null);
-  const [busySourceId, setBusySourceId] = useState<string | null>(null);
-  const [editingSourceId, setEditingSourceId] = useState<string | null>(null);
-  const [formError, setFormError] = useState<string | null>(null);
-  const [lastSyncSummary, setLastSyncSummary] = useState<CronSyncSummary | null>(null);
-  const [visibleSourcesCount, setVisibleSourcesCount] = useState(SOURCES_INITIAL_COUNT);
-  const [historyBySourceId, setHistoryBySourceId] = useState<Record<string, SourceHistoryState>>(
-    {}
-  );
-
-  const visibleSourcesLimit = Math.min(visibleSourcesCount, sources.length);
-  const visibleSources = useMemo(() => {
-    const base = sources.slice(0, visibleSourcesLimit);
-    if (editingSourceId && !base.some((source) => source.id === editingSourceId)) {
-      const editingSource = sources.find((source) => source.id === editingSourceId);
-      if (editingSource) return [...base, editingSource];
-    }
+function computeVisibleSources(
+  sources: NewsSourceDto[],
+  visibleSourcesLimit: number,
+  editingSourceId: string | null
+): NewsSourceDto[] {
+  const base = sources.slice(0, visibleSourcesLimit);
+  if (!editingSourceId || base.some((source) => source.id === editingSourceId)) {
     return base;
-  }, [editingSourceId, sources, visibleSourcesLimit]);
-  const remainingSourcesCount = Math.max(0, sources.length - visibleSourcesLimit);
+  }
+  const editingSource = sources.find((source) => source.id === editingSourceId);
+  return editingSource ? [...base, editingSource] : base;
+}
 
-  const activeCount = useMemo(
-    () => sources.filter((source) => source.enabled).length,
-    [sources]
-  );
-  const errorCount = useMemo(
-    () => sources.filter((source) => Boolean(source.lastError)).length,
-    [sources]
-  );
+function downloadOpmlXmlFile(xml: string) {
+  const blob = new Blob([xml], { type: "text/x-opml+xml;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "crisne-news-sources.opml";
+  a.click();
+  URL.revokeObjectURL(url);
+}
 
-  const reloadSources = async () => {
-    const res = await newsService.fetchNewsSources();
-    setSources(res.sources);
-  };
+function useSourceScanHistories() {
+  const [historyBySourceId, setHistoryBySourceId] = useState<Record<string, SourceHistoryState>>({});
 
-  const handleCreate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!createLink.value.trim()) return;
-
-    setIsCreating(true);
-    setFormError(null);
+  const loadScanHistory = async (sourceId: string) => {
+    setHistoryBySourceId((prev) => ({
+      ...prev,
+      [sourceId]: {
+        open: true,
+        scans: prev[sourceId]?.scans ?? null,
+        error: null,
+      },
+    }));
     try {
-      // Reuse the shown preview; otherwise detect the feed now so name and domain come from it
-      const preview = createLink.preview ?? (await createLink.detect());
-      if (!preview) return;
-      const { source } = await newsService.createNewsSource({
-        name: (createName.trim() || preview.feedTitle?.trim() || preview.siteHost).slice(0, 120),
-        feedUrl: preview.resolvedFeedUrl,
-        domain: preview.siteHost || undefined,
-        enabled: true,
-        ...createSchedule,
+      const { scans } = await newsService.fetchNewsSourceScans(sourceId);
+      setHistoryBySourceId((prev) => {
+        const entry = prev[sourceId];
+        if (!entry?.open) return prev;
+        return { ...prev, [sourceId]: { open: true, scans, error: null } };
       });
-      createLink.reset();
-      setCreateName("");
-      setCreateSchedule(DEFAULT_FETCH_SCHEDULE);
-      await reloadSources();
-      onChanged();
-      setActiveTab("list");
-      toast(`Đã thêm nguồn "${source.name}" (${formatFeedUrl(source.feedUrl)})`, "success");
     } catch (error) {
-      setFormError(error instanceof Error ? error.message : "Không thể thêm nguồn RSS.");
-    } finally {
-      setIsCreating(false);
+      const message = error instanceof Error ? error.message : "Không tải được lịch sử quét.";
+      setHistoryBySourceId((prev) => {
+        const entry = prev[sourceId];
+        if (!entry?.open) return prev;
+        return { ...prev, [sourceId]: { open: true, scans: entry.scans ?? [], error: message } };
+      });
     }
   };
+
+  const closeScanHistory = (sourceId: string) => {
+    setHistoryBySourceId((prev) => {
+      const entry = prev[sourceId];
+      if (!entry) return prev;
+      return { ...prev, [sourceId]: { ...entry, open: false } };
+    });
+  };
+
+  const toggleScanHistory = (sourceId: string) => {
+    if (historyBySourceId[sourceId]?.open) {
+      closeScanHistory(sourceId);
+    } else {
+      void loadScanHistory(sourceId);
+    }
+  };
+
+  const refreshOpenHistories = (sourceId?: string) => {
+    for (const [id, entry] of Object.entries(historyBySourceId)) {
+      if (entry.open && (!sourceId || id === sourceId)) {
+        void loadScanHistory(id);
+      }
+    }
+  };
+
+  return { historyBySourceId, closeScanHistory, toggleScanHistory, refreshOpenHistories };
+}
+
+function useSourceRowMutations({
+  reloadSources,
+  onChanged,
+  setEditingSourceId,
+  toast,
+}: {
+  reloadSources: () => Promise<void>;
+  onChanged: () => void;
+  setEditingSourceId: (id: string | null) => void;
+  toast: (message: string, variant?: "success" | "error") => void;
+}) {
+  const [busySourceId, setBusySourceId] = useState<string | null>(null);
 
   const handleToggleEnabled = async (source: NewsSourceDto) => {
     setBusySourceId(source.id);
@@ -600,45 +652,249 @@ export function SourcesManagerSheet({
     }
   };
 
-  const loadScanHistory = async (sourceId: string) => {
-    setHistoryBySourceId((prev) => ({
-      ...prev,
-      [sourceId]: {
-        open: true,
-        scans: prev[sourceId]?.scans ?? null,
-        error: null,
-      },
-    }));
+  return { busySourceId, handleToggleEnabled, handleUpdate, handleDelete };
+}
+
+function SourcesStatsSummary({
+  totalCount,
+  activeCount,
+  errorCount,
+}: {
+  totalCount: number;
+  activeCount: number;
+  errorCount: number;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground tabular-nums">
+      <span className="inline-flex items-center gap-1.5">
+        <span className="size-2 rounded-full bg-[var(--status-known)]" aria-hidden="true" />
+        <strong className="font-semibold text-foreground">{activeCount}</strong> đang bật
+      </span>
+      {totalCount - activeCount > 0 && (
+        <>
+          <span aria-hidden="true">·</span>
+          <span>
+            <strong className="font-semibold text-foreground">{totalCount - activeCount}</strong>{" "}
+            đã tắt
+          </span>
+        </>
+      )}
+      {errorCount > 0 && (
+        <>
+          <span aria-hidden="true">·</span>
+          <span className="text-destructive">
+            <strong className="font-semibold">{errorCount}</strong> lỗi
+          </span>
+        </>
+      )}
+    </div>
+  );
+}
+
+function SourcesListToolbarActions({
+  hasSources,
+  isImportingOpml,
+  isSyncingAll,
+  hasSyncingSource,
+  opmlInputRef,
+  onImportOpml,
+  onExportOpml,
+  onSyncAll,
+}: {
+  hasSources: boolean;
+  isImportingOpml: boolean;
+  isSyncingAll: boolean;
+  hasSyncingSource: boolean;
+  opmlInputRef: React.RefObject<HTMLInputElement | null>;
+  onImportOpml: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onExportOpml: () => void;
+  onSyncAll: () => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <input
+        ref={opmlInputRef}
+        type="file"
+        accept=".opml,.xml,text/xml,application/xml"
+        onChange={onImportOpml}
+        className="sr-only"
+        aria-label="Chọn file OPML để nhập"
+      />
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={isImportingOpml}
+        onClick={() => opmlInputRef.current?.click()}
+        className="h-8 shrink-0 gap-1 px-2.5 text-xs cursor-pointer"
+      >
+        {isImportingOpml ? (
+          <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+        ) : (
+          <Upload className="size-3.5" aria-hidden="true" />
+        )}
+        <span>Nhập OPML</span>
+      </Button>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={!hasSources}
+        onClick={onExportOpml}
+        className="h-8 shrink-0 gap-1 px-2.5 text-xs cursor-pointer"
+      >
+        <Download className="size-3.5" aria-hidden="true" />
+        <span>Xuất OPML</span>
+      </Button>
+      <Button
+        type="button"
+        size="sm"
+        disabled={isSyncingAll || hasSyncingSource || !hasSources}
+        onClick={onSyncAll}
+        className="h-8 shrink-0 gap-1.5 px-3 text-xs font-medium cursor-pointer"
+      >
+        {isSyncingAll ? (
+          <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+        ) : (
+          <RefreshCw className="size-3.5" aria-hidden="true" />
+        )}
+        <span>Quét tất cả ngay</span>
+      </Button>
+    </div>
+  );
+}
+
+export function SourcesManagerSheet({
+  open,
+  initialSources,
+  onClose,
+  onChanged,
+}: SourcesManagerSheetProps) {
+  const { toast } = useToast();
+  const createErrorId = useId();
+  const createNameId = useId();
+
+  const [sources, setSources] = useState<NewsSourceDto[]>(initialSources);
+  const [prevInitialSources, setPrevInitialSources] = useState<NewsSourceDto[]>(initialSources);
+  if (initialSources !== prevInitialSources) {
+    setPrevInitialSources(initialSources);
+    setSources(initialSources);
+  }
+
+  const [activeTab, setActiveTab] = useState<SheetTab>(
+    initialSources.length === 0 ? "add" : "list"
+  );
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setActiveTab(sources.length === 0 ? "add" : "list");
+    }
+  }
+
+  const [createName, setCreateName] = useState("");
+  // A detected feed fills the name only while the Owner has not typed one
+  const createLink = useFeedLink("", {
+    onDetected: (preview) =>
+      setCreateName((current) => (current.trim() ? current : (preview.feedTitle ?? ""))),
+  });
+  const [createSchedule, setCreateSchedule] = useState<FetchSchedule>(DEFAULT_FETCH_SCHEDULE);
+  const [createTier2, setCreateTier2] = useState<SourceTier2Options>({
+    allowExternalLinks: false,
+    defaultTopicSlug: "",
+  });
+  const opmlInputRef = useRef<HTMLInputElement | null>(null);
+  const [isImportingOpml, setIsImportingOpml] = useState(false);
+  const [isCreating, setIsCreating] = useState(false);
+  const [isSyncingAll, setIsSyncingAll] = useState(false);
+  const [syncingSourceId, setSyncingSourceId] = useState<string | null>(null);
+  const [editingSourceId, setEditingSourceId] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [lastSyncSummary, setLastSyncSummary] = useState<CronSyncSummary | null>(null);
+  const [visibleSourcesCount, setVisibleSourcesCount] = useState(SOURCES_INITIAL_COUNT);
+  const { historyBySourceId, closeScanHistory, toggleScanHistory, refreshOpenHistories } =
+    useSourceScanHistories();
+
+  const visibleSourcesLimit = Math.min(visibleSourcesCount, sources.length);
+  const visibleSources = useMemo(
+    () => computeVisibleSources(sources, visibleSourcesLimit, editingSourceId),
+    [editingSourceId, sources, visibleSourcesLimit]
+  );
+  const remainingSourcesCount = Math.max(0, sources.length - visibleSourcesLimit);
+
+  const activeCount = useMemo(
+    () => sources.filter((source) => source.enabled).length,
+    [sources]
+  );
+  const errorCount = useMemo(
+    () => sources.filter((source) => Boolean(source.lastError)).length,
+    [sources]
+  );
+
+  const reloadSources = async () => {
+    const res = await newsService.fetchNewsSources();
+    setSources(res.sources);
+  };
+
+  const { busySourceId, handleToggleEnabled, handleUpdate, handleDelete } = useSourceRowMutations({
+    reloadSources,
+    onChanged,
+    setEditingSourceId,
+    toast,
+  });
+
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!createLink.value.trim()) return;
+
+    setIsCreating(true);
+    setFormError(null);
     try {
-      const { scans } = await newsService.fetchNewsSourceScans(sourceId);
-      setHistoryBySourceId((prev) => {
-        const entry = prev[sourceId];
-        if (!entry?.open) return prev;
-        return { ...prev, [sourceId]: { open: true, scans, error: null } };
-      });
+      // Reuse the shown preview; otherwise detect the feed now so name and domain come from it
+      const preview = createLink.preview ?? (await createLink.detect());
+      if (!preview) return;
+      const { source } = await newsService.createNewsSource(
+        buildCreateSourcePayload(createName, preview, createSchedule, createTier2)
+      );
+      createLink.reset();
+      setCreateName("");
+      setCreateSchedule(DEFAULT_FETCH_SCHEDULE);
+      setCreateTier2({ allowExternalLinks: false, defaultTopicSlug: "" });
+      await reloadSources();
+      onChanged();
+      setActiveTab("list");
+      toast(`Đã thêm nguồn "${source.name}" (${formatFeedUrl(source.feedUrl)})`, "success");
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Không tải được lịch sử quét.";
-      setHistoryBySourceId((prev) => {
-        const entry = prev[sourceId];
-        if (!entry?.open) return prev;
-        return { ...prev, [sourceId]: { open: true, scans: entry.scans ?? [], error: message } };
-      });
+      setFormError(error instanceof Error ? error.message : "Không thể thêm nguồn RSS.");
+    } finally {
+      setIsCreating(false);
     }
   };
 
-  const closeScanHistory = (sourceId: string) => {
-    setHistoryBySourceId((prev) => {
-      const entry = prev[sourceId];
-      if (!entry) return prev;
-      return { ...prev, [sourceId]: { ...entry, open: false } };
-    });
+  const handleExportOpml = async () => {
+    try {
+      const xml = await newsService.exportNewsSourcesOpml();
+      downloadOpmlXmlFile(xml);
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Không thể xuất OPML.", "error");
+    }
   };
 
-  const toggleScanHistory = (sourceId: string) => {
-    if (historyBySourceId[sourceId]?.open) {
-      closeScanHistory(sourceId);
-    } else {
-      void loadScanHistory(sourceId);
+  const handleImportOpmlFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setIsImportingOpml(true);
+    try {
+      const summary = await newsService.importNewsSourcesOpml(await file.text());
+      await reloadSources();
+      onChanged();
+      const notice = formatOpmlImportToast(summary);
+      toast(notice.message, notice.level);
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Không thể nhập OPML.", "error");
+    } finally {
+      setIsImportingOpml(false);
     }
   };
 
@@ -657,12 +913,7 @@ export function SourcesManagerSheet({
       setLastSyncSummary(summary);
       await reloadSources();
       onChanged();
-      // Refresh any currently expanded card histories affected by this sync
-      for (const [id, entry] of Object.entries(historyBySourceId)) {
-        if (entry.open && (!sourceId || id === sourceId)) {
-          void loadScanHistory(id);
-        }
-      }
+      refreshOpenHistories(sourceId);
       toast(
         `Đã quét ${summary.sourcesProcessed} nguồn: +${summary.totalQueued} bài vào Chờ xử lý`,
         "success"
@@ -770,46 +1021,22 @@ export function SourcesManagerSheet({
           <>
             {/* Status Metrics + Global Scan Strip */}
             <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-border bg-muted/30 px-3.5 py-2.5">
-              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground tabular-nums">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="size-2 rounded-full bg-[var(--status-known)]" aria-hidden="true" />
-                  <strong className="font-semibold text-foreground">{activeCount}</strong> đang bật
-                </span>
-                {sources.length - activeCount > 0 && (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span>
-                      <strong className="font-semibold text-foreground">
-                        {sources.length - activeCount}
-                      </strong>{" "}
-                      đã tắt
-                    </span>
-                  </>
-                )}
-                {errorCount > 0 && (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span className="text-destructive">
-                      <strong className="font-semibold">{errorCount}</strong> lỗi
-                    </span>
-                  </>
-                )}
-              </div>
+              <SourcesStatsSummary
+                totalCount={sources.length}
+                activeCount={activeCount}
+                errorCount={errorCount}
+              />
 
-              <Button
-                type="button"
-                size="sm"
-                disabled={isSyncingAll || Boolean(syncingSourceId) || sources.length === 0}
-                onClick={() => void handleSync()}
-                className="h-8 shrink-0 gap-1.5 px-3 text-xs font-medium cursor-pointer"
-              >
-                {isSyncingAll ? (
-                  <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-                ) : (
-                  <RefreshCw className="size-3.5" aria-hidden="true" />
-                )}
-                <span>Quét tất cả ngay</span>
-              </Button>
+              <SourcesListToolbarActions
+                hasSources={sources.length > 0}
+                isImportingOpml={isImportingOpml}
+                isSyncingAll={isSyncingAll}
+                hasSyncingSource={Boolean(syncingSourceId)}
+                opmlInputRef={opmlInputRef}
+                onImportOpml={(e) => void handleImportOpmlFile(e)}
+                onExportOpml={() => void handleExportOpml()}
+                onSyncAll={() => void handleSync()}
+              />
             </div>
 
             {lastSyncSummary && <LastSyncBanner summary={lastSyncSummary} />}
@@ -921,6 +1148,12 @@ export function SourcesManagerSheet({
               <FetchScheduleFields
                 value={createSchedule}
                 onChange={setCreateSchedule}
+                disabled={isCreating}
+              />
+
+              <SourceTier2OptionFields
+                value={createTier2}
+                onChange={setCreateTier2}
                 disabled={isCreating}
               />
 

@@ -43,6 +43,7 @@ class Settings(BaseSettings):
     media_proxy_url: str = ""
     tiktok_fallback_api_url: str = ""
     tiktok_fallback_api_key: str = ""
+    github_token: str = ""
 
     @staticmethod
     def _merge_keys(multi: str, single: str) -> list[str]:

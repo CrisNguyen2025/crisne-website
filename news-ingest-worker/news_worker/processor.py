@@ -29,6 +29,28 @@ async def process_single_job(
     settings: Settings,
 ) -> str:
     try:
+        if job.kind == "summarize":
+            snapshot_text = (job.rawText or job.feedFallbackText or "").strip()
+            if snapshot_text:
+                await client.report_stage(job.jobId, "summarizing")
+                method = "article" if job.rawText else "description"
+                summary = await summarize_content(
+                    job=job,
+                    extracted_text=snapshot_text,
+                    settings=settings,
+                    extraction_method=method,
+                )
+                await client.complete_job(
+                    job.jobId,
+                    JobCompleteReadyPayload(
+                        attempt=job.attempts,
+                        summary=summary,
+                        extractionMethod=method,
+                    ),
+                )
+                return "ready"
+
+        await client.report_stage(job.jobId, "extracting")
         extraction = await extract_content(job, settings)
         if not extraction.text.strip() or extraction.method == "metadata_only":
             await client.complete_job(
@@ -45,6 +67,7 @@ async def process_single_job(
             )
             return "partial"
 
+        await client.report_stage(job.jobId, "summarizing")
         summary = await summarize_content(
             job=job,
             extracted_text=extraction.text,
@@ -61,6 +84,7 @@ async def process_single_job(
                 author=extraction.author,
                 thumbnailUrl=extraction.thumbnail_url,
                 publishedAt=extraction.published_at,
+                rawText=extraction.text,
             ),
         )
         return "ready"

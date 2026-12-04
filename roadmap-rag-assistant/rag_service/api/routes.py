@@ -14,6 +14,8 @@ from rag_service.agent import build_agent, FallbackAgent
 from rag_service.api.schemas import (
     ActionConfirmRequest,
     ActionConfirmResponse,
+    AskNewsContextRequest,
+    AskNewsContextResponse,
     ChatRequest,
     ChatResponse,
     ChatSuggestion,
@@ -687,6 +689,23 @@ async def draft_news_lesson_internal(
         raise HTTPException(
             status_code=504,
             detail="Abot xử lý bản nháp quá thời gian.",
+        ) from exc
+
+
+@router.post("/internal/ask-news-context", response_model=AskNewsContextResponse)
+async def ask_news_context_internal(
+    req: AskNewsContextRequest,
+) -> AskNewsContextResponse:
+    from rag_service.domains.roadmap.news_qa import answer_news_question
+
+    agent = _get_agent()
+    llm = getattr(agent, "router_llm", None) or getattr(agent, "llm", None)
+    try:
+        return await answer_news_question(req, llm=llm)
+    except asyncio.TimeoutError as exc:
+        raise HTTPException(
+            status_code=504,
+            detail="Abot trả lời quá thời gian.",
         ) from exc
 
 

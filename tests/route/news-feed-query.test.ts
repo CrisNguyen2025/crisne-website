@@ -206,4 +206,46 @@ describe("queryNewsFeed filtering beyond the newest 500 rows", () => {
       },
     ]);
   });
+
+  it("supports cursor pagination, sourceId, ingestStatus, and published_desc sorting", async () => {
+    const src = await prisma.newsSource.create({
+      data: {
+        name: "Anthropic",
+        feedUrl: "https://anthropic.com/rss.xml",
+        domain: "anthropic.com",
+      },
+    });
+    await seedItems([
+      { index: 1, title: "Tin 1" },
+      { index: 2, title: "Tin 2" },
+      { index: 3, title: "Tin 3" },
+    ]);
+    await prisma.newsItem.updateMany({
+      where: { title: "Tin 1" },
+      data: { sourceId: src.id, publishedAt: new Date("2026-12-03T10:00:00Z") },
+    });
+    await prisma.newsItem.updateMany({
+      where: { title: "Tin 2" },
+      data: { ingestStatus: "partial", publishedAt: new Date("2026-12-01T10:00:00Z") },
+    });
+
+    const page1 = await queryNewsFeed({ view: "all", limit: 2 });
+    expect(page1.items.map((i) => i.title)).toEqual(["Tin 3", "Tin 2"]);
+    expect(page1.hasMore).toBe(true);
+    expect(page1.nextCursor).toBeTruthy();
+
+    const page2 = await queryNewsFeed({ view: "all", limit: 2, cursor: page1.nextCursor! });
+    expect(page2.items.map((i) => i.title)).toEqual(["Tin 1"]);
+    expect(page2.hasMore).toBe(false);
+    expect(page2.nextCursor).toBeNull();
+
+    const bySource = await queryNewsFeed({ view: "all", sourceId: src.id, limit: 10 });
+    expect(bySource.items.map((i) => i.title)).toEqual(["Tin 1"]);
+
+    const byStatus = await queryNewsFeed({ view: "all", ingestStatus: "partial", limit: 10 });
+    expect(byStatus.items.map((i) => i.title)).toEqual(["Tin 2"]);
+
+    const byPublished = await queryNewsFeed({ view: "all", sort: "published_desc", limit: 10 });
+    expect(byPublished.items[0].title).toBe("Tin 1");
+  });
 });

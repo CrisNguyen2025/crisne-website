@@ -71,6 +71,29 @@ export function computeTitleSimilarity(titleA: string, titleB: string): number {
   return 0.5 * jaccardTokens(normA, normB) + 0.5 * diceCoefficient(normA, normB);
 }
 
+export function buildNewsSearchText(input: {
+  title: string;
+  tldr?: string | null;
+  domain?: string | null;
+  author?: string | null;
+  personalNote?: string | null;
+  tags?: readonly string[];
+}): string {
+  const parts = [
+    input.title,
+    input.tldr ?? "",
+    input.domain ?? "",
+    input.author ?? "",
+    input.personalNote ?? "",
+    ...(input.tags ?? []),
+  ];
+  return parts
+    .map((part) => normalizeTitleForCompare(part))
+    .filter(Boolean)
+    .join(" ")
+    .slice(0, 4000);
+}
+
 export async function findPossibleTitleDuplicate(params: {
   excludeId: string;
   title: string;
@@ -114,4 +137,78 @@ export async function findPossibleTitleDuplicate(params: {
   }
 
   return bestId;
+}
+
+function extractGitHubEntityKey(parts: string[]): string | null {
+  if (parts.length < 2) return null;
+  const owner = parts[0].toLowerCase();
+  const repo = parts[1].replace(/\.git$/i, "").toLowerCase();
+  if (!owner || !repo) return null;
+  const isIssueOrPr =
+    (parts[2] === "issues" || parts[2] === "pull") && Boolean(parts[3]) && /^\d+$/.test(parts[3]);
+  if (isIssueOrPr) {
+    return `github:${owner}/${repo}#${parts[3]}`;
+  }
+  return parts.length === 2 ? `github:${owner}/${repo}` : null;
+}
+
+function extractYouTubeEntityKey(host: string, parts: string[], searchParams: URLSearchParams): string | null {
+  if (host === "youtu.be") {
+    return parts[0] ? `youtube:${parts[0]}` : null;
+  }
+  if (host !== "youtube.com" && host !== "m.youtube.com") return null;
+  const videoParam = searchParams.get("v");
+  if (videoParam) return `youtube:${videoParam}`;
+  if (parts.length >= 2 && (parts[0] === "shorts" || parts[0] === "live" || parts[0] === "embed")) {
+    return `youtube:${parts[1]}`;
+  }
+  return null;
+}
+
+function extractHuggingFaceEntityKey(parts: string[]): string | null {
+  if (parts.length < 2) return null;
+  const kind = parts[0].toLowerCase();
+  const isTyped = kind === "datasets" || kind === "spaces" || kind === "papers";
+  if (isTyped) {
+    return parts[2] ? `hf:${kind}:${parts[1].toLowerCase()}/${parts[2].toLowerCase()}` : null;
+  }
+  return `hf:${parts[0].toLowerCase()}/${parts[1].toLowerCase()}`;
+}
+
+function extractPackageOrPaperEntityKey(host: string, parts: string[]): string | null {
+  if (host === "arxiv.org" && parts.length >= 2 && (parts[0] === "abs" || parts[0] === "pdf")) {
+    const rawId = parts[1].replace(/\.pdf$/i, "").replace(/v\d+$/i, "").toLowerCase();
+    return rawId ? `arxiv:${rawId}` : null;
+  }
+  if (host === "npmjs.com" && parts[0] === "package" && parts[1]) {
+    const pkgName = parts[1].startsWith("@") && parts[2] ? `${parts[1]}/${parts[2]}` : parts[1];
+    return `npm:${pkgName.toLowerCase()}`;
+  }
+  if (host === "pypi.org" && parts[0] === "project" && parts[1]) {
+    return `pypi:${parts[1].toLowerCase()}`;
+  }
+  return null;
+}
+
+/**
+ * Extracts a cross-source canonical identifier for well-known developer platforms so links to the same
+ * entity across aggregators/URL variants dedupe automatically.
+ */
+export function extractCanonicalEntityKey(rawUrl: string): string | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return null;
+  }
+
+  const host = parsed.hostname.toLowerCase().replace(/^www\./, "").replace(/\.$/, "");
+  const parts = parsed.pathname.split("/").filter(Boolean);
+
+  if (host === "github.com") return extractGitHubEntityKey(parts);
+  if (host === "huggingface.co") return extractHuggingFaceEntityKey(parts);
+  return (
+    extractYouTubeEntityKey(host, parts, parsed.searchParams) ??
+    extractPackageOrPaperEntityKey(host, parts)
+  );
 }

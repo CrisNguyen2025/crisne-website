@@ -12,7 +12,7 @@ export const NEWS_BRAND_ICON_SRC = "/pwa-icon-192.png?v=5";
 export function NewsLogo({ className }: NewsLogoProps) {
   return (
     <span className={cn("inline-flex select-none items-center gap-2.5", className)}>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {/* eslint-disable-next-line @next/next/no-img-element -- static small PWA icon rendered inside brand mark */}
       <img
         data-splash-target=""
         src={NEWS_BRAND_ICON_SRC}

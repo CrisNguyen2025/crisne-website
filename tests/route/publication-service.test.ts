@@ -115,4 +115,23 @@ describe("publication service", () => {
     expect(await prisma.publication.count()).toBe(0);
     expect(await resolvePublication(token)).toBeNull();
   });
+
+  it("publishes, resolves, and revokes a Lesson target", async () => {
+    const roadmap = await prisma.roadmap.create({
+      data: { slug: "pub-topic", title: "Publication Topic" },
+    });
+    const lesson = await prisma.roadmapItem.create({
+      data: { roadmapId: roadmap.id, slug: "pub-lesson", title: "Published Lesson" },
+    });
+
+    const token = await publish({ type: "lesson", id: lesson.id });
+    expect(isPublicationTokenShape(token)).toBe(true);
+    expect(await getPublicationToken({ type: "lesson", id: lesson.id })).toBe(token);
+    expect(await resolvePublication(token)).toEqual({ type: "lesson", id: lesson.id });
+
+    expect(await unpublish({ type: "lesson", id: lesson.id })).toBe(true);
+    expect(await resolvePublication(token)).toBeNull();
+    await prisma.roadmapItem.delete({ where: { id: lesson.id } });
+    await prisma.roadmap.delete({ where: { id: roadmap.id } });
+  });
 });

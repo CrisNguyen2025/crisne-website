@@ -13,6 +13,7 @@ import {
   type ProcessBatchResponse,
 } from "@/lib/provenance/schemas";
 import type {
+  BulkNewsActionType,
   CreateNewsSourceRequest,
   CronSyncSummary,
   MarkReadRequest,
@@ -102,8 +103,11 @@ export async function fetchNewsFeed(
   if (params.tag) qs.set("tag", params.tag);
   if (params.contentType) qs.set("contentType", params.contentType);
   if (params.readState) qs.set("readState", params.readState);
+  if (params.sourceId) qs.set("sourceId", params.sourceId);
+  if (params.ingestStatus) qs.set("ingestStatus", params.ingestStatus);
   if (params.q) qs.set("q", params.q);
   if (params.sort) qs.set("sort", params.sort);
+  if (params.cursor) qs.set("cursor", params.cursor);
   qs.set("limit", String(params.limit ?? 50));
 
   const res = await fetch(`/api/news?${qs.toString()}`, {
@@ -124,6 +128,7 @@ export async function ingestNewsUrl(payload: {
   url: string;
   origin?: NewsOrigin;
   forceDeep?: boolean;
+  saveImmediately?: boolean;
 }): Promise<EnqueueNewsResult> {
   const res = await fetch("/api/ingest", {
     method: "POST",
@@ -132,6 +137,7 @@ export async function ingestNewsUrl(payload: {
       url: payload.url,
       origin: payload.origin ?? "manual",
       forceDeep: payload.forceDeep ?? false,
+      ...(payload.saveImmediately ? { saveImmediately: true } : {}),
     }),
   });
   if (!res.ok) {
@@ -157,17 +163,6 @@ export async function updateNewsItem(
     throw new Error(err.error);
   }
   return (await res.json()) as { item: NewsItemDto };
-}
-
-export async function matchNewsItemLessons(id: string): Promise<MatchLessonsResponseDto> {
-  const res = await fetch(`/api/news/${encodeURIComponent(id)}/match-lessons`, {
-    method: "POST",
-  });
-  if (!res.ok) {
-    const err = await parseErrorMessage(res, "Không thể lấy gợi ý Lesson từ Abot.");
-    throw new Error(err.error);
-  }
-  return (await res.json()) as MatchLessonsResponseDto;
 }
 
 export interface MatchBatchLessonsResponse {
@@ -440,6 +435,22 @@ export async function deleteNewsItem(id: string): Promise<{ deleted: boolean }> 
   return (await res.json()) as { deleted: boolean };
 }
 
+export async function bulkNewsAction(
+  ids: string[],
+  action: BulkNewsActionType
+): Promise<{ affectedCount: number }> {
+  const res = await fetch("/api/news/bulk", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ids, action }),
+  });
+  if (!res.ok) {
+    const err = await parseErrorMessage(res, "Không thể thực hiện thao tác hàng loạt.");
+    throw new Error(err.error);
+  }
+  return (await res.json()) as { affectedCount: number };
+}
+
 export async function markNewsItemsAsRead(
   payload: MarkReadRequest = {}
 ): Promise<{ updated: number }> {
@@ -455,6 +466,21 @@ export async function markNewsItemsAsRead(
   return (await res.json()) as { updated: number };
 }
 
+export async function reingestBlockedNewsItems(
+  payload: { limit?: number; skipWake?: boolean } = {}
+): Promise<{ count: number; itemIds: string[] }> {
+  const res = await fetch("/api/news/reingest-blocked", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const err = await parseErrorMessage(res, "Không thể xếp hàng lại các bài bị chặn IP.");
+    throw new Error(err.error);
+  }
+  return (await res.json()) as { count: number; itemIds: string[] };
+}
+
 export async function fetchNewsWorkerHealth(): Promise<NewsWorkerHealthDto> {
   const res = await fetch("/api/news/worker-health", { cache: "no-store" });
   if (!res.ok) {
@@ -466,6 +492,7 @@ export async function fetchNewsWorkerHealth(): Promise<NewsWorkerHealthDto> {
 export async function triggerNewsCronSync(payload?: {
   sourceId?: string;
   maxItemsPerSource?: number;
+  force?: boolean;
 }): Promise<CronSyncSummary> {
   const res = await fetch("/api/news/cron", {
     method: "POST",
@@ -477,4 +504,87 @@ export async function triggerNewsCronSync(payload?: {
     throw new Error(err.error);
   }
   return (await res.json()) as CronSyncSummary;
+}
+
+export async function resummarizeNewsItem(
+  id: string
+): Promise<{ mode: "summarize" | "reingest"; item: NewsItemDto; jobId: string }> {
+  const res = await fetch(`/api/news/${encodeURIComponent(id)}/resummarize`, {
+    method: "POST",
+  });
+  if (!res.ok) {
+    const err = await parseErrorMessage(res, "Không thể tóm tắt lại bài tin.");
+    throw new Error(err.error);
+  }
+  return (await res.json()) as { mode: "summarize" | "reingest"; item: NewsItemDto; jobId: string };
+}
+
+export async function exportNewsSourcesOpml(): Promise<string> {
+  const res = await fetch("/api/news/sources/opml", { cache: "no-store" });
+  if (!res.ok) {
+    const err = await parseErrorMessage(res, "Không thể xuất file OPML.");
+    throw new Error(err.error);
+  }
+  return res.text();
+}
+
+export async function importNewsSourcesOpml(xml: string): Promise<{
+  total: number;
+  imported: number;
+  skipped: number;
+  errors: { feedUrl: string; message: string }[];
+}> {
+  const res = await fetch("/api/news/sources/opml", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ xml }),
+  });
+  if (!res.ok) {
+    const err = await parseErrorMessage(res, "Không thể nhập file OPML.");
+    throw new Error(err.error);
+  }
+  return (await res.json()) as {
+    total: number;
+    imported: number;
+    skipped: number;
+    errors: { feedUrl: string; message: string }[];
+  };
+}
+
+export async function askAbotAboutNewsItem(
+  id: string,
+  question: string
+): Promise<{
+  answer: string;
+  relatedLessons: {
+    lessonId: string;
+    lessonSlug: string;
+    topicSlug: string;
+    topicTitle: string;
+    title: string;
+    section: string | null;
+  }[];
+  traceId: string | null;
+}> {
+  const res = await fetch(`/api/news/${encodeURIComponent(id)}/ask-abot`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ question }),
+  });
+  if (!res.ok) {
+    const err = await parseErrorMessage(res, "Abot không thể trả lời lúc này.");
+    throw new Error(err.error);
+  }
+  return (await res.json()) as {
+    answer: string;
+    relatedLessons: {
+      lessonId: string;
+      lessonSlug: string;
+      topicSlug: string;
+      topicTitle: string;
+      title: string;
+      section: string | null;
+    }[];
+    traceId: string | null;
+  };
 }

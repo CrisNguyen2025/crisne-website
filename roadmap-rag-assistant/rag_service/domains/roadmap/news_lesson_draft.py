@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import time
 from typing import Any, Optional, Sequence
 
 from pydantic import ValidationError
@@ -18,7 +19,7 @@ from rag_service.domains.roadmap.lesson_content import (
     is_template_placeholder_only,
 )
 from rag_service.domains.roadmap.retrieval.relevance import fold
-from rag_service.observability import end_step, start_internal_trace
+from rag_service.observability import end_step, start_internal_trace, usage_from_langchain
 from rag_service.pii import contains_secret
 
 PROMPT_NEWS_LESSON_DRAFT = register_prompt(
@@ -27,7 +28,8 @@ PROMPT_NEWS_LESSON_DRAFT = register_prompt(
     "News -> Lesson structured draft",
 )
 
-INTERNAL_DRAFT_TIMEOUT_SECONDS = 20.0
+INTERNAL_DRAFT_TIMEOUT_SECONDS = 14.0
+TOTAL_DRAFT_TIMEOUT_SECONDS = 25.0
 
 _PLACEHOLDER_RE = re.compile(r"\[điền vào đây\]|\bTODO\s*:|:\s*\.\.\.(?:\s|$)", re.IGNORECASE)
 _INTERNAL_TAG_RE = re.compile(
@@ -223,16 +225,38 @@ async def draft_news_lesson(
 
     last_error: Optional[DraftValidationError] = None
     trace_output: Optional[dict[str, Any]] = None
+    total_usage: dict[str, int] = {}
+    deadline = time.monotonic() + TOTAL_DRAFT_TIMEOUT_SECONDS
     try:
         for attempt in range(2):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0.5:
+                raise asyncio.TimeoutError("Total draft wall timeout exceeded")
+            attempt_timeout = min(INTERNAL_DRAFT_TIMEOUT_SECONDS, remaining)
             parts = _build_draft_prompt(
                 req,
                 h2_headings=h2_headings,
                 existing_plain=existing_plain,
                 strict_retry_reason=str(last_error) if attempt == 1 and last_error else None,
             )
-            message = await asyncio.wait_for(ainvoke_prompt(llm, parts), INTERNAL_DRAFT_TIMEOUT_SECONDS)
+            gen_obs = None
+            if trace is not None and hasattr(trace, "start_observation"):
+                try:
+                    gen_obs = trace.start_observation(
+                        name=f"draft-attempt-{attempt + 1}",
+                        as_type="generation",
+                        input={"prompt_id": parts.prompt_id, "attempt": attempt + 1},
+                    )
+                except Exception:
+                    gen_obs = None
+            message = await asyncio.wait_for(ainvoke_prompt(llm, parts), attempt_timeout)
             raw_text = str(getattr(message, "content", message) or "")
+            attempt_usage = usage_from_langchain(message)
+            if attempt_usage:
+                for key, val in attempt_usage.items():
+                    total_usage[key] = total_usage.get(key, 0) + val
+            if gen_obs is not None:
+                end_step(gen_obs, output=raw_text[:1000], usage_details=attempt_usage)
             try:
                 resp = _validate_and_normalize_response(raw_text, req, h2_headings=h2_headings)
                 resp.trace_id = trace_id
@@ -247,4 +271,4 @@ async def draft_news_lesson(
         raise last_error or DraftValidationError("Không thể tạo bản nháp hợp lệ.")
     finally:
         if trace is not None:
-            end_step(trace, output=trace_output)
+            end_step(trace, output=trace_output, usage_details=total_usage or None)

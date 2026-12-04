@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { computeTitleSimilarity, normalizeTitleForCompare } from "@/lib/news/dedupe";
+import {
+  computeTitleSimilarity,
+  extractCanonicalEntityKey,
+  normalizeTitleForCompare,
+} from "@/lib/news/dedupe";
 
 describe("news title dedupe helpers", () => {
   it("normalizes Vietnamese diacritics and punctuation consistently", () => {
@@ -20,5 +24,26 @@ describe("news title dedupe helpers", () => {
 
     expect(similar).toBeGreaterThanOrEqual(0.72);
     expect(distinct).toBeLessThan(0.4);
+  });
+
+  it("extracts canonicalEntityKey across GitHub, arXiv, YouTube, HuggingFace, npm, and PyPI URLs", () => {
+    expect(extractCanonicalEntityKey("https://github.com/vercel/next.js")).toBe("github:vercel/next.js");
+    expect(extractCanonicalEntityKey("https://github.com/vercel/next.js/issues/12345")).toBe(
+      "github:vercel/next.js#12345"
+    );
+    expect(extractCanonicalEntityKey("https://arxiv.org/pdf/2611.01234v2.pdf")).toBe("arxiv:2611.01234");
+    expect(extractCanonicalEntityKey("https://arxiv.org/abs/2611.01234")).toBe("arxiv:2611.01234");
+    expect(extractCanonicalEntityKey("https://youtu.be/dQw4w9WgXcQ")).toBe("youtube:dQw4w9WgXcQ");
+    expect(extractCanonicalEntityKey("https://www.youtube.com/shorts/dQw4w9WgXcQ")).toBe(
+      "youtube:dQw4w9WgXcQ"
+    );
+    expect(extractCanonicalEntityKey("https://huggingface.co/datasets/openai/gsm8k")).toBe(
+      "hf:datasets:openai/gsm8k"
+    );
+    expect(extractCanonicalEntityKey("https://www.npmjs.com/package/@ai-sdk/openai")).toBe(
+      "npm:@ai-sdk/openai"
+    );
+    expect(extractCanonicalEntityKey("https://pypi.org/project/pydantic/")).toBe("pypi:pydantic");
+    expect(extractCanonicalEntityKey("https://example.org/blog/post-1")).toBeNull();
   });
 });

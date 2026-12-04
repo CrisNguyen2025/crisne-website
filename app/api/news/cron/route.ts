@@ -106,6 +106,7 @@ async function handleCronSync(
       sourceId: parsed.data.sourceId,
       maxItemsPerSource: parsed.data.maxItemsPerSource,
       backfillDays: parsed.data.backfillDays,
+      force: parsed.data.force,
       // The daily Vercel Cron honours each source's fetchIntervalDays; "Quét tất cả ngay" from the UI pulls everything
       onlyDue: isScheduled,
     });
@@ -132,9 +133,11 @@ export async function GET(req: NextRequest) {
 
   const sp = req.nextUrl.searchParams;
   const rawMax = sp.get("maxItemsPerSource");
+  const rawForce = sp.get("force");
   const rawPayload = {
     ...(sp.get("sourceId") ? { sourceId: sp.get("sourceId") } : {}),
     ...(rawMax !== null && rawMax !== "" ? { maxItemsPerSource: Number(rawMax) } : {}),
+    ...(rawForce === "true" ? { force: true } : {}),
   };
 
   return handleCronSync(rawPayload, "GET", hasValidCronSecret(req));

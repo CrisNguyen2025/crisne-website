@@ -3,10 +3,12 @@ import { prisma } from "@/lib/prisma";
 import { createPublicationToken, isPublicationTokenShape } from "./token";
 
 /**
- * Publication (ADR-0022): one unlisted read-only link per item. Adding a target type (Lesson) means
- * one more FK column on `Publication`, one more union member here and one more key in `TARGET_COLUMNS`.
+ * Publication (ADR-0022): one unlisted read-only link per item. Adding a target type means one more
+ * FK column on `Publication`, one more union member here and one more key in `TARGET_COLUMNS`.
  */
-export type PublicationTarget = { type: "news_item"; id: string };
+export type PublicationTarget =
+  | { type: "news_item"; id: string }
+  | { type: "lesson"; id: string };
 
 interface TargetColumn {
   whereUnique: (id: string) => Prisma.PublicationWhereUniqueInput;
@@ -19,6 +21,10 @@ const TARGET_COLUMNS: Record<PublicationTarget["type"], TargetColumn> = {
     whereUnique: (id) => ({ newsItemId: id }),
     connect: (id) => ({ newsItem: { connect: { id } } }),
   },
+  lesson: {
+    whereUnique: (id) => ({ roadmapItemId: id }),
+    connect: (id) => ({ roadmapItem: { connect: { id } } }),
+  },
 };
 
 function toWhereUnique(target: PublicationTarget): Prisma.PublicationWhereUniqueInput {
@@ -29,8 +35,9 @@ function toConnect(target: PublicationTarget): Omit<Prisma.PublicationCreateInpu
   return TARGET_COLUMNS[target.type].connect(target.id);
 }
 
-function toTarget(row: { newsItemId: string | null }): PublicationTarget | null {
+function toTarget(row: { newsItemId: string | null; roadmapItemId: string | null }): PublicationTarget | null {
   if (row.newsItemId) return { type: "news_item", id: row.newsItemId };
+  if (row.roadmapItemId) return { type: "lesson", id: row.roadmapItemId };
   return null;
 }
 
@@ -64,7 +71,7 @@ export async function resolvePublication(token: string): Promise<PublicationTarg
   if (!isPublicationTokenShape(token)) return null;
   const row = await prisma.publication.findUnique({
     where: { token },
-    select: { newsItemId: true },
+    select: { newsItemId: true, roadmapItemId: true },
   });
   return row ? toTarget(row) : null;
 }

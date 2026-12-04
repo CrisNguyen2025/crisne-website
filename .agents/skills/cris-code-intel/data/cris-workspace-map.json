@@ -325,17 +325,24 @@
         "lib/news/dedupe.ts",
         "lib/news/ingest.ts",
         "lib/news/worker-trigger.ts",
+        "lib/news/opml.ts",
+        "lib/r2-private.ts",
         "app/api/ingest/route.ts",
         "app/api/news/route.ts",
+        "app/api/news/bulk/route.ts",
         "app/api/news/[id]/route.ts",
         "app/api/news/[id]/reingest/route.ts",
+        "app/api/news/[id]/resummarize/route.ts",
+        "app/api/news/[id]/ask-abot/route.ts",
         "app/api/news/reingest-blocked/route.ts",
         "app/api/news/mark-read/route.ts",
         "app/api/news/worker-health/route.ts",
         "app/api/news/sources/route.ts",
         "app/api/news/sources/[id]/route.ts",
+        "app/api/news/sources/opml/route.ts",
         "app/api/news/cron/route.ts",
         "app/api/news/jobs/claim/route.ts",
+        "app/api/news/jobs/[id]/stage/route.ts",
         "app/api/news/jobs/[id]/complete/route.ts",
         "app/api/news/process-batch/route.ts",
         "app/api/news/archive/route.ts",
@@ -343,9 +350,14 @@
         "news-ingest-worker/news_worker/server.py",
         "news-ingest-worker/news_worker/processor.py",
         "news-ingest-worker/news_worker/extractors/pipeline.py",
+        "news-ingest-worker/news_worker/extractors/article.py",
+        "news-ingest-worker/news_worker/extractors/github.py",
+        "news-ingest-worker/news_worker/extractors/pdf_arxiv.py",
+        "news-ingest-worker/news_worker/extractors/x_twitter.py",
         "news-ingest-worker/news_worker/extractors/cleaner.py",
         "news-ingest-worker/news_worker/extractors/tiktok.py",
         "news-ingest-worker/news_worker/summarizer.py",
+        "components/news/AskAbotNewsSheet.tsx",
         "app/(news)/share/page.tsx",
         "components/news/ShareTargetClient.tsx",
         "public/sw.js",
@@ -361,11 +373,15 @@
         "lib/publication/token.ts",
         "lib/publication/service.ts",
         "lib/publication/news-item-adapter.ts",
+        "lib/publication/lesson-adapter.ts",
         "app/api/news/[id]/publication/route.ts",
+        "app/api/v1/roadmaps/items/[id]/publication/route.ts",
         "app/(publication)/layout.tsx",
         "app/(publication)/p/[token]/page.tsx",
         "components/publication/PublicationControl.tsx",
+        "components/publication/PublicationShareActions.tsx",
         "components/publication/PublicNewsItemView.tsx",
+        "components/publication/PublicLessonView.tsx",
         "scripts/add-publication.ts"
       ],
       "dataModels": [
@@ -571,9 +587,31 @@
       "method": "DELETE",
       "authRequirement": "owner_only",
       "domainId": "roadmap-learning",
-      "summary": "Xoá quan hệ relates giữa hai Lesson",
+      "summary": "Xoá quan hệ (relates hoặc contradicts) giữa hai Lesson",
       "handler": "app/api/v1/roadmaps/items/[id]/relations/route.ts#DELETE",
       "triggersFlow": "FLOW_ABOT_LINKING_AND_PROVENANCE"
+    },
+    {
+      "id": "EP_API_ROADMAP_ITEM_PUBLICATION_POST",
+      "type": "api_route",
+      "path": "/api/v1/roadmaps/items/[id]/publication",
+      "method": "POST",
+      "authRequirement": "owner_only",
+      "domainId": "roadmap-learning",
+      "summary": "Publish một Lesson thành link unlisted /p/<token>, trả { token, path }",
+      "handler": "app/api/v1/roadmaps/items/[id]/publication/route.ts#POST",
+      "triggersFlow": "FLOW_PUBLICATION_LINK"
+    },
+    {
+      "id": "EP_API_ROADMAP_ITEM_PUBLICATION_DELETE",
+      "type": "api_route",
+      "path": "/api/v1/roadmaps/items/[id]/publication",
+      "method": "DELETE",
+      "authRequirement": "owner_only",
+      "domainId": "roadmap-learning",
+      "summary": "Thu hồi Publication link của Lesson (xoá dòng, idempotent 204)",
+      "handler": "app/api/v1/roadmaps/items/[id]/publication/route.ts#DELETE",
+      "triggersFlow": "FLOW_PUBLICATION_LINK"
     },
     {
       "id": "EP_API_ROADMAP_PROVENANCE_BY_LESSONS",
@@ -796,6 +834,17 @@
       "triggersFlow": "FLOW_NEWS_FEED_BROWSE_AND_STATE"
     },
     {
+      "id": "EP_API_NEWS_BULK",
+      "type": "api_route",
+      "path": "/api/news/bulk",
+      "method": "POST",
+      "authRequirement": "owner_only",
+      "domainId": "private-news",
+      "summary": "Thao tác hàng loạt trên tối đa 100 NewsItem đã chọn (save / mark_read / mark_unread / dismiss / archive)",
+      "handler": "app/api/news/bulk/route.ts#POST",
+      "triggersFlow": "FLOW_NEWS_FEED_BROWSE_AND_STATE"
+    },
+    {
       "id": "EP_API_NEWS_WORKER_HEALTH",
       "type": "api_route",
       "path": "/api/news/worker-health",
@@ -816,6 +865,28 @@
       "summary": "Xếp hàng phân tích sâu lại một NewsItem",
       "handler": "app/api/news/[id]/reingest/route.ts#POST",
       "triggersFlow": "FLOW_NEWS_INGEST_PIPELINE"
+    },
+    {
+      "id": "EP_API_NEWS_RESUMMARIZE",
+      "type": "api_route",
+      "path": "/api/news/[id]/resummarize",
+      "method": "POST",
+      "authRequirement": "owner_only",
+      "domainId": "private-news",
+      "summary": "Tóm tắt lại NewsItem dùng rawText snapshot từ R2 Private (hoặc fallback reingest nếu thiếu)",
+      "handler": "app/api/news/[id]/resummarize/route.ts#POST",
+      "triggersFlow": "FLOW_NEWS_INGEST_PIPELINE"
+    },
+    {
+      "id": "EP_API_NEWS_ASK_ABOT",
+      "type": "api_route",
+      "path": "/api/news/[id]/ask-abot",
+      "method": "POST",
+      "authRequirement": "owner_only",
+      "domainId": "private-news",
+      "summary": "Hỏi Abot về ngữ cảnh một NewsItem và gợi ý Lesson liên quan qua /internal/ask-news-context",
+      "handler": "app/api/news/[id]/ask-abot/route.ts#POST",
+      "triggersFlow": "FLOW_ABOT_LINKING_AND_PROVENANCE"
     },
     {
       "id": "EP_API_NEWS_PUBLICATION_POST",
@@ -846,7 +917,7 @@
       "method": "GET",
       "authRequirement": "none",
       "domainId": "private-news",
-      "summary": "Trang read-only của Publication (ADR-0022): ai có link xem được, không cần đăng nhập; noindex, no-referrer, OpenGraph, không có Abot; token sai, đã thu hồi hoặc mục bị ẩn → 404",
+      "summary": "Trang read-only của Publication (ADR-0022): hỗ trợ News Item và Lesson, ai có link xem được không cần đăng nhập; noindex, no-referrer, OpenGraph, không có Abot; token sai/thu hồi → 404",
       "handler": "app/(publication)/p/[token]/page.tsx#PublicationPage",
       "triggersFlow": "FLOW_PUBLICATION_LINK"
     },
@@ -917,6 +988,28 @@
       "triggersFlow": "FLOW_NEWS_RSS_CRON_SYNC"
     },
     {
+      "id": "EP_API_NEWS_SOURCES_OPML_GET",
+      "type": "api_route",
+      "path": "/api/news/sources/opml",
+      "method": "GET",
+      "authRequirement": "owner_only",
+      "domainId": "private-news",
+      "summary": "Xuất danh sách NewsSource thành file OPML XML",
+      "handler": "app/api/news/sources/opml/route.ts#GET",
+      "triggersFlow": "FLOW_NEWS_RSS_CRON_SYNC"
+    },
+    {
+      "id": "EP_API_NEWS_SOURCES_OPML_POST",
+      "type": "api_route",
+      "path": "/api/news/sources/opml",
+      "method": "POST",
+      "authRequirement": "owner_only",
+      "domainId": "private-news",
+      "summary": "Nhập hàng loạt nguồn RSS/Atom từ OPML XML vào NewsSource",
+      "handler": "app/api/news/sources/opml/route.ts#POST",
+      "triggersFlow": "FLOW_NEWS_RSS_CRON_SYNC"
+    },
+    {
       "id": "EP_API_NEWS_MATCH_LESSONS",
       "type": "api_route",
       "path": "/api/news/[id]/match-lessons",
@@ -959,6 +1052,17 @@
       "summary": "Endpoint nội bộ viết bản nháp JSON có cấu trúc để đưa các ý của News Item vào Lesson (existing_h2/new_h2, gộp ý, skipped); validate + retry 1 lần, không ghi DB hay index",
       "handler": "roadmap-rag-assistant/rag_service/api/routes.py#draft_news_lesson_internal",
       "triggersFlow": "FLOW_NEWS_ADD_TO_LESSON"
+    },
+    {
+      "id": "EP_RAG_INTERNAL_ASK_NEWS_CONTEXT",
+      "type": "fastapi_route",
+      "path": "/internal/ask-news-context",
+      "method": "POST",
+      "authRequirement": "internal_key",
+      "domainId": "roadmap-assistant-abot",
+      "summary": "Endpoint nội bộ để Owner hỏi Abot về một NewsItem dựa trên ngữ cảnh K-Hub và trả về related_lessons",
+      "handler": "roadmap-rag-assistant/rag_service/api/routes.py#ask_news_context_internal",
+      "triggersFlow": "FLOW_ABOT_LINKING_AND_PROVENANCE"
     },
     {
       "id": "EP_API_NEWS_SOURCES_PATCH",
@@ -1013,6 +1117,17 @@
       "domainId": "private-news",
       "summary": "Endpoint nội bộ để Python worker nhận IngestJob kế tiếp và thu hồi lease hết hạn",
       "handler": "app/api/news/jobs/claim/route.ts#POST",
+      "triggersFlow": "FLOW_NEWS_INGEST_PIPELINE"
+    },
+    {
+      "id": "EP_API_NEWS_JOBS_STAGE",
+      "type": "api_route",
+      "path": "/api/news/jobs/[id]/stage",
+      "method": "POST",
+      "authRequirement": "owner_only",
+      "domainId": "private-news",
+      "summary": "Worker cập nhật tiến độ stage (extracting/transcribing/summarizing) của IngestJob đang chạy",
+      "handler": "app/api/news/jobs/[id]/stage/route.ts#POST",
       "triggersFlow": "FLOW_NEWS_INGEST_PIPELINE"
     },
     {

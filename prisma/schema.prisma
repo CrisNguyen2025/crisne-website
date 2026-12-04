@@ -48,6 +48,7 @@ model RoadmapItem {
   provenances   KnowledgeProvenance[]
   relationsFrom KnowledgeRelation[] @relation("RelationFrom")
   relationsTo   KnowledgeRelation[] @relation("RelationTo")
+  publication   Publication?
 
   @@unique([roadmapId, title])
   @@index([roadmapId])
@@ -150,19 +151,26 @@ model NewsSource {
   name          String
   feedUrl       String     @unique
   domain        String
-  enabled       Boolean    @default(true)
-  fetchIntervalDays Int    @default(1) // cron pulls a source only when this many days passed since lastFetchedAt
-  fetchHour     Int        @default(7)  // Vietnam hour (0-23) at which the hourly cron pulls this source
-  defaultTags   String     @default("[]") // legacy, no longer read or written; kept so existing DBs need no migration
-  etag          String?
-  lastModified  String?
-  lastFetchedAt DateTime?
-  lastError     String?
-  createdAt     DateTime   @default(now())
-  updatedAt     DateTime   @updatedAt
+  enabled             Boolean    @default(true)
+  fetchIntervalDays   Int        @default(1) // cron pulls a source only when this many days passed since lastFetchedAt
+  fetchHour           Int        @default(7) // Vietnam hour (0-23) at which the hourly cron pulls this source
+  allowExternalLinks  Boolean    @default(false)
+  consecutiveFailures Int        @default(0)
+  lastSuccessAt       DateTime?
+  nextFetchAt         DateTime?
+  defaultTopicSlug    String?
+  defaultTags         String     @default("[]") // legacy, no longer read or written; kept so existing DBs need no migration
+  etag                String?
+  lastModified        String?
+  lastFetchedAt       DateTime?
+  lastError           String?
+  createdAt           DateTime   @default(now())
+  updatedAt           DateTime   @updatedAt
 
-  items         NewsItem[]
-  scans         NewsSourceScan[]
+  items               NewsItem[]
+  scans               NewsSourceScan[]
+
+  @@index([enabled, nextFetchAt])
 }
 
 /// One sync run of one NewsSource; only the latest NEWS_SOURCE_SCAN_HISTORY_LIMIT rows per source are kept.
@@ -213,6 +221,10 @@ model NewsItem {
   extractionMethod      String?     // "description" | "article" | "captions" | "whisper" | "vision" | "metadata_only"
   extractionError       String?
   normalizedTitle       String?
+  canonicalEntityKey    String?
+  searchText            String?
+  feedFallbackText      String?
+  extractedTextR2Key    String?
   possibleDuplicateOfId String?
   publishedAt           DateTime?
   // When the worker finished extracting content; stamped by Next.js on job completion
@@ -239,6 +251,7 @@ model NewsItem {
   @@index([sourceId])
   @@index([ingestStatus])
   @@index([normalizedTitle])
+  @@index([canonicalEntityKey])
   @@index([isPublic, publicAt])
 }
 
@@ -293,17 +306,20 @@ model KnowledgeRelation {
 // Publication (ADR-0022): unlisted read-only link /p/<token> for one item. Exactly one target FK is set;
 // each target gets its own nullable unique FK with Cascade so deleting the item kills the link.
 model Publication {
-  id         String    @id @default(uuid(7))
-  token      String    @unique
-  newsItemId String?   @unique
-  newsItem   NewsItem? @relation(fields: [newsItemId], references: [id], onDelete: Cascade)
-  createdAt  DateTime  @default(now())
+  id            String       @id @default(uuid(7))
+  token         String       @unique
+  newsItemId    String?      @unique
+  newsItem      NewsItem?    @relation(fields: [newsItemId], references: [id], onDelete: Cascade)
+  roadmapItemId String?      @unique
+  roadmapItem   RoadmapItem? @relation(fields: [roadmapItemId], references: [id], onDelete: Cascade)
+  createdAt     DateTime     @default(now())
 }
 
 model IngestJob {
   id          String    @id @default(uuid(7))
   newsItemId  String
   newsItem    NewsItem  @relation(fields: [newsItemId], references: [id], onDelete: Cascade)
+  kind        String    @default("full") // "full" | "ingest" | "process"
   status      String    @default("pending") // "pending" | "running" | "done" | "failed"
   stage       String?
   forceDeep   Boolean   @default(false)

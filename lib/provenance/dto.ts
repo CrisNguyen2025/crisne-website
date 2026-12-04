@@ -27,6 +27,8 @@ export interface LessonProvenanceResponse {
   /** Provenance created for this Lesson whose marker is gone (shown as the Lesson's sources) */
   orphans: ProvenanceDto[];
   relations?: RelatedLessonDto[];
+  /** Present when this Lesson has an active `/p/<token>` publication link (ADR-0022). */
+  publicationToken?: string | null;
 }
 
 export function toProvenanceDto(row: KnowledgeProvenance): ProvenanceDto {

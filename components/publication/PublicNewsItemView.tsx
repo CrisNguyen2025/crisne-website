@@ -2,6 +2,7 @@ import { ExternalLink } from "lucide-react";
 import { EmphasisText } from "@/components/news/EmphasisText";
 import type { PublicNewsItemDto } from "@/lib/publication/news-item-adapter";
 import { dayjs } from "@/lib/roadmap/date-utils";
+import { PublicationShareActions } from "./PublicationShareActions";
 
 const SECTION_LABEL = "text-xs font-medium uppercase tracking-wide text-muted-foreground";
 
@@ -13,7 +14,18 @@ export function formatPublicNewsMeta(
   return [item.domain, item.author, date].filter(Boolean).join(" · ");
 }
 
+function buildPublicNewsMarkdown(item: PublicNewsItemDto): string {
+  const lines = [`# ${item.title}`, "", formatPublicNewsMeta(item)];
+  if (item.sourceHref) lines.push("", `Nguồn: ${item.sourceHref}`);
+  if (item.tldr) lines.push("", `> ${item.tldr}`);
+  if (item.takeaways.length > 0) {
+    lines.push("", "## Ý chính", "", ...item.takeaways.map((point) => `- ${point}`));
+  }
+  return lines.join("\n").trim();
+}
+
 export function PublicNewsItemView({ item }: { item: PublicNewsItemDto }) {
+  const markdown = buildPublicNewsMarkdown(item);
   return (
     <article>
       <p className="text-xs text-muted-foreground">{formatPublicNewsMeta(item)}</p>
@@ -21,17 +33,20 @@ export function PublicNewsItemView({ item }: { item: PublicNewsItemDto }) {
         {item.title}
       </h1>
 
-      {item.sourceHref && (
-        <a
-          href={item.sourceHref}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="mt-3 inline-flex h-8 items-center gap-1.5 rounded-lg border border-border px-2.5 text-sm font-medium text-foreground transition-[background-color,transform] duration-150 hover:bg-accent active:scale-[0.98]"
-        >
-          <ExternalLink className="size-4" aria-hidden="true" />
-          Đọc bài gốc trên {item.domain}
-        </a>
-      )}
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        {item.sourceHref && (
+          <a
+            href={item.sourceHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border px-2.5 text-sm font-medium text-foreground transition-[background-color,transform] duration-150 hover:bg-accent active:scale-[0.98]"
+          >
+            <ExternalLink className="size-4" aria-hidden="true" />
+            Đọc bài gốc trên {item.domain}
+          </a>
+        )}
+        <PublicationShareActions title={item.title} markdown={markdown} />
+      </div>
 
       {item.tldr && (
         <section className="mt-6 border-l-2 border-[var(--editorial-accent)] pl-4">

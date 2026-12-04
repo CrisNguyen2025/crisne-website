@@ -9,33 +9,25 @@ import React, {
   useState,
   useSyncExternalStore,
 } from "react";
-import Link from "next/link";
 import { cn, prefersReducedMotion } from "@/lib/utils";
 import { debounce, parseAsString, parseAsStringLiteral, useQueryState } from "nuqs";
 import {
-  Activity,
-  Archive,
-  ArrowUpDown,
-  BookmarkCheck,
-  ChevronDown,
+  CheckCheck,
+  CheckSquare,
   CircleAlert,
   Clock,
-  EyeOff,
   Inbox,
-  Layers,
   Loader2,
   Plus,
+  RefreshCw,
   RotateCcw,
-  Rss,
-  Search,
-  SlidersHorizontal,
   Sparkles,
   X,
 } from "lucide-react";
 import { NEWS_CONTENT_TYPE_TAGS } from "@/lib/news/content-type";
-import { ENABLE_SEARCH_FEATURES } from "@/lib/search/feature-flag";
-import { NAV_BACK } from "@/lib/navigation/transition-types";
 import type {
+  BulkNewsActionType,
+  IngestStatus,
   NewsContentTypeTag,
   NewsFeedQueryParams,
   NewsFeedResponseDto,
@@ -48,23 +40,33 @@ import type {
   ReadState,
 } from "@/lib/news/schemas";
 import * as newsService from "@/logic/news/newsService";
-import { ActionMenu } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
-import { Sheet } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
-import { DesignMenu } from "@/components/design-menu";
-import { ENABLE_DESIGN_SWITCHER } from "@/hooks/use-design";
 import { SwipeBackNavigator } from "@/components/ui/swipe-back-navigator";
 import { MobileNewsDrawer } from "./MobileNewsDrawer";
+import { NewsBulkActionBar } from "./NewsBulkActionBar";
 import { NewsCard } from "./NewsCard";
 import { NewsCompactCard } from "./NewsCompactCard";
 import type { NewsDismissStage, NewsSaveStage } from "./NewsDecisionBar";
-import { NewsLogo } from "./NewsLogo";
+import { NewsFeedHeader } from "./NewsFeedHeader";
+import { NewsFilterSheet } from "./NewsFilterSheet";
+import { NewsLeftSidebar } from "./NewsLeftSidebar";
 import { NewsReaderPanel, NewsReaderSkeleton, toSafeHttpHref } from "./NewsReaderPanel";
+import { NewsShortcutsDialog } from "./NewsShortcutsDialog";
 import { NewsFeedListSkeleton } from "./NewsSkeletons";
 import { ProcessNewsSheet } from "./ProcessNewsSheet";
 import { QuickPasteDialog } from "./QuickPasteDialog";
 import { SourcesManagerSheet } from "./SourcesManagerSheet";
+import { useNewsFeedShortcuts } from "./hooks/useNewsFeedShortcuts";
+import {
+  EXTRA_VIEW_LABELS,
+  getWorkerStatusMeta,
+  INGEST_STATUS_LABELS,
+  ORIGIN_OPTIONS,
+  SORT_VALUES,
+  TAB_VIEWS,
+  VIEW_VALUES,
+} from "./news-feed-constants";
 
 interface NewsFeedClientProps {
   initialData: NewsFeedResponseDto;
@@ -74,6 +76,8 @@ interface NewsFeedClientProps {
     tag?: string;
     contentType?: NewsContentTypeTag;
     readState?: ReadState;
+    sourceId?: string;
+    ingestStatus?: IngestStatus;
     q?: string;
     sort: NewsFeedSort;
   };
@@ -99,93 +103,6 @@ function waitForSaveStep(ms: number): Promise<void> {
     window.setTimeout(resolve, ms);
   });
 }
-const VIEW_VALUES = [
-  "inbox",
-  "saved",
-  "savedArchived",
-  "dismissed",
-  "all",
-  "done",
-  "unread",
-  "draft",
-  "queue",
-] as const;
-const SORT_VALUES = ["latest", "curated_first"] as const;
-const ORIGIN_OPTIONS: { value: "" | NewsOrigin; label: string }[] = [
-  { value: "", label: "Tất cả nguồn" },
-  { value: "share", label: "Share" },
-  { value: "manual", label: "Manual" },
-  { value: "cron", label: "RSS" },
-];
-
-/** Views rendered in the 5-segment vertical capsule rail and header switcher. */
-const TAB_VIEWS: {
-  id: NewsFeedView;
-  label: string;
-  countKey: keyof NewsFeedResponseDto["counts"];
-  icon: typeof Inbox;
-  iconClass: string;
-  activeSegmentClass: string;
-  leftBorderClass: string;
-}[] = [
-  {
-    id: "inbox",
-    label: "Chờ xử lý",
-    countKey: "inbox",
-    icon: Inbox,
-    iconClass: "text-[var(--status-target)]",
-    activeSegmentClass:
-      "bg-[var(--status-target-bg)] font-semibold text-[var(--status-target)] ring-1 ring-[var(--status-target-border)] hover:bg-[var(--status-target-bg)] hover:text-[var(--status-target)]",
-    leftBorderClass: "border-l-[var(--status-target)]",
-  },
-  {
-    id: "saved",
-    label: "Đã lưu",
-    countKey: "saved",
-    icon: BookmarkCheck,
-    iconClass: "text-[var(--status-known)]",
-    activeSegmentClass:
-      "bg-[var(--status-known-bg)] font-semibold text-[var(--status-known)] ring-1 ring-[var(--status-known-border)] hover:bg-[var(--status-known-bg)] hover:text-[var(--status-known)]",
-    leftBorderClass: "border-l-[var(--status-known)]",
-  },
-  {
-    id: "savedArchived",
-    label: "Lưu trữ",
-    countKey: "savedArchived",
-    icon: Archive,
-    iconClass: "text-[var(--editorial-accent)]",
-    activeSegmentClass:
-      "bg-[var(--editorial-accent-soft)] font-semibold text-[var(--editorial-accent)] ring-1 ring-[var(--editorial-accent)]/30 hover:bg-[var(--editorial-accent-soft)] hover:text-[var(--editorial-accent)]",
-    leftBorderClass: "border-l-[var(--editorial-accent)]",
-  },
-  {
-    id: "dismissed",
-    label: "Đã bỏ qua",
-    countKey: "dismissed",
-    icon: EyeOff,
-    iconClass: "text-destructive",
-    activeSegmentClass:
-      "bg-destructive/10 font-semibold text-destructive ring-1 ring-destructive/25 hover:bg-destructive/10 hover:text-destructive",
-    leftBorderClass: "border-l-destructive",
-  },
-  {
-    id: "all",
-    label: "Tất cả",
-    countKey: "total",
-    icon: Layers,
-    iconClass: "text-muted-foreground",
-    activeSegmentClass:
-      "bg-muted font-semibold text-foreground ring-1 ring-border hover:bg-muted hover:text-foreground",
-    leftBorderClass: "border-l-border",
-  },
-];
-
-const EXTRA_VIEW_LABELS: Partial<Record<NewsFeedView, string>> = {
-  queue: "Hàng đợi",
-  unread: "Chưa đọc",
-  done: "Đã xử lý",
-  draft: "Bài từ RSS",
-};
 
 const EMPTY_MESSAGES: Partial<Record<NewsFeedView, { title: string; hint: string }>> = {
   inbox: {
@@ -250,65 +167,15 @@ function serializeParams(params: NewsFeedQueryParams): string {
     params.tag ?? "",
     params.contentType ?? "",
     params.readState ?? "",
+    params.sourceId ?? "",
+    params.ingestStatus ?? "",
     params.q ?? "",
     params.sort ?? "latest",
     String(params.limit ?? DEFAULT_PAGE_LIMIT),
   ].join("|");
 }
 
-function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  if (target.isContentEditable) return true;
-  const tagName = target.tagName;
-  return tagName === "INPUT" || tagName === "TEXTAREA" || tagName === "SELECT";
-}
 
-type WorkerStatusKey = "ok" | "offline" | "unconfigured" | "unknown";
-
-const TAG_INITIAL_COUNT = 6;
-const TAG_STEP_COUNT = 5;
-
-const WORKER_STATUS_META: Record<
-  WorkerStatusKey,
-  { key: WorkerStatusKey; label: string; shortLabel: string; dotClass: string; badgeClass: string }
-> = {
-  ok: {
-    key: "ok",
-    label: "Worker OK",
-    shortLabel: "OK",
-    dotClass: "bg-[var(--status-known)]",
-    badgeClass: "bg-[var(--status-known-bg)] text-[var(--status-known)]",
-  },
-  offline: {
-    key: "offline",
-    label: "Worker offline",
-    shortLabel: "Offline",
-    dotClass: "bg-destructive",
-    badgeClass: "bg-destructive/10 text-destructive",
-  },
-  unconfigured: {
-    key: "unconfigured",
-    label: "Chưa gắn worker",
-    shortLabel: "Chưa gắn",
-    dotClass: "bg-muted-foreground/60",
-    badgeClass: "bg-muted text-muted-foreground",
-  },
-  unknown: {
-    key: "unknown",
-    label: "Worker",
-    shortLabel: "Chưa rõ",
-    dotClass: "bg-muted-foreground/60",
-    badgeClass: "bg-muted text-muted-foreground",
-  },
-};
-
-function getWorkerStatusMeta(health: NewsWorkerHealthDto | null) {
-  const status = health?.status;
-  if (status === "ok" || status === "offline" || status === "unconfigured") {
-    return WORKER_STATUS_META[status];
-  }
-  return WORKER_STATUS_META.unknown;
-}
 
 function resolveScrollBehavior(): ScrollBehavior {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
@@ -483,193 +350,16 @@ function patchFeedReadState(
   return { ...feed, items: nextItems, counts: nextCounts };
 }
 
-function FilterChipButton({
-  isSelected,
-  onClick,
-  children,
-}: {
-  isSelected: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <Button
-      type="button"
-      size="xs"
-      variant={isSelected ? "default" : "outline"}
-      onClick={onClick}
-      className="h-7 shrink-0 rounded-full px-2.5 text-xs cursor-pointer"
-    >
-      {children}
-    </Button>
-  );
-}
 
-function useFeedKeyboardShortcuts({
-  isModalOpen,
-  selectedItem,
-  busyItemId,
-  onOpenPaste,
-  onNavigate,
-  onToggleSave,
-}: {
-  isModalOpen: boolean;
-  selectedItem: NewsItemDto | null;
-  busyItemId: string | null;
-  onOpenPaste: () => void;
-  onNavigate: (offset: 1 | -1) => void;
-  onToggleSave: (item: NewsItemDto) => void;
-}) {
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || isModalOpen) return;
-      if (isEditableTarget(e.target)) return;
-      const key = e.key.toLowerCase();
-      if (key === "n") {
-        e.preventDefault();
-        onOpenPaste();
-        return;
-      }
-      if (key === "j" || key === "k") {
-        e.preventDefault();
-        onNavigate(key === "j" ? 1 : -1);
-        return;
-      }
-      if (key === "s" && selectedItem && busyItemId !== selectedItem.id) {
-        e.preventDefault();
-        onToggleSave(selectedItem);
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [busyItemId, isModalOpen, onNavigate, onOpenPaste, onToggleSave, selectedItem]);
-}
-
-const WORKER_ICON_TONE: Record<WorkerStatusKey, string> = {
-  ok: "text-[var(--status-known)]",
-  offline: "text-destructive",
-  unconfigured: "text-muted-foreground",
-  unknown: "text-muted-foreground",
-};
-
-function NewsFeedHeader({
-  isInert,
-  view,
-  counts,
-  fallbackCount,
-  filteredCount,
-  hasActiveFilter,
-  q,
-  onSelectView,
-  onSearchChange,
-}: {
-  isInert: boolean;
-  view: NewsFeedView;
-  counts: NewsFeedResponseDto["counts"];
-  fallbackCount: number;
-  filteredCount: number;
-  hasActiveFilter: boolean;
-  q: string;
-  onSelectView: (view: NewsFeedView) => void;
-  onSearchChange: (next: string) => void;
-}) {
-  const activeTab = TAB_VIEWS.find((tab) => tab.id === view);
-  const viewLabel = activeTab?.label ?? EXTRA_VIEW_LABELS[view] ?? view;
-  const totalCount = activeTab ? counts[activeTab.countKey] : fallbackCount;
-  const countLabel = hasActiveFilter ? `${filteredCount}/${totalCount}` : String(totalCount);
-  const ActiveIcon = activeTab?.icon ?? Layers;
-  const pillToneClass =
-    activeTab?.activeSegmentClass ?? "bg-card text-foreground ring-1 ring-border/80 hover:bg-muted/60";
-
-  return (
-    <header
-      inert={isInert || undefined}
-      aria-hidden={isInert || undefined}
-      className="shrink-0 border-b border-border/80 bg-background"
-    >
-      <h1 className="sr-only">News</h1>
-      <div className="flex h-14 items-center gap-2.5 px-4 sm:h-15 sm:px-5">
-        <Link
-          href="/"
-          prefetch={true}
-          transitionTypes={NAV_BACK}
-          aria-label="Về Crisne"
-          title="Về trang chủ Crisne"
-          className="inline-flex shrink-0 touch-manipulation items-center rounded-lg py-0.5 transition-opacity duration-150 hover:opacity-85 active:scale-95"
-        >
-          <NewsLogo />
-        </Link>
-
-        {ENABLE_SEARCH_FEATURES && (
-          <label className="relative flex h-8 min-w-0 flex-1 items-center rounded-xl border border-border/80 bg-card px-2.5 transition-[border-color,box-shadow] duration-150 focus-within:ring-2 focus-within:ring-ring sm:h-9 sm:max-w-sm">
-            <Search
-              className="pointer-events-none mr-1.5 size-3.5 shrink-0 text-muted-foreground"
-              aria-hidden="true"
-            />
-            <input
-              type="search"
-              value={q}
-              onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Tìm trong News..."
-              aria-label="Tìm kiếm bài tin"
-              className="min-w-0 flex-1 bg-transparent text-base text-foreground placeholder:text-muted-foreground focus:outline-none sm:text-sm"
-            />
-            {q && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                onClick={() => onSearchChange("")}
-                aria-label="Xoá từ khoá"
-                className="ml-1 shrink-0 text-muted-foreground hover:text-foreground cursor-pointer"
-              >
-                <X className="size-3.5" aria-hidden="true" />
-              </Button>
-            )}
-          </label>
-        )}
-
-        <div className="ml-auto flex shrink-0 items-center gap-2">
-          <ActionMenu
-            label={`Đang xem: ${viewLabel} (${countLabel})`}
-            align="end"
-            triggerClassName={cn(
-              "h-9 w-auto gap-1.5 rounded-full px-3 text-xs shadow-2xs",
-              pillToneClass
-            )}
-            icon={
-              <span className="inline-flex items-center gap-1.5">
-                <ActiveIcon className="size-3.5 shrink-0" aria-hidden="true" />
-                <span>{viewLabel}</span>
-                <span className="tabular-nums opacity-85">{countLabel}</span>
-                <ChevronDown className="size-3.5 shrink-0 opacity-75" aria-hidden="true" />
-              </span>
-            }
-            items={TAB_VIEWS.map((tab) => ({
-              label: tab.label,
-              icon: tab.icon,
-              iconClassName: tab.iconClass,
-              badge: (
-                <span className="text-xs tabular-nums text-muted-foreground">
-                  {counts[tab.countKey]}
-                </span>
-              ),
-              active: view === tab.id,
-              onSelect: () => onSelectView(tab.id),
-            }))}
-          />
-          {ENABLE_DESIGN_SWITCHER && <DesignMenu triggerClassName="size-8 sm:size-9" />}
-        </div>
-      </div>
-    </header>
-  );
-}
 
 function buildActiveFilterChips({
   origin,
   validReadState,
   validContentType,
   tag,
+  sourceId,
+  sourceName,
+  validIngestStatus,
   sort,
   onClearField,
 }: {
@@ -677,8 +367,13 @@ function buildActiveFilterChips({
   validReadState: ReadState | undefined;
   validContentType: NewsContentTypeTag | undefined;
   tag: string;
+  sourceId: string;
+  sourceName?: string;
+  validIngestStatus: IngestStatus | undefined;
   sort: NewsFeedSort;
-  onClearField: (field: "readState" | "origin" | "contentType" | "tag" | "sort") => void;
+  onClearField: (
+    field: "readState" | "origin" | "contentType" | "tag" | "sourceId" | "ingestStatus" | "sort"
+  ) => void;
 }): { key: string; label: string; onClear: () => void }[] {
   const chips: { key: string; label: string; onClear: () => void }[] = [];
   if (validReadState === "unread") {
@@ -687,6 +382,20 @@ function buildActiveFilterChips({
   if (origin) {
     const label = ORIGIN_OPTIONS.find((item) => item.value === origin)?.label ?? origin;
     chips.push({ key: "origin", label, onClear: () => onClearField("origin") });
+  }
+  if (sourceId) {
+    chips.push({
+      key: "sourceId",
+      label: sourceName || "Nguồn RSS",
+      onClear: () => onClearField("sourceId"),
+    });
+  }
+  if (validIngestStatus) {
+    chips.push({
+      key: "ingestStatus",
+      label: INGEST_STATUS_LABELS[validIngestStatus] ?? validIngestStatus,
+      onClear: () => onClearField("ingestStatus"),
+    });
   }
   if (validContentType) {
     const label =
@@ -698,32 +407,65 @@ function buildActiveFilterChips({
   }
   if (sort === "curated_first") {
     chips.push({ key: "sort", label: "Ưu tiên tự chọn", onClear: () => onClearField("sort") });
+  } else if (sort === "published_desc") {
+    chips.push({ key: "sort", label: "Ngày xuất bản", onClear: () => onClearField("sort") });
   }
   return chips;
 }
 
-function NewsViewContextStrip({
-  view,
+function SelectionModeToggleButton({
+  selectionMode,
+  onToggle,
+}: {
+  selectionMode?: boolean;
+  onToggle?: () => void;
+}) {
+  if (!onToggle) return null;
+  return (
+    <Button
+      type="button"
+      variant={selectionMode ? "default" : "ghost"}
+      size="xs"
+      onClick={onToggle}
+      aria-pressed={selectionMode}
+      className="h-7 shrink-0 gap-1 px-2 text-xs font-medium cursor-pointer"
+    >
+      <CheckSquare className="size-3.5" aria-hidden="true" />
+      <span>{selectionMode ? "Đang chọn" : "Chọn nhiều"}</span>
+    </Button>
+  );
+}
+
+function NewsSavedContextStrip({
   savedCount,
-  hasItems,
+  canSelect,
+  selectionMode,
+  onToggleSelectionMode,
   onOpenProcess,
 }: {
-  view: NewsFeedView;
   savedCount: number;
-  hasItems: boolean;
+  canSelect: boolean;
+  selectionMode?: boolean;
+  onToggleSelectionMode?: () => void;
   onOpenProcess: () => void;
 }) {
-  if (view === "saved" && savedCount > 0) {
-    return (
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--editorial-accent)]/25 bg-[var(--editorial-accent-soft)] px-4 py-2.5 sm:px-5">
-        <div className="min-w-0">
-          <p className="text-xs font-semibold text-[var(--editorial-accent)]">
-            Hàng đợi cuối tuần · {savedCount} bài
-          </p>
-          <p className="truncate text-xs text-muted-foreground">
-            Gom vào Lesson hoặc nén Lưu trữ
-          </p>
-        </div>
+  return (
+    <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--editorial-accent)]/25 bg-[var(--editorial-accent-soft)] px-4 py-2.5 sm:px-5">
+      <div className="min-w-0">
+        <p className="text-xs font-semibold text-[var(--editorial-accent)]">
+          Hàng đợi cuối tuần · {savedCount} bài
+        </p>
+        <p className="truncate text-xs text-muted-foreground">
+          Gom vào Lesson hoặc nén Lưu trữ
+        </p>
+      </div>
+      <div className="flex shrink-0 items-center gap-1.5">
+        {canSelect && (
+          <SelectionModeToggleButton
+            selectionMode={selectionMode}
+            onToggle={onToggleSelectionMode}
+          />
+        )}
         <Button
           type="button"
           size="sm"
@@ -733,6 +475,135 @@ function NewsViewContextStrip({
           <Sparkles className="size-3.5" aria-hidden="true" />
           <span>Process tuần</span>
         </Button>
+      </div>
+    </div>
+  );
+}
+
+function NewsUnreadContextStrip({
+  unreadInListCount,
+  canSelect,
+  selectionMode,
+  isMarkingRead,
+  onToggleSelectionMode,
+  onMarkAllRead,
+}: {
+  unreadInListCount: number;
+  canSelect: boolean;
+  selectionMode?: boolean;
+  isMarkingRead: boolean;
+  onToggleSelectionMode?: () => void;
+  onMarkAllRead: () => void;
+}) {
+  return (
+    <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/80 bg-muted/30 px-4 py-2 text-xs sm:px-5">
+      <span className="text-muted-foreground tabular-nums">{unreadInListCount} tin chưa đọc</span>
+      <div className="flex shrink-0 items-center gap-1">
+        {canSelect && (
+          <SelectionModeToggleButton
+            selectionMode={selectionMode}
+            onToggle={onToggleSelectionMode}
+          />
+        )}
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          disabled={isMarkingRead}
+          onClick={onMarkAllRead}
+          className="h-7 gap-1 px-2 text-xs font-medium text-foreground cursor-pointer"
+        >
+          {isMarkingRead ? (
+            <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+          ) : (
+            <CheckCheck className="size-3.5" aria-hidden="true" />
+          )}
+          <span>Đánh dấu đã đọc</span>
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function NewsViewContextStrip({
+  view,
+  savedCount,
+  unreadInListCount,
+  partialCount,
+  hasItems,
+  isMarkingRead,
+  isReingestingBlocked,
+  selectionMode,
+  onToggleSelectionMode,
+  onOpenProcess,
+  onMarkAllRead,
+  onReingestBlocked,
+}: {
+  view: NewsFeedView;
+  savedCount: number;
+  unreadInListCount: number;
+  partialCount: number;
+  hasItems: boolean;
+  isMarkingRead: boolean;
+  isReingestingBlocked: boolean;
+  selectionMode?: boolean;
+  onToggleSelectionMode?: () => void;
+  onOpenProcess: () => void;
+  onMarkAllRead: () => void;
+  onReingestBlocked: () => void;
+}) {
+  const canSelect = hasItems && view !== "savedArchived";
+
+  if (view === "saved" && savedCount > 0) {
+    return (
+      <NewsSavedContextStrip
+        savedCount={savedCount}
+        canSelect={canSelect}
+        selectionMode={selectionMode}
+        onToggleSelectionMode={onToggleSelectionMode}
+        onOpenProcess={onOpenProcess}
+      />
+    );
+  }
+  if ((view === "inbox" || view === "unread") && hasItems && unreadInListCount > 0) {
+    return (
+      <NewsUnreadContextStrip
+        unreadInListCount={unreadInListCount}
+        canSelect={canSelect}
+        selectionMode={selectionMode}
+        isMarkingRead={isMarkingRead}
+        onToggleSelectionMode={onToggleSelectionMode}
+        onMarkAllRead={onMarkAllRead}
+      />
+    );
+  }
+  if (view === "queue" && partialCount > 0) {
+    return (
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/80 bg-muted/30 px-4 py-2 text-xs sm:px-5">
+        <span className="text-muted-foreground">Thử lại tin bị chặn IP khi proxy sẵn sàng</span>
+        <div className="flex shrink-0 items-center gap-1">
+          {canSelect && (
+            <SelectionModeToggleButton
+              selectionMode={selectionMode}
+              onToggle={onToggleSelectionMode}
+            />
+          )}
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            disabled={isReingestingBlocked}
+            onClick={onReingestBlocked}
+            className="h-7 gap-1 px-2.5 text-xs font-medium cursor-pointer"
+          >
+            {isReingestingBlocked ? (
+              <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+            ) : (
+              <RefreshCw className="size-3.5" aria-hidden="true" />
+            )}
+            <span>Thử lại tin chặn IP</span>
+          </Button>
+        </div>
       </div>
     );
   }
@@ -745,9 +616,29 @@ function NewsViewContextStrip({
   }
   if (view === "dismissed" && hasItems) {
     return (
-      <div className="flex shrink-0 items-center gap-1.5 border-b border-destructive/20 bg-destructive/10 px-4 py-2 text-xs text-destructive sm:px-5">
-        <Clock className="size-3.5 shrink-0" aria-hidden="true" />
-        <span>Tự động xoá sau 14 ngày · Mở bài bấm Lưu để giữ thẳng sang Đã lưu</span>
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-destructive/20 bg-destructive/10 px-4 py-2 text-xs text-destructive sm:px-5">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <Clock className="size-3.5 shrink-0" aria-hidden="true" />
+          <span className="truncate">
+            Tự động xoá sau 14 ngày · Mở bài bấm Lưu để giữ thẳng sang Đã lưu
+          </span>
+        </div>
+        {canSelect && (
+          <SelectionModeToggleButton
+            selectionMode={selectionMode}
+            onToggle={onToggleSelectionMode}
+          />
+        )}
+      </div>
+    );
+  }
+  if (canSelect && onToggleSelectionMode) {
+    return (
+      <div className="flex shrink-0 items-center justify-end border-b border-border/80 bg-muted/20 px-4 py-1.5 sm:px-5">
+        <SelectionModeToggleButton
+          selectionMode={selectionMode}
+          onToggle={onToggleSelectionMode}
+        />
       </div>
     );
   }
@@ -788,340 +679,6 @@ function NewsActiveFilterStrip({
   );
 }
 
-const RAIL_CAPSULE_CLASS =
-  "flex w-full flex-col items-center gap-1 rounded-full border border-border/80 bg-card p-1 shadow-2xs sm:gap-0.5 sm:p-0.5";
-
-const RAIL_SEGMENT_BTN =
-  "relative size-9 rounded-full text-muted-foreground transition-colors duration-150 hover:bg-muted/60 hover:text-foreground cursor-pointer pointer-coarse:after:absolute pointer-coarse:after:-inset-1 pointer-coarse:after:content-[''] sm:size-8";
-
-const ACTIVE_ACCENT_SEGMENT =
-  "bg-[var(--editorial-accent)]/12 text-[var(--editorial-accent)] ring-1 ring-[var(--editorial-accent)]/30 hover:bg-[var(--editorial-accent)]/15 hover:text-[var(--editorial-accent)]";
-
-const WORKER_SEGMENT_TONE: Record<WorkerStatusKey, string> = {
-  ok: "bg-[var(--status-known-bg)]/70 text-[var(--status-known)] hover:bg-[var(--status-known-bg)] hover:text-[var(--status-known)]",
-  offline: "bg-destructive/10 text-destructive ring-1 ring-destructive/25 hover:bg-destructive/15 hover:text-destructive",
-  unconfigured: "",
-  unknown: "",
-};
-
-function NewsLeftSidebar({
-  isInert,
-  view,
-  counts,
-  sourcesCount,
-  workerStatus,
-  isCheckingWorker,
-  isFilterOpen,
-  isSourcesOpen,
-  activeFilterCount,
-  onSelectView,
-  onOpenPaste,
-  onToggleFilterOpen,
-  onOpenSources,
-  onCheckWorkerHealth,
-}: {
-  isInert: boolean;
-  view: NewsFeedView;
-  counts: NewsFeedResponseDto["counts"];
-  sourcesCount: number;
-  workerStatus: {
-    key: WorkerStatusKey;
-    label: string;
-    shortLabel: string;
-    dotClass: string;
-  };
-  isCheckingWorker: boolean;
-  isFilterOpen: boolean;
-  isSourcesOpen: boolean;
-  activeFilterCount: number;
-  onSelectView: (view: NewsFeedView) => void;
-  onOpenPaste: () => void;
-  onToggleFilterOpen: () => void;
-  onOpenSources: () => void;
-  onCheckWorkerHealth: () => void;
-}) {
-  return (
-    <aside
-      aria-label="Công cụ và trạng thái"
-      inert={isInert || undefined}
-      aria-hidden={isInert || undefined}
-      className="flex w-15 shrink-0 flex-col items-center justify-between gap-2.5 overflow-y-auto no-scrollbar border-r border-border/80 bg-background px-1.5 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] sm:w-13 sm:gap-2 sm:px-1.5 sm:pt-2.5 sm:pb-2.5"
-    >
-      <div className={RAIL_CAPSULE_CLASS}>
-        <Button
-          type="button"
-          size="icon-sm"
-          onClick={onOpenPaste}
-          aria-label="Thêm link"
-          title="Thêm link"
-          className="relative size-9 rounded-full shadow-2xs cursor-pointer pointer-coarse:after:absolute pointer-coarse:after:-inset-1 pointer-coarse:after:content-[''] sm:size-8"
-        >
-          <Plus className="size-4" aria-hidden="true" />
-        </Button>
-
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          onClick={onToggleFilterOpen}
-          aria-expanded={isFilterOpen}
-          aria-label="Lọc"
-          title="Lọc theo nguồn, loại, tag, thứ tự"
-          className={cn(
-            RAIL_SEGMENT_BTN,
-            (isFilterOpen || activeFilterCount > 0) && ACTIVE_ACCENT_SEGMENT
-          )}
-        >
-          <SlidersHorizontal className="size-4" aria-hidden="true" />
-          {activeFilterCount > 0 && (
-            <span className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-[var(--editorial-accent)]" />
-          )}
-        </Button>
-
-        <Button
-          type="button"
-          variant="ghost"
-          onClick={onOpenSources}
-          aria-label={`RSS & Cron (${sourcesCount})`}
-          title={`Nguồn RSS & Cron (${sourcesCount} đã cấu hình)`}
-          className={cn(
-            "relative flex h-auto min-h-11 w-full flex-col items-center justify-center gap-0.5 rounded-full px-1 py-1.5 text-xs text-muted-foreground transition-colors duration-150 hover:bg-muted/60 hover:text-foreground cursor-pointer pointer-coarse:after:absolute pointer-coarse:after:-inset-1 pointer-coarse:after:content-[''] sm:min-h-9 sm:py-1",
-            isSourcesOpen && ACTIVE_ACCENT_SEGMENT
-          )}
-        >
-          <Rss className="size-4 shrink-0" aria-hidden="true" />
-          <span className="text-xs leading-none tabular-nums">{sourcesCount}</span>
-        </Button>
-
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          onClick={onCheckWorkerHealth}
-          aria-label={`Worker ${workerStatus.shortLabel}`}
-          title={`${workerStatus.label} · Bấm để kiểm tra lại`}
-          className={cn(RAIL_SEGMENT_BTN, WORKER_SEGMENT_TONE[workerStatus.key])}
-        >
-          {isCheckingWorker ? (
-            <Loader2 className="size-4 animate-spin text-muted-foreground" aria-hidden="true" />
-          ) : (
-            <Activity className={cn("size-4", WORKER_ICON_TONE[workerStatus.key])} aria-hidden="true" />
-          )}
-          <span
-            aria-hidden="true"
-            className={cn("absolute right-1.5 top-1.5 size-1.5 rounded-full", workerStatus.dotClass)}
-          />
-        </Button>
-      </div>
-
-      <nav aria-label="Chế độ xem" className={RAIL_CAPSULE_CLASS}>
-        {TAB_VIEWS.map((tab) => {
-          const isActive = view === tab.id;
-          const Icon = tab.icon;
-          const count = counts[tab.countKey];
-          return (
-            <Button
-              key={tab.id}
-              type="button"
-              variant="ghost"
-              onClick={() => onSelectView(tab.id)}
-              aria-label={`${tab.label} ${count}`}
-              title={`${tab.label} (${count})`}
-              aria-current={isActive ? "page" : undefined}
-              className={cn(
-                "relative flex h-auto min-h-12 w-full flex-col items-center justify-center gap-0.5 rounded-full px-1 py-2 text-xs transition-colors duration-150 cursor-pointer pointer-coarse:after:absolute pointer-coarse:after:-inset-1 pointer-coarse:after:content-[''] sm:min-h-10 sm:py-1.5",
-                isActive
-                  ? tab.activeSegmentClass
-                  : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
-              )}
-            >
-              <Icon className="size-4 shrink-0" aria-hidden="true" />
-              <span className="text-xs leading-none tabular-nums">{count}</span>
-            </Button>
-          );
-        })}
-      </nav>
-    </aside>
-  );
-}
-
-function NewsFilterBottomSheet({
-  open,
-  activeFilterCount,
-  origin,
-  validReadState,
-  sort,
-  validContentType,
-  tag,
-  tags,
-  onClose,
-  onSelectOrigin,
-  onToggleUnreadFilter,
-  onToggleSort,
-  onSelectContentType,
-  onSelectTag,
-  onClearFilters,
-}: {
-  open: boolean;
-  activeFilterCount: number;
-  origin: string;
-  validReadState: ReadState | undefined;
-  sort: NewsFeedSort;
-  validContentType: NewsContentTypeTag | undefined;
-  tag: string;
-  tags: NewsFeedResponseDto["tags"];
-  onClose: () => void;
-  onSelectOrigin: (next: "" | NewsOrigin) => void;
-  onToggleUnreadFilter: () => void;
-  onToggleSort: () => void;
-  onSelectContentType: (ct: string) => void;
-  onSelectTag: (tag: string) => void;
-  onClearFilters: () => void;
-}) {
-  const [tagLimit, setTagLimit] = useState(TAG_INITIAL_COUNT);
-  const visibleTags = useMemo(() => {
-    const sliced = tags.slice(0, tagLimit);
-    if (tag && !sliced.some((item) => item.tag === tag)) {
-      const selected = tags.find((item) => item.tag === tag);
-      if (selected) return [selected, ...sliced];
-    }
-    return sliced;
-  }, [tag, tagLimit, tags]);
-  const remainingTags = Math.max(0, tags.length - visibleTags.length);
-
-  return (
-    <Sheet open={open} onClose={onClose} side="bottom" label="Bộ lọc tin" className="roadmap-theme">
-      <div className="flex shrink-0 items-center justify-between border-b border-border px-4 py-3 sm:px-5">
-        <div className="flex items-center gap-2">
-          <h2 className="text-sm font-semibold text-foreground">Bộ lọc tin</h2>
-          {activeFilterCount > 0 && (
-            <span className="rounded-full bg-[var(--status-learning-bg)] px-2 py-0.5 text-xs font-medium tabular-nums text-[var(--status-learning)]">
-              {activeFilterCount}
-            </span>
-          )}
-        </div>
-        <div className="flex items-center gap-1">
-          {activeFilterCount > 0 && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              onClick={onClearFilters}
-              className="gap-1 text-muted-foreground hover:text-foreground cursor-pointer"
-            >
-              <X className="size-3.5" aria-hidden="true" />
-              <span>Xoá lọc</span>
-            </Button>
-          )}
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            onClick={onClose}
-            aria-label="Đóng bộ lọc"
-            className="text-muted-foreground hover:text-foreground cursor-pointer"
-          >
-            <X className="size-4" aria-hidden="true" />
-          </Button>
-        </div>
-      </div>
-
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5">
-        <div className="space-y-2">
-          <p className="text-xs font-medium text-muted-foreground">Nguồn &amp; Trạng thái</p>
-          <div className="flex flex-wrap items-center gap-2 sm:gap-1.5">
-            {ORIGIN_OPTIONS.map((opt) => (
-              <FilterChipButton
-                key={opt.label}
-                isSelected={origin === opt.value}
-                onClick={() => onSelectOrigin(opt.value)}
-              >
-                {opt.label}
-              </FilterChipButton>
-            ))}
-            <FilterChipButton
-              isSelected={validReadState === "unread"}
-              onClick={onToggleUnreadFilter}
-            >
-              Chưa đọc
-            </FilterChipButton>
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              onClick={onToggleSort}
-              className="ml-auto gap-1 text-muted-foreground hover:text-foreground cursor-pointer"
-            >
-              <ArrowUpDown className="size-3.5" aria-hidden="true" />
-              <span>{sort === "curated_first" ? "Ưu tiên tự chọn" : "Mới nhất"}</span>
-            </Button>
-          </div>
-        </div>
-
-        <div className="space-y-2">
-          <p className="text-xs font-medium text-muted-foreground">Loại nội dung</p>
-          <div className="flex flex-wrap gap-2 sm:gap-1.5">
-            {NEWS_CONTENT_TYPE_TAGS.map((ct) => (
-              <FilterChipButton
-                key={ct.tag}
-                isSelected={validContentType === ct.tag}
-                onClick={() => onSelectContentType(ct.tag)}
-              >
-                {ct.label}
-              </FilterChipButton>
-            ))}
-          </div>
-        </div>
-
-        {tags.length > 0 && (
-          <div className="space-y-2">
-            <p className="text-xs font-medium text-muted-foreground">Tags</p>
-            <div className="flex flex-wrap gap-2 sm:gap-1.5">
-              {visibleTags.map((item) => (
-                <FilterChipButton
-                  key={item.tag}
-                  isSelected={tag === item.tag}
-                  onClick={() => onSelectTag(item.tag)}
-                >
-                  <span>#{item.tag}</span>
-                  <span className="tabular-nums opacity-70">{item.count}</span>
-                </FilterChipButton>
-              ))}
-            </div>
-            {tags.length > TAG_INITIAL_COUNT && (
-              <div className="flex items-center gap-2 pt-0.5">
-                {remainingTags > 0 && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="xs"
-                    onClick={() => setTagLimit((n) => n + TAG_STEP_COUNT)}
-                    className="gap-1 text-muted-foreground hover:text-foreground cursor-pointer"
-                  >
-                    <ChevronDown className="size-3.5" aria-hidden="true" />
-                    <span>Xem thêm ({remainingTags})</span>
-                  </Button>
-                )}
-                {tagLimit > TAG_INITIAL_COUNT && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="xs"
-                    onClick={() => setTagLimit(TAG_INITIAL_COUNT)}
-                    className="text-muted-foreground hover:text-foreground cursor-pointer"
-                  >
-                    Thu gọn
-                  </Button>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-    </Sheet>
-  );
-}
-
 function NewsFeedCardsSection({
   view,
   items,
@@ -1130,8 +687,11 @@ function NewsFeedCardsSection({
   selectedItemId,
   freshCardIds = EMPTY_ID_SET,
   readyCardIds = EMPTY_ID_SET,
+  selectionMode = false,
+  checkedIds = EMPTY_ID_SET,
   isLoadingMore,
   onSelectItem,
+  onToggleSelect,
   onOpenExternal,
   onLoadMore,
 }: {
@@ -1142,8 +702,11 @@ function NewsFeedCardsSection({
   selectedItemId: string | undefined;
   freshCardIds?: Set<string>;
   readyCardIds?: Set<string>;
+  selectionMode?: boolean;
+  checkedIds?: Set<string>;
   isLoadingMore: boolean;
   onSelectItem: (item: NewsItemDto) => void;
+  onToggleSelect?: (itemId: string) => void;
   onOpenExternal: (item: NewsItemDto) => void;
   onLoadMore: () => void;
 }) {
@@ -1165,6 +728,9 @@ function NewsFeedCardsSection({
             isSelected={isPanelVisible && selectedItemId === item.id}
             isFresh={freshCardIds.has(item.id)}
             justReady={readyCardIds.has(item.id)}
+            selectionMode={selectionMode}
+            isChecked={checkedIds.has(item.id)}
+            onToggleSelect={onToggleSelect}
             onSelect={onSelectItem}
           />
         )
@@ -1202,10 +768,13 @@ function NewsFeedMainState({
   selectedItemId,
   freshCardIds,
   readyCardIds,
+  selectionMode,
+  checkedIds,
   onRetry,
   onResetFilters,
   onOpenPaste,
   onSelectItem,
+  onToggleSelect,
   onOpenExternal,
   onLoadMore,
 }: {
@@ -1222,10 +791,13 @@ function NewsFeedMainState({
   selectedItemId: string | undefined;
   freshCardIds: Set<string>;
   readyCardIds: Set<string>;
+  selectionMode: boolean;
+  checkedIds: Set<string>;
   onRetry: () => void;
   onResetFilters: () => void;
   onOpenPaste: () => void;
   onSelectItem: (item: NewsItemDto) => void;
+  onToggleSelect: (itemId: string) => void;
   onOpenExternal: (item: NewsItemDto) => void;
   onLoadMore: () => void;
 }) {
@@ -1317,8 +889,11 @@ function NewsFeedMainState({
         selectedItemId={selectedItemId}
         freshCardIds={freshCardIds}
         readyCardIds={readyCardIds}
+        selectionMode={selectionMode}
+        checkedIds={checkedIds}
         isLoadingMore={isLoadingMore}
         onSelectItem={onSelectItem}
+        onToggleSelect={onToggleSelect}
         onOpenExternal={onOpenExternal}
         onLoadMore={onLoadMore}
       />
@@ -1416,6 +991,14 @@ export function NewsFeedClient({
     "readState",
     parseAsString.withDefault(initialParams.readState ?? "")
   );
+  const [sourceId, setSourceId] = useQueryState(
+    "sourceId",
+    parseAsString.withDefault(initialParams.sourceId ?? "")
+  );
+  const [ingestStatus, setIngestStatus] = useQueryState(
+    "ingestStatus",
+    parseAsString.withDefault(initialParams.ingestStatus ?? "")
+  );
   const [q, setQ] = useQueryState(
     "q",
     parseAsString
@@ -1467,6 +1050,10 @@ export function NewsFeedClient({
     }
   }
   const [isFilterOpen, setIsFilterOpen] = useState(false);
+  const [isSelectionMode, setIsSelectionMode] = useState(false);
+  const [checkedIds, setCheckedIds] = useState<Set<string>>(EMPTY_ID_SET);
+  const [isBulkBusy, setIsBulkBusy] = useState(false);
+  const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
 
   const [busyItemId, setBusyItemId] = useState<string | null>(null);
   const [saveAction, setSaveAction] = useState<{
@@ -1488,6 +1075,8 @@ export function NewsFeedClient({
   const [readyCardIds, setReadyCardIds] = useState<Set<string>>(EMPTY_ID_SET);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [retryingId, setRetryingId] = useState<string | null>(null);
+  const [isMarkingRead, setIsMarkingRead] = useState(false);
+  const [isReingestingBlocked, setIsReingestingBlocked] = useState(false);
   const [workerHealth, setWorkerHealth] = useState<NewsWorkerHealthDto | null>(() =>
     initialWorkerHealth ??
     (workerConfigured ? null : { configured: false, status: "unconfigured" })
@@ -1511,6 +1100,7 @@ export function NewsFeedClient({
   }, [initialWorkerHealth, workerConfigured]);
   const listScrollRef = useRef<HTMLDivElement>(null);
   const listScrollTopRef = useRef(0);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
   const handleCloseFilter = useCallback(() => setIsFilterOpen(false), []);
   const pendingScrollItemIdRef = useRef<string | null>(null);
 
@@ -1521,6 +1111,15 @@ export function NewsFeedClient({
   }, [contentType]);
 
   const validReadState = readState === "unread" || readState === "read" ? readState : undefined;
+  const validIngestStatus = useMemo<IngestStatus | undefined>(() => {
+    return ingestStatus === "queued" ||
+      ingestStatus === "processing" ||
+      ingestStatus === "ready" ||
+      ingestStatus === "partial" ||
+      ingestStatus === "failed"
+      ? ingestStatus
+      : undefined;
+  }, [ingestStatus]);
 
   const currentQueryParams = useMemo<NewsFeedQueryParams>(
     () => ({
@@ -1529,11 +1128,13 @@ export function NewsFeedClient({
       tag: tag.trim().toLowerCase() || undefined,
       contentType: validContentType,
       readState: validReadState,
+      sourceId: sourceId.trim() || undefined,
+      ingestStatus: validIngestStatus,
       q: q.trim() || undefined,
       sort,
       limit,
     }),
-    [view, origin, tag, validContentType, validReadState, q, sort, limit]
+    [view, origin, tag, validContentType, validReadState, sourceId, validIngestStatus, q, sort, limit]
   );
 
   const filterKey = serializeParams(currentQueryParams);
@@ -2256,15 +1857,73 @@ export function NewsFeedClient({
     [refreshFeed, toast]
   );
 
+  const handleResummarize = useCallback(
+    async (item: NewsItemDto) => {
+      setRetryingId(item.id);
+      try {
+        const res = await newsService.resummarizeNewsItem(item.id);
+        await refreshFeed({ invalidateCache: true });
+        toast(
+          res.mode === "summarize"
+            ? "Đã xếp hàng tóm tắt lại từ bản lưu"
+            : "Đã xếp hàng quét & tóm tắt lại",
+          "success"
+        );
+      } catch (error) {
+        toast(
+          error instanceof Error ? error.message : "Không thể tóm tắt lại bài tin.",
+          "error"
+        );
+      } finally {
+        setRetryingId(null);
+      }
+    },
+    [refreshFeed, toast]
+  );
+
   const handleOpenPaste = useCallback(() => setIsPasteOpen(true), []);
-  // Keyboard shortcuts: 'N' quick paste, 'J'/'K' navigate, 'S' toggle save
-  useFeedKeyboardShortcuts({
+  const handleFocusSearch = useCallback(() => {
+    searchInputRef.current?.focus();
+    searchInputRef.current?.select();
+  }, []);
+  const handleToggleShortcutsHelp = useCallback(() => {
+    setIsShortcutsOpen((open) => !open);
+  }, []);
+  const handleShortcutView = useCallback(
+    (nextView: NewsFeedView) => {
+      setLoadError(null);
+      setDidSwitchSelection(true);
+      setPinnedReaderItem(null);
+      setIsSelectionMode(false);
+      setCheckedIds(EMPTY_ID_SET);
+      setLimit(DEFAULT_PAGE_LIMIT);
+      void setView(nextView);
+    },
+    [setView]
+  );
+  const handleShortcutOpenExternal = useCallback(
+    (target: NewsItemDto) => {
+      if (target.reviewStatus !== "dismissed" && target.readState === "unread") {
+        void applyReadStateUpdate(target, "read");
+      }
+    },
+    [applyReadStateUpdate]
+  );
+
+  // Keyboard shortcuts: J/K navigate, S save, X dismiss, O open external, N paste, / search, 1-5 tabs, ? help
+  useNewsFeedShortcuts({
     isModalOpen: isPasteOpen || isSourcesOpen || isProcessOpen,
+    isShortcutsOpen,
     selectedItem,
     busyItemId: busyItemId ?? dismissAction?.id ?? saveAction?.id ?? null,
     onOpenPaste: handleOpenPaste,
     onNavigate: selectByOffset,
     onToggleSave: handleToggleSave,
+    onDismiss: (target) => void handleDismiss(target),
+    onOpenExternal: handleShortcutOpenExternal,
+    onFocusSearch: handleFocusSearch,
+    onSelectView: handleShortcutView,
+    onToggleShortcutsHelp: handleToggleShortcutsHelp,
   });
 
   const handleUpdateTags = useCallback(
@@ -2273,6 +1932,107 @@ export function NewsFeedClient({
     },
     [applyItemUpdate]
   );
+
+  const handleUpdateNote = useCallback(
+    async (item: NewsItemDto, personalNote: string | null) => {
+      await applyItemUpdate(item.id, { personalNote }, "Đã lưu ghi chú");
+    },
+    [applyItemUpdate]
+  );
+
+  const handleUpdateSummary = useCallback(
+    async (
+      item: NewsItemDto,
+      patch: { title: string; tldr: string | null; takeaways: string[] }
+    ) => {
+      await applyItemUpdate(item.id, patch, "Đã cập nhật tóm tắt");
+    },
+    [applyItemUpdate]
+  );
+
+  const handleMarkAllRead = useCallback(async () => {
+    if (isMarkingRead) return;
+    setIsMarkingRead(true);
+    try {
+      const { updated } = await newsService.markNewsItemsAsRead({
+        view,
+        origin: parseValidOrigin(origin),
+        tag: tag.trim().toLowerCase() || undefined,
+        contentType: validContentType,
+        sourceId: sourceId.trim() || undefined,
+        ingestStatus: validIngestStatus,
+      });
+      await refreshFeed({ invalidateCache: true });
+      toast(updated > 0 ? `Đã đánh dấu đã đọc ${updated} tin` : "Không có tin chưa đọc", "success");
+    } catch (error) {
+      toast(
+        error instanceof Error ? error.message : "Không thể đánh dấu đã đọc.",
+        "error"
+      );
+    } finally {
+      setIsMarkingRead(false);
+    }
+  }, [isMarkingRead, origin, refreshFeed, sourceId, tag, toast, validContentType, validIngestStatus, view]);
+
+  const handleReingestBlocked = useCallback(async () => {
+    if (isReingestingBlocked) return;
+    setIsReingestingBlocked(true);
+    try {
+      const { count } = await newsService.reingestBlockedNewsItems({ skipWake: false });
+      await refreshFeed({ invalidateCache: true });
+      toast(
+        count > 0
+          ? `Đã đưa ${count} tin bị chặn IP vào hàng đợi thử lại`
+          : "Không có tin bị chặn IP cần thử lại",
+        "success"
+      );
+    } catch (error) {
+      toast(
+        error instanceof Error ? error.message : "Không thể thử lại các tin bị chặn IP.",
+        "error"
+      );
+    } finally {
+      setIsReingestingBlocked(false);
+    }
+  }, [isReingestingBlocked, refreshFeed, toast]);
+
+  const handleLoadMore = useCallback(async () => {
+    const nextCursor = displayData.nextCursor;
+    if (!nextCursor) {
+      setIsLoadingMore(true);
+      setLimit((prev) => Math.min(prev + DEFAULT_PAGE_LIMIT, 300));
+      return;
+    }
+    setIsLoadingMore(true);
+    const keyAtStart = filterKey;
+    try {
+      const nextPage = await newsService.fetchNewsFeed({
+        ...currentQueryParams,
+        cursor: nextCursor,
+      });
+      if (keyAtStart !== latestFilterKeyRef.current) return;
+      const mergeResponse = (prev: NewsFeedResponseDto): NewsFeedResponseDto => {
+        const seenIds = new Set(prev.items.map((item) => item.id));
+        const appended = nextPage.items.filter((item) => !seenIds.has(item.id));
+        return {
+          ...nextPage,
+          items: [...prev.items, ...appended],
+          duplicateTitles: { ...prev.duplicateTitles, ...nextPage.duplicateTitles },
+        };
+      };
+      setData((prev) => mergeResponse(prev));
+      setFeedCache((prev) =>
+        prev[keyAtStart] ? { ...prev, [keyAtStart]: mergeResponse(prev[keyAtStart]) } : prev
+      );
+    } catch (error) {
+      toast(
+        error instanceof Error ? error.message : "Không thể tải thêm tin.",
+        "error"
+      );
+    } finally {
+      setIsLoadingMore(false);
+    }
+  }, [currentQueryParams, displayData.nextCursor, filterKey, toast]);
 
   const handleOpenExternal = useCallback(
     (item: NewsItemDto) => {
@@ -2308,10 +2068,67 @@ export function NewsFeedClient({
       setLoadError(null);
       setDidSwitchSelection(true);
       setPinnedReaderItem(null);
+      setIsSelectionMode(false);
+      setCheckedIds(EMPTY_ID_SET);
       setLimit(DEFAULT_PAGE_LIMIT);
       void setView(nextView);
     },
     [setView]
+  );
+
+  const handleToggleSelectionMode = useCallback(() => {
+    setIsSelectionMode((prev) => {
+      if (prev) setCheckedIds(EMPTY_ID_SET);
+      return !prev;
+    });
+  }, []);
+
+  const handleToggleSelectItem = useCallback((itemId: string) => {
+    setCheckedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(itemId)) next.delete(itemId);
+      else next.add(itemId);
+      return next;
+    });
+  }, []);
+
+  const handleSelectAllVisible = useCallback(() => {
+    setCheckedIds(new Set(displayData.items.map((item) => item.id)));
+  }, [displayData.items]);
+
+  const handleClearSelection = useCallback(() => {
+    setCheckedIds(EMPTY_ID_SET);
+    setIsSelectionMode(false);
+  }, []);
+
+  const handleBulkAction = useCallback(
+    async (action: BulkNewsActionType) => {
+      const ids = Array.from(checkedIds);
+      if (ids.length === 0 || isBulkBusy) return;
+      setIsBulkBusy(true);
+      try {
+        const res = await newsService.bulkNewsAction(ids, action);
+        await refreshFeed({ invalidateCache: true });
+        setCheckedIds(EMPTY_ID_SET);
+        setIsSelectionMode(false);
+        const labels: Record<BulkNewsActionType, string> = {
+          save: `Đã lưu ${res.affectedCount} bài`,
+          dismiss: `Đã bỏ qua ${res.affectedCount} bài`,
+          mark_read: `Đã đánh dấu đã đọc ${res.affectedCount} bài`,
+          reingest: `Đã đưa ${res.affectedCount} bài vào hàng đợi`,
+          delete: `Đã xoá ${res.affectedCount} bài`,
+        };
+        toast(labels[action], "success");
+      } catch (error) {
+        toast(
+          error instanceof Error ? error.message : "Không thể xử lý hàng loạt.",
+          "error"
+        );
+      } finally {
+        setIsBulkBusy(false);
+      }
+    },
+    [checkedIds, isBulkBusy, refreshFeed, toast]
   );
 
   const handleSelectTag = useCallback(
@@ -2329,6 +2146,33 @@ export function NewsFeedClient({
     },
     [contentType, setContentType]
   );
+
+  const handleSelectSourceId = useCallback(
+    (clickedSourceId: string) => {
+      setLimit(DEFAULT_PAGE_LIMIT);
+      void setSourceId(sourceId === clickedSourceId ? "" : clickedSourceId);
+    },
+    [setSourceId, sourceId]
+  );
+
+  const handleSelectIngestStatus = useCallback(
+    (clickedStatus: IngestStatus) => {
+      setLimit(DEFAULT_PAGE_LIMIT);
+      void setIngestStatus(validIngestStatus === clickedStatus ? "" : clickedStatus);
+    },
+    [setIngestStatus, validIngestStatus]
+  );
+
+  const handleCycleSort = useCallback(() => {
+    setLimit(DEFAULT_PAGE_LIMIT);
+    let nextSort: NewsFeedSort = "latest";
+    if (sort === "latest") {
+      nextSort = "published_desc";
+    } else if (sort === "published_desc") {
+      nextSort = "curated_first";
+    }
+    void setSort(nextSort);
+  }, [setSort, sort]);
 
   const handleToggleUnreadFilter = useCallback(() => {
     setLimit(DEFAULT_PAGE_LIMIT);
@@ -2358,6 +2202,8 @@ export function NewsFeedClient({
   const activeFilterCount = [
     origin,
     tag,
+    sourceId,
+    validIngestStatus ?? "",
     validContentType ?? "",
     validReadState ?? "",
     sort !== "latest" ? sort : "",
@@ -2376,10 +2222,12 @@ export function NewsFeedClient({
     setLimit(DEFAULT_PAGE_LIMIT);
     void setOrigin("");
     void setTag("");
+    void setSourceId("");
+    void setIngestStatus("");
     void setContentType("");
     void setReadState("");
     void setSort("latest");
-  }, [setContentType, setOrigin, setReadState, setSort, setTag]);
+  }, [setContentType, setIngestStatus, setOrigin, setReadState, setSort, setSourceId, setTag]);
 
   const resetAllFiltersAndSearch = useCallback(() => {
     setLimit(DEFAULT_PAGE_LIMIT);
@@ -2404,19 +2252,27 @@ export function NewsFeedClient({
   );
 
   const clearSingleFilter = useCallback(
-    (field: "readState" | "origin" | "contentType" | "tag" | "sort") => {
+    (
+      field: "readState" | "origin" | "contentType" | "tag" | "sourceId" | "ingestStatus" | "sort"
+    ) => {
       setLimit(DEFAULT_PAGE_LIMIT);
       if (field === "readState") void setReadState("");
       else if (field === "origin") void setOrigin("");
+      else if (field === "sourceId") void setSourceId("");
+      else if (field === "ingestStatus") void setIngestStatus("");
       else if (field === "contentType") void setContentType("");
       else if (field === "tag") void setTag("");
       else void setSort("latest");
     },
-    [setContentType, setOrigin, setReadState, setSort, setTag]
+    [setContentType, setIngestStatus, setOrigin, setReadState, setSort, setSourceId, setTag]
   );
 
   const workerStatus = getWorkerStatusMeta(workerHealth);
   const currentTab = TAB_VIEWS.find((tab) => tab.id === view);
+  const selectedSourceName = useMemo(
+    () => sources.find((s) => s.id === sourceId)?.name,
+    [sourceId, sources]
+  );
   const activeFilterChips = useMemo(
     () =>
       buildActiveFilterChips({
@@ -2424,10 +2280,23 @@ export function NewsFeedClient({
         validReadState,
         validContentType,
         tag,
+        sourceId,
+        sourceName: selectedSourceName,
+        validIngestStatus,
         sort,
         onClearField: clearSingleFilter,
       }),
-    [clearSingleFilter, origin, sort, tag, validContentType, validReadState]
+    [
+      clearSingleFilter,
+      origin,
+      selectedSourceName,
+      sort,
+      sourceId,
+      tag,
+      validContentType,
+      validIngestStatus,
+      validReadState,
+    ]
   );
 
   const renderReaderPanel = useCallback(
@@ -2466,10 +2335,13 @@ export function NewsFeedClient({
         onDismiss={(target) => void handleDismiss(target)}
         onDelete={handleDelete}
         onUpdateTags={handleUpdateTags}
+        onUpdateNote={handleUpdateNote}
+        onUpdateSummary={handleUpdateSummary}
         onOpenExternal={handleOpenExternal}
         onSendToLesson={handleSendToLesson}
         onOpenItem={handleOpenItem}
         onRetry={handleRetry}
+        onResummarize={(target) => void handleResummarize(target)}
       />
     ),
     [
@@ -2482,12 +2354,15 @@ export function NewsFeedClient({
       handleDismiss,
       handleOpenExternal,
       handleOpenItem,
+      handleResummarize,
       handleRetry,
       handleSendToLesson,
       handleStaySave,
       handleToggleRead,
       handleToggleSave,
       handleUnarchive,
+      handleUpdateNote,
+      handleUpdateSummary,
       handleUpdateTags,
       retryingId,
       saveAction,
@@ -2529,7 +2404,14 @@ export function NewsFeedClient({
     <div className="flex h-dvh min-h-0 flex-col overflow-x-hidden">
       <SwipeBackNavigator
         href="/"
-        enabled={!isNarrowDrawerOpen && !isPasteOpen && !isSourcesOpen && !isFilterOpen && !isProcessOpen}
+        enabled={
+          !isNarrowDrawerOpen &&
+          !isPasteOpen &&
+          !isSourcesOpen &&
+          !isFilterOpen &&
+          !isProcessOpen &&
+          !isShortcutsOpen
+        }
         label="Về Crisne"
       />
       <NewsFeedHeader
@@ -2540,6 +2422,7 @@ export function NewsFeedClient({
         filteredCount={displayData.items.length}
         hasActiveFilter={activeFilterCount > 0 || Boolean(q.trim())}
         q={q}
+        searchInputRef={searchInputRef}
         onSelectView={handleSelectView}
         onSearchChange={handleSearchChange}
       />
@@ -2583,9 +2466,29 @@ export function NewsFeedClient({
           <NewsViewContextStrip
             view={view}
             savedCount={displayData.counts.saved}
+            unreadInListCount={
+              displayData.items.filter((it) => it.readState === "unread").length
+            }
+            partialCount={displayData.counts.partial}
             hasItems={displayData.items.length > 0}
+            isMarkingRead={isMarkingRead}
+            isReingestingBlocked={isReingestingBlocked}
+            selectionMode={isSelectionMode}
+            onToggleSelectionMode={handleToggleSelectionMode}
             onOpenProcess={handleOpenProcess}
+            onMarkAllRead={() => void handleMarkAllRead()}
+            onReingestBlocked={() => void handleReingestBlocked()}
           />
+          {isSelectionMode && view !== "savedArchived" && (
+            <NewsBulkActionBar
+              selectedCount={checkedIds.size}
+              totalVisibleCount={displayData.items.length}
+              isBusy={isBulkBusy}
+              onSelectAll={handleSelectAllVisible}
+              onClearSelection={handleClearSelection}
+              onAction={(action) => void handleBulkAction(action)}
+            />
+          )}
           <div
             ref={listScrollRef}
             className={cn(
@@ -2642,15 +2545,15 @@ export function NewsFeedClient({
               selectedItemId={selectedItem?.id}
               freshCardIds={freshCardIds}
               readyCardIds={readyCardIds}
+              selectionMode={isSelectionMode && view !== "savedArchived"}
+              checkedIds={checkedIds}
               onRetry={() => void refreshFeed({ showLoading: true })}
               onResetFilters={resetAllFiltersAndSearch}
               onOpenPaste={handleOpenPaste}
               onSelectItem={handleSelectItem}
+              onToggleSelect={handleToggleSelectItem}
               onOpenExternal={handleOpenExternal}
-              onLoadMore={() => {
-                setIsLoadingMore(true);
-                setLimit((prev) => Math.min(prev + DEFAULT_PAGE_LIMIT, 300));
-              }}
+              onLoadMore={() => void handleLoadMore()}
             />
           </div>
         </section>
@@ -2687,6 +2590,7 @@ export function NewsFeedClient({
 
       <ProcessNewsSheet
         open={isProcessOpen}
+        sources={sources}
         {...buildProcessSheetInput(displayData.items, processShortcutItem)}
         onClose={() => {
           setIsProcessOpen(false);
@@ -2721,13 +2625,16 @@ export function NewsFeedClient({
         }}
       />
 
-      <NewsFilterBottomSheet
+      <NewsFilterSheet
         open={isFilterOpen}
         activeFilterCount={activeFilterCount}
         origin={origin}
         validReadState={validReadState}
         sort={sort}
         validContentType={validContentType}
+        sourceId={sourceId}
+        sources={sources}
+        validIngestStatus={validIngestStatus}
         tag={tag}
         tags={displayData.tags}
         onClose={handleCloseFilter}
@@ -2736,10 +2643,17 @@ export function NewsFeedClient({
           void setOrigin(val);
         }}
         onToggleUnreadFilter={handleToggleUnreadFilter}
-        onToggleSort={() => void setSort(sort === "latest" ? "curated_first" : "latest")}
+        onCycleSort={handleCycleSort}
         onSelectContentType={handleSelectContentType}
+        onSelectSourceId={handleSelectSourceId}
+        onSelectIngestStatus={handleSelectIngestStatus}
         onSelectTag={handleSelectTag}
         onClearFilters={clearFilters}
+      />
+
+      <NewsShortcutsDialog
+        open={isShortcutsOpen}
+        onClose={() => setIsShortcutsOpen(false)}
       />
     </div>
   );

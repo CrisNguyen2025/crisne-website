@@ -71,7 +71,15 @@ export function RelatedLessons({
       </h2>
       <ul className="mt-3 space-y-1.5">
         {relations.map((rel) => (
-          <li key={rel.lessonId} className="flex flex-wrap items-baseline gap-x-2 py-1 text-sm">
+          <li
+            key={`${rel.lessonId}:${rel.relationType}`}
+            className="flex flex-wrap items-baseline gap-x-2 py-1 text-sm"
+          >
+            {rel.relationType === "contradicts" && (
+              <span className="rounded bg-[var(--status-learning-bg)] px-1.5 py-0.5 text-xs font-medium text-[var(--status-learning)]">
+                Cập nhật / Mâu thuẫn
+              </span>
+            )}
             <Link
               href={lessonPath(rel.roadmapSlug, rel.lessonSlug)}
               prefetch={true}

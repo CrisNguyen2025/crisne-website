@@ -111,10 +111,10 @@ export async function POST(req: NextRequest, context: RouteContext) {
         fromLessonId_toLessonId_relationType: {
           fromLessonId,
           toLessonId,
-          relationType: "relates",
+          relationType: parsed.data.relationType,
         },
       },
-      create: { fromLessonId, toLessonId, relationType: "relates" },
+      create: { fromLessonId, toLessonId, relationType: parsed.data.relationType },
       update: {},
     });
 
@@ -141,9 +141,14 @@ export async function DELETE(req: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "Invalid targetLessonId" }, { status: 400 });
     }
 
+    const queryType = req.nextUrl.searchParams.get("relationType")?.trim();
     const [fromLessonId, toLessonId] = canonicalLessonPair(id, targetLessonId);
     const deleted = await prisma.knowledgeRelation.deleteMany({
-      where: { fromLessonId, toLessonId, relationType: "relates" },
+      where: {
+        fromLessonId,
+        toLessonId,
+        ...(queryType ? { relationType: queryType } : {}),
+      },
     });
 
     return NextResponse.json({ deleted: deleted.count > 0 });

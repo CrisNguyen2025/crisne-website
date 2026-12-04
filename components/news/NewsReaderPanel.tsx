@@ -8,10 +8,14 @@ import {
   ArrowLeft,
   ArrowRight,
   BookmarkCheck,
+  Check,
   ExternalLink,
   Loader2,
+  Pencil,
   Plus,
   RotateCw,
+  Sparkles,
+  StickyNote,
   X,
 } from "lucide-react";
 import { useTinderSwipe } from "@/hooks/use-tinder-swipe";
@@ -22,6 +26,7 @@ import { lessonPath } from "@/lib/roadmap/paths";
 import { prefersReducedMotion } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { PublicationControl } from "@/components/publication/PublicationControl";
+import { AskAbotNewsSheet } from "./AskAbotNewsSheet";
 import { EmphasisText } from "./EmphasisText";
 import { NewsDecisionBar, type NewsDismissStage, type NewsSaveStage } from "./NewsDecisionBar";
 import { PlatformIcon, formatNewsTitle, isPendingIngest } from "./NewsCard";
@@ -44,11 +49,18 @@ interface NewsReaderPanelProps {
   onDismiss: (item: NewsItemDto) => void;
   onDelete: (item: NewsItemDto) => void;
   onUpdateTags: (item: NewsItemDto, tags: string[]) => Promise<void>;
+  onUpdateNote?: (item: NewsItemDto, personalNote: string | null) => Promise<void>;
+  onUpdateSummary?: (
+    item: NewsItemDto,
+    patch: { title: string; tldr: string | null; takeaways: string[] }
+  ) => Promise<void>;
   onOpenExternal: (item: NewsItemDto) => void;
   /** Opens Process News at the synthesize step for this item (long-press on the save button) */
   onSendToLesson?: (item: NewsItemDto) => void;
   /** Re-queues a failed or partial item; the retry button is hidden when omitted */
   onRetry?: (item: NewsItemDto) => void;
+  /** Re-summarizes an extracted item using stored raw text or RSS fallback. */
+  onResummarize?: (item: NewsItemDto) => void;
   /** Opens another item by id in the reader, e.g. the possible duplicate */
   onOpenItem?: (itemId: string) => void;
   /** Skip the mount fade-in when hosted inside MobileNewsDrawer so the slide transition stays crisp */
@@ -69,6 +81,22 @@ const METHOD_LABELS: Record<ExtractionMethod, string> = {
   vision: "Vision Slides",
   metadata_only: "Metadata only",
 };
+
+const STAGE_LABELS: Record<string, string> = {
+  extracting: "Đang trích xuất nội dung",
+  whisper: "Đang chuyển giọng nói (Whisper)",
+  vision: "Đang đọc hình ảnh (Vision)",
+  summarizing: "Đang tóm tắt bằng AI",
+};
+
+function resolveWorkingStageText(item: NewsItemDto): string {
+  if (item.jobStage && STAGE_LABELS[item.jobStage]) {
+    return STAGE_LABELS[item.jobStage];
+  }
+  return item.ingestStatus === "processing"
+    ? "Đang trích xuất và tóm tắt"
+    : "Đang chờ trong hàng đợi";
+}
 
 const AUTO_READ_DELAY_MS = 3_000;
 const SECTION_LABEL =
@@ -349,9 +377,21 @@ function DuplicateAlertBanner({
 
 function ReaderActionToolbar({
   item,
+  canEditSummary,
+  isEditingSummary,
+  isRetrying,
+  onToggleEditSummary,
+  onResummarize,
+  onOpenAskAbot,
   onOpenExternal,
 }: {
   item: NewsItemDto;
+  canEditSummary: boolean;
+  isEditingSummary: boolean;
+  isRetrying?: boolean;
+  onToggleEditSummary: () => void;
+  onResummarize?: (item: NewsItemDto) => void;
+  onOpenAskAbot: () => void;
   onOpenExternal: (item: NewsItemDto) => void;
 }) {
   const linkedLesson = item.archivedAt ? item.linkedLessons?.[0] : undefined;
@@ -372,6 +412,44 @@ function ReaderActionToolbar({
         endpoint={`/api/news/${encodeURIComponent(item.id)}/publication`}
         initialToken={item.publicationToken}
       />
+      {canEditSummary && (
+        <Button
+          type="button"
+          variant={isEditingSummary ? "secondary" : "ghost"}
+          size="sm"
+          onClick={onToggleEditSummary}
+          aria-pressed={isEditingSummary}
+          className="h-9 gap-1.5 rounded-full px-3 text-xs sm:h-8 sm:text-sm cursor-pointer"
+        >
+          <Pencil className="size-3.5" aria-hidden="true" />
+          <span>Sửa tóm tắt</span>
+        </Button>
+      )}
+      {onResummarize && (item.ingestStatus === "ready" || item.ingestStatus === "partial") && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          disabled={isRetrying}
+          onClick={() => onResummarize(item)}
+          className="h-9 gap-1.5 rounded-full px-3 text-xs sm:h-8 sm:text-sm cursor-pointer"
+        >
+          <RotateCw className={`size-3.5${isRetrying ? " animate-spin" : ""}`} aria-hidden="true" />
+          <span>Tóm tắt lại</span>
+        </Button>
+      )}
+      {(item.ingestStatus === "ready" || item.ingestStatus === "partial") && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={onOpenAskAbot}
+          className="h-9 gap-1.5 rounded-full px-3 text-xs text-[var(--editorial-accent)] sm:h-8 sm:text-sm cursor-pointer"
+        >
+          <Sparkles className="size-3.5" aria-hidden="true" />
+          <span>Hỏi Abot</span>
+        </Button>
+      )}
       {linkedLesson && (
         <Link
           href={lessonPath(linkedLesson.roadmapSlug, linkedLesson.lessonSlug)}
@@ -488,9 +566,7 @@ function ReaderArticleBody({
       {isWorking && (
         <div className="mt-5 flex items-center gap-2 rounded-lg bg-[var(--status-learning-bg)] px-3 py-2.5 text-sm text-[var(--status-learning)]">
           <Loader2 className="size-4 shrink-0 animate-spin" />
-          {item.ingestStatus === "processing"
-            ? "Đang trích xuất và tóm tắt"
-            : "Đang chờ trong hàng đợi"}
+          {resolveWorkingStageText(item)}
         </div>
       )}
 
@@ -518,6 +594,188 @@ function ReaderArticleBody({
         </section>
       )}
     </div>
+  );
+}
+
+function ReaderSummaryEditor({
+  item,
+  isBusy,
+  onSave,
+  onCancel,
+}: {
+  item: NewsItemDto;
+  isBusy: boolean;
+  onSave: (patch: { title: string; tldr: string | null; takeaways: string[] }) => Promise<void>;
+  onCancel: () => void;
+}) {
+  const [titleDraft, setTitleDraft] = useState(item.title);
+  const [tldrDraft, setTldrDraft] = useState(item.tldr ?? "");
+  const [takeawaysDraft, setTakeawaysDraft] = useState(item.takeaways.join("\n"));
+  const [error, setError] = useState<string | null>(null);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanTitle = titleDraft.trim();
+    const cleanTldr = tldrDraft.trim();
+    const cleanTakeaways = takeawaysDraft
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line.length >= 5)
+      .slice(0, 20);
+
+    if (cleanTitle.length < 3 || cleanTitle.length > 180) {
+      setError("Tiêu đề cần từ 3 đến 180 ký tự.");
+      return;
+    }
+    if (cleanTldr && (cleanTldr.length < 10 || cleanTldr.length > 400)) {
+      setError("TL;DR cần từ 10 đến 400 ký tự (hoặc để trống).");
+      return;
+    }
+    if (cleanTakeaways.length === 0 || cleanTakeaways.some((t) => t.length > 240)) {
+      setError("Cần ít nhất 1 ý chính (5–240 ký tự mỗi dòng).");
+      return;
+    }
+    setError(null);
+    await onSave({
+      title: cleanTitle,
+      tldr: cleanTldr ? cleanTldr : null,
+      takeaways: cleanTakeaways,
+    });
+  };
+
+  return (
+    <form
+      onSubmit={handleSubmit}
+      className="mt-5 space-y-3 rounded-xl border border-border bg-muted/30 p-3.5"
+    >
+      <div className="space-y-1">
+        <label htmlFor={`edit-title-${item.id}`} className={SECTION_LABEL}>
+          Tiêu đề
+        </label>
+        <input
+          id={`edit-title-${item.id}`}
+          type="text"
+          value={titleDraft}
+          onChange={(e) => setTitleDraft(e.target.value)}
+          maxLength={180}
+          disabled={isBusy}
+          className="h-9 w-full rounded-lg border border-input bg-card px-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+        />
+      </div>
+      <div className="space-y-1">
+        <label htmlFor={`edit-tldr-${item.id}`} className={SECTION_LABEL}>
+          TL;DR
+        </label>
+        <textarea
+          id={`edit-tldr-${item.id}`}
+          rows={2}
+          value={tldrDraft}
+          onChange={(e) => setTldrDraft(e.target.value)}
+          maxLength={400}
+          disabled={isBusy}
+          className="w-full resize-none rounded-lg border border-input bg-card px-2.5 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+        />
+      </div>
+      <div className="space-y-1">
+        <label htmlFor={`edit-takeaways-${item.id}`} className={SECTION_LABEL}>
+          Ý chính (mỗi dòng 1 ý)
+        </label>
+        <textarea
+          id={`edit-takeaways-${item.id}`}
+          rows={5}
+          value={takeawaysDraft}
+          onChange={(e) => setTakeawaysDraft(e.target.value)}
+          disabled={isBusy}
+          className="w-full rounded-lg border border-input bg-card px-2.5 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+        />
+      </div>
+      {error && <p className="text-xs font-medium text-destructive">{error}</p>}
+      <div className="flex items-center justify-end gap-2">
+        <Button type="button" variant="ghost" size="sm" disabled={isBusy} onClick={onCancel}>
+          Huỷ
+        </Button>
+        <Button type="submit" size="sm" disabled={isBusy} className="gap-1.5">
+          {isBusy ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
+          <span>Lưu tóm tắt</span>
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function ReaderPersonalNote({
+  item,
+  isActionBusy,
+  onUpdateNote,
+}: {
+  item: NewsItemDto;
+  isActionBusy: boolean;
+  onUpdateNote: (item: NewsItemDto, personalNote: string | null) => Promise<void>;
+}) {
+  const [noteDraft, setNoteDraft] = useState(item.personalNote ?? "");
+  const [isSaving, setIsSaving] = useState(false);
+  const normalizedCurrent = (item.personalNote ?? "").trim();
+  const normalizedDraft = noteDraft.trim();
+  const isDirty = normalizedDraft !== normalizedCurrent;
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isDirty || isSaving || isActionBusy) return;
+    setIsSaving(true);
+    try {
+      await onUpdateNote(item, normalizedDraft ? normalizedDraft : null);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  return (
+    <section className="mt-6 border-t border-border pt-5 sm:mt-5 sm:pt-4">
+      <div className="flex items-center gap-1.5">
+        <StickyNote className="size-3.5 text-muted-foreground" aria-hidden="true" />
+        <label htmlFor={`note-${item.id}`} className={SECTION_LABEL}>
+          Ghi chú cá nhân
+        </label>
+      </div>
+      <form onSubmit={handleSubmit} className="mt-2 space-y-2">
+        <textarea
+          id={`note-${item.id}`}
+          rows={2}
+          maxLength={4000}
+          disabled={isActionBusy || isSaving}
+          value={noteDraft}
+          onChange={(e) => setNoteDraft(e.target.value)}
+          placeholder="Ghi chú nhanh, liên hệ dự án hoặc ý tưởng cần nhớ..."
+          className="w-full resize-y rounded-lg border border-input bg-card px-3 py-2 text-base text-foreground placeholder:text-muted-foreground transition-[border-color,box-shadow] duration-150 focus:outline-none focus:ring-2 focus:ring-ring sm:text-sm"
+        />
+        {isDirty && (
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              disabled={isSaving}
+              onClick={() => setNoteDraft(item.personalNote ?? "")}
+            >
+              Huỷ
+            </Button>
+            <Button
+              type="submit"
+              size="xs"
+              disabled={isActionBusy || isSaving}
+              className="gap-1 cursor-pointer"
+            >
+              {isSaving ? (
+                <Loader2 className="size-3 animate-spin" aria-hidden="true" />
+              ) : (
+                <Check className="size-3" aria-hidden="true" />
+              )}
+              <span>Lưu ghi chú</span>
+            </Button>
+          </div>
+        )}
+      </form>
+    </section>
   );
 }
 
@@ -704,10 +962,13 @@ export function NewsReaderPanel({
   onDismiss,
   onDelete,
   onUpdateTags,
+  onUpdateNote,
+  onUpdateSummary,
   onOpenExternal,
   onSendToLesson,
   onOpenItem,
   onRetry,
+  onResummarize,
   animateMount = true,
   onCloseDrawer,
   onDoubleTapSave,
@@ -716,6 +977,8 @@ export function NewsReaderPanel({
   const [thumbFailed, setThumbFailed] = useState(false);
   const [thumbLoaded, setThumbLoaded] = useState(false);
   const [hasSavedTransition, setHasSavedTransition] = useState(false);
+  const [isEditingSummary, setIsEditingSummary] = useState(false);
+  const [isAskAbotOpen, setIsAskAbotOpen] = useState(false);
   // Lock fade-on-mount at initial mount so clearing animateSaveEnter/animateDismissEnter later never re-triggers animate-in
   const [shouldFadeMount] = useState(
     () => animateMount && !animateSaveEnter && !animateDismissEnter
@@ -831,29 +1094,58 @@ export function NewsReaderPanel({
 
             <ReaderActionToolbar
               item={item}
+              canEditSummary={
+                Boolean(onUpdateSummary) &&
+                (item.ingestStatus === "ready" || item.ingestStatus === "partial")
+              }
+              isEditingSummary={isEditingSummary}
+              isRetrying={isRetrying}
+              onToggleEditSummary={() => setIsEditingSummary((open) => !open)}
+              onResummarize={onResummarize}
+              onOpenAskAbot={() => setIsAskAbotOpen(true)}
               onOpenExternal={onOpenExternal}
             />
 
-            <ReaderArticleBody
-              item={item}
-              safeThumbnailUrl={safeThumbnailUrl}
-              thumbFailed={thumbFailed}
-              thumbLoaded={thumbLoaded}
-              possibleDuplicateOfId={possibleDuplicateOfId}
-              duplicateTitle={duplicateTitle}
-              reviewStatus={reviewStatus}
-              isUpdating={isUpdating}
-              isDeleting={isDeleting}
-              isDismissing={flags.isDismissInFlight}
-              isRetrying={isRetrying}
-              isWorking={flags.isWorking}
-              canRetry={flags.canRetry}
-              onThumbLoad={() => setThumbLoaded(true)}
-              onThumbError={() => setThumbFailed(true)}
-              onOpenItem={onOpenItem}
-              onDismiss={onDismiss}
-              onRetry={onRetry}
-            />
+            {isEditingSummary && onUpdateSummary ? (
+              <ReaderSummaryEditor
+                item={item}
+                isBusy={flags.isActionBusy}
+                onCancel={() => setIsEditingSummary(false)}
+                onSave={async (patch) => {
+                  await onUpdateSummary(item, patch);
+                  setIsEditingSummary(false);
+                }}
+              />
+            ) : (
+              <ReaderArticleBody
+                item={item}
+                safeThumbnailUrl={safeThumbnailUrl}
+                thumbFailed={thumbFailed}
+                thumbLoaded={thumbLoaded}
+                possibleDuplicateOfId={possibleDuplicateOfId}
+                duplicateTitle={duplicateTitle}
+                reviewStatus={reviewStatus}
+                isUpdating={isUpdating}
+                isDeleting={isDeleting}
+                isDismissing={flags.isDismissInFlight}
+                isRetrying={isRetrying}
+                isWorking={flags.isWorking}
+                canRetry={flags.canRetry}
+                onThumbLoad={() => setThumbLoaded(true)}
+                onThumbError={() => setThumbFailed(true)}
+                onOpenItem={onOpenItem}
+                onDismiss={onDismiss}
+                onRetry={onRetry}
+              />
+            )}
+
+            {onUpdateNote && (
+              <ReaderPersonalNote
+                item={item}
+                isActionBusy={flags.isActionBusy}
+                onUpdateNote={onUpdateNote}
+              />
+            )}
 
             <ReaderTagsAside
               item={item}
@@ -879,6 +1171,12 @@ export function NewsReaderPanel({
         onSendToLesson={onSendToLesson}
         externalHref={toSafeHttpHref(item.canonicalUrl)}
         onOpenExternal={onOpenExternal}
+      />
+
+      <AskAbotNewsSheet
+        open={isAskAbotOpen}
+        item={item}
+        onClose={() => setIsAskAbotOpen(false)}
       />
     </article>
   );

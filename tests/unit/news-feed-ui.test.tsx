@@ -1763,4 +1763,217 @@ describe("news feed UI components", () => {
       "justify-center"
     );
   });
+
+  it("supports personalNote and inline summary editing in NewsReaderPanel when handlers are provided", async () => {
+    const item = makeItem({ personalNote: "Ghi chú cũ" });
+    const onUpdateNote = vi.fn(async () => {});
+    const onUpdateSummary = vi.fn(async () => {});
+
+    renderPanel(item, { onUpdateNote, onUpdateSummary });
+
+    const noteInput = screen.getByLabelText("Ghi chú cá nhân") as HTMLTextAreaElement;
+    fireEvent.change(noteInput, { target: { value: "Ghi chú mới cho RAG" } });
+    fireEvent.click(screen.getByRole("button", { name: "Lưu ghi chú" }));
+    await waitFor(() => {
+      expect(onUpdateNote).toHaveBeenCalledWith(item, "Ghi chú mới cho RAG");
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Sửa tóm tắt" }));
+    const titleInput = screen.getByLabelText("Tiêu đề") as HTMLInputElement;
+    fireEvent.change(titleInput, { target: { value: "Tiêu đề đã sửa gọn" } });
+    fireEvent.click(screen.getByRole("button", { name: "Lưu tóm tắt" }));
+    await waitFor(() => {
+      expect(onUpdateSummary).toHaveBeenCalledWith(item, {
+        title: "Tiêu đề đã sửa gọn",
+        tldr: item.tldr,
+        takeaways: item.takeaways,
+      });
+    });
+  });
+
+  it("appends next page via cursor pagination and supports Đánh dấu đã đọc", async () => {
+    const item1 = makeItem({ id: "news-1", title: "Tin 1" });
+    const item2 = makeItem({ id: "news-2", title: "Tin 2" });
+    const item3 = makeItem({ id: "news-3", title: "Tin 3" });
+    const counts = {
+      total: 3, queued: 0, processing: 0, ready: 3, partial: 0, failed: 0,
+      draft: 0, unread: 3, saved: 0, savedArchived: 0, dismissed: 0, queue: 0, inbox: 3, done: 0,
+    };
+
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: true,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+
+    const fetchSpy = vi.spyOn(newsService, "fetchNewsFeed").mockResolvedValue({
+      items: [item3],
+      counts,
+      tags: [],
+      duplicateTitles: {},
+      hasMore: false,
+      nextCursor: null,
+    });
+    const markReadSpy = vi.spyOn(newsService, "markNewsItemsAsRead").mockResolvedValue({ updated: 3 });
+
+    render(
+      <NuqsTestingAdapter hasMemory>
+        <ToastProvider>
+          <NewsFeedClient
+            initialData={{
+              items: [item1, item2],
+              counts,
+              tags: [],
+              duplicateTitles: {},
+              hasMore: true,
+              nextCursor: "news-2",
+            }}
+            initialParams={{ view: "inbox", sort: "latest" }}
+          />
+        </ToastProvider>
+      </NuqsTestingAdapter>
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Tải thêm" }));
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(expect.objectContaining({ cursor: "news-2" }));
+    });
+    expect(await screen.findByText("Tin 3")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Đánh dấu đã đọc" }));
+    await waitFor(() => {
+      expect(markReadSpy).toHaveBeenCalled();
+    });
+  });
+
+  it("supports bulk selection triage, filter sheet source/status chips, and keyboard shortcuts", async () => {
+    const item1 = makeItem({ id: "bulk-1", title: "Bài bulk một", readState: "unread" });
+    const item2 = makeItem({ id: "bulk-2", title: "Bài bulk hai", readState: "unread" });
+    const counts = {
+      total: 2, queued: 0, processing: 0, ready: 2, partial: 0, failed: 0,
+      draft: 0, unread: 2, saved: 0, savedArchived: 0, dismissed: 0, queue: 0, inbox: 2, done: 0,
+    };
+    const sources: NewsSourceDto[] = [
+      {
+        id: "src-1",
+        name: "Anthropic Blog",
+        feedUrl: "https://anthropic.com/rss.xml",
+        domain: "anthropic.com",
+        enabled: true,
+        fetchIntervalDays: 1,
+        fetchHour: 9,
+        itemCount: 2,
+        lastError: null,
+        lastFetchedAt: null,
+        createdAt: "2026-12-01T00:00:00.000Z",
+        updatedAt: "2026-12-01T00:00:00.000Z",
+      },
+    ];
+
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: true,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+
+    const fetchSpy = vi.spyOn(newsService, "fetchNewsFeed").mockResolvedValue({
+      items: [item1, item2],
+      counts,
+      tags: [],
+      duplicateTitles: {},
+      hasMore: false,
+      nextCursor: null,
+    });
+    const bulkSpy = vi
+      .spyOn(newsService, "bulkNewsAction")
+      .mockResolvedValue({ affectedCount: 2 });
+
+    render(
+      <NuqsTestingAdapter hasMemory>
+        <ToastProvider>
+          <NewsFeedClient
+            initialData={{
+              items: [item1, item2],
+              counts,
+              tags: [],
+              duplicateTitles: {},
+              hasMore: false,
+              nextCursor: null,
+            }}
+            initialParams={{ view: "inbox", sort: "latest" }}
+            initialSources={sources}
+          />
+        </ToastProvider>
+      </NuqsTestingAdapter>
+    );
+
+    // Toggle bulk selection mode, select all visible items, click bulk Save
+    fireEvent.click(screen.getByRole("button", { name: "Chọn nhiều" }));
+    const bulkRegion = screen.getByRole("region", { name: "Thao tác hàng loạt" });
+    fireEvent.click(within(bulkRegion).getByRole("button", { name: "Chọn tất cả" }));
+    fireEvent.click(within(bulkRegion).getByRole("button", { name: "Lưu" }));
+
+    await waitFor(() => {
+      expect(bulkSpy).toHaveBeenCalledWith(["bulk-1", "bulk-2"], "save");
+    });
+
+    // Open Filter sheet and exercise source filter + ingestStatus + 3-way sort cycle
+    fireEvent.click(screen.getByRole("button", { name: "Lọc" }));
+    fireEvent.click(screen.getByRole("button", { name: "Anthropic Blog" }));
+    fireEvent.click(screen.getByRole("button", { name: "Thiếu tóm tắt" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mới nhất" }));
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          sourceId: "src-1",
+          ingestStatus: "partial",
+          sort: "published_desc",
+        })
+      );
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Đóng bộ lọc" }));
+
+    // Keyboard shortcuts: '?' toggles shortcuts modal, '/' focuses search input
+    fireEvent.keyDown(window, { key: "?" });
+    expect(await screen.findByRole("dialog")).toBeTruthy();
+    expect(screen.getByText("Phím tắt News")).toBeTruthy();
+    fireEvent.keyDown(window, { key: "?" });
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    const searchInput = screen.getByLabelText("Tìm kiếm bài tin");
+    fireEvent.keyDown(window, { key: "/" });
+    expect(document.activeElement).toBe(searchInput);
+  });
+
+  it("sends saveImmediately and forceDeep switches when toggled in QuickPasteDialog", async () => {
+    const queuedItem = makeItem({ id: "news-sw", domain: "github.com" });
+    const ingestSpy = vi
+      .spyOn(newsService, "ingestNewsUrl")
+      .mockResolvedValue({ status: "queued", item: queuedItem, jobId: "job-sw" });
+
+    render(
+      <QuickPasteDialog open={true} onClose={vi.fn()} onIngested={vi.fn()} />
+    );
+
+    fireEvent.change(screen.getByLabelText("Danh sách URL"), {
+      target: { value: "https://github.com/vercel/next.js" },
+    });
+    fireEvent.click(screen.getByRole("switch", { name: "Lưu thẳng vào Đã lưu" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Đọc sâu (forceDeep)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Đưa vào hàng đợi" }));
+
+    await waitFor(() => {
+      expect(ingestSpy).toHaveBeenCalledWith({
+        url: "https://github.com/vercel/next.js",
+        origin: "manual",
+        saveImmediately: true,
+        forceDeep: true,
+      });
+    });
+  });
 });

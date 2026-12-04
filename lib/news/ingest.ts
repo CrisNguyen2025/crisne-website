@@ -1,12 +1,18 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { findPossibleTitleDuplicate, normalizeTitleForCompare } from "./dedupe";
-import { queryNewsFeed } from "./queries";
+import { getNewsRawText, putNewsRawText } from "@/lib/r2-private";
+import {
+  buildNewsSearchText,
+  extractCanonicalEntityKey,
+  findPossibleTitleDuplicate,
+  normalizeTitleForCompare,
+} from "./dedupe";
 import { allocateUniqueNewsSlug, buildBaseNewsSlug, isEligibleNewsTitleForSlug } from "./slug";
 import {
+  type IngestJobKind,
   type IngestRequest,
+  type IngestStage,
   type JobCompleteRequest,
-  type NewsCountsDto,
   type NewsItemDto,
   normalizeTagList,
   parseJsonStringArray,
@@ -30,12 +36,16 @@ export type EnqueueNewsResult =
 export interface ClaimedJobDto {
   jobId: string;
   newsItemId: string;
+  kind: IngestJobKind;
   sourceUrl: string;
   canonicalUrl: string;
   domain: string;
   platform: string;
   origin: string;
   forceDeep: boolean;
+  skipHeavyMedia: boolean;
+  feedFallbackText: string | null;
+  rawText: string | null;
   attempts: number;
 }
 
@@ -57,36 +67,66 @@ async function isSkippedByPurgeTombstone(
   return Boolean(tombstone && tombstone.expiresAt > new Date());
 }
 
+async function loadActiveSourceDomains(preloadedSourceDomains?: string[]): Promise<string[]> {
+  if (preloadedSourceDomains) return preloadedSourceDomains;
+  const rows = await prisma.newsSource.findMany({
+    where: { enabled: true },
+    select: { domain: true },
+  });
+  return rows.map((s) => s.domain);
+}
+
+async function findExistingNewsDuplicate(
+  canonicalUrl: string,
+  canonicalEntityKey: string | null
+): Promise<NewsItemDto | null> {
+  const existing = await prisma.newsItem.findUnique({
+    where: { canonicalUrl },
+  });
+  if (existing) return serializeNewsItem(existing);
+
+  if (!canonicalEntityKey) return null;
+  const entityExisting = await prisma.newsItem.findFirst({
+    where: {
+      canonicalEntityKey,
+      reviewStatus: { not: "dismissed" },
+    },
+    orderBy: { createdAt: "desc" },
+  });
+  return entityExisting ? serializeNewsItem(entityExisting) : null;
+}
+
+function resolveInitialReviewStatus(
+  origin: IngestRequest["origin"],
+  saveImmediately: boolean
+): "published" | "draft" {
+  if (saveImmediately || origin !== "cron") return "published";
+  return "draft";
+}
+
 export async function enqueueNewsUrl(
   input: IngestRequest,
   urlOptions: EnqueueNewsOptions = {}
 ): Promise<EnqueueNewsResult> {
-  const sourceDomains =
-    urlOptions.preloadedSourceDomains ??
-    (
-      await prisma.newsSource.findMany({
-        where: { enabled: true },
-        select: { domain: true },
-      })
-    ).map((s) => s.domain);
+  const sourceDomains = await loadActiveSourceDomains(urlOptions.preloadedSourceDomains);
 
   const validated = await resolveAndValidateUrl(input.url, {
     ...urlOptions,
     extraAllowedDomains: [...sourceDomains, ...(urlOptions.extraAllowedDomains ?? [])],
   });
 
-  const existing = await prisma.newsItem.findUnique({
-    where: { canonicalUrl: validated.canonicalUrl },
-  });
-  if (existing) {
-    return { status: "duplicate", item: serializeNewsItem(existing) };
+  const canonicalEntityKey = extractCanonicalEntityKey(validated.canonicalUrl);
+  const duplicateItem = await findExistingNewsDuplicate(validated.canonicalUrl, canonicalEntityKey);
+  if (duplicateItem) {
+    return { status: "duplicate", item: duplicateItem };
   }
 
   if (await isSkippedByPurgeTombstone(input.origin, validated.canonicalUrl)) {
     return { status: "skipped_purged" };
   }
 
-  const reviewStatus = input.origin === "cron" ? "draft" : "published";
+  const saveImmediately = Boolean(input.saveImmediately);
+  const reviewStatus = resolveInitialReviewStatus(input.origin, saveImmediately);
   const initialTags = normalizeTagList(input.tags ?? [], 5);
   const publishedAt = parseOptionalPublishedAt(input.publishedAt);
 
@@ -97,30 +137,39 @@ export async function enqueueNewsUrl(
           where: { canonicalUrl: validated.canonicalUrl },
         });
       }
+      const initialTitle = input.title ?? validated.canonicalUrl;
       const item = await tx.newsItem.create({
         data: {
           sourceUrl: validated.sourceUrl,
           canonicalUrl: validated.canonicalUrl,
+          canonicalEntityKey,
           domain: validated.domain,
           platform: validated.platform,
           origin: input.origin,
           sourceId: input.sourceId ?? null,
-          title: input.title ?? validated.canonicalUrl,
+          title: initialTitle,
           tags: JSON.stringify(initialTags),
-          publishedAt,
-          ingestStatus: "queued",
-          reviewStatus,
-          readState: "unread",
-          isSaved: false,
-        },
-      });
-      const job = await tx.ingestJob.create({
-        data: {
-          newsItemId: item.id,
-          status: "pending",
-          forceDeep: Boolean(input.forceDeep),
-        },
-      });
+            searchText: buildNewsSearchText({
+              title: initialTitle,
+              domain: validated.domain,
+              tags: initialTags,
+            }),
+            feedFallbackText: input.feedFallbackText?.trim() || null,
+            publishedAt,
+            ingestStatus: "queued",
+            reviewStatus,
+            readState: "unread",
+            isSaved: saveImmediately,
+          },
+        });
+        const job = await tx.ingestJob.create({
+          data: {
+            newsItemId: item.id,
+            status: "pending",
+            kind: "process",
+            forceDeep: Boolean(input.forceDeep),
+          },
+        });
       return { item, job };
     });
 
@@ -148,13 +197,15 @@ export async function enqueueNewsUrl(
 export async function reingestNewsItem(
   newsItemId: string,
   forceDeep = true,
-  options: { skipWake?: boolean } = {}
+  options: { skipWake?: boolean; kind?: IngestJobKind } = {}
 ): Promise<{ item: NewsItemDto; jobId: string } | null> {
   const existing = await prisma.newsItem.findUnique({
     where: { id: newsItemId },
     select: { id: true },
   });
   if (!existing) return null;
+
+  const jobKind = options.kind ?? "process";
 
   const updated = await prisma.$transaction(async (tx) => {
     // Supersede any job still pending/running so only the new job can complete the item
@@ -178,6 +229,8 @@ export async function reingestNewsItem(
       data: {
         newsItemId: item.id,
         status: "pending",
+        kind: jobKind,
+        stage: jobKind === "summarize" ? "summarizing" : "queued",
         forceDeep,
       },
     });
@@ -188,6 +241,41 @@ export async function reingestNewsItem(
     notifyNewsWorker(updated.job.id);
   }
   return { item: serializeNewsItem(updated.item), jobId: updated.job.id };
+}
+
+export async function resummarizeNewsItem(
+  newsItemId: string
+): Promise<{ mode: "summarize" | "reingest"; item: NewsItemDto; jobId: string } | null> {
+  const existing = await prisma.newsItem.findUnique({
+    where: { id: newsItemId },
+    select: { id: true, extractedTextR2Key: true, feedFallbackText: true },
+  });
+  if (!existing) return null;
+
+  const hasSnapshotOrFallback = Boolean(
+    existing.extractedTextR2Key?.trim() || existing.feedFallbackText?.trim()
+  );
+  const mode = hasSnapshotOrFallback ? "summarize" : "reingest";
+  const result = await reingestNewsItem(newsItemId, true, {
+    kind: hasSnapshotOrFallback ? "summarize" : "process",
+  });
+  if (!result) return null;
+  return { mode, ...result };
+}
+
+export async function updateIngestJobStage(
+  jobId: string,
+  stage: IngestStage
+): Promise<{ jobId: string; stage: IngestStage } | null> {
+  const res = await prisma.ingestJob.updateMany({
+    where: { id: jobId, status: "running" },
+    data: {
+      stage,
+      lockedUntil: new Date(Date.now() + JOB_LEASE_DURATION_MS),
+    },
+  });
+  if (res.count === 0) return null;
+  return { jobId, stage };
 }
 
 export async function reingestBlockedNewsItems(
@@ -213,12 +301,14 @@ export async function reingestBlockedNewsItems(
   });
 
   const itemIds: string[] = [];
-  const skipWake = options.skipWake ?? true;
   for (const candidate of candidates) {
-    const res = await reingestNewsItem(candidate.id, true, { skipWake });
+    const res = await reingestNewsItem(candidate.id, true, { skipWake: true });
     if (res) {
       itemIds.push(candidate.id);
     }
+  }
+  if (!options.skipWake && itemIds.length > 0) {
+    notifyNewsWorker();
   }
   return { count: itemIds.length, itemIds };
 }
@@ -314,14 +404,18 @@ async function reclaimExpiredJobLeases(now: Date): Promise<void> {
   });
 }
 
-export async function claimNextIngestJob(): Promise<ClaimedJobDto | null> {
+export async function claimNextIngestJob(
+  supportedKinds: IngestJobKind[] = ["process", "summarize"]
+): Promise<ClaimedJobDto | null> {
   const now = new Date();
   await reclaimExpiredJobLeases(now);
 
+  const kinds = supportedKinds.length > 0 ? supportedKinds : (["process"] as IngestJobKind[]);
   const candidate = await prisma.ingestJob.findFirst({
     where: {
       status: "pending",
       nextRunAt: { lte: now },
+      kind: { in: kinds },
     },
     orderBy: { createdAt: "asc" },
     include: {
@@ -331,6 +425,8 @@ export async function claimNextIngestJob(): Promise<ClaimedJobDto | null> {
 
   if (!candidate) return null;
 
+  const jobKind: IngestJobKind = candidate.kind === "summarize" ? "summarize" : "process";
+  const initialStage = jobKind === "summarize" ? "summarizing" : "extracting";
   const leaseUntil = new Date(now.getTime() + JOB_LEASE_DURATION_MS);
   const didClaim = await prisma.$transaction(async (tx) => {
     const claimed = await tx.ingestJob.updateMany({
@@ -340,7 +436,7 @@ export async function claimNextIngestJob(): Promise<ClaimedJobDto | null> {
       },
       data: {
         status: "running",
-        stage: "extracting",
+        stage: initialStage,
         attempts: { increment: 1 },
         lockedUntil: leaseUntil,
       },
@@ -356,15 +452,28 @@ export async function claimNextIngestJob(): Promise<ClaimedJobDto | null> {
 
   if (!didClaim) return null;
 
+  let rawText: string | null = null;
+  if (jobKind === "summarize" && candidate.newsItem.extractedTextR2Key) {
+    try {
+      rawText = await getNewsRawText(candidate.newsItem.extractedTextR2Key);
+    } catch (error) {
+      console.error("[news] Failed to load raw snapshot from private R2:", error);
+    }
+  }
+
   return {
     jobId: candidate.id,
     newsItemId: candidate.newsItemId,
+    kind: jobKind,
     sourceUrl: candidate.newsItem.sourceUrl,
     canonicalUrl: candidate.newsItem.canonicalUrl,
     domain: candidate.newsItem.domain,
     platform: candidate.newsItem.platform,
     origin: candidate.newsItem.origin,
     forceDeep: candidate.forceDeep,
+    skipHeavyMedia: candidate.newsItem.origin === "cron" && !candidate.forceDeep,
+    feedFallbackText: candidate.newsItem.feedFallbackText ?? null,
+    rawText,
     attempts: candidate.attempts + 1,
   };
 }
@@ -385,7 +494,7 @@ interface IngestOutcomeBuild {
 }
 
 async function buildIngestOutcomeUpdate(
-  job: { id: string; attempts: number; maxAttempts: number; newsItemId: string; newsItem: { tags: string; title: string; author: string | null; thumbnailUrl: string | null; slug: string | null; normalizedTitle: string | null; publishedAt: Date | null } },
+  job: { id: string; attempts: number; maxAttempts: number; newsItemId: string; newsItem: { domain: string; personalNote: string | null; tags: string; title: string; author: string | null; thumbnailUrl: string | null; slug: string | null; normalizedTitle: string | null; publishedAt: Date | null } },
   payload: JobCompleteRequest
 ): Promise<IngestOutcomeBuild> {
   if (payload.outcome === "ready") {
@@ -400,15 +509,24 @@ async function buildIngestOutcomeUpdate(
     const slugTitleForAllocation =
       !job.newsItem.slug && isEligibleNewsTitleForSlug(payload.summary.title) ? payload.summary.title : null;
 
+    const resolvedAuthor = payload.author ?? job.newsItem.author;
     return {
       slugTitleForAllocation,
       itemData: {
         title: payload.summary.title,
-        author: payload.author ?? job.newsItem.author,
+        author: resolvedAuthor,
         thumbnailUrl: payload.thumbnailUrl ?? job.newsItem.thumbnailUrl,
         tldr: payload.summary.tldr,
         takeaways: JSON.stringify(payload.summary.takeaways),
         tags: JSON.stringify(normalizedTags),
+        searchText: buildNewsSearchText({
+          title: payload.summary.title,
+          tldr: payload.summary.tldr,
+          domain: job.newsItem.domain,
+          author: resolvedAuthor,
+          personalNote: job.newsItem.personalNote,
+          tags: normalizedTags,
+        }),
         extractionMethod: payload.extractionMethod,
         extractionError: null,
         ingestStatus: "ready",
@@ -501,6 +619,21 @@ async function commitIngestOutcomeAttempt(
   return serializeNewsItem(updatedItem);
 }
 
+async function maybeStoreRawSnapshotKey(
+  newsItemId: string,
+  payload: JobCompleteRequest
+): Promise<string | undefined> {
+  const isSuccess = payload.outcome === "ready" || payload.outcome === "partial";
+  if (!isSuccess || !payload.rawText?.trim()) return undefined;
+  try {
+    const r2Key = await putNewsRawText(newsItemId, payload.rawText);
+    return r2Key ?? undefined;
+  } catch (error) {
+    console.error("[news] Failed to upload raw snapshot to private R2:", error);
+    return undefined;
+  }
+}
+
 /**
  * Applies a worker's result to a job it holds. Throws `IngestJobConflictError` when the job is no
  * longer `running` or the reported attempt is stale (lease reclaimed, superseded by reingest, or a
@@ -524,6 +657,10 @@ export async function completeIngestJob(
   }
 
   const outcome = await buildIngestOutcomeUpdate(job, payload);
+  const r2Key = await maybeStoreRawSnapshotKey(job.newsItemId, payload);
+  if (r2Key) {
+    outcome.itemData.extractedTextR2Key = r2Key;
+  }
   const maxAttempts = outcome.slugTitleForAllocation ? 3 : 1;
 
   for (let attemptIdx = 0; attemptIdx < maxAttempts; attemptIdx++) {
@@ -540,12 +677,4 @@ export async function completeIngestJob(
   }
 
   throw new Error("Failed to allocate unique NewsItem slug");
-}
-
-export async function listNewsItemsWithCounts(limit = 50): Promise<{
-  items: NewsItemDto[];
-  counts: NewsCountsDto;
-}> {
-  const { items, counts } = await queryNewsFeed({ limit });
-  return { items, counts };
 }

@@ -32,7 +32,7 @@ export const NewsFeedViewSchema = z.enum([
 ]);
 export type NewsFeedView = z.infer<typeof NewsFeedViewSchema>;
 
-export const NewsFeedSortSchema = z.enum(["latest", "curated_first"]);
+export const NewsFeedSortSchema = z.enum(["latest", "published_desc", "curated_first"]);
 export type NewsFeedSort = z.infer<typeof NewsFeedSortSchema>;
 
 export const ExtractionMethodSchema = z.enum([
@@ -81,7 +81,12 @@ export const NewsSummaryOutputSchema = z.object({
   tags: z.array(z.string().trim().min(1).max(32)).min(1).max(5),
   language: z.enum(["vi", "en", "other"]),
 });
-export type NewsSummaryOutput = z.infer<typeof NewsSummaryOutputSchema>;
+
+export const IngestJobKindSchema = z.enum(["process", "summarize"]);
+export type IngestJobKind = z.infer<typeof IngestJobKindSchema>;
+
+export const IngestStageSchema = z.enum(["extracting", "whisper", "vision", "summarizing"]);
+export type IngestStage = z.infer<typeof IngestStageSchema>;
 
 export const IngestRequestSchema = z.object({
   url: z.string().trim().max(MAX_URL_LENGTH).url(),
@@ -89,10 +94,26 @@ export const IngestRequestSchema = z.object({
   title: z.string().trim().min(1).max(240).optional(),
   sourceId: z.string().trim().min(1).optional(),
   forceDeep: z.boolean().optional(),
+  saveImmediately: z.boolean().optional(),
   tags: z.array(z.string().trim().min(1).max(32)).max(5).optional(),
   publishedAt: OptionalDateStringSchema,
+  feedFallbackText: z.string().trim().max(15_000).optional(),
 });
 export type IngestRequest = z.infer<typeof IngestRequestSchema>;
+
+export const BulkNewsActionTypeSchema = z.enum([
+  "save",
+  "dismiss",
+  "delete",
+  "reingest",
+  "mark_read",
+]);
+export type BulkNewsActionType = z.infer<typeof BulkNewsActionTypeSchema>;
+
+export const BulkNewsActionRequestSchema = z.object({
+  ids: z.array(z.string().trim().min(1)).min(1).max(50),
+  action: BulkNewsActionTypeSchema,
+});
 
 /** Days between automatic cron pulls of one source. */
 export const NEWS_SOURCE_FETCH_INTERVAL_DAYS = [1, 3, 7] as const;
@@ -109,13 +130,14 @@ export const CreateNewsSourceSchema = z.object({
   enabled: z.boolean().optional().default(true),
   fetchIntervalDays: FetchIntervalDaysSchema.optional(),
   fetchHour: FetchHourSchema.optional(),
+  allowExternalLinks: z.boolean().optional(),
+  defaultTopicSlug: z.string().trim().max(80).nullable().optional(),
 });
 export type CreateNewsSourceRequest = z.infer<typeof CreateNewsSourceSchema>;
 
 export const PreviewNewsSourceSchema = z.object({
   feedUrl: HttpUrlSchema,
 });
-export type PreviewNewsSourceRequest = z.infer<typeof PreviewNewsSourceSchema>;
 
 export const UpdateNewsSourceSchema = z
   .object({
@@ -125,6 +147,8 @@ export const UpdateNewsSourceSchema = z
     enabled: z.boolean().optional(),
     fetchIntervalDays: FetchIntervalDaysSchema.optional(),
     fetchHour: FetchHourSchema.optional(),
+    allowExternalLinks: z.boolean().optional(),
+    defaultTopicSlug: z.string().trim().max(80).nullable().optional(),
   })
   .refine((data) => Object.keys(data).length > 0, {
     message: "At least one field must be provided",
@@ -135,6 +159,7 @@ export const CronSyncRequestSchema = z
   .object({
     sourceId: z.string().trim().min(1).optional(),
     maxItemsPerSource: z.number().int().min(1).max(30).optional(),
+    force: z.boolean().optional(),
     // Owner pulls older posts on purpose: one source only, so a routine scan never backfills
     backfillDays: z.number().int().min(1).max(365).optional(),
   })
@@ -142,18 +167,22 @@ export const CronSyncRequestSchema = z
     message: "backfillDays chỉ dùng khi quét một nguồn (cần sourceId).",
     path: ["backfillDays"],
   });
-export type CronSyncRequest = z.infer<typeof CronSyncRequestSchema>;
+
+export const JobStageUpdateRequestSchema = z.object({
+  stage: IngestStageSchema,
+});
+export const ClaimJobRequestSchema = z.object({
+  supportedKinds: z.array(IngestJobKindSchema).min(1).max(4).optional(),
+});
 
 export const ReingestRequestSchema = z.object({
   forceDeep: z.boolean().optional().default(true),
 });
-export type ReingestRequest = z.infer<typeof ReingestRequestSchema>;
 
 export const ReingestBlockedRequestSchema = z.object({
   limit: z.number().int().min(1).max(50).optional().default(20),
   skipWake: z.boolean().optional().default(true),
 });
-export type ReingestBlockedRequest = z.infer<typeof ReingestBlockedRequestSchema>;
 
 export const UpdateNewsItemSchema = z
   .object({
@@ -164,6 +193,9 @@ export const UpdateNewsItemSchema = z
     reviewStatus: ReviewStatusSchema.optional(),
     tags: z.array(z.string().trim().min(1).max(32)).max(8).optional(),
     personalNote: z.string().max(4000).nullable().optional(),
+    title: z.string().trim().min(3).max(180).optional(),
+    tldr: z.string().trim().min(10).max(400).nullable().optional(),
+    takeaways: z.array(z.string().trim().min(5).max(240)).min(1).max(20).optional(),
   })
   .refine((data) => Object.keys(data).length > 0, {
     message: "At least one field must be provided",
@@ -175,6 +207,8 @@ export const MarkReadRequestSchema = z.object({
   origin: NewsOriginSchema.optional(),
   tag: z.string().trim().min(1).max(32).optional(),
   contentType: NewsContentTypeTagSchema.optional(),
+  sourceId: z.string().trim().min(1).optional(),
+  ingestStatus: IngestStatusSchema.optional(),
 });
 export type MarkReadRequest = z.infer<typeof MarkReadRequestSchema>;
 
@@ -190,6 +224,7 @@ export const JobCompleteRequestSchema = z.discriminatedUnion("outcome", [
     author: z.string().trim().max(120).nullable().optional(),
     thumbnailUrl: HttpUrlSchema.nullable().optional(),
     publishedAt: OptionalDateStringSchema,
+    rawText: z.string().max(120_000).optional(),
   }),
   z.object({
     outcome: z.literal("partial"),
@@ -200,6 +235,7 @@ export const JobCompleteRequestSchema = z.discriminatedUnion("outcome", [
     thumbnailUrl: HttpUrlSchema.nullable().optional(),
     publishedAt: OptionalDateStringSchema,
     extractionMethod: ExtractionMethodSchema.optional().default("metadata_only"),
+    rawText: z.string().max(120_000).optional(),
   }),
   z.object({
     outcome: z.literal("failed"),
@@ -247,6 +283,8 @@ export interface NewsItemDto {
   linkedLessons?: NewsLinkedLessonDto[];
   /** Publication token (ADR-0022); set by the feed query only, undefined elsewhere. */
   publicationToken?: string | null;
+  /** Latest running/pending IngestJob stage when queued or processing. */
+  jobStage?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -279,9 +317,12 @@ export interface NewsFeedQueryParams {
   tag?: string;
   contentType?: NewsContentTypeTag;
   readState?: ReadState;
+  sourceId?: string;
+  ingestStatus?: IngestStatus;
   q?: string;
   sort?: NewsFeedSort;
   limit?: number;
+  cursor?: string;
 }
 
 export interface NewsFeedResponseDto {
@@ -290,6 +331,7 @@ export interface NewsFeedResponseDto {
   tags: NewsTagCountDto[];
   duplicateTitles: Record<string, string>;
   hasMore?: boolean;
+  nextCursor?: string | null;
 }
 
 export interface NewsWorkerHealthDto {
@@ -309,6 +351,11 @@ export interface NewsSourceDto {
   itemCount: number;
   lastFetchedAt: string | null;
   lastError: string | null;
+  allowExternalLinks?: boolean;
+  consecutiveFailures?: number;
+  lastSuccessAt?: string | null;
+  nextFetchAt?: string | null;
+  defaultTopicSlug?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -505,6 +552,11 @@ export function serializeNewsSource(
     itemCount: row._count?.items ?? 0,
     lastFetchedAt: row.lastFetchedAt ? row.lastFetchedAt.toISOString() : null,
     lastError: row.lastError,
+    allowExternalLinks: row.allowExternalLinks,
+    consecutiveFailures: row.consecutiveFailures,
+    lastSuccessAt: row.lastSuccessAt ? row.lastSuccessAt.toISOString() : null,
+    nextFetchAt: row.nextFetchAt ? row.nextFetchAt.toISOString() : null,
+    defaultTopicSlug: row.defaultTopicSlug ?? null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };

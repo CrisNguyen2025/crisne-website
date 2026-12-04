@@ -324,3 +324,68 @@ export function FetchScheduleFields({
     </div>
   );
 }
+
+export interface SourceTier2Options {
+  allowExternalLinks: boolean;
+  defaultTopicSlug: string;
+}
+
+export function SourceTier2OptionFields({
+  value,
+  onChange,
+  disabled = false,
+}: {
+  value: SourceTier2Options;
+  onChange: (next: SourceTier2Options) => void;
+  disabled?: boolean;
+}) {
+  const topicInputId = useId();
+  return (
+    <div className="space-y-2.5 rounded-xl border border-border/80 bg-card/60 p-3">
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-xs font-medium text-foreground">Cho phép link ngoài domain</p>
+          <p className="text-xs text-muted-foreground">
+            Dùng cho aggregator (HN, TLDR), tối đa 10 link ngoài mỗi lần quét.
+          </p>
+        </div>
+        <Button
+          type="button"
+          role="switch"
+          aria-checked={value.allowExternalLinks}
+          aria-label="Cho phép link ngoài domain"
+          variant="outline"
+          size="xs"
+          disabled={disabled}
+          onClick={() =>
+            onChange({ ...value, allowExternalLinks: !value.allowExternalLinks })
+          }
+          className={cn(
+            "h-7 shrink-0 rounded-full px-2.5 text-xs cursor-pointer",
+            value.allowExternalLinks
+              ? "border-[var(--status-known-border)] bg-[var(--status-known-bg)] font-medium text-[var(--status-known)]"
+              : "text-muted-foreground"
+          )}
+        >
+          {value.allowExternalLinks ? "Đang bật" : "Đang tắt"}
+        </Button>
+      </div>
+
+      <div className="space-y-1">
+        <RoadmapFieldLabel htmlFor={topicInputId}>
+          Topic mặc định khi Process (tuỳ chọn)
+        </RoadmapFieldLabel>
+        <input
+          id={topicInputId}
+          type="text"
+          maxLength={80}
+          disabled={disabled}
+          value={value.defaultTopicSlug}
+          onChange={(e) => onChange({ ...value, defaultTopicSlug: e.target.value })}
+          placeholder="vd: ai-engineering"
+          className={cn(ROADMAP_INPUT_CLASS, "font-mono text-base sm:text-xs")}
+        />
+      </div>
+    </div>
+  );
+}

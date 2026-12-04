@@ -13,6 +13,8 @@ import {
   type LookupAddress,
   UrlGuardError,
   assertPublicHostname,
+  assertSafeHttpPort,
+  resolvePublicAddresses,
 } from "./url-guard";
 import {
   fetchStableGithubReleasesFallback,
@@ -44,6 +46,7 @@ export interface ParsedFeedEntry {
   url: string;
   title?: string;
   publishedAt?: string;
+  fallbackText?: string;
 }
 
 export interface ParsedFeedDocument {
@@ -114,6 +117,27 @@ function cleanEntryTitle(raw: string): string | undefined {
     .replace(/\s+/g, " ")
     .trim();
   return withoutTags ? withoutTags.slice(0, 240) : undefined;
+}
+
+const MAX_FALLBACK_TEXT_CHARS = 12_000;
+
+function cleanFallbackText(raw: string): string | undefined {
+  if (!raw) return undefined;
+  const decoded = raw
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ")
+    .replace(/<[^<>]+>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (decoded.length < 40) return undefined;
+  return decoded.slice(0, MAX_FALLBACK_TEXT_CHARS);
 }
 
 function parseOptionalIsoDate(raw: unknown): string | undefined {
@@ -249,10 +273,16 @@ export function parseJsonFeed(
     const hasTitle = typeof item.title === "string" && item.title.trim();
     const fallbackTitle = typeof item.summary === "string" ? item.summary : "";
     const rawTitle = hasTitle ? (item.title as string) : fallbackTitle;
+    const rawBody =
+      (typeof item.content_text === "string" && item.content_text) ||
+      (typeof item.content_html === "string" && item.content_html) ||
+      (typeof item.summary === "string" && item.summary) ||
+      "";
     entries.push({
       url: candidateUrl,
       title: cleanEntryTitle(rawTitle),
       publishedAt: parseOptionalIsoDate(item.date_published ?? item.date_modified),
+      fallbackText: cleanFallbackText(rawBody),
     });
   }
 
@@ -263,12 +293,13 @@ function collectXmlRecordEntries(
   rawItems: unknown,
   extractUrl: (record: Record<string, unknown>) => string | null,
   extractDate: (record: Record<string, unknown>) => unknown,
-  pushEntry: (url: string | null, rawTitle: unknown, rawDate: unknown) => void
+  extractBody: (record: Record<string, unknown>) => unknown,
+  pushEntry: (url: string | null, rawTitle: unknown, rawDate: unknown, rawBody: unknown) => void
 ): void {
   for (const rawItem of asArray(rawItems)) {
     if (!rawItem || typeof rawItem !== "object") continue;
     const record = rawItem as Record<string, unknown>;
-    pushEntry(extractUrl(record), record.title, extractDate(record));
+    pushEntry(extractUrl(record), record.title, extractDate(record), extractBody(record));
   }
 }
 
@@ -286,13 +317,14 @@ function parseXmlFeedInternal(
   let feedTitle: string | undefined;
   let matchedRoot = false;
 
-  const pushEntry = (url: string | null, rawTitle: unknown, rawDate: unknown) => {
+  const pushEntry = (url: string | null, rawTitle: unknown, rawDate: unknown, rawBody: unknown) => {
     if (!url || seenUrls.has(url)) return;
     seenUrls.add(url);
     entries.push({
       url,
       title: cleanEntryTitle(readNodeText(rawTitle)),
       publishedAt: parseOptionalIsoDate(rawDate),
+      fallbackText: cleanFallbackText(readNodeText(rawBody)),
     });
   };
 
@@ -305,6 +337,7 @@ function parseXmlFeedInternal(
       channel.item,
       (item) => extractRssItemUrl(item, baseFeedUrl),
       (item) => item.pubDate ?? item["dc:date"] ?? item.published,
+      (item) => item["content:encoded"] ?? item.description ?? item.summary,
       pushEntry
     );
   }
@@ -318,6 +351,7 @@ function parseXmlFeedInternal(
       rdf.item,
       (item) => extractRssItemUrl(item, baseFeedUrl),
       (item) => item["dc:date"] ?? item.pubDate,
+      (item) => item["content:encoded"] ?? item.description ?? item.summary,
       pushEntry
     );
   }
@@ -331,6 +365,7 @@ function parseXmlFeedInternal(
       feed.entry,
       (entry) => extractAtomEntryUrl(entry.link, baseFeedUrl),
       (entry) => entry.published ?? entry.updated,
+      (entry) => entry.content ?? entry.summary,
       pushEntry
     );
   }
@@ -486,13 +521,19 @@ function looksLikeHtmlPayload(body: string, contentType: string | null): boolean
 }
 
 export type FeedFetchResult =
-  | { kind: "not_modified"; etag: string | null; lastModified: string | null }
+  | {
+      kind: "not_modified";
+      etag: string | null;
+      lastModified: string | null;
+      permanentRedirectUrl?: string | null;
+    }
   | {
       kind: "ok";
       xml: string;
       etag: string | null;
       lastModified: string | null;
       finalUrl: string;
+      permanentRedirectUrl?: string | null;
       contentType: string | null;
     };
 
@@ -503,6 +544,7 @@ function validateFeedHopUrl(url: URL): void {
   if (url.username || url.password) {
     throw new UrlGuardError("INVALID_URL", 400, "Feed URL không được chứa thông tin đăng nhập.");
   }
+  assertSafeHttpPort(url);
 }
 
 function buildFeedHeaders(etag?: string | null, lastModified?: string | null): Record<string, string> {
@@ -544,10 +586,12 @@ export async function fetchFeedWithCacheSafely(
   const timeoutMs = options.timeoutMs ?? FEED_FETCH_TIMEOUT_MS;
   const headers = buildFeedHeaders(options.etag, options.lastModified);
   let current = new URL(feedUrl.trim());
+  let permanentRedirectUrl: string | null = null;
 
   for (let hop = 0; hop <= MAX_FEED_REDIRECTS; hop++) {
     validateFeedHopUrl(current);
-    await assertPublicHostname(current.hostname, options.lookupFn);
+    // Pin DNS check before issuing HTTP request for every hop (blocks rebinding & private IPs)
+    await resolvePublicAddresses(current.hostname, options.lookupFn);
 
     const hopSignal = options.signal
       ? AbortSignal.any([AbortSignal.timeout(timeoutMs), options.signal])
@@ -566,11 +610,18 @@ export async function fetchFeedWithCacheSafely(
         kind: "not_modified",
         etag: response.headers.get("etag") ?? options.etag ?? null,
         lastModified: response.headers.get("last-modified") ?? options.lastModified ?? null,
+        permanentRedirectUrl,
       };
     }
 
     if (response.status >= 300 && response.status < 400) {
-      current = await resolveFeedRedirectHop(response, current, hop);
+      const nextHop = await resolveFeedRedirectHop(response, current, hop);
+      validateFeedHopUrl(nextHop);
+      await assertPublicHostname(nextHop.hostname, options.lookupFn);
+      if (response.status === 301 || response.status === 308) {
+        permanentRedirectUrl = nextHop.toString();
+      }
+      current = nextHop;
       continue;
     }
 
@@ -591,6 +642,7 @@ export async function fetchFeedWithCacheSafely(
       etag: response.headers.get("etag"),
       lastModified: response.headers.get("last-modified"),
       finalUrl: current.toString(),
+      permanentRedirectUrl,
       contentType: response.headers.get("content-type"),
     };
   }
@@ -694,6 +746,8 @@ export function isNewsSourceDue(
   return elapsedMs >= source.fetchIntervalDays * DAY_MS - FETCH_INTERVAL_SLACK_MS;
 }
 
+const MAX_EXTERNAL_LINKS_PER_SYNC = 10;
+
 interface SyncSourceInput {
   id: string;
   name: string;
@@ -702,6 +756,8 @@ interface SyncSourceInput {
   etag: string | null;
   lastModified: string | null;
   lastFetchedAt: Date | null;
+  allowExternalLinks: boolean;
+  consecutiveFailures: number;
 }
 
 interface SyncSourceOptions {
@@ -711,6 +767,25 @@ interface SyncSourceOptions {
   backfillDays?: number;
   lookupFn?: HostLookupFn;
   fetchFn?: typeof fetch;
+}
+
+function computeNextFailureFetchAt(nextFailures: number, nowMs = Date.now()): Date | null {
+  if (nextFailures < 2) return null;
+  const cappedExponent = Math.min(nextFailures - 2, 3);
+  const hours = Math.min(24 * Math.pow(2, cappedExponent), 24 * 7);
+  return new Date(nowMs + hours * HOUR_MS);
+}
+
+function isHostWithinDomain(entryUrl: string, domains: string[]): boolean {
+  try {
+    const host = new URL(entryUrl).hostname.toLowerCase().replace(/^www\./, "").replace(/\.$/, "");
+    return domains.some((d) => {
+      const clean = d.toLowerCase().replace(/^www\./, "").replace(/\.$/, "");
+      return host === clean || host.endsWith(`.${clean}`);
+    });
+  } catch {
+    return false;
+  }
 }
 
 /** Feed entries worth considering (GitHub prereleases removed), newest first and not yet capped. */
@@ -742,6 +817,67 @@ async function resolveSyncFeedEntries(
   return [];
 }
 
+type SingleFeedEntryResult =
+  | { kind: "queued"; isExternal: boolean; item: NewsSourceScanItemDto }
+  | { kind: "duplicate"; isExternal: boolean }
+  | { kind: "error"; code: string };
+
+async function ingestSingleFeedEntry(
+  source: SyncSourceInput,
+  feedHost: string,
+  entry: ParsedFeedEntry,
+  opts: SyncSourceOptions,
+  isExternalEntry: boolean
+): Promise<SingleFeedEntryResult> {
+  try {
+    const res = await enqueueNewsUrl(
+      {
+        url: entry.url,
+        title: entry.title,
+        origin: "cron",
+        sourceId: source.id,
+        publishedAt: entry.publishedAt,
+        ...(entry.fallbackText ? { feedFallbackText: entry.fallbackText } : {}),
+      },
+      {
+        preloadedSourceDomains: opts.preloadedSourceDomains,
+        extraAllowedDomains: [source.domain, feedHost],
+        allowAnyPublicDomain: source.allowExternalLinks,
+        lookupFn: opts.lookupFn,
+        fetchFn: opts.fetchFn,
+        skipWake: true,
+      }
+    );
+    if (res.status === "queued") {
+      return {
+        kind: "queued",
+        isExternal: isExternalEntry,
+        item: {
+          id: res.item.id,
+          title: res.item.title,
+          url: res.item.canonicalUrl,
+        },
+      };
+    }
+    return { kind: "duplicate", isExternal: isExternalEntry };
+  } catch (entryError) {
+    return {
+      kind: "error",
+      code: entryError instanceof UrlGuardError ? entryError.code : "INGEST_REJECTED",
+    };
+  }
+}
+
+function recordSkippedFeedReason(
+  reasons: CronSkippedReasonDto[],
+  url: string,
+  code: string
+): void {
+  if (reasons.length < 5) {
+    reasons.push({ url, code });
+  }
+}
+
 async function ingestFeedEntriesForSource(
   source: SyncSourceInput,
   entries: ParsedFeedEntry[],
@@ -754,48 +890,35 @@ async function ingestFeedEntriesForSource(
   queuedItems: NewsSourceScanItemDto[];
 }> {
   const feedHost = new URL(source.feedUrl).hostname.toLowerCase().replace(/^www\./, "");
+  const allowedDomains = [source.domain, feedHost, ...opts.preloadedSourceDomains];
   let queued = 0;
   let duplicates = 0;
   let skippedErrors = 0;
+  let externalQueuedOrSeen = 0;
   const skippedReasons: CronSkippedReasonDto[] = [];
   const queuedItems: NewsSourceScanItemDto[] = [];
 
   for (const entry of entries) {
-    try {
-      const res = await enqueueNewsUrl(
-        {
-          url: entry.url,
-          title: entry.title,
-          origin: "cron",
-          sourceId: source.id,
-          publishedAt: entry.publishedAt,
-        },
-        {
-          preloadedSourceDomains: opts.preloadedSourceDomains,
-          extraAllowedDomains: [source.domain, feedHost],
-          lookupFn: opts.lookupFn,
-          fetchFn: opts.fetchFn,
-          skipWake: true,
-        }
-      );
-      if (res.status === "queued") {
-        queued++;
-        queuedItems.push({
-          id: res.item.id,
-          title: res.item.title,
-          url: res.item.canonicalUrl,
-        });
-      } else {
-        duplicates++;
-      }
-    } catch (entryError) {
+    const isExternal = !isHostWithinDomain(entry.url, allowedDomains);
+    const hitExternalCap =
+      source.allowExternalLinks && isExternal && externalQueuedOrSeen >= MAX_EXTERNAL_LINKS_PER_SYNC;
+    if (hitExternalCap) {
       skippedErrors++;
-      if (skippedReasons.length < 5) {
-        skippedReasons.push({
-          url: entry.url,
-          code: entryError instanceof UrlGuardError ? entryError.code : "INGEST_REJECTED",
-        });
-      }
+      recordSkippedFeedReason(skippedReasons, entry.url, "EXTERNAL_LIMIT_REACHED");
+      continue;
+    }
+
+    const res = await ingestSingleFeedEntry(source, feedHost, entry, opts, isExternal);
+    if (res.kind === "queued") {
+      queued++;
+      queuedItems.push(res.item);
+      externalQueuedOrSeen += res.isExternal ? 1 : 0;
+    } else if (res.kind === "duplicate") {
+      duplicates++;
+      externalQueuedOrSeen += res.isExternal ? 1 : 0;
+    } else {
+      skippedErrors++;
+      recordSkippedFeedReason(skippedReasons, entry.url, res.code);
     }
   }
   return { queued, duplicates, skippedErrors, skippedReasons, queuedItems };
@@ -823,6 +946,19 @@ async function selectSyncFeedEntries(
   };
 }
 
+async function buildPermanentRedirectPatch(
+  source: SyncSourceInput,
+  redirectUrl: string | null | undefined
+): Promise<{ feedUrl?: string }> {
+  if (!redirectUrl || redirectUrl === source.feedUrl) return {};
+  const existingConflict = await prisma.newsSource.findUnique({
+    where: { feedUrl: redirectUrl },
+    select: { id: true },
+  });
+  if (existingConflict && existingConflict.id !== source.id) return {};
+  return { feedUrl: redirectUrl };
+}
+
 async function syncSingleNewsSource(
   source: SyncSourceInput,
   opts: SyncSourceOptions
@@ -835,6 +971,7 @@ async function syncSingleNewsSource(
   let freshnessCounts: FreshnessCounts = {};
   let notModified = false;
   let sourceError: string | null = null;
+  const now = new Date();
 
   try {
     const feedRes = await fetchFeedWithCacheSafely(source.feedUrl, {
@@ -843,31 +980,42 @@ async function syncSingleNewsSource(
       etag: source.etag,
       lastModified: source.lastModified,
     });
+    const redirectPatch = await buildPermanentRedirectPatch(source, feedRes.permanentRedirectUrl);
+    const activeFeedUrl = redirectPatch.feedUrl ?? source.feedUrl;
 
     if (feedRes.kind === "not_modified") {
       notModified = true;
       await prisma.newsSource.update({
         where: { id: source.id },
         data: {
+          ...redirectPatch,
           etag: feedRes.etag ?? source.etag,
           lastModified: feedRes.lastModified ?? source.lastModified,
-          lastFetchedAt: new Date(),
+          lastFetchedAt: now,
+          lastSuccessAt: now,
+          consecutiveFailures: 0,
+          nextFetchAt: null,
           lastError: null,
         },
       });
     } else {
       const isJson = isJsonFeedDocument(feedRes.xml);
-      const xmlParsed = isJson ? null : parseXmlFeedInternal(feedRes.xml, source.feedUrl);
+      const xmlParsed = isJson ? null : parseXmlFeedInternal(feedRes.xml, activeFeedUrl);
       if (!isJson && !xmlParsed?.matchedRoot && looksLikeHtmlPayload(feedRes.xml, feedRes.contentType)) {
         sourceError =
           "[BOT_BLOCKED] Nguồn trả về trang HTML thay vì RSS/Atom/JSON Feed (có thể bị chặn bot hoặc đổi URL).";
+        const nextFailures = source.consecutiveFailures + 1;
         await prisma.newsSource.update({
           where: { id: source.id },
-          data: { lastError: sourceError },
+          data: {
+            lastError: sourceError,
+            consecutiveFailures: nextFailures,
+            nextFetchAt: computeNextFailureFetchAt(nextFailures, now.getTime()),
+          },
         });
       } else {
         const parsedEntries = isJson
-          ? parseJsonFeed(feedRes.xml, source.feedUrl).entries
+          ? parseJsonFeed(feedRes.xml, activeFeedUrl).entries
           : (xmlParsed?.entries ?? []);
         const fresh = await selectSyncFeedEntries(source, parsedEntries, opts);
         freshnessCounts = fresh.counts;
@@ -881,9 +1029,13 @@ async function syncSingleNewsSource(
         await prisma.newsSource.update({
           where: { id: source.id },
           data: {
+            ...redirectPatch,
             etag: feedRes.etag ?? null,
             lastModified: feedRes.lastModified ?? null,
-            lastFetchedAt: new Date(),
+            lastFetchedAt: now,
+            lastSuccessAt: now,
+            consecutiveFailures: 0,
+            nextFetchAt: null,
             lastError: null,
           },
         });
@@ -891,9 +1043,14 @@ async function syncSingleNewsSource(
     }
   } catch (error) {
     sourceError = classifyFeedError(error).message;
+    const nextFailures = source.consecutiveFailures + 1;
     await prisma.newsSource.update({
       where: { id: source.id },
-      data: { lastError: sourceError },
+      data: {
+        lastError: sourceError,
+        consecutiveFailures: nextFailures,
+        nextFetchAt: computeNextFailureFetchAt(nextFailures, now.getTime()),
+      },
     });
   }
 
@@ -935,6 +1092,7 @@ export async function syncNewsSourcesCron(
     sourceId?: string;
     /** Scheduled runs only: pull just the sources due at this hour (see `isNewsSourceDue`). */
     onlyDue?: boolean;
+    force?: boolean;
     maxItemsPerSource?: number;
     /** Manual scan of one source only: pull posts from the last N days, ignoring the freshness window. */
     backfillDays?: number;
@@ -960,8 +1118,12 @@ export async function syncNewsSourcesCron(
     }),
   ]);
   const sources =
-    options.onlyDue && !options.sourceId
-      ? candidateSources.filter((source) => isNewsSourceDue(source, startedAt))
+    options.onlyDue && !options.sourceId && !options.force
+      ? candidateSources.filter(
+          (source) =>
+            isNewsSourceDue(source, startedAt) &&
+            (!source.nextFetchAt || source.nextFetchAt.getTime() <= startedAt)
+        )
       : candidateSources;
   const syncOpts: SyncSourceOptions = {
     preloadedSourceDomains: allEnabledSources.map((s) => s.domain),

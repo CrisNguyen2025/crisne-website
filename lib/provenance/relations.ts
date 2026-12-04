@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const RELATION_TYPES = ["relates"] as const;
+export const RELATION_TYPES = ["relates", "contradicts"] as const;
 export type KnowledgeRelationType = (typeof RELATION_TYPES)[number];
 
 export interface RelatedLessonDto {
@@ -73,6 +73,7 @@ export interface MatchLessonsResponseDto {
 
 export const CreateLessonRelationSchema = z.object({
   targetLessonId: z.string().trim().min(1),
+  relationType: z.enum(RELATION_TYPES).optional().default("relates"),
 });
 
 export const BatchLessonProvenanceRequestSchema = z.object({

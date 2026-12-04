@@ -10,6 +10,7 @@ import { findH2 } from "@/lib/provenance/lesson-merge";
 import { DraftLessonRequestSchema, type DraftResult } from "@/lib/provenance/schemas";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 export interface DraftLessonApiResponse {
   mode: "draft" | "raw";

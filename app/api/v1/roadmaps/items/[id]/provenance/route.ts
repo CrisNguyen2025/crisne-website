@@ -4,6 +4,7 @@ import { requireWriteAccess } from "@/lib/auth/write-access";
 import { type LessonProvenanceResponse, toProvenanceDto } from "@/lib/provenance/dto";
 import { extractProvenanceKeys } from "@/lib/provenance/markers";
 import { type RelatedLessonDto, isMissingTableError } from "@/lib/provenance/relations";
+import { getPublicationToken } from "@/lib/publication/service";
 
 export const dynamic = "force-dynamic";
 
@@ -33,12 +34,13 @@ export async function GET(req: NextRequest, context: RouteContext) {
     }
 
     const keys = extractProvenanceKeys(lesson.content);
-    const [inContent, orphanRows] = await Promise.all([
+    const [inContent, orphanRows, publicationToken] = await Promise.all([
       keys.length ? prisma.knowledgeProvenance.findMany({ where: { claimRefKey: { in: keys } } }) : [],
       prisma.knowledgeProvenance.findMany({
         where: { lessonId: lesson.id, ...(keys.length ? { claimRefKey: { notIn: keys } } : {}) },
         orderBy: { createdAt: "asc" },
       }),
+      getPublicationToken({ type: "lesson", id: lesson.id }),
     ]);
 
     let relations: RelatedLessonDto[] = [];
@@ -91,6 +93,7 @@ export async function GET(req: NextRequest, context: RouteContext) {
       }),
       orphans: orphanRows.map(toProvenanceDto),
       ...(relations.length > 0 ? { relations } : {}),
+      publicationToken,
     };
 
     return NextResponse.json(body, { headers: { "Cache-Control": "no-store, max-age=0" } });

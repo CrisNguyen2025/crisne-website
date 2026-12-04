@@ -107,6 +107,11 @@ CREATE TABLE "NewsSource" (
     "enabled" BOOLEAN NOT NULL DEFAULT true,
     "fetchIntervalDays" INTEGER NOT NULL DEFAULT 1,
     "fetchHour" INTEGER NOT NULL DEFAULT 7,
+    "allowExternalLinks" BOOLEAN NOT NULL DEFAULT false,
+    "consecutiveFailures" INTEGER NOT NULL DEFAULT 0,
+    "lastSuccessAt" DATETIME,
+    "nextFetchAt" DATETIME,
+    "defaultTopicSlug" TEXT,
     "defaultTags" TEXT NOT NULL DEFAULT '[]',
     "etag" TEXT,
     "lastModified" TEXT,
@@ -157,6 +162,10 @@ CREATE TABLE "NewsItem" (
     "extractionMethod" TEXT,
     "extractionError" TEXT,
     "normalizedTitle" TEXT,
+    "canonicalEntityKey" TEXT,
+    "searchText" TEXT,
+    "feedFallbackText" TEXT,
+    "extractedTextR2Key" TEXT,
     "possibleDuplicateOfId" TEXT,
     "publishedAt" DATETIME,
     "extractedAt" DATETIME,
@@ -212,14 +221,17 @@ CREATE TABLE "Publication" (
     "id" TEXT NOT NULL PRIMARY KEY,
     "token" TEXT NOT NULL,
     "newsItemId" TEXT,
+    "roadmapItemId" TEXT,
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT "Publication_newsItemId_fkey" FOREIGN KEY ("newsItemId") REFERENCES "NewsItem" ("id") ON DELETE CASCADE ON UPDATE CASCADE
+    CONSTRAINT "Publication_newsItemId_fkey" FOREIGN KEY ("newsItemId") REFERENCES "NewsItem" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT "Publication_roadmapItemId_fkey" FOREIGN KEY ("roadmapItemId") REFERENCES "RoadmapItem" ("id") ON DELETE CASCADE ON UPDATE CASCADE
 );
 
 -- CreateTable
 CREATE TABLE "IngestJob" (
     "id" TEXT NOT NULL PRIMARY KEY,
     "newsItemId" TEXT NOT NULL,
+    "kind" TEXT NOT NULL DEFAULT 'full',
     "status" TEXT NOT NULL DEFAULT 'pending',
     "stage" TEXT,
     "forceDeep" BOOLEAN NOT NULL DEFAULT false,
@@ -296,6 +308,9 @@ CREATE INDEX "OwnerActivityEvent_eventType_createdAt_idx" ON "OwnerActivityEvent
 CREATE UNIQUE INDEX "NewsSource_feedUrl_key" ON "NewsSource"("feedUrl");
 
 -- CreateIndex
+CREATE INDEX "NewsSource_enabled_nextFetchAt_idx" ON "NewsSource"("enabled", "nextFetchAt");
+
+-- CreateIndex
 CREATE INDEX "NewsSourceScan_sourceId_createdAt_idx" ON "NewsSourceScan"("sourceId", "createdAt");
 
 -- CreateIndex
@@ -335,6 +350,9 @@ CREATE INDEX "NewsItem_ingestStatus_idx" ON "NewsItem"("ingestStatus");
 CREATE INDEX "NewsItem_normalizedTitle_idx" ON "NewsItem"("normalizedTitle");
 
 -- CreateIndex
+CREATE INDEX "NewsItem_canonicalEntityKey_idx" ON "NewsItem"("canonicalEntityKey");
+
+-- CreateIndex
 CREATE INDEX "NewsItem_isPublic_publicAt_idx" ON "NewsItem"("isPublic", "publicAt");
 
 -- CreateIndex
@@ -363,6 +381,9 @@ CREATE UNIQUE INDEX "Publication_token_key" ON "Publication"("token");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "Publication_newsItemId_key" ON "Publication"("newsItemId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "Publication_roadmapItemId_key" ON "Publication"("roadmapItemId");
 
 -- CreateIndex
 CREATE INDEX "IngestJob_status_nextRunAt_idx" ON "IngestJob"("status", "nextRunAt");

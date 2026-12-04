@@ -35,11 +35,61 @@ function parseUrlLines(raw: string): string[] {
   );
 }
 
+async function ingestSinglePasteUrl(
+  url: string,
+  options: { forceDeep: boolean; saveImmediately: boolean }
+): Promise<{ accepted: boolean; row: PasteResultRow }> {
+  try {
+    const res = await newsService.ingestNewsUrl({
+      url,
+      origin: "manual",
+      ...(options.forceDeep ? { forceDeep: true } : {}),
+      ...(options.saveImmediately ? { saveImmediately: true } : {}),
+    });
+    if (res.status === "duplicate") {
+      return {
+        accepted: true,
+        row: { url, kind: "duplicate", message: `Đã có sẵn: ${res.item.title}` },
+      };
+    }
+    if (res.status === "queued") {
+      return {
+        accepted: true,
+        row: {
+          url,
+          kind: "queued",
+          message: options.saveImmediately
+            ? `Đã lưu thẳng & vào hàng đợi (${res.item.domain})`
+            : `Đã vào hàng đợi (${res.item.domain})`,
+        },
+      };
+    }
+    return {
+      accepted: true,
+      row: { url, kind: "duplicate", message: "Đã bỏ qua theo tombstone." },
+    };
+  } catch (error) {
+    const errWithCode = error as Error & { code?: string };
+    return {
+      accepted: false,
+      row: {
+        url,
+        kind: "error",
+        message: errWithCode.code
+          ? `${errWithCode.message} [${errWithCode.code}]`
+          : errWithCode.message || "Không thể nạp URL",
+      },
+    };
+  }
+}
+
 export function QuickPasteDialog({ open, onClose, onIngested }: QuickPasteDialogProps) {
   const { toast } = useToast();
   const formId = useId();
   const textareaId = useId();
   const [urlsText, setUrlsText] = useState("");
+  const [saveImmediately, setSaveImmediately] = useState(false);
+  const [forceDeep, setForceDeep] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [results, setResults] = useState<PasteResultRow[]>([]);
 
@@ -57,40 +107,24 @@ export function QuickPasteDialog({ open, onClose, onIngested }: QuickPasteDialog
     setIsSubmitting(true);
     setResults([]);
 
-    const batchResults: PasteResultRow[] = [];
+    const batchResults: PasteResultRow[] = new Array(parsedUrls.length);
     let anyAccepted = false;
+    const concurrency = Math.min(4, parsedUrls.length);
+    let nextIndex = 0;
 
-    for (const url of parsedUrls) {
-      try {
-        const res = await newsService.ingestNewsUrl({
-          url,
-          origin: "manual",
+    const runWorker = async () => {
+      while (nextIndex < parsedUrls.length) {
+        const idx = nextIndex++;
+        const { accepted, row } = await ingestSinglePasteUrl(parsedUrls[idx], {
+          forceDeep,
+          saveImmediately,
         });
-        anyAccepted = true;
-        if (res.status === "duplicate") {
-          batchResults.push({
-            url,
-            kind: "duplicate",
-            message: `Đã có sẵn: ${res.item.title}`,
-          });
-        } else if (res.status === "queued") {
-          batchResults.push({
-            url,
-            kind: "queued",
-            message: `Đã vào hàng đợi (${res.item.domain})`,
-          });
-        }
-      } catch (error) {
-        const errWithCode = error as Error & { code?: string };
-        batchResults.push({
-          url,
-          kind: "error",
-          message: errWithCode.code
-            ? `${errWithCode.message} [${errWithCode.code}]`
-            : errWithCode.message || "Không thể nạp URL",
-        });
+        if (accepted) anyAccepted = true;
+        batchResults[idx] = row;
       }
-    }
+    };
+
+    await Promise.all(Array.from({ length: concurrency }, () => runWorker()));
 
     if (anyAccepted) {
       onIngested();
@@ -182,6 +216,40 @@ export function QuickPasteDialog({ open, onClose, onIngested }: QuickPasteDialog
             placeholder={"https://www.youtube.com/watch?v=...\nhttps://vt.tiktok.com/..."}
             className={`${ROADMAP_TEXTAREA_CLASS} min-h-20 resize-none font-mono text-base sm:text-sm`}
           />
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <Button
+              type="button"
+              role="switch"
+              aria-checked={saveImmediately}
+              variant="outline"
+              size="xs"
+              disabled={isSubmitting}
+              onClick={() => setSaveImmediately((prev) => !prev)}
+              className={
+                saveImmediately
+                  ? "h-7 rounded-full border-[var(--status-known-border)] bg-[var(--status-known-bg)] px-2.5 text-xs font-medium text-[var(--status-known)] cursor-pointer"
+                  : "h-7 rounded-full px-2.5 text-xs text-muted-foreground cursor-pointer"
+              }
+            >
+              Lưu thẳng vào Đã lưu
+            </Button>
+            <Button
+              type="button"
+              role="switch"
+              aria-checked={forceDeep}
+              variant="outline"
+              size="xs"
+              disabled={isSubmitting}
+              onClick={() => setForceDeep((prev) => !prev)}
+              className={
+                forceDeep
+                  ? "h-7 rounded-full border-[var(--editorial-accent)]/40 bg-[var(--editorial-accent-soft)] px-2.5 text-xs font-medium text-[var(--editorial-accent)] cursor-pointer"
+                  : "h-7 rounded-full px-2.5 text-xs text-muted-foreground cursor-pointer"
+              }
+            >
+              Đọc sâu (forceDeep)
+            </Button>
+          </div>
         </div>
 
         {results.length > 0 && (
