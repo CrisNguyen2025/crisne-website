@@ -37,6 +37,12 @@
       "skillPath": "skills/fixing-motion-performance/SKILL.md",
       "computedHash": "426dcf33f23419643f2aab71e2253e1a5b5684a808fabb8a4ad135e489ed7a0f"
     },
+    "gemini-frontend-design": {
+      "source": "google-gemini/demolab",
+      "sourceType": "github",
+      "skillPath": "skills/gemini-frontend-design/SKILL.md",
+      "computedHash": "7073b9ac413b719c48b1dd7cbc8bef688dd7de22741ba3a2022f28fd4d0d9155"
+    },
     "grill-with-docs": {
       "source": "mattpocock/skills",
       "sourceType": "github",
@@ -60,11 +66,6 @@
       "sourceType": "github",
       "skillPath": "skills/no-ai-slop/SKILL.md",
       "computedHash": "77d287e3c8e09874e144ee35f6fb0ee1adcf609012c7c3273e9c8fe2054ce5af"
-    },
-    "ui-taste": {
-      "source": "uizze.sh",
-      "sourceType": "well-known",
-      "computedHash": "b02e990f4919225b190307c68c62622a42ee9dc50c77b269ab0f6450b6e990b8"
     }
   }
 }

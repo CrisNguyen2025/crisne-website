@@ -1,8 +1,5 @@
 {
   "exclude": {
-    "claude": [
-      "executor",
-      "ui-taste"
-    ]
+    "claude": ["executor", "gemini-frontend-design"]
   }
 }

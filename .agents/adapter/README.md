@@ -8,7 +8,7 @@ Thư mục này là nguồn cấu hình tập trung cho các coding agent (Claud
 |---|---|---|
 | Cấu hình MCP server | `.agents/adapter/mcp.json` | `yarn agents:sync` |
 | Thêm/sửa Skill | Thư mục `.agents/skills/<name>/SKILL.md` | `yarn agents:sync` |
-| Không muốn Claude Code nạp một skill (Antigravity vẫn đọc thẳng) | `.agents/adapter/skills.json`, ví dụ `{ "exclude": { "claude": ["ui-taste"] } }` | `yarn agents:sync` (symlink cũ trong `.claude/skills/` tự bị dọn) |
+| Không muốn Claude Code nạp một skill (Antigravity vẫn đọc thẳng) | `.agents/adapter/skills.json`, ví dụ `{ "exclude": { "claude": ["gemini-frontend-design"] } }` | `yarn agents:sync` (symlink cũ trong `.claude/skills/` tự bị dọn) |
 | Subagents | `.agents/adapter/subagents/<name>/{agent.json,prompt.md}` (chỉ sinh cho Claude, Antigravity `unsupported`) | `yarn agents:sync` |
 | Hooks | `.agents/adapter/hooks.json` và script `.agents/adapter/hooks/<id>.js` | `yarn agents:sync` |
 
