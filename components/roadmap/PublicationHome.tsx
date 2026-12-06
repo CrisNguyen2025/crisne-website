@@ -3,7 +3,17 @@
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, ArrowUpRight, Bookmark, BookOpen, ChevronRight, Newspaper, Plus, Search } from "lucide-react";
+import {
+  ArrowRight,
+  ArrowUpRight,
+  Bookmark,
+  BookOpen,
+  CalendarCheck,
+  ChevronRight,
+  Newspaper,
+  Plus,
+  Search,
+} from "lucide-react";
 import type {
   PublicationTopicSummary,
   RecentLessonSummary,
@@ -13,6 +23,7 @@ import type { CreateRoadmapDto } from "@/lib/roadmap/types";
 import { useCanWrite } from "@/hooks/use-can-write";
 import { NEWS_PATH } from "@/lib/news/paths";
 import { NAV_FORWARD } from "@/lib/navigation/transition-types";
+import { triggerAbotPrompt } from "@/lib/roadmap/abot-trigger";
 import { lessonPath, topicPath } from "@/lib/roadmap/paths";
 import { ENABLE_SEARCH_FEATURES } from "@/lib/search/feature-flag";
 import { openGlobalSearch } from "@/lib/search/search-controller";
@@ -215,6 +226,22 @@ export function PublicationHome({
           <div className="flex shrink-0 items-center gap-2">
             {canWrite && (
               <>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="lg"
+                  data-testid="home-digest-btn"
+                  onClick={() => triggerAbotPrompt("/digest")}
+                  aria-label="Bản tin ôn tập (/digest)"
+                  title="Mở bản tin ôn tập FSRS-lite (/digest)"
+                  className="h-9 cursor-pointer gap-1.5 bg-card px-2.5 text-xs font-medium sm:px-3"
+                >
+                  <CalendarCheck
+                    className="size-4 shrink-0 text-[var(--editorial-accent)] sm:size-3.5"
+                    aria-hidden="true"
+                  />
+                  <span>Digest</span>
+                </Button>
                 {ENABLE_SEARCH_FEATURES && (
                   <Button
                     type="button"

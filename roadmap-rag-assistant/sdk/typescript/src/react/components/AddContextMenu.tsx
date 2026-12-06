@@ -3,6 +3,7 @@ import type { GmailConnectorStatus } from "../../types";
 import {
   CheckIcon,
   ChevronRightIcon,
+  DigestIcon,
   MailIcon,
   SettingsIcon,
   SlashSquareIcon,
@@ -13,6 +14,7 @@ export interface AddContextMenuProps {
   gmailStatus: GmailConnectorStatus | null;
   isGmailAttached: boolean;
   onSelectActions: () => void;
+  onRunDigest?: () => void;
   onToggleGmail: () => void;
   onOpenGmailConfig: () => void;
 }
@@ -22,6 +24,7 @@ export function AddContextMenu({
   gmailStatus,
   isGmailAttached,
   onSelectActions,
+  onRunDigest,
   onToggleGmail,
   onOpenGmailConfig,
 }: AddContextMenuProps) {
@@ -60,6 +63,31 @@ export function AddContextMenu({
         </span>
         <ChevronRightIcon className="h-3.5 w-3.5 shrink-0 text-[#5E5B55]" />
       </button>
+
+      {canWrite && onRunDigest && (
+        <button
+          type="button"
+          role="menuitem"
+          data-testid="add-context-digest-item"
+          onClick={onRunDigest}
+          className="mt-0.5 flex w-full cursor-pointer items-center justify-between gap-2.5 rounded-xl px-2.5 py-2 text-left text-sm text-[#1F1E1C] transition-colors hover:bg-[#F4F3F0] focus:bg-[#F4F3F0] focus:outline-none"
+        >
+          <span className="flex min-w-0 items-center gap-2.5">
+            <DigestIcon className="h-4 w-4 shrink-0 text-[#C2410C]" />
+            <span className="min-w-0">
+              <span className="block truncate font-medium leading-tight">
+                Bản tin ôn tập
+              </span>
+              <span className="block truncate text-[11px] text-[#5E5B55]">
+                Bài đến hạn FSRS-lite &amp; tiến độ
+              </span>
+            </span>
+          </span>
+          <span className="shrink-0 font-mono text-[11px] font-semibold text-[#C2410C]">
+            /digest
+          </span>
+        </button>
+      )}
 
       {canWrite && (
         <div className="mt-0.5 flex items-center gap-1">

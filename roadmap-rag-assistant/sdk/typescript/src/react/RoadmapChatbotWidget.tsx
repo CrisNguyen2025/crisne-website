@@ -450,6 +450,7 @@ export function RoadmapChatbotWidget({
       titles?: string[];
       target?: { topic?: string; section?: string };
       connectors?: ConnectorId[];
+      skipFocus?: boolean;
     }
   ) => {
     if (isSendingRef.current) return;
@@ -460,14 +461,58 @@ export function RoadmapChatbotWidget({
     captureBeforeSend();
     setInput("");
     if (inputRef.current) inputRef.current.value = "";
-    inputRef.current?.focus();
+    if (options?.skipFocus) {
+      inputRef.current?.blur();
+    } else {
+      inputRef.current?.focus();
+    }
     isAtBottomRef.current = true;
     autoFollowRef.current = true;
     if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     const connectors = resolveTurnConnectors(val, options?.connectors);
-    sendMessage(val, options || connectors ? { ...options, ...(connectors ? { connectors } : {}) } : undefined);
-    requestAnimationFrame(() => inputRef.current?.focus());
+    const forwardOpts: {
+      titles?: string[];
+      target?: { topic?: string; section?: string };
+      connectors?: ConnectorId[];
+    } = {};
+    if (options?.titles) forwardOpts.titles = options.titles;
+    if (options?.target) forwardOpts.target = options.target;
+    if (connectors) forwardOpts.connectors = connectors;
+    sendMessage(val, Object.keys(forwardOpts).length > 0 ? forwardOpts : undefined);
+    if (!options?.skipFocus) {
+      requestAnimationFrame(() => inputRef.current?.focus());
+    }
   };
+
+  const handleSendRef = useRef(handleSend);
+  useEffect(() => {
+    handleSendRef.current = handleSend;
+  });
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const win = window as Window & { __cbotPendingPrompt?: string | null };
+    const dispatchExternalPrompt = (rawPrompt: unknown) => {
+      const prompt = typeof rawPrompt === "string" ? rawPrompt.trim() : "";
+      if (!prompt) return;
+      win.__cbotPendingPrompt = null;
+      setIsOpen(true);
+      setTimeout(() => {
+        handleSendRef.current(prompt, { skipFocus: true });
+      }, 0);
+    };
+
+    if (win.__cbotPendingPrompt) {
+      dispatchExternalPrompt(win.__cbotPendingPrompt);
+    }
+
+    const onSendEvent = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ prompt?: string }>).detail;
+      dispatchExternalPrompt(detail?.prompt);
+    };
+    window.addEventListener("cbot:send-prompt", onSendEvent);
+    return () => window.removeEventListener("cbot:send-prompt", onSendEvent);
+  }, [setIsOpen]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.nativeEvent.isComposing || e.keyCode === 229) {

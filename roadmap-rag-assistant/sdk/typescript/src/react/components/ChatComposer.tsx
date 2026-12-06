@@ -8,6 +8,7 @@ import {
   ArrowUpIcon,
   BookOpenIcon,
   CloseIcon,
+  DigestIcon,
   FileTextIcon,
   MailIcon,
   PlusIcon,
@@ -51,6 +52,7 @@ export interface ChatComposerProps {
       titles?: string[];
       target?: { topic?: string; section?: string };
       connectors?: ConnectorId[];
+      skipFocus?: boolean;
     }
   ) => void;
   handleKeyDown: (e: React.KeyboardEvent<HTMLTextAreaElement>) => void;
@@ -301,7 +303,7 @@ export function ChatComposer({
     }
     setManualSlashMode("none");
     if (cmd.immediate) {
-      handleSend(cmd.name);
+      handleSend(cmd.name, { skipFocus: true });
       return;
     }
     if (cmd.name === "/gmail" && canWrite && gmailStatus?.connected && !isGmailAttached) {
@@ -381,6 +383,11 @@ export function ChatComposer({
             gmailStatus={gmailStatus}
             isGmailAttached={isGmailAttached}
             onSelectActions={handleSelectActionsFromMenu}
+            onRunDigest={() => {
+              setIsAddMenuOpen(false);
+              setManualSlashMode("none");
+              handleSend("/digest", { skipFocus: true });
+            }}
             onToggleGmail={handleToggleGmailFromMenu}
             onOpenGmailConfig={handleOpenGmailFromMenu}
           />
@@ -465,6 +472,26 @@ export function ChatComposer({
               >
                 <PlusIcon className="h-4 w-4" />
               </button>
+
+              {canWrite && !input.trim() && (
+                <button
+                  type="button"
+                  data-testid="composer-digest-btn"
+                  aria-label="Xem bản tin ôn tập (/digest)"
+                  title="Bản tin học tập & ôn tập (/digest)"
+                  disabled={isLoading}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    closeAllOverlays();
+                    handleSend("/digest", { skipFocus: true });
+                  }}
+                  className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-[#E6E4DF] bg-[#FAF9F7] px-2.5 text-xs font-medium text-[#1F1E1C] transition-[background-color,border-color,transform] duration-150 hover:border-[#D6D3CC] hover:bg-[#F4F3F0] active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C2410C] disabled:cursor-default disabled:opacity-45"
+                >
+                  <DigestIcon className="h-3.5 w-3.5 shrink-0 text-[#C2410C]" />
+                  <span>Digest</span>
+                </button>
+              )}
 
               {canWrite && isGmailAttached && (
                 <span

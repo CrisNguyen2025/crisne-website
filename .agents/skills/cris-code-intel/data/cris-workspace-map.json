@@ -151,6 +151,7 @@
         "lib/connectors/github-client.ts",
         "lib/connectors/github-service.ts",
         "lib/roadmap/fsrs.ts",
+        "lib/roadmap/abot-trigger.ts",
         "app/api/v1/memories/route.ts",
         "app/api/v1/memories/[id]/route.ts",
         "app/api/v1/memories/settings/route.ts",

@@ -12,19 +12,21 @@ export interface WelcomeSuggestion {
  * One example per thing the assistant does. Each prompt is sent verbatim when tapped,
  * so it must read as a complete request the server can act on.
  */
-export function getWelcomeSuggestions(context?: PageContext, _canWrite = false): WelcomeSuggestion[] {
-  // Read-only and the same for everyone: no chip writes or names a subject. The widget does not know which
-  // topics and lessons exist; the help reply does (the server builds its examples from the live roadmap),
-  // so it is one tap away, writing commands included for the owner.
+export function getWelcomeSuggestions(context?: PageContext, canWrite = false): WelcomeSuggestion[] {
+  // Read-only and safe for everyone: no chip writes or names a hardcoded subject.
   // A topic page names the topic by "này": the server resolves it from the page context, so no slug shows in the chat
   const hasTopic = Boolean(context?.roadmapSlug);
-  return [
+  const base: WelcomeSuggestion[] = [
     {
       label: 'Xem lộ trình',
       prompt: hasTopic ? 'Topic này có những mục nào?' : 'Có những lộ trình nào trên website?',
     },
     { label: 'Cbot làm được gì?', prompt: 'Bạn làm được gì?' },
   ];
+  if (canWrite) {
+    base.push({ label: 'Bản tin ôn tập (/digest)', prompt: '/digest' });
+  }
+  return base;
 }
 
 export function buildWelcomeMessage(context?: PageContext, canWrite = false): ChatMessage {
