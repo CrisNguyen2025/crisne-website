@@ -149,6 +149,7 @@ class HybridRagEngine:
         self._last_sync_ms: Optional[float] = None
         self._version_checks_skipped = 0
         self._check_task: Optional[asyncio.Task] = None
+        self._remote_cache_hydrated = False
 
     async def _source_version(self) -> Optional[str]:
         read = getattr(self._ingestion_worker, "index_version", None)
@@ -174,6 +175,13 @@ class HybridRagEngine:
             self._sync_count += 1
             # Read before the export: a write landing mid-sync changes the version, so the next check re-syncs
             version = await self._source_version()
+            if not self._remote_cache_hydrated:
+                self._remote_cache_hydrated = True
+                from rag_service.domains.roadmap.retrieval.remote_cache import fetch_remote_embedding_cache
+
+                remote_vectors = await fetch_remote_embedding_cache()
+                if remote_vectors:
+                    await asyncio.to_thread(self._vector_store.merge_embedding_cache, remote_vectors)
             try:
                 docs = await self._ingestion_worker.ingest_all()
                 await asyncio.to_thread(self._vector_store.index_documents, docs)
@@ -204,9 +212,14 @@ class HybridRagEngine:
                 if self._vector_store.vectors_pending == 0:
                     break
                 try:
-                    await asyncio.to_thread(self._vector_store.embed_missing_documents, current_gen)
+                    embedded = await asyncio.to_thread(self._vector_store.embed_missing_documents, current_gen)
                     if self._last_error and self._last_error.startswith("embedding:"):
                         self._last_error = None
+                    if embedded > 0:
+                        from rag_service.domains.roadmap.retrieval.remote_cache import push_remote_embedding_cache
+
+                        exported = await asyncio.to_thread(self._vector_store.export_embedding_cache)
+                        await push_remote_embedding_cache(exported)
                 except asyncio.CancelledError:
                     raise
                 except Exception as exc:
@@ -243,6 +256,8 @@ class HybridRagEngine:
             ),
             "last_error": self._last_error,
             "vectors_pending": getattr(self._vector_store, "vectors_pending", 0),
+            "vectors_cached": getattr(self._vector_store, "vectors_cached", 0),
+            "cache_hit_rate": getattr(self._vector_store, "cache_hit_rate", None),
             "chunks": sum(1 for d in getattr(self._vector_store, "_docs_map", {}).values() if d.doc_type == "chunk"),
             "last_sync_ms": self._last_sync_ms,
             "version_checks_skipped": self._version_checks_skipped,

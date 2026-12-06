@@ -59,6 +59,7 @@ const eslintConfig = defineConfig([
     ".claude/worktrees/**",
     "roadmap-rag-assistant/**",
     "news-ingest-worker/**",
+    "scripts/archive-migrations/**",
     "**/.venv/**",
   ]),
 ]);

@@ -9,7 +9,10 @@ export async function GET(req: NextRequest) {
   const denied = await requireWriteAccess(req);
   if (denied) return denied;
 
-  const payload = await checkNewsWorkerHealth();
+  const includeStats = req.nextUrl.searchParams.get("includeStats") === "1";
+  const payload = includeStats
+    ? await checkNewsWorkerHealth(3_000, { includeStats: true })
+    : await checkNewsWorkerHealth();
   return NextResponse.json(payload, {
     headers: { "Cache-Control": "no-store, max-age=0" },
   });

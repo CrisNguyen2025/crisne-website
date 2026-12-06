@@ -480,7 +480,7 @@ export async function reingestBlockedNewsItems(
 }
 
 export async function fetchNewsWorkerHealth(): Promise<NewsWorkerHealthDto> {
-  const res = await fetch("/api/news/worker-health", { cache: "no-store" });
+  const res = await fetch("/api/news/worker-health?includeStats=1", { cache: "no-store" });
   if (!res.ok) {
     return { configured: true, status: "offline" };
   }

@@ -54,8 +54,8 @@ def _nfc(text: str) -> str:
 
 
 def _embedding_key(text: str) -> str:
-    """Cache key covers both the text and the model, so switching models invalidates old vectors."""
-    return hashlib.sha1(f"{EMBEDDING_MODEL}\n{_nfc(text)[:1000]}".encode("utf-8"), usedforsecurity=False).hexdigest()
+    """Cache key covers the full normalized text and model so edits past char 1,000 invalidate old vectors."""
+    return hashlib.sha1(f"{EMBEDDING_MODEL}\n{_nfc(text)}".encode("utf-8"), usedforsecurity=False).hexdigest()
 
 
 def embedding_cache_path() -> Path:
@@ -226,7 +226,10 @@ class HybridVectorStore:
         self._fields = tuple(text_fields)
         self._embedder = None
         self._docs_map: dict[str, Any] = {}
+        self._doc_hashes: dict[str, str] = {}
         self._vectors: dict[str, List[float]] = {}
+        self._cache_hits: int = 0
+        self._cache_lookups: int = 0
         self._generation: int = 0
         self.conn = self._connect()
 
@@ -239,6 +242,34 @@ class HybridVectorStore:
         if self._get_embedder() is None:
             return 0
         return sum(1 for doc_id in self._docs_map if doc_id not in self._vectors)
+
+    @property
+    def vectors_cached(self) -> int:
+        return len(self._vectors)
+
+    @property
+    def cache_hit_rate(self) -> Optional[float]:
+        if self._cache_lookups == 0:
+            return None
+        return round(self._cache_hits / self._cache_lookups, 4)
+
+    def export_embedding_cache(self) -> dict[str, list[float]]:
+        """Return a shallow copy of the persisted SHA-1 -> vector dictionary."""
+        return dict(_load_embedding_cache())
+
+    def merge_embedding_cache(self, incoming: dict[str, list[float]]) -> int:
+        """Merge validated SHA-1 -> vector entries into the local cache without overwriting newer vectors."""
+        if not incoming:
+            return 0
+        cache = dict(_load_embedding_cache())
+        added = 0
+        for key, vec in incoming.items():
+            if isinstance(key, str) and len(key) == 40 and isinstance(vec, list) and vec and key not in cache:
+                cache[key] = vec
+                added += 1
+        if added > 0:
+            _save_embedding_cache(cache)
+        return added
 
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self._db_path, check_same_thread=False)
@@ -274,30 +305,55 @@ class HybridVectorStore:
                 print(f"[VectorStore] Embeddings init warning: {exc}")
         return self._embedder
 
+    def _doc_row_values(self, doc: Any) -> tuple[str, ...]:
+        return tuple(_nfc(str(getattr(doc, f) or "")) for f in self._fields)
+
     def index_documents(self, docs: List[Any]) -> int:
-        """Phase 1: Build FTS5 and _docs_map, and swap them immediately."""
-        conn = self._connect() if self._db_path == ":memory:" else self.conn
+        """Phase 1: Incrementally sync FTS5 rows and _docs_map, keeping unchanged vectors hot."""
+        conn = self.conn
         docs_map: dict[str, Any] = {}
+        new_hashes: dict[str, str] = {}
         vectors: dict[str, List[float]] = {}
+        placeholders = ", ".join("?" * (len(self._fields) + 1))
+        insert_sql = f"INSERT INTO fts_docs (id, {', '.join(self._fields)}) VALUES ({placeholders})"  # noqa: S608 -- internal validated field tuple; values parameterized
+
+        prev_hashes = self._doc_hashes
+        removed_ids = set(prev_hashes) - {d.id for d in docs}
 
         with conn:
-            conn.execute("DELETE FROM fts_docs")
+            if not prev_hashes:
+                conn.execute("DELETE FROM fts_docs")
+            else:
+                for doc_id in removed_ids:
+                    conn.execute("DELETE FROM fts_docs WHERE id = ?", (doc_id,))
+
             for d in docs:
                 docs_map[d.id] = d
-                placeholders = ", ".join("?" * (len(self._fields) + 1))
-                conn.execute(
-                    f"INSERT INTO fts_docs (id, {', '.join(self._fields)}) VALUES ({placeholders})",  # noqa: S608 -- internal validated field tuple; values parameterized
-                    (d.id, *(_nfc(str(getattr(d, f) or "")) for f in self._fields)),
-                )
+                row_vals = self._doc_row_values(d)
+                digest = hashlib.sha1("\x1f".join(row_vals).encode("utf-8"), usedforsecurity=False).hexdigest()
+                new_hashes[d.id] = digest
+                if prev_hashes.get(d.id) == digest:
+                    continue
+                if d.id in prev_hashes:
+                    conn.execute("DELETE FROM fts_docs WHERE id = ?", (d.id,))
+                conn.execute(insert_sql, (d.id, *row_vals))
 
         cache = _load_embedding_cache()
+        hits = 0
         for d in docs:
+            if prev_hashes.get(d.id) == new_hashes[d.id] and d.id in self._vectors:
+                vectors[d.id] = self._vectors[d.id]
+                hits += 1
+                continue
             key = _embedding_key(d.searchable_text)
             if key in cache:
                 vectors[d.id] = cache[key]
+                hits += 1
 
+        self._cache_lookups += len(docs)
+        self._cache_hits += hits
         self._generation += 1
-        self.conn, self._docs_map, self._vectors = conn, docs_map, vectors
+        self.conn, self._docs_map, self._doc_hashes, self._vectors = conn, docs_map, new_hashes, vectors
         return self._generation
 
     def _apply_cached_vector_if_current(
@@ -329,7 +385,7 @@ class HybridVectorStore:
                 doc_id, key, cache[key], generation
             ):
                 continue
-            missing.append((doc_id, key, _nfc(doc.searchable_text)[:1000]))
+            missing.append((doc_id, key, _nfc(doc.searchable_text)[:3000]))
         return missing
 
     def embed_missing_documents(self, generation: Optional[int] = None) -> int:

@@ -391,7 +391,7 @@
         "components/publication/PublicationShareActions.tsx",
         "components/publication/PublicNewsItemView.tsx",
         "components/publication/PublicLessonView.tsx",
-        "scripts/add-publication.ts"
+        "scripts/db-migrate.ts"
       ],
       "dataModels": [
         "NewsItem",
@@ -501,6 +501,17 @@
       "domainId": "roadmap-learning",
       "summary": "Dấu phiên bản rẻ (đếm + updatedAt mới nhất của topic và bài) để Abot chỉ kéo lại full-export khi dữ liệu đổi",
       "handler": "app/api/v1/roadmaps/index-version/route.ts#GET",
+      "triggersFlow": "FLOW_ABOT_CHAT_QUERY"
+    },
+    {
+      "id": "EP_API_ROADMAP_EMBEDDING_CACHE",
+      "type": "api_route",
+      "path": "/api/v1/roadmaps/embedding-cache",
+      "method": "GET|PUT",
+      "authRequirement": "owner_only",
+      "domainId": "roadmap-learning",
+      "summary": "Đọc/ghi bản nén gzip SHA-1 -> float[] của cache embedding Abot trong R2 private bucket để giữ ấm vector qua các lần deploy",
+      "handler": "app/api/v1/roadmaps/embedding-cache/route.ts#GET",
       "triggersFlow": "FLOW_ABOT_CHAT_QUERY"
     },
     {
@@ -1195,6 +1206,17 @@
       "summary": "Nhận danh sách URL mới từ worker, khử trùng theo canonicalUrl & tombstone và xếp hàng IngestJob ở chế độ Default nhẹ",
       "handler": "app/api/news/sources/jobs/[id]/complete/route.ts#POST",
       "triggersFlow": "FLOW_NEWS_RSS_CRON_SYNC"
+    },
+    {
+      "id": "EP_WORKER_INTERNAL_STATS",
+      "type": "fastapi_route",
+      "path": "/internal/stats",
+      "method": "GET",
+      "authRequirement": "internal_key",
+      "domainId": "private-news",
+      "summary": "Trả số luồng in-flight, maxConcurrency và số API key đang cooldown của news-ingest-worker cho /api/news/worker-health?includeStats=1",
+      "handler": "news-ingest-worker/news_worker/server.py#internal_stats",
+      "triggersFlow": "N/A"
     },
     {
       "id": "EP_UI_SHARE",

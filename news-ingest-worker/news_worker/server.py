@@ -13,6 +13,7 @@ from news_worker.client import NextJsJobClient
 from news_worker.config import Settings, settings
 from news_worker.extractors.discovery import process_discovery_job
 from news_worker.processor import process_single_job
+from news_worker.summarizer import count_cooling_down_keys
 
 
 def is_valid_internal_key(provided: str | None, expected: str) -> bool:
@@ -83,6 +84,8 @@ async def _worker_loop(
     concurrency = max(1, min(active_settings.worker_concurrency, 5))
     semaphore = asyncio.Semaphore(concurrency)
     in_flight: set[asyncio.Task[None]] = set()
+    app.state.in_flight_jobs = in_flight
+    app.state.max_concurrency = concurrency
 
     try:
         while not getattr(app.state, "stopping", False):
@@ -103,6 +106,30 @@ async def _worker_loop(
         await client.aclose()
 
 
+def _log_startup_status(active_settings: Settings) -> None:
+    missing = [
+        name
+        for name, val in (
+            ("ADMIN_API_KEY", active_settings.admin_api_key),
+            ("GEMINI_API_KEY", bool(active_settings.get_gemini_keys())),
+            ("GROQ_API_KEY", bool(active_settings.get_groq_keys())),
+        )
+        if not val
+    ]
+    if missing:
+        hint = (
+            "Polling paused until ADMIN_API_KEY is set."
+            if "ADMIN_API_KEY" in missing
+            else "Some extractors/summarizers may fail."
+        )
+        print(f"[news-worker] WARNING: missing {', '.join(missing)}. {hint}")
+        return
+    print(
+        f"[news-worker] ready: target={active_settings.nextjs_api_base_url}, "
+        f"poll={active_settings.poll_interval_seconds}s"
+    )
+
+
 def create_app(custom_settings: Settings | None = None, enable_worker_loop: bool = True) -> FastAPI:
     active_settings = custom_settings or settings
 
@@ -113,28 +140,12 @@ def create_app(custom_settings: Settings | None = None, enable_worker_loop: bool
         app_instance.state.wake_event = wake_event
         app_instance.state.stopping = False
         app_instance.state.settings = active_settings
+        app_instance.state.in_flight_jobs = set()
+        app_instance.state.max_concurrency = max(1, min(active_settings.worker_concurrency, 5))
 
         worker_task: asyncio.Task[None] | None = None
         if enable_worker_loop:
-            missing = [
-                name
-                for name, val in (
-                    ("ADMIN_API_KEY", active_settings.admin_api_key),
-                    ("GEMINI_API_KEY", bool(active_settings.get_gemini_keys())),
-                    ("GROQ_API_KEY", bool(active_settings.get_groq_keys())),
-                )
-                if not val
-            ]
-            if missing:
-                print(
-                    f"[news-worker] WARNING: missing {', '.join(missing)}. "
-                    f"{'Polling paused until ADMIN_API_KEY is set.' if 'ADMIN_API_KEY' in missing else 'Some extractors/summarizers may fail.'}"
-                )
-            else:
-                print(
-                    f"[news-worker] ready: target={active_settings.nextjs_api_base_url}, "
-                    f"poll={active_settings.poll_interval_seconds}s"
-                )
+            _log_startup_status(active_settings)
             worker_task = asyncio.create_task(
                 _worker_loop(app_instance, active_settings, wake_event)
             )
@@ -167,6 +178,26 @@ def create_app(custom_settings: Settings | None = None, enable_worker_loop: bool
         if wake_event is not None:
             wake_event.set()
         return JSONResponse({"accepted": True}, status_code=202)
+
+    @app_instance.get("/internal/stats")
+    async def internal_stats(request: Request):
+        provided = request.headers.get("x-internal-key")
+        if not is_valid_internal_key(provided, active_settings.internal_api_key):
+            return JSONResponse({"error": "Unauthorized"}, status_code=401)
+        in_flight: set[Any] = getattr(app_instance.state, "in_flight_jobs", set())
+        max_concurrency = getattr(
+            app_instance.state,
+            "max_concurrency",
+            max(1, min(active_settings.worker_concurrency, 5)),
+        )
+        cooldowns = count_cooling_down_keys(active_settings)
+        return JSONResponse(
+            {
+                "inFlightJobs": len(in_flight),
+                "maxConcurrency": max_concurrency,
+                **cooldowns,
+            }
+        )
 
     return app_instance
 

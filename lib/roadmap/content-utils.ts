@@ -140,9 +140,9 @@ export function contentToHtml(content: string): string {
   return html;
 }
 
-const DANGEROUS_PAIRED_TAG_RE = /<(script|iframe|object|embed|form|svg|math|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi;
-const DANGEROUS_SINGLE_TAG_RE = /<\/?(?:script|iframe|object|embed|form|svg|math|style|base|meta|link)\b[^>]*>/gi;
-const INLINE_EVENT_ATTR_RE = /([\s/"'])on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+)/gi;
+const DANGEROUS_PAIRED_TAG_RE = /<(script|iframe|object|embed|form|svg|math|style|template)\b[^>]*>[\s\S]*?<\/\1\s*>/gi;
+const DANGEROUS_SINGLE_TAG_RE = /<\/?(?:script|iframe|object|embed|form|svg|math|style|template|base|meta|link)\b[^>]*>/gi;
+const INLINE_EVENT_ATTR_RE = /([\s/"'])(?:on[a-z]+|srcdoc)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+)/gi;
 const URL_ATTR_RE = /(\s(?:href|src|action|formaction|xlink:href)\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/gi;
 const SAFE_DATA_IMAGE_RE = /^data:image\/(?:png|jpe?g|gif|webp|avif);/i;
 
@@ -167,7 +167,8 @@ function isUnsafeAttributeUrl(rawValue: string): boolean {
 }
 
 /**
- * Strips malicious tags, event handlers, and javascript/vbscript/unsafe data URIs to prevent XSS.
+ * Strips malicious tags, event handlers, srcdoc, and javascript/vbscript/unsafe data URIs to prevent XSS
+ * while keeping Lexical callouts and `<span data-provenance-ref="...">` intact.
  */
 export function sanitizeDangerousHtml(rawHtml: string): string {
   if (!rawHtml) return '';
@@ -178,7 +179,8 @@ export function sanitizeDangerousHtml(rawHtml: string): string {
 
   // Sanitize attributes only inside HTML tags so prose/code text stays intact
   safe = safe.replace(/<[a-z][^>]*>/gi, (tag) => {
-    const withoutEvents = tag.replace(INLINE_EVENT_ATTR_RE, '$1');
+    const decodedAttrTag = tag.replace(/&#(?:x0*6f|0*111);?&#(?:x0*6e|0*110);?/gi, 'on');
+    const withoutEvents = decodedAttrTag.replace(INLINE_EVENT_ATTR_RE, '$1');
     return withoutEvents.replace(
       URL_ATTR_RE,
       (fullMatch, prefix: string, dq: string | undefined, sq: string | undefined, uq: string | undefined) => {

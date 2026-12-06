@@ -1,0 +1,33 @@
+name: News Hourly Cron
+
+on:
+  schedule:
+    - cron: "5 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: news-hourly-cron
+  cancel-in-progress: false
+
+jobs:
+  sync-due-sources:
+    name: Trigger /api/news/cron for due fetchHour sources
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      APP_BASE_URL: ${{ secrets.APP_BASE_URL }}
+      CRON_SECRET: ${{ secrets.CRON_SECRET }}
+    steps:
+      - name: Trigger scheduled news sync
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "CRON_SECRET is not configured in GitHub Secrets; skipping hourly trigger."
+            exit 0
+          fi
+          TARGET_BASE="${APP_BASE_URL:-https://crisne.blog}"
+          curl -fsS --max-time 55 \
+            -X POST "${TARGET_BASE%/}/api/news/cron" \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            -H "User-Agent: vercel-cron/1.0 github-hourly" \
+            -H "Content-Type: application/json" \
+            -d '{}'

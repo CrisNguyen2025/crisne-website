@@ -7,11 +7,14 @@ const SANITIZE_OPTIONS: sanitizeHtml.IOptions = {
   allowedTags: [
     "h1", "h2", "h3", "h4", "p", "br", "hr", "strong", "em", "code", "pre",
     "ul", "ol", "li", "blockquote", "a", "table", "thead", "tbody", "tr", "th", "td",
+    "span", "div",
   ],
   allowedAttributes: {
     a: ["href", "title", "rel"],
     // Language label of fenced code blocks, e.g. "language-ts"
     code: ["class"],
+    span: ["data-provenance-ref"],
+    div: ["class"],
     th: ["align"],
     td: ["align"],
   },

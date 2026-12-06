@@ -76,7 +76,7 @@ Thiếu → file upload ghi vào `.data/`, **bị mất** trên Vercel.
 | `R2_ACCESS_KEY_ID` | 🔴 | |
 | `R2_SECRET_ACCESS_KEY` | 🔴 | |
 | `R2_BUCKET_NAME` | 🔴 | |
-| `R2_PRIVATE_BUCKET_NAME` | 🟡 | Bucket R2 private để lưu snapshot `rawText` cho `/api/news/[id]/resummarize`; trống = tắt snapshot, vẫn hoạt động bình thường |
+| `R2_PRIVATE_BUCKET_NAME` | 🟡 | Bucket R2 private để lưu snapshot `rawText` (`news-raw/*`) và cache vector RAG nén (`rag-cache/embedding-cache-v1.json.gz`); trống = tắt snapshot & remote cache |
 | `R2_PUBLIC_URL` | 🔴 | |
 
 ### Analytics & Client
@@ -175,6 +175,8 @@ Kiểm tra tên model Groq trên console.groq.com trước khi set.
 | Secret | | |
 |---|---|---|
 | `GEMINI_API_KEY` | 🟡 | Job `rag-eval` |
+| `CRON_SECRET` | 🟡 | Workflow `news-hourly-cron.yml` gọi `/api/news/cron` theo từng giờ (`fetchHour`) trên Vercel Hobby |
+| `APP_BASE_URL` | 🟡 | URL gốc production cho `news-hourly-cron.yml` (mặc định `https://crisne.blog` nếu để trống) |
 
 ---
 

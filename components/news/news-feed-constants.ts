@@ -146,10 +146,32 @@ export const WORKER_STATUS_META: Record<
 
 export function getWorkerStatusMeta(health: NewsWorkerHealthDto | null) {
   const status = health?.status;
-  if (status === "ok" || status === "offline" || status === "unconfigured") {
-    return WORKER_STATUS_META[status];
+  const base =
+    status === "ok" || status === "offline" || status === "unconfigured"
+      ? WORKER_STATUS_META[status]
+      : WORKER_STATUS_META.unknown;
+  const stats = health?.stats;
+  if (!stats) return base;
+
+  const parts: string[] = [base.label];
+  if (typeof stats.inFlightJobs === "number" && typeof stats.maxConcurrency === "number") {
+    parts.push(`${stats.inFlightJobs}/${stats.maxConcurrency} luồng`);
   }
-  return WORKER_STATUS_META.unknown;
+  const queued = stats.pendingIngest + stats.pendingDiscovery;
+  if (queued > 0) {
+    parts.push(`${queued} chờ`);
+  }
+  if (stats.failedLast24h > 0) {
+    parts.push(`${stats.failedLast24h} lỗi 24h`);
+  }
+  const cooling = (stats.geminiKeysCoolingDown ?? 0) + (stats.groqKeysCoolingDown ?? 0);
+  if (cooling > 0) {
+    parts.push(`${cooling} key cooldown`);
+  }
+  return {
+    ...base,
+    label: parts.join(" · "),
+  };
 }
 
 export function isEditableTarget(target: EventTarget | null): boolean {

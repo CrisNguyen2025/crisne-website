@@ -34,4 +34,27 @@ describe("GET /api/news/worker-health", () => {
     expect(res.headers.get("Cache-Control")).toBe("no-store, max-age=0");
     expect(await res.json()).toEqual({ configured: true, status: "ok" });
   });
+
+  it("forwards includeStats=1 to checkNewsWorkerHealth for live telemetry", async () => {
+    const richPayload = {
+      configured: true,
+      status: "ok" as const,
+      stats: {
+        inFlightJobs: 1,
+        maxConcurrency: 3,
+        geminiKeysCoolingDown: 0,
+        groqKeysCoolingDown: 0,
+        pendingIngest: 2,
+        pendingDiscovery: 0,
+        failedLast24h: 1,
+      },
+    };
+    healthMock.checkNewsWorkerHealth.mockResolvedValueOnce(richPayload);
+    const res = await GET(
+      new NextRequest("http://localhost/api/news/worker-health?includeStats=1")
+    );
+    expect(res.status).toBe(200);
+    expect(healthMock.checkNewsWorkerHealth).toHaveBeenCalledWith(3_000, { includeStats: true });
+    expect(await res.json()).toEqual(richPayload);
+  });
 });

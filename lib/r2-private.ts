@@ -186,6 +186,49 @@ export async function mergeNewsSignalBundle(
   return { bundleKey, textKey, bundle: merged };
 }
 
+export const RAG_EMBEDDING_CACHE_R2_KEY = "rag-cache/embedding-cache-v1.json.gz";
+
+export async function putRagEmbeddingCacheGzip(payload: Uint8Array): Promise<string | null> {
+  const client = getPrivateR2Client();
+  const bucket = resolvePrivateBucketName();
+  if (!client || !bucket || payload.byteLength === 0) return null;
+
+  await client.send(
+    new PutObjectCommand({
+      Bucket: bucket,
+      Key: RAG_EMBEDDING_CACHE_R2_KEY,
+      Body: payload,
+      ContentType: "application/gzip",
+    })
+  );
+  return RAG_EMBEDDING_CACHE_R2_KEY;
+}
+
+export async function getRagEmbeddingCacheGzip(): Promise<Buffer | null> {
+  const client = getPrivateR2Client();
+  const bucket = resolvePrivateBucketName();
+  if (!client || !bucket) return null;
+
+  try {
+    const res = await client.send(
+      new GetObjectCommand({
+        Bucket: bucket,
+        Key: RAG_EMBEDDING_CACHE_R2_KEY,
+      })
+    );
+    if (!res.Body) return null;
+    const bytes = await res.Body.transformToByteArray();
+    return bytes.byteLength > 0 ? Buffer.from(bytes) : null;
+  } catch (error) {
+    const errName =
+      error && typeof error === "object" && "name" in error
+        ? String((error as { name: unknown }).name)
+        : "";
+    if (errName === "NoSuchKey") return null;
+    throw error;
+  }
+}
+
 export async function deleteNewsPrivateSnapshots(newsItemIds: string[]): Promise<number> {
   const uniqueIds = Array.from(new Set(newsItemIds.map((id) => id.trim()).filter(Boolean)));
   if (uniqueIds.length === 0) return 0;

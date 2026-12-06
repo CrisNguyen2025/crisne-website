@@ -430,9 +430,20 @@ export interface NewsFeedResponseDto {
   nextCursor?: string | null;
 }
 
+export interface NewsWorkerStatsDto {
+  inFlightJobs?: number;
+  maxConcurrency?: number;
+  geminiKeysCoolingDown?: number;
+  groqKeysCoolingDown?: number;
+  pendingIngest: number;
+  pendingDiscovery: number;
+  failedLast24h: number;
+}
+
 export interface NewsWorkerHealthDto {
   configured: boolean;
   status: "ok" | "offline" | "unconfigured";
+  stats?: NewsWorkerStatsDto;
 }
 
 export interface NewsSourceDto {

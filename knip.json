@@ -7,7 +7,8 @@
     "public/**",
     "tests/load/**",
     "tests/manual/**",
-    "scripts/agent-adapter/**"
+    "scripts/agent-adapter/**",
+    "scripts/archive-migrations/**"
   ],
   "ignoreExportsUsedInFile": true
 }

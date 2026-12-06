@@ -136,6 +136,18 @@ def clear_rate_limit_cooldowns() -> None:
     _KEY_COOLDOWN_UNTIL.clear()
 
 
+def count_cooling_down_keys(active_settings: Settings) -> dict[str, int]:
+    now = time.monotonic()
+    gemini_keys = set(active_settings.get_gemini_keys())
+    groq_keys = set(active_settings.get_groq_keys())
+    gemini_cooling = sum(1 for key in gemini_keys if _KEY_COOLDOWN_UNTIL.get(key, 0.0) > now)
+    groq_cooling = sum(1 for key in groq_keys if _KEY_COOLDOWN_UNTIL.get(key, 0.0) > now)
+    return {
+        "geminiKeysCoolingDown": gemini_cooling,
+        "groqKeysCoolingDown": groq_cooling,
+    }
+
+
 def _fold_tokens(text: str) -> set[str]:
     lowered = text.replace("**", "").casefold().replace("đ", "d")
     folded = "".join(
