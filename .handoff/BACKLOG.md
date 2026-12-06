@@ -6,7 +6,8 @@ Chỉ mục việc đang mở. Mỗi dòng trỏ tới nơi chứa chi tiết, k
 
 - Kiểm tra và áp dụng các migration Turso trên production (luôn xem dry-run `yarn db:migrate` trước khi `yarn db:migrate --apply`): `0000_baseline.sql`, `0001_ordered_roadmap_sections.sql` (`ADR-0024`), `0002_phase4_provenance_and_relations.sql` (`ADR-0017`), `0003_phase5_fsrs_review.sql` (`ADR-0025`): `docs/DEPLOY_ENV.md`, `.handoff/PLAN-cgent-master-roadmap.md`.
 - Biến môi trường tuỳ chọn/mới trên Vercel, Render & GitHub Actions: `CONNECTOR_ENCRYPTION_KEY` + Redirect URI `/api/v1/connectors/gmail/callback` (cho Gmail/GitHub Connectors), `R2_PRIVATE_BUCKET_NAME` (cho snapshot chống link rot & cache embedding), `CRON_SECRET` + `APP_BASE_URL` (cho `.github/workflows/news-hourly-cron.yml`), `OPENAI_COMPAT_*` (khi bật provider LLM giá rẻ): `docs/DEPLOY_ENV.md`.
-- Thứ tự deploy hai chiều khi lên bản mới: deploy **Render `roadmap-rag-assistant` → Vercel Next.js → `news-ingest-worker`** theo mục `6. Deploy Steps` trong `.handoff/PLAN-cgent-master-roadmap.md`.
+- Thứ tự deploy hai chiều khi lên bản mới: deploy **Render `roadmap-rag-assistant` → Vercel Next.js → `news-ingest-worker`** (đảm bảo Render có `/mcp/retrieve` & `/mcp/action-queue` trước khi Next.js mở allowlist proxy theo `ADR-0027`): `.handoff/PLAN-cgent-master-roadmap.md`, `.handoff/PLAN-cgent-mcp.md`.
+- Kích hoạt **CGent MCP Server** trên máy cá nhân của `Owner`: chạy `yarn mcp:build` rồi đăng ký `packages/cgent-mcp/dist/index.js` kèm `CGENT_BASE_URL` + `CGENT_ADMIN_API_KEY` vào Global MCP config của Claude Code / Antigravity theo hướng dẫn tại `packages/cgent-mcp/README.md`.
 
 ## Kịch bản Manual Test trên Thiết bị & OAuth Thật
 

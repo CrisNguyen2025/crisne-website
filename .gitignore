@@ -103,4 +103,5 @@ docs/backup*.md
 docs/backup*.json
 
 roadmap-rag-assistant/sdk/typescript/dist/
+packages/cgent-mcp/dist/
 

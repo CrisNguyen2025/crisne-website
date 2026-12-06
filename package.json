@@ -33,6 +33,7 @@
     "setup:langfuse-review": "ts-node --compiler-options '{\"module\":\"CommonJS\"}' scripts/setup-langfuse-review.ts",
     "test:schema-sql": "ts-node --compiler-options '{\"module\":\"CommonJS\"}' scripts/export-test-schema.ts",
     "agents:sync": "ts-node --compiler-options '{\"module\":\"CommonJS\"}' scripts/agent-adapter/cli.ts",
+    "mcp:build": "mkdir -p packages/cgent-mcp/dist && printf '{\"type\":\"module\"}\\n' > packages/cgent-mcp/dist/package.json && tsc -p packages/cgent-mcp/tsconfig.json",
     "preflight": "node scripts/preflight.js",
     "postinstall": "prisma generate"
   },
@@ -92,6 +93,7 @@
     "seed": "ts-node --compiler-options {\"module\":\"CommonJS\"} prisma/seed.ts"
   },
   "devDependencies": {
+    "@modelcontextprotocol/sdk": "^1.27.1",
     "@next/bundle-analyzer": "16.2.4",
     "@tailwindcss/postcss": "4.2.4",
     "@testing-library/dom": "10.4.2",

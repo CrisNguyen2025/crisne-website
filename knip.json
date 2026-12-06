@@ -1,6 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "entry": ["scripts/*.ts"],
+  "entry": ["scripts/*.ts", "packages/cgent-mcp/src/index.ts"],
   "ignore": [
     "roadmap-rag-assistant/**",
     ".agents/**",

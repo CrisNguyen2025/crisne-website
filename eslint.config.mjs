@@ -5,7 +5,7 @@ import eslintConfigPrettier from "eslint-config-prettier";
 import sonarjs from "eslint-plugin-sonarjs";
 
 const ACTIVE_SOURCE_FILES = [
-  "{app,lib,components,hooks,logic,scripts}/**/*.{ts,tsx,js,mjs,cjs}",
+  "{app,lib,components,hooks,logic,scripts,packages}/**/*.{ts,tsx,js,mjs,cjs}",
   "middleware.ts",
   "auth.ts",
 ];
@@ -19,7 +19,10 @@ const CRIS_AI_FILES = [
 ];
 
 const SONAR_RECOMMENDED_DISABLED = Object.fromEntries(
-  Object.keys(sonarjs.configs.recommended.rules ?? {}).map((rule) => [rule, "off"]),
+  Object.keys(sonarjs.configs.recommended.rules ?? {}).map((rule) => [
+    rule,
+    "off",
+  ])
 );
 
 const eslintConfig = defineConfig([
@@ -61,6 +64,7 @@ const eslintConfig = defineConfig([
     ".gitnexus/**",
     "roadmap-rag-assistant/**",
     "news-ingest-worker/**",
+    "packages/cgent-mcp/dist/**",
     "scripts/archive-migrations/**",
     "**/.venv/**",
   ]),

@@ -385,3 +385,86 @@ class AskNewsContextResponse(BaseModel):
     trace_id: Optional[str] = None
 
 
+class McpPassageItem(BaseModel):
+    heading: Optional[str] = None
+    anchor: Optional[str] = None
+    text: str
+
+
+class McpRetrievedItem(BaseModel):
+    doc_type: Literal["topic", "item"] = "item"
+    lesson_id: str
+    lesson_slug: Optional[str] = None
+    topic_slug: str
+    topic_title: str
+    section: Optional[str] = None
+    title: str
+    href: str
+    score: float
+    passages: list[McpPassageItem] = Field(default_factory=list)
+
+
+class McpRetrieveRequest(BaseModel):
+    query: str = Field(min_length=1, max_length=500)
+    topic_slug: Optional[str] = Field(default=None, max_length=128)
+    limit: int = Field(default=6, ge=1, le=15)
+
+
+class McpRetrieveResponse(BaseModel):
+    index_ready: bool
+    items: list[McpRetrievedItem] = Field(default_factory=list)
+
+
+class McpActionLessonItem(BaseModel):
+    lesson_id: str
+    lesson_slug: str
+    topic_slug: str
+    topic_title: str
+    section: Optional[str] = None
+    title: str
+    status: str
+    next_review_at: Optional[str] = None
+    review_interval_days: Optional[float] = None
+    status_updated_at: Optional[str] = None
+
+
+class McpContradictionItem(BaseModel):
+    lesson_id: str
+    lesson_slug: str
+    title: str
+    roadmap_slug: str
+    roadmap_title: str
+    related_lesson_id: str
+    related_lesson_slug: str
+    related_title: str
+    status: str = "pending_review"
+    note: Optional[str] = None
+
+
+class McpRadarSummary(BaseModel):
+    source_summary: str
+    known_tech: list[str] = Field(default_factory=list)
+    in_progress_tech: list[str] = Field(default_factory=list)
+    missing_gaps: list[str] = Field(default_factory=list)
+
+
+McpActionQueueScope = Literal["all", "digest", "radar", "contradicts"]
+
+
+class McpActionQueueRequest(BaseModel):
+    scope: McpActionQueueScope = "all"
+    topic_slug: Optional[str] = Field(default=None, max_length=128)
+    limit: int = Field(default=15, ge=1, le=30)
+
+
+class McpActionQueueResponse(BaseModel):
+    scope: McpActionQueueScope
+    due_reviews: list[McpActionLessonItem] = Field(default_factory=list)
+    stale_learning: list[McpActionLessonItem] = Field(default_factory=list)
+    next_targets: list[McpActionLessonItem] = Field(default_factory=list)
+    contradicts: list[McpContradictionItem] = Field(default_factory=list)
+    radar: Optional[McpRadarSummary] = None
+    pending_news_count: int = 0
+
+
+

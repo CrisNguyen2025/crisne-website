@@ -27,6 +27,10 @@ from rag_service.api.schemas import (
     MatchLessonsBatchResponse,
     MatchLessonsRequest,
     MatchLessonsResponse,
+    McpActionQueueRequest,
+    McpActionQueueResponse,
+    McpRetrieveRequest,
+    McpRetrieveResponse,
     PlanRequest,
     PlanResponse,
     SuggestNewsGroupsRequest,
@@ -769,5 +773,28 @@ async def cancel_action(req: ActionConfirmRequest, request: Request) -> ActionCo
         message="Đã hủy bỏ thao tác theo yêu cầu.",
         kind=cancelled_kind,
     )
+
+
+@router.post("/mcp/retrieve", response_model=McpRetrieveResponse)
+async def mcp_retrieve(req: McpRetrieveRequest, request: Request) -> McpRetrieveResponse:
+    """Owner-only structured hybrid retrieval for CGent stdio MCP (ADR-0027, zero LLM calls)."""
+    from rag_service.domains.roadmap.mcp_bridge import run_mcp_retrieve
+
+    set_actor(_actor_of(request))
+    if not is_owner():
+        raise HTTPException(status_code=403, detail=OWNER_ONLY_MESSAGE)
+    return await run_mcp_retrieve(req)
+
+
+@router.post("/mcp/action-queue", response_model=McpActionQueueResponse)
+async def mcp_action_queue(req: McpActionQueueRequest, request: Request) -> McpActionQueueResponse:
+    """Owner-only structured action queue (/digest + /radar + contradicts) for CGent MCP (ADR-0027)."""
+    from rag_service.domains.roadmap.mcp_bridge import run_mcp_action_queue
+
+    set_actor(_actor_of(request))
+    if not is_owner():
+        raise HTTPException(status_code=403, detail=OWNER_ONLY_MESSAGE)
+    return await run_mcp_action_queue(req)
+
 
 
