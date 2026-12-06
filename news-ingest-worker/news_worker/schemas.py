@@ -402,11 +402,19 @@ class JobCompleteFailedPayload(BaseModel):
 JobCompletePayload = JobCompleteReadyPayload | JobCompletePartialPayload | JobCompleteFailedPayload
 
 
+DiscoverySourceType = Literal[
+    "tiktok_profile",
+    "github_release",
+    "youtube_channel",
+    "web_changelog",
+]
+
+
 class ClaimedDiscoveryJob(BaseModel):
     jobId: str
     sourceId: str
     sourceName: str
-    sourceType: Literal["tiktok_profile"]
+    sourceType: DiscoverySourceType
     targetUrl: str
     maxItems: int = Field(default=5, ge=1, le=20)
     attempts: int = 1

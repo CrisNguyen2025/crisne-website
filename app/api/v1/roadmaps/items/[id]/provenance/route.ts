@@ -3,7 +3,11 @@ import { prisma } from "@/lib/prisma";
 import { requireWriteAccess } from "@/lib/auth/write-access";
 import { type LessonProvenanceResponse, toProvenanceDto } from "@/lib/provenance/dto";
 import { extractProvenanceKeys } from "@/lib/provenance/markers";
-import { type RelatedLessonDto, isMissingTableError } from "@/lib/provenance/relations";
+import {
+  type KnowledgeRelationStatus,
+  type RelatedLessonDto,
+  isMissingTableError,
+} from "@/lib/provenance/relations";
 import { getPublicationToken } from "@/lib/publication/service";
 
 export const dynamic = "force-dynamic";
@@ -69,18 +73,23 @@ export async function GET(req: NextRequest, context: RouteContext) {
         },
         orderBy: { createdAt: "asc" },
       });
-      relations = relRows.map((row) => {
-        const other = row.fromLessonId === lesson.id ? row.toLesson : row.fromLesson;
-        return {
-          lessonId: other.id,
-          lessonSlug: other.slug,
-          title: other.title,
-          roadmapSlug: other.roadmap.slug,
-          roadmapTitle: other.roadmap.title,
-          section: other.section,
-          relationType: row.relationType,
-        };
-      });
+      relations = relRows
+        .filter((row) => row.status !== "dismissed")
+        .map((row) => {
+          const other = row.fromLessonId === lesson.id ? row.toLesson : row.fromLesson;
+          const rowStatus = row.status as KnowledgeRelationStatus | undefined;
+          return {
+            lessonId: other.id,
+            lessonSlug: other.slug,
+            title: other.title,
+            roadmapSlug: other.roadmap.slug,
+            roadmapTitle: other.roadmap.title,
+            section: other.section,
+            relationType: row.relationType,
+            ...(rowStatus && rowStatus !== "accepted" ? { status: rowStatus } : {}),
+            ...(row.note ? { note: row.note } : {}),
+          };
+        });
     } catch (relError) {
       if (!isMissingTableError(relError, "KnowledgeRelation")) throw relError;
     }

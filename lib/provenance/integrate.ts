@@ -4,6 +4,7 @@ import { duplicateResponse } from "@/lib/roadmap/duplicates";
 import {
   type KnowledgeRelationType,
   canonicalLessonPair,
+  defaultRelationStatus,
   isMissingTableError,
 } from "@/lib/provenance/relations";
 
@@ -37,7 +38,12 @@ export async function linkRelatedLessons(
     const candidateRecords = existingTargets.map((target) => {
       const [fromLessonId, toLessonId] = canonicalLessonPair(lessonId, target.id);
       const relationType = typeByTargetId.get(target.id) ?? "relates";
-      return { fromLessonId, toLessonId, relationType };
+      return {
+        fromLessonId,
+        toLessonId,
+        relationType,
+        status: defaultRelationStatus(relationType),
+      };
     });
 
     const existingRelations = await prisma.knowledgeRelation.findMany({

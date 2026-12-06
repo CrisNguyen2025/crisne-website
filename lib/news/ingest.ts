@@ -41,6 +41,7 @@ const JOB_LEASE_DURATION_MS = 12 * 60_000;
 
 export interface EnqueueNewsOptions extends ResolveUrlOptions {
   skipWake?: boolean;
+  lazySummarize?: boolean;
   preloadedSourceDomains?: string[];
 }
 
@@ -158,6 +159,8 @@ export async function enqueueNewsUrl(
         });
       }
       const initialTitle = input.title ?? validated.canonicalUrl;
+      const isLazyCron = Boolean(urlOptions.lazySummarize && input.origin === "cron" && !saveImmediately);
+      const fallbackSnippet = input.feedFallbackText?.trim() || null;
       const item = await tx.newsItem.create({
         data: {
           sourceUrl: validated.sourceUrl,
@@ -168,39 +171,44 @@ export async function enqueueNewsUrl(
           origin: input.origin,
           sourceId: input.sourceId ?? null,
           title: initialTitle,
+          tldr: isLazyCron && fallbackSnippet ? fallbackSnippet.slice(0, 360) : null,
           tags: JSON.stringify(initialTags),
-            searchText: buildNewsSearchText({
-              title: initialTitle,
-              domain: validated.domain,
-              tags: initialTags,
-            }),
-            feedFallbackText: input.feedFallbackText?.trim() || null,
-            publishedAt,
-            ingestStatus: "queued",
-            reviewStatus,
-            readState: "unread",
-            isSaved: saveImmediately,
-          },
-        });
-        const job = await tx.ingestJob.create({
-          data: {
-            newsItemId: item.id,
-            status: "pending",
-            kind: "process",
-            analysisPass: "default",
-            forceDeep: Boolean(input.forceDeep),
-          },
-        });
+          searchText: buildNewsSearchText({
+            title: initialTitle,
+            domain: validated.domain,
+            tags: initialTags,
+          }),
+          feedFallbackText: fallbackSnippet,
+          publishedAt,
+          ingestStatus: isLazyCron ? "partial" : "queued",
+          extractionMethod: isLazyCron ? "metadata_only" : null,
+          reviewStatus,
+          readState: "unread",
+          isSaved: saveImmediately,
+        },
+      });
+      if (isLazyCron) {
+        return { item, job: null };
+      }
+      const job = await tx.ingestJob.create({
+        data: {
+          newsItemId: item.id,
+          status: "pending",
+          kind: "process",
+          analysisPass: "default",
+          forceDeep: Boolean(input.forceDeep),
+        },
+      });
       return { item, job };
     });
 
-    if (!urlOptions.skipWake) {
+    if (created.job && !urlOptions.skipWake) {
       notifyNewsWorker(created.job.id);
     }
     return {
       status: "queued",
       item: serializeNewsItem(created.item),
-      jobId: created.job.id,
+      ...(created.job ? { jobId: created.job.id } : {}),
     };
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {

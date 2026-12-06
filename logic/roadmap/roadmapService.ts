@@ -120,6 +120,25 @@ export async function fetchLessonProvenance(lessonId: string): Promise<LessonPro
   return apiFetch<LessonProvenanceResponse>(`/api/v1/roadmaps/items/${lessonId}/provenance`);
 }
 
+/** Update status ("accepted" | "dismissed") on a Lesson KnowledgeRelation; Owner only */
+export async function updateLessonRelationStatus(
+  lessonId: string,
+  payload: {
+    targetLessonId: string;
+    relationType?: "relates" | "contradicts" | "prerequisite";
+    status: "accepted" | "dismissed" | "pending_review";
+    note?: string | null;
+  }
+): Promise<{ updated: boolean; status: string }> {
+  return apiFetch<{ updated: boolean; status: string }>(
+    `/api/v1/roadmaps/items/${lessonId}/relations`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
 /** Delete a lesson by ID */
 export async function deleteItem(itemId: string): Promise<void> {
   return apiFetch<void>(`/api/v1/roadmaps/items/${itemId}`, { method: 'DELETE' });

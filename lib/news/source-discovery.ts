@@ -6,8 +6,11 @@ import {
   type CronSyncSourceResult,
   type NewsSourceScanItemDto,
   type NewsSourceScanTrigger,
+  type NewsSourceType,
   NewsSourceScanTriggerSchema,
   NewsSourceTypeSchema,
+  isDiscoverySourceType,
+  parseNewsSourceLazySummarize,
   parseNewsSourceMaxItems,
 } from "./schemas";
 import { recordNewsSourceScans } from "./source-scans";
@@ -44,7 +47,7 @@ export interface ClaimedSourceDiscoveryJobDto {
   jobId: string;
   sourceId: string;
   sourceName: string;
-  sourceType: "tiktok_profile";
+  sourceType: Exclude<NewsSourceType, "rss">;
   targetUrl: string;
   maxItems: number;
   attempts: number;
@@ -141,7 +144,7 @@ export async function claimNextSourceDiscoveryJob(): Promise<ClaimedSourceDiscov
   if (!candidate) return null;
 
   const sourceType = NewsSourceTypeSchema.safeParse(candidate.source.sourceType).data ?? "rss";
-  if (sourceType !== "tiktok_profile") {
+  if (!isDiscoverySourceType(sourceType)) {
     await prisma.sourceDiscoveryJob.update({
       where: { id: candidate.id },
       data: { status: "failed", lastError: `Unsupported discovery sourceType: ${sourceType}` },
@@ -164,7 +167,7 @@ export async function claimNextSourceDiscoveryJob(): Promise<ClaimedSourceDiscov
     jobId: candidate.id,
     sourceId: candidate.sourceId,
     sourceName: candidate.source.name,
-    sourceType: "tiktok_profile",
+    sourceType,
     targetUrl: candidate.source.feedUrl,
     maxItems: candidate.maxItems,
     attempts: candidate.attempts + 1,
@@ -221,7 +224,8 @@ async function enqueueDiscoveredItems(
   items: z.infer<typeof DiscoveredItemSchema>[],
   sourceId: string,
   sourceDomain: string,
-  preloadedDomains: string[]
+  preloadedDomains: string[],
+  lazySummarize: boolean
 ) {
   let queued = 0;
   let duplicates = 0;
@@ -242,8 +246,9 @@ async function enqueueDiscoveredItems(
         },
         {
           skipWake: true,
+          lazySummarize,
           preloadedSourceDomains: preloadedDomains,
-          extraAllowedDomains: [sourceDomain, "tiktok.com"],
+          extraAllowedDomains: [sourceDomain, "tiktok.com", "github.com", "youtube.com", "youtu.be"],
         }
       );
       if (res.status === "queued") {
@@ -296,12 +301,17 @@ export async function completeSourceDiscoveryJob(
     where: { enabled: true },
     select: { domain: true },
   });
+  const lazySummarize = parseNewsSourceLazySummarize(job.source.configJson);
   const counts = await enqueueDiscoveredItems(
     payload.items.slice(0, job.maxItems),
     job.sourceId,
     job.source.domain,
-    allEnabled.map((s) => s.domain)
+    allEnabled.map((s) => s.domain),
+    lazySummarize
   );
+  if (counts.queued > 0 && !lazySummarize) {
+    notifyNewsWorker();
+  }
 
   const finished = await prisma.sourceDiscoveryJob.updateMany({
     where: { id: job.id, status: "running", attempts: job.attempts },
@@ -319,10 +329,6 @@ export async function completeSourceDiscoveryJob(
       lastError: null,
     },
   });
-
-  if (counts.queued > 0) {
-    notifyNewsWorker();
-  }
 
   const summaryResult: CronSyncSourceResult = {
     sourceId: job.sourceId,

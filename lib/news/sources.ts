@@ -8,6 +8,7 @@ import {
   type NewsSourceType,
   type UpdateNewsSourceRequest,
   NEWS_SOURCE_DEFAULT_FETCH_HOUR,
+  isDiscoverySourceType,
   serializeNewsSource,
 } from "./schemas";
 import { type HostLookupFn, UrlGuardError, assertPublicHostname } from "./url-guard";
@@ -101,7 +102,9 @@ export async function createNewsSource(
   const { feedUrl: rawFeedUrl, hostname } = parseAndValidateFeedUrl(input.feedUrl);
   await assertPublicHostname(hostname, options.lookupFn);
 
-  const resolved = await resolveFeedUrl(rawFeedUrl, options);
+  const resolved = isDiscoverySourceType(input.sourceType)
+    ? { feedUrl: rawFeedUrl, discovered: false, siteHost: hostname, sourceType: input.sourceType }
+    : await resolveFeedUrl(rawFeedUrl, options);
   const feedUrl = resolved.feedUrl;
   const domain = resolveCreatedSourceDomain(feedUrl, input.domain, resolved);
   await assertPublicHostname(domain, options.lookupFn);
@@ -109,10 +112,10 @@ export async function createNewsSource(
     input.sourceType ??
     resolved.sourceType ??
     (parseTikTokProfileUrl(feedUrl) ? "tiktok_profile" : "rss");
-  const configJson =
-    input.maxItemsPerScan !== undefined
-      ? JSON.stringify({ maxItemsPerScan: input.maxItemsPerScan })
-      : "{}";
+  const configPayload: Record<string, unknown> = {};
+  if (input.maxItemsPerScan !== undefined) configPayload.maxItemsPerScan = input.maxItemsPerScan;
+  if (input.lazySummarize !== undefined) configPayload.lazySummarize = input.lazySummarize;
+  const configJson = Object.keys(configPayload).length > 0 ? JSON.stringify(configPayload) : "{}";
 
   try {
     const created = await prisma.newsSource.create({
@@ -155,8 +158,12 @@ function resolveUpdatedSourceType(
   if (resolvedSourceType) return resolvedSourceType;
   return parseTikTokProfileUrl(nextFeedUrl) ? "tiktok_profile" : "rss";
 }
-function mergeSourceConfigJson(existingRaw: string, maxItemsPerScan?: number): string | undefined {
-  if (maxItemsPerScan === undefined) return undefined;
+function mergeSourceConfigJson(
+  existingRaw: string,
+  maxItemsPerScan?: number,
+  lazySummarize?: boolean
+): string | undefined {
+  if (maxItemsPerScan === undefined && lazySummarize === undefined) return undefined;
   let base: Record<string, unknown> = {};
   try {
     const parsed: unknown = JSON.parse(existingRaw);
@@ -166,7 +173,8 @@ function mergeSourceConfigJson(existingRaw: string, maxItemsPerScan?: number): s
   } catch {
     base = {};
   }
-  base.maxItemsPerScan = maxItemsPerScan;
+  if (maxItemsPerScan !== undefined) base.maxItemsPerScan = maxItemsPerScan;
+  if (lazySummarize !== undefined) base.lazySummarize = lazySummarize;
   return JSON.stringify(base);
 }
 
@@ -212,7 +220,14 @@ export async function updateNewsSource(
   if (input.feedUrl) {
     const validatedFeed = parseAndValidateFeedUrl(input.feedUrl);
     await assertPublicHostname(validatedFeed.hostname, options.lookupFn);
-    const resolved = await resolveFeedUrl(validatedFeed.feedUrl, options);
+    const resolved = isDiscoverySourceType(input.sourceType ?? existing.sourceType)
+      ? {
+          feedUrl: validatedFeed.feedUrl,
+          discovered: false,
+          siteHost: validatedFeed.hostname,
+          sourceType: (input.sourceType ?? existing.sourceType) as NewsSourceType,
+        }
+      : await resolveFeedUrl(validatedFeed.feedUrl, options);
     nextFeedUrl = resolved.feedUrl;
     feedDiscovered = resolved.discovered;
     resolvedSiteHost = resolved.siteHost;
@@ -229,7 +244,11 @@ export async function updateNewsSource(
   }
 
   const nextSourceType = resolveUpdatedSourceType(input, resolvedSourceType, nextFeedUrl);
-  const nextConfigJson = mergeSourceConfigJson(existing.configJson, input.maxItemsPerScan);
+  const nextConfigJson = mergeSourceConfigJson(
+    existing.configJson,
+    input.maxItemsPerScan,
+    input.lazySummarize
+  );
   const feedUrlChanged = input.feedUrl !== undefined && nextFeedUrl !== existing.feedUrl;
   const data = buildSourceUpdateData(
     input,

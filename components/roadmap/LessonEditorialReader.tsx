@@ -4,6 +4,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  AlertTriangle,
+  Check,
   ChevronDown,
   ChevronRight,
   Edit3,
@@ -12,7 +14,9 @@ import {
   Pencil,
   SlidersHorizontal,
   Trash2,
+  X,
 } from "lucide-react";
+import type { RelatedLessonDto } from "@/lib/provenance/relations";
 import type { ContentHeading } from "@/lib/roadmap/content-utils";
 import {
   contentToHtml,
@@ -347,6 +351,111 @@ function EmptyLessonPlaceholder({
           </Button>
         </div>
       )}
+    </div>
+  );
+}
+
+function ContradictionReviewBanner({
+  lessonId,
+  contradictions,
+}: {
+  lessonId: string;
+  contradictions: RelatedLessonDto[];
+}) {
+  const { toast } = useToast();
+  const [busyTargetId, setBusyTargetId] = useState<string | null>(null);
+
+  if (contradictions.length === 0) return null;
+
+  const handleResolve = async (
+    targetLessonId: string,
+    status: "accepted" | "dismissed"
+  ) => {
+    setBusyTargetId(targetLessonId);
+    try {
+      await roadmapService.updateLessonRelationStatus(lessonId, {
+        targetLessonId,
+        relationType: "contradicts",
+        status,
+      });
+      window.dispatchEvent(new CustomEvent("roadmap:updated"));
+      toast(
+        status === "accepted"
+          ? "Đã đánh dấu hoàn tất rà soát cập nhật"
+          : "Đã bỏ qua cảnh báo mâu thuẫn",
+        "success"
+      );
+    } catch {
+      toast("Không cập nhật được trạng thái rà soát.", "error");
+    } finally {
+      setBusyTargetId(null);
+    }
+  };
+
+  return (
+    <div
+      role="region"
+      aria-label="Cảnh báo kiến thức cần rà soát"
+      className="mb-6 rounded-xl border border-[var(--status-learning-border)] bg-[var(--status-learning-bg)] p-3.5 text-xs"
+    >
+      <div className="flex items-start gap-2.5">
+        <AlertTriangle
+          className="mt-0.5 size-4 shrink-0 text-[var(--status-learning)]"
+          aria-hidden="true"
+        />
+        <div className="min-w-0 flex-1 space-y-2">
+          <p className="font-semibold text-foreground">
+            Cần rà soát cập nhật hoặc mâu thuẫn kiến thức
+          </p>
+          <ul className="space-y-2">
+            {contradictions.map((rel) => {
+              const isBusy = busyTargetId === rel.lessonId;
+              return (
+                <li
+                  key={rel.lessonId}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-card/80 px-2.5 py-2"
+                >
+                  <div className="min-w-0">
+                    <Link
+                      href={lessonPath(rel.roadmapSlug, rel.lessonSlug)}
+                      className="font-medium text-foreground underline-offset-4 hover:underline"
+                    >
+                      {rel.title}
+                    </Link>
+                    {rel.note && (
+                      <p className="mt-0.5 text-muted-foreground">{rel.note}</p>
+                    )}
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      disabled={isBusy}
+                      onClick={() => void handleResolve(rel.lessonId, "accepted")}
+                      className="h-7 gap-1 bg-card px-2 text-xs cursor-pointer"
+                    >
+                      <Check className="size-3" aria-hidden="true" />
+                      <span>Đã rà soát</span>
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      disabled={isBusy}
+                      onClick={() => void handleResolve(rel.lessonId, "dismissed")}
+                      className="h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+                    >
+                      <X className="size-3" aria-hidden="true" />
+                      <span>Bỏ qua</span>
+                    </Button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      </div>
     </div>
   );
 }
@@ -728,6 +837,16 @@ export function LessonEditorialReader({
         </header>
 
         <div className="mt-7">
+          {canWrite && (
+            <ContradictionReviewBanner
+              lessonId={lesson.id}
+              contradictions={(provenance.relations ?? []).filter(
+                (rel) =>
+                  rel.relationType === "contradicts" &&
+                  rel.status === "pending_review"
+              )}
+            />
+          )}
           {rendered.html ? (
             <div
               ref={setContentElement}

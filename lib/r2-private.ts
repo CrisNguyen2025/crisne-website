@@ -89,6 +89,41 @@ export async function putNewsRawText(newsItemId: string, rawText: string): Promi
   return key;
 }
 
+/**
+ * Copies a NewsItem's extracted text snapshot into an immutable `provenance-raw/<newsItemId>.txt`
+ * key when private R2 is configured, so future NewsItem purges never break Provenance audit trails.
+ * Falls back to `sourceKey` when private R2 is not configured (local dev/tests).
+ */
+export async function copyNewsSnapshotForProvenance(
+  newsItemId: string,
+  sourceKey: string | null | undefined
+): Promise<string | null> {
+  const trimmedKey = sourceKey?.trim() || "";
+  if (!trimmedKey) return null;
+
+  const client = getPrivateR2Client();
+  const bucket = resolvePrivateBucketName();
+  if (!client || !bucket) return trimmedKey;
+
+  try {
+    const rawText = await getNewsRawText(trimmedKey);
+    if (!rawText) return trimmedKey;
+    const destKey = `provenance-raw/${newsItemId}.txt`;
+    await client.send(
+      new PutObjectCommand({
+        Bucket: bucket,
+        Key: destKey,
+        Body: rawText.slice(0, MAX_RAW_SNAPSHOT_CHARS),
+        ContentType: "text/plain; charset=utf-8",
+      })
+    );
+    return destKey;
+  } catch (error) {
+    console.warn("[r2-private] Failed to copy provenance snapshot, keeping source key:", error);
+    return trimmedKey;
+  }
+}
+
 export async function getNewsRawText(key: string | null | undefined): Promise<string | null> {
   if (!key) return null;
   const client = getPrivateR2Client();

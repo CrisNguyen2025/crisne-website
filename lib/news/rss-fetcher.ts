@@ -7,6 +7,8 @@ import {
   type CronSyncSourceResult,
   type CronSyncSummary,
   type NewsSourceScanItemDto,
+  isDiscoverySourceType,
+  parseNewsSourceLazySummarize,
 } from "./schemas";
 import {
   type HostLookupFn,
@@ -753,6 +755,7 @@ interface SyncSourceInput {
   name: string;
   feedUrl: string;
   domain: string;
+  configJson?: string | null;
   etag: string | null;
   lastModified: string | null;
   lastFetchedAt: Date | null;
@@ -846,6 +849,7 @@ async function ingestSingleFeedEntry(
         lookupFn: opts.lookupFn,
         fetchFn: opts.fetchFn,
         skipWake: true,
+        lazySummarize: parseNewsSourceLazySummarize(source.configJson),
       }
     );
     if (res.status === "queued") {
@@ -1149,7 +1153,7 @@ export async function syncNewsSourcesCron(
       };
       return;
     }
-    if (source.sourceType === "tiktok_profile") {
+    if (isDiscoverySourceType(source.sourceType)) {
       const { enqueueSourceDiscoveryJob } = await import("./source-discovery");
       await enqueueSourceDiscoveryJob(source, scanMode, options.maxItemsPerSource);
       discoveryScheduled = true;

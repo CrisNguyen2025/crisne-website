@@ -2,10 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireWriteAccess } from "@/lib/auth/write-access";
 import { prisma } from "@/lib/prisma";
 import {
+  type KnowledgeRelationStatus,
   type LessonRelationsResponse,
   type RelatedLessonDto,
   CreateLessonRelationSchema,
+  UpdateLessonRelationSchema,
   canonicalLessonPair,
+  defaultRelationStatus,
   isMissingTableError,
 } from "@/lib/provenance/relations";
 
@@ -55,18 +58,23 @@ export async function GET(req: NextRequest, context: RouteContext) {
       throw error;
     }
 
-    const relations: RelatedLessonDto[] = rows.map((row) => {
-      const other = row.fromLessonId === id ? row.toLesson : row.fromLesson;
-      return {
-        lessonId: other.id,
-        lessonSlug: other.slug,
-        title: other.title,
-        roadmapSlug: other.roadmap.slug,
-        roadmapTitle: other.roadmap.title,
-        section: other.section,
-        relationType: row.relationType,
-      };
-    });
+    const relations: RelatedLessonDto[] = rows
+      .filter((row) => row.status !== "dismissed")
+      .map((row) => {
+        const other = row.fromLessonId === id ? row.toLesson : row.fromLesson;
+        const rowStatus = row.status as KnowledgeRelationStatus | undefined;
+        return {
+          lessonId: other.id,
+          lessonSlug: other.slug,
+          title: other.title,
+          roadmapSlug: other.roadmap.slug,
+          roadmapTitle: other.roadmap.title,
+          section: other.section,
+          relationType: row.relationType,
+          ...(rowStatus && rowStatus !== "accepted" ? { status: rowStatus } : {}),
+          ...(row.note ? { note: row.note } : {}),
+        };
+      });
 
     const body: LessonRelationsResponse = { relations };
     return NextResponse.json(body, { headers: { "Cache-Control": "no-store, max-age=0" } });
@@ -106,6 +114,7 @@ export async function POST(req: NextRequest, context: RouteContext) {
     }
 
     const [fromLessonId, toLessonId] = canonicalLessonPair(id, parsed.data.targetLessonId);
+    const nextStatus = parsed.data.status ?? defaultRelationStatus(parsed.data.relationType);
     await prisma.knowledgeRelation.upsert({
       where: {
         fromLessonId_toLessonId_relationType: {
@@ -114,14 +123,68 @@ export async function POST(req: NextRequest, context: RouteContext) {
           relationType: parsed.data.relationType,
         },
       },
-      create: { fromLessonId, toLessonId, relationType: parsed.data.relationType },
-      update: {},
+      create: {
+        fromLessonId,
+        toLessonId,
+        relationType: parsed.data.relationType,
+        status: nextStatus,
+        ...(parsed.data.note !== undefined ? { note: parsed.data.note } : {}),
+        ...(parsed.data.newsItemId !== undefined ? { newsItemId: parsed.data.newsItemId } : {}),
+      },
+      update: {
+        ...(parsed.data.status !== undefined ? { status: parsed.data.status } : {}),
+        ...(parsed.data.note !== undefined ? { note: parsed.data.note } : {}),
+      },
     });
 
     return NextResponse.json({ created: true }, { status: 201 });
   } catch (error) {
     console.error("[API POST /api/v1/roadmaps/items/[id]/relations] Error:", error);
     return NextResponse.json({ error: "Failed to save lesson relation" }, { status: 500 });
+  }
+}
+
+export async function PATCH(req: NextRequest, context: RouteContext) {
+  const denied = await requireWriteAccess(req);
+  if (denied) return denied;
+
+  let rawBody: unknown;
+  try {
+    rawBody = await req.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+  }
+  const parsed = UpdateLessonRelationSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return NextResponse.json({ error: "Validation failed", issues: parsed.error.issues }, { status: 400 });
+  }
+
+  try {
+    const { id } = await context.params;
+    if (id === parsed.data.targetLessonId) {
+      return NextResponse.json({ error: "Cannot relate a lesson to itself" }, { status: 400 });
+    }
+
+    const [fromLessonId, toLessonId] = canonicalLessonPair(id, parsed.data.targetLessonId);
+    const updated = await prisma.knowledgeRelation.updateMany({
+      where: {
+        fromLessonId,
+        toLessonId,
+        relationType: parsed.data.relationType,
+      },
+      data: {
+        status: parsed.data.status,
+        ...(parsed.data.note !== undefined ? { note: parsed.data.note } : {}),
+      },
+    });
+    if (updated.count === 0) {
+      return NextResponse.json({ error: "Relation not found" }, { status: 404 });
+    }
+
+    return NextResponse.json({ updated: true, status: parsed.data.status });
+  } catch (error) {
+    console.error("[API PATCH /api/v1/roadmaps/items/[id]/relations] Error:", error);
+    return NextResponse.json({ error: "Failed to update lesson relation" }, { status: 500 });
   }
 }
 

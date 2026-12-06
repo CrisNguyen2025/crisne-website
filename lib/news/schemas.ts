@@ -7,8 +7,25 @@ export type NewsOrigin = z.infer<typeof NewsOriginSchema>;
 export const NewsPlatformSchema = z.enum(["youtube", "tiktok", "facebook", "article", "rss"]);
 export type NewsPlatform = z.infer<typeof NewsPlatformSchema>;
 
-export const NewsSourceTypeSchema = z.enum(["rss", "tiktok_profile"]);
+export const NewsSourceTypeSchema = z.enum([
+  "rss",
+  "tiktok_profile",
+  "github_release",
+  "youtube_channel",
+  "web_changelog",
+]);
 export type NewsSourceType = z.infer<typeof NewsSourceTypeSchema>;
+
+export const DISCOVERY_SOURCE_TYPES = new Set<NewsSourceType>([
+  "tiktok_profile",
+  "github_release",
+  "youtube_channel",
+  "web_changelog",
+]);
+
+export function isDiscoverySourceType(value: string | null | undefined): value is Exclude<NewsSourceType, "rss"> {
+  return Boolean(value && DISCOVERY_SOURCE_TYPES.has(value as NewsSourceType));
+}
 
 export const IngestStatusSchema = z.enum(["queued", "processing", "ready", "partial", "failed"]);
 export type IngestStatus = z.infer<typeof IngestStatusSchema>;
@@ -205,6 +222,7 @@ export const CreateNewsSourceSchema = z.object({
   fetchIntervalDays: FetchIntervalDaysSchema.optional(),
   fetchHour: FetchHourSchema.optional(),
   allowExternalLinks: z.boolean().optional(),
+  lazySummarize: z.boolean().optional(),
   defaultTopicSlug: z.string().trim().max(80).nullable().optional(),
 });
 export type CreateNewsSourceRequest = z.infer<typeof CreateNewsSourceSchema>;
@@ -224,6 +242,7 @@ export const UpdateNewsSourceSchema = z
     fetchIntervalDays: FetchIntervalDaysSchema.optional(),
     fetchHour: FetchHourSchema.optional(),
     allowExternalLinks: z.boolean().optional(),
+    lazySummarize: z.boolean().optional(),
     defaultTopicSlug: z.string().trim().max(80).nullable().optional(),
   })
   .refine((data) => Object.keys(data).length > 0, {
@@ -461,6 +480,7 @@ export interface NewsSourceDto {
   lastFetchedAt: string | null;
   lastError: string | null;
   allowExternalLinks?: boolean;
+  lazySummarize?: boolean;
   consecutiveFailures?: number;
   lastSuccessAt?: string | null;
   nextFetchAt?: string | null;
@@ -708,6 +728,17 @@ export function parseNewsSourceMaxItems(configJson: string | null | undefined, f
   }
 }
 
+export function parseNewsSourceLazySummarize(configJson: string | null | undefined): boolean {
+  if (!configJson) return false;
+  try {
+    const parsed: unknown = JSON.parse(configJson);
+    if (!parsed || typeof parsed !== "object") return false;
+    return Boolean((parsed as Record<string, unknown>).lazySummarize);
+  } catch {
+    return false;
+  }
+}
+
 export function serializeNewsItem(
   row: NewsItem,
   linkedLessons?: NewsLinkedLessonDto[]
@@ -757,6 +788,7 @@ export function serializeNewsSource(
     domain: row.domain,
     sourceType,
     maxItemsPerScan: parseNewsSourceMaxItems(row.configJson, 5),
+    lazySummarize: parseNewsSourceLazySummarize(row.configJson),
     enabled: row.enabled,
     fetchIntervalDays: row.fetchIntervalDays,
     fetchHour: row.fetchHour,

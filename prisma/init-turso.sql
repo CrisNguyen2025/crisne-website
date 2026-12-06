@@ -261,6 +261,7 @@ CREATE TABLE IF NOT EXISTS "KnowledgeProvenance" (
     "sourceTitle" TEXT NOT NULL,
     "excerpt" TEXT NOT NULL,
     "authorType" TEXT NOT NULL,
+    "snapshotR2Key" TEXT,
     "collectedAt" DATETIME NOT NULL,
     "extractedAt" DATETIME,
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -274,9 +275,13 @@ CREATE TABLE IF NOT EXISTS "KnowledgeRelation" (
     "fromLessonId" TEXT NOT NULL,
     "toLessonId" TEXT NOT NULL,
     "relationType" TEXT NOT NULL DEFAULT 'relates',
+    "status" TEXT NOT NULL DEFAULT 'accepted',
+    "note" TEXT,
+    "newsItemId" TEXT,
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT "KnowledgeRelation_fromLessonId_fkey" FOREIGN KEY ("fromLessonId") REFERENCES "RoadmapItem" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
-    CONSTRAINT "KnowledgeRelation_toLessonId_fkey" FOREIGN KEY ("toLessonId") REFERENCES "RoadmapItem" ("id") ON DELETE CASCADE ON UPDATE CASCADE
+    CONSTRAINT "KnowledgeRelation_toLessonId_fkey" FOREIGN KEY ("toLessonId") REFERENCES "RoadmapItem" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT "KnowledgeRelation_newsItemId_fkey" FOREIGN KEY ("newsItemId") REFERENCES "NewsItem" ("id") ON DELETE SET NULL ON UPDATE CASCADE
 );
 
 -- CreateTable
@@ -390,6 +395,12 @@ CREATE INDEX IF NOT EXISTS "KnowledgeRelation_fromLessonId_idx" ON "KnowledgeRel
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "KnowledgeRelation_toLessonId_idx" ON "KnowledgeRelation"("toLessonId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "KnowledgeRelation_newsItemId_idx" ON "KnowledgeRelation"("newsItemId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "KnowledgeRelation_status_idx" ON "KnowledgeRelation"("status");
 
 -- CreateTable
 CREATE TABLE IF NOT EXISTS "OwnerConnector" (

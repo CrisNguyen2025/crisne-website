@@ -1,7 +1,10 @@
 import { z } from "zod";
 
-export const RELATION_TYPES = ["relates", "contradicts"] as const;
+export const RELATION_TYPES = ["relates", "contradicts", "prerequisite"] as const;
 export type KnowledgeRelationType = (typeof RELATION_TYPES)[number];
+
+export const RELATION_STATUSES = ["accepted", "dismissed", "pending_review"] as const;
+export type KnowledgeRelationStatus = (typeof RELATION_STATUSES)[number];
 
 export interface RelatedLessonDto {
   lessonId: string;
@@ -11,6 +14,8 @@ export interface RelatedLessonDto {
   roadmapTitle: string;
   section: string | null;
   relationType: string;
+  status?: KnowledgeRelationStatus;
+  note?: string | null;
 }
 
 export interface LessonRelationsResponse {
@@ -75,7 +80,21 @@ export interface MatchLessonsResponseDto {
 export const CreateLessonRelationSchema = z.object({
   targetLessonId: z.string().trim().min(1),
   relationType: z.enum(RELATION_TYPES).optional().default("relates"),
+  status: z.enum(RELATION_STATUSES).optional(),
+  note: z.string().trim().max(500).nullable().optional(),
+  newsItemId: z.string().trim().min(1).nullable().optional(),
 });
+
+export const UpdateLessonRelationSchema = z.object({
+  targetLessonId: z.string().trim().min(1),
+  relationType: z.enum(RELATION_TYPES).optional().default("contradicts"),
+  status: z.enum(RELATION_STATUSES),
+  note: z.string().trim().max(500).nullable().optional(),
+});
+
+export function defaultRelationStatus(relationType: string): KnowledgeRelationStatus {
+  return relationType === "contradicts" ? "pending_review" : "accepted";
+}
 
 export const BatchLessonProvenanceRequestSchema = z.object({
   lessonIds: z.array(z.string().trim().min(1)).min(1).max(10),

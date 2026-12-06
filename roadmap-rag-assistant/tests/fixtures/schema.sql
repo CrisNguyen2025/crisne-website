@@ -217,6 +217,7 @@ CREATE TABLE "KnowledgeProvenance" (
     "authorType" TEXT NOT NULL,
     "collectedAt" DATETIME NOT NULL,
     "extractedAt" DATETIME,
+    "snapshotR2Key" TEXT,
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT "KnowledgeProvenance_lessonId_fkey" FOREIGN KEY ("lessonId") REFERENCES "RoadmapItem" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
     CONSTRAINT "KnowledgeProvenance_newsItemId_fkey" FOREIGN KEY ("newsItemId") REFERENCES "NewsItem" ("id") ON DELETE SET NULL ON UPDATE CASCADE
@@ -228,9 +229,13 @@ CREATE TABLE "KnowledgeRelation" (
     "fromLessonId" TEXT NOT NULL,
     "toLessonId" TEXT NOT NULL,
     "relationType" TEXT NOT NULL DEFAULT 'relates',
+    "status" TEXT NOT NULL DEFAULT 'accepted',
+    "note" TEXT,
+    "newsItemId" TEXT,
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT "KnowledgeRelation_fromLessonId_fkey" FOREIGN KEY ("fromLessonId") REFERENCES "RoadmapItem" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
-    CONSTRAINT "KnowledgeRelation_toLessonId_fkey" FOREIGN KEY ("toLessonId") REFERENCES "RoadmapItem" ("id") ON DELETE CASCADE ON UPDATE CASCADE
+    CONSTRAINT "KnowledgeRelation_toLessonId_fkey" FOREIGN KEY ("toLessonId") REFERENCES "RoadmapItem" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT "KnowledgeRelation_newsItemId_fkey" FOREIGN KEY ("newsItemId") REFERENCES "NewsItem" ("id") ON DELETE SET NULL ON UPDATE CASCADE
 );
 
 -- CreateTable
@@ -433,6 +438,12 @@ CREATE INDEX "KnowledgeRelation_fromLessonId_idx" ON "KnowledgeRelation"("fromLe
 
 -- CreateIndex
 CREATE INDEX "KnowledgeRelation_toLessonId_idx" ON "KnowledgeRelation"("toLessonId");
+
+-- CreateIndex
+CREATE INDEX "KnowledgeRelation_newsItemId_idx" ON "KnowledgeRelation"("newsItemId");
+
+-- CreateIndex
+CREATE INDEX "KnowledgeRelation_status_idx" ON "KnowledgeRelation"("status");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "KnowledgeRelation_fromLessonId_toLessonId_relationType_key" ON "KnowledgeRelation"("fromLessonId", "toLessonId", "relationType");

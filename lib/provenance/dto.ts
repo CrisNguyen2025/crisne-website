@@ -18,6 +18,8 @@ export interface ProvenanceDto {
   relationType: string;
   collectedAt: string;
   extractedAt: string | null;
+  /** True when an immutable R2 text snapshot is available at `/api/v1/roadmaps/provenance/[claimRefKey]/snapshot`. */
+  hasSnapshot?: boolean;
 }
 
 /** Response of GET /api/v1/roadmaps/items/[id]/provenance */
@@ -42,5 +44,6 @@ export function toProvenanceDto(row: KnowledgeProvenance): ProvenanceDto {
     relationType: row.relationType,
     collectedAt: row.collectedAt.toISOString(),
     extractedAt: row.extractedAt ? row.extractedAt.toISOString() : null,
+    ...(row.snapshotR2Key ? { hasSnapshot: true } : {}),
   };
 }

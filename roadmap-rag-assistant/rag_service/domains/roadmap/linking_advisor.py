@@ -643,11 +643,15 @@ def _collect_concept_matches(
         has_live_store=ctx.has_live_store,
     )
 
+    stale_or_contradicts = [
+        m for m in matches if m.get("contradiction_warning") or m.get("version_update_hint")
+    ]
     return {
         "suggested_topic_slug": suggested_topic_slug,
         "suggested_topic_title": suggested_topic_title,
         "suggested_section": suggested_section,
         "matches": matches,
+        "stale_or_contradicts": stale_or_contradicts,
         "confidence": confidence,
         "recommended_action": recommended_action,
         "match_reason": match_reason,
@@ -684,6 +688,7 @@ async def match_concept_to_lessons(
             "suggested_topic_title": None,
             "suggested_section": None,
             "matches": [],
+            "stale_or_contradicts": [],
             "confidence": 0.0,
             "recommended_action": "archive_reference",
             "match_reason": "Thiếu nội dung để đối chiếu K-Hub.",

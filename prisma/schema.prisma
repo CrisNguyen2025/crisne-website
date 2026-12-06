@@ -171,7 +171,7 @@ model NewsSource {
   name          String
   feedUrl       String     @unique
   domain        String
-  sourceType    String     @default("rss") // "rss" | "tiktok_profile"
+  sourceType    String     @default("rss") // "rss" | "tiktok_profile" | "github_release" | "youtube_channel" | "web_changelog"
   configJson    String     @default("{}")
   enabled             Boolean    @default(true)
   fetchIntervalDays   Int        @default(1) // cron pulls a source only when this many days passed since lastFetchedAt
@@ -264,6 +264,7 @@ model NewsItem {
   jobs                  IngestJob[]
   analyses              NewsItemAnalysis[]
   provenances           KnowledgeProvenance[]
+  contradictionLinks    KnowledgeRelation[]
   publication           Publication?
 
   @@index([reviewStatus, readState, createdAt])
@@ -306,9 +307,10 @@ model KnowledgeProvenance {
   sourceTitle  String
   excerpt      String
   authorType   String      // "human" | "ai_generated" | "ai_assisted"
-  collectedAt  DateTime
-  extractedAt  DateTime?
-  createdAt    DateTime    @default(now())
+  collectedAt   DateTime
+  extractedAt   DateTime?
+  snapshotR2Key String?
+  createdAt     DateTime    @default(now())
 
   @@index([lessonId])
   @@index([newsItemId])
@@ -320,12 +322,18 @@ model KnowledgeRelation {
   fromLesson   RoadmapItem @relation("RelationFrom", fields: [fromLessonId], references: [id], onDelete: Cascade)
   toLessonId   String
   toLesson     RoadmapItem @relation("RelationTo", fields: [toLessonId], references: [id], onDelete: Cascade)
-  relationType String      @default("relates")
+  relationType String      @default("relates") // "relates" | "contradicts" | "prerequisite"
+  status       String      @default("accepted") // "accepted" | "dismissed" | "pending_review"
+  note         String?
+  newsItemId   String?
+  newsItem     NewsItem?   @relation(fields: [newsItemId], references: [id], onDelete: SetNull)
   createdAt    DateTime    @default(now())
 
   @@unique([fromLessonId, toLessonId, relationType])
   @@index([fromLessonId])
   @@index([toLessonId])
+  @@index([newsItemId])
+  @@index([status])
 }
 
 // Publication (ADR-0022): unlisted read-only link /p/<token> for one item. Exactly one target FK is set;

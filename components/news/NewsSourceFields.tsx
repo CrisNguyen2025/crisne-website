@@ -328,10 +328,73 @@ export function FetchScheduleFields({
 export interface SourceTier2Options {
   allowExternalLinks: boolean;
   defaultTopicSlug: string;
+  lazySummarize?: boolean;
   maxItemsPerScan?: number;
 }
 
-const TIKTOK_SCAN_CAPS = [3, 5, 10] as const;
+const DISCOVERY_SCAN_CAPS = [3, 5, 10] as const;
+
+export function DefaultTopicAndLazyFields({
+  defaultTopicSlug,
+  lazySummarize = false,
+  onChangeTopicSlug,
+  onChangeLazySummarize,
+  disabled = false,
+}: {
+  defaultTopicSlug: string;
+  lazySummarize?: boolean;
+  onChangeTopicSlug: (next: string) => void;
+  onChangeLazySummarize: (next: boolean) => void;
+  disabled?: boolean;
+}) {
+  const topicInputId = useId();
+  return (
+    <div className="space-y-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-xs font-medium text-foreground">Trì hoãn tóm tắt AI (Lazy Ingest)</p>
+          <p className="text-xs text-muted-foreground">
+            Cron chỉ lưu tiêu đề và mô tả RSS; chỉ gọi LLM khi bấm Tóm tắt hoặc Lưu bài.
+          </p>
+        </div>
+        <Button
+          type="button"
+          role="switch"
+          aria-checked={lazySummarize}
+          aria-label="Trì hoãn tóm tắt AI (Lazy Ingest)"
+          variant="outline"
+          size="xs"
+          disabled={disabled}
+          onClick={() => onChangeLazySummarize(!lazySummarize)}
+          className={cn(
+            "h-7 shrink-0 rounded-full px-2.5 text-xs cursor-pointer",
+            lazySummarize
+              ? "border-[var(--status-known-border)] bg-[var(--status-known-bg)] font-medium text-[var(--status-known)]"
+              : "text-muted-foreground"
+          )}
+        >
+          {lazySummarize ? "Đang bật" : "Đang tắt"}
+        </Button>
+      </div>
+
+      <div className="space-y-1">
+        <RoadmapFieldLabel htmlFor={topicInputId}>
+          Topic mặc định khi Process (tuỳ chọn)
+        </RoadmapFieldLabel>
+        <input
+          id={topicInputId}
+          type="text"
+          maxLength={80}
+          disabled={disabled}
+          value={defaultTopicSlug}
+          onChange={(e) => onChangeTopicSlug(e.target.value)}
+          placeholder="vd: ai-engineering"
+          className={cn(ROADMAP_INPUT_CLASS, "font-mono text-base sm:text-xs")}
+        />
+      </div>
+    </div>
+  );
+}
 
 export function SourceTier2OptionFields({
   value,
@@ -344,17 +407,16 @@ export function SourceTier2OptionFields({
   isTikTokProfile?: boolean;
   disabled?: boolean;
 }) {
-  const topicInputId = useId();
   const activeCap = value.maxItemsPerScan ?? 5;
   return (
     <div className="space-y-2.5 rounded-xl border border-border/80 bg-card/60 p-3">
       {isTikTokProfile && (
         <div className="space-y-1.5 border-b border-border/60 pb-2.5">
           <p className="text-xs font-medium text-foreground">
-            Số video tối đa mỗi lần quét (chế độ Default nhẹ)
+            Số bài tối đa mỗi lần quét (nguồn Discovery)
           </p>
           <div className="grid grid-cols-3 gap-1 rounded-xl border border-input bg-muted/60 p-1">
-            {TIKTOK_SCAN_CAPS.map((cap) => {
+            {DISCOVERY_SCAN_CAPS.map((cap) => {
               const isSelected = activeCap === cap;
               return (
                 <Button
@@ -371,7 +433,7 @@ export function SourceTier2OptionFields({
                       : "font-normal text-muted-foreground hover:text-foreground"
                   )}
                 >
-                  {cap} video
+                  {cap} mục
                 </Button>
               );
             })}
@@ -407,21 +469,13 @@ export function SourceTier2OptionFields({
         </Button>
       </div>
 
-      <div className="space-y-1">
-        <RoadmapFieldLabel htmlFor={topicInputId}>
-          Topic mặc định khi Process (tuỳ chọn)
-        </RoadmapFieldLabel>
-        <input
-          id={topicInputId}
-          type="text"
-          maxLength={80}
-          disabled={disabled}
-          value={value.defaultTopicSlug}
-          onChange={(e) => onChange({ ...value, defaultTopicSlug: e.target.value })}
-          placeholder="vd: ai-engineering"
-          className={cn(ROADMAP_INPUT_CLASS, "font-mono text-base sm:text-xs")}
-        />
-      </div>
+      <DefaultTopicAndLazyFields
+        defaultTopicSlug={value.defaultTopicSlug}
+        lazySummarize={Boolean(value.lazySummarize)}
+        onChangeTopicSlug={(defaultTopicSlug) => onChange({ ...value, defaultTopicSlug })}
+        onChangeLazySummarize={(lazySummarize) => onChange({ ...value, lazySummarize })}
+        disabled={disabled}
+      />
     </div>
   );
 }

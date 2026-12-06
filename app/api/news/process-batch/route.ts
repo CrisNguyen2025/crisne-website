@@ -2,6 +2,7 @@ import { after, NextRequest, NextResponse } from "next/server";
 import { createDraftEditScore } from "@/lib/ai/langfuse";
 import { requireWriteAccess } from "@/lib/auth/write-access";
 import { prisma } from "@/lib/prisma";
+import { copyNewsSnapshotForProvenance } from "@/lib/r2-private";
 import {
   type IntegrateOutcomeError,
   integrateErrorResponse,
@@ -157,6 +158,13 @@ export async function POST(req: NextRequest) {
       return buildProvenanceMarker(key);
     };
     const archivedAt = new Date();
+    const snapshotEntries = await Promise.all(
+      newsRows.map(async (row) => [
+        row.id,
+        await copyNewsSnapshotForProvenance(row.id, row.extractedTextR2Key),
+      ] as const)
+    );
+    const snapshotKeyByNewsId = new Map<string, string | null>(snapshotEntries);
 
     const outcome = await prisma.$transaction(async (tx): Promise<BatchTxOutcome> => {
       let lesson: ProcessBatchResponse["lesson"];
@@ -232,6 +240,7 @@ export async function POST(req: NextRequest) {
               authorType: s.authorType,
               collectedAt: newsItem.createdAt,
               extractedAt: newsItem.extractedAt,
+              snapshotR2Key: snapshotKeyByNewsId.get(newsItem.id) ?? null,
             }))
           ),
         });

@@ -41,7 +41,7 @@ import {
 } from "@/components/news/NewsSourceFields";
 import { NewsSourceScanHistory } from "@/components/news/NewsSourceScanHistory";
 import { NEWS_CRON_SCHEDULE } from "@/lib/news/cron-schedule";
-import { FetchIntervalDaysSchema } from "@/lib/news/schemas";
+import { FetchIntervalDaysSchema, isDiscoverySourceType } from "@/lib/news/schemas";
 import type {
   CronSyncSummary,
   NewsSourceDto,
@@ -100,6 +100,7 @@ function NewsSourceEditForm({ source, isSaving, onSave, onCancel }: NewsSourceEd
   const initialTier2: SourceTier2Options = {
     allowExternalLinks: Boolean(source.allowExternalLinks),
     defaultTopicSlug: source.defaultTopicSlug ?? "",
+    lazySummarize: Boolean(source.lazySummarize),
     maxItemsPerScan: source.maxItemsPerScan ?? 5,
   };
   const [name, setName] = useState(source.name);
@@ -133,8 +134,14 @@ function NewsSourceEditForm({ source, isSaving, onSave, onCancel }: NewsSourceEd
     if (nextTopic !== initialTier2.defaultTopicSlug) {
       patch.defaultTopicSlug = nextTopic || null;
     }
+    if (Boolean(tier2.lazySummarize) !== Boolean(initialTier2.lazySummarize)) {
+      patch.lazySummarize = Boolean(tier2.lazySummarize);
+    }
+    const isDiscovery =
+      isDiscoverySourceType(source.sourceType) ||
+      isDiscoverySourceType(link.preview?.sourceType);
     if (
-      (source.sourceType === "tiktok_profile" || link.preview?.sourceType === "tiktok_profile") &&
+      isDiscovery &&
       tier2.maxItemsPerScan !== undefined &&
       tier2.maxItemsPerScan !== initialTier2.maxItemsPerScan
     ) {
@@ -175,7 +182,8 @@ function NewsSourceEditForm({ source, isSaving, onSave, onCancel }: NewsSourceEd
         value={tier2}
         onChange={setTier2}
         isTikTokProfile={
-          source.sourceType === "tiktok_profile" || link.preview?.sourceType === "tiktok_profile"
+          isDiscoverySourceType(source.sourceType) ||
+          isDiscoverySourceType(link.preview?.sourceType)
         }
         disabled={isSaving}
       />
@@ -523,12 +531,13 @@ function buildCreateSourcePayload(
     feedUrl: preview.resolvedFeedUrl,
     domain: preview.siteHost || undefined,
     ...(preview.sourceType ? { sourceType: preview.sourceType } : {}),
-    ...(preview.sourceType === "tiktok_profile" && tier2.maxItemsPerScan
+    ...(isDiscoverySourceType(preview.sourceType) && tier2.maxItemsPerScan
       ? { maxItemsPerScan: tier2.maxItemsPerScan }
       : {}),
     enabled: true,
     ...schedule,
     ...(tier2.allowExternalLinks ? { allowExternalLinks: true } : {}),
+    ...(tier2.lazySummarize ? { lazySummarize: true } : {}),
     ...(topicSlug ? { defaultTopicSlug: topicSlug } : {}),
   };
 }
@@ -951,7 +960,7 @@ export function SourcesManagerSheet({
           (s) =>
             (!sourceId || s.id === sourceId) &&
             s.enabled &&
-            s.sourceType === "tiktok_profile"
+            isDiscoverySourceType(s.sourceType)
         );
       toast(
         isDiscoveryOnly
@@ -1195,7 +1204,7 @@ export function SourcesManagerSheet({
               <SourceTier2OptionFields
                 value={createTier2}
                 onChange={setCreateTier2}
-                isTikTokProfile={createLink.preview?.sourceType === "tiktok_profile"}
+                isTikTokProfile={isDiscoverySourceType(createLink.preview?.sourceType)}
                 disabled={isCreating}
               />
 

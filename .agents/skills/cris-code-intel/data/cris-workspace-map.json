@@ -599,8 +599,19 @@
       "method": "POST",
       "authRequirement": "owner_only",
       "domainId": "roadmap-learning",
-      "summary": "Tạo quan hệ đối xứng relates giữa hai Lesson (chuẩn hoá fromLessonId < toLessonId)",
+      "summary": "Tạo quan hệ đối xứng relates/contradicts/prerequisite giữa hai Lesson (chuẩn hoá fromLessonId < toLessonId)",
       "handler": "app/api/v1/roadmaps/items/[id]/relations/route.ts#POST",
+      "triggersFlow": "FLOW_ABOT_LINKING_AND_PROVENANCE"
+    },
+    {
+      "id": "EP_API_ROADMAP_ITEM_RELATIONS_PATCH",
+      "type": "api_route",
+      "path": "/api/v1/roadmaps/items/[id]/relations",
+      "method": "PATCH",
+      "authRequirement": "owner_only",
+      "domainId": "roadmap-learning",
+      "summary": "Cập nhật status (accepted | dismissed | pending_review) và note cho KnowledgeRelation giữa hai Lesson",
+      "handler": "app/api/v1/roadmaps/items/[id]/relations/route.ts#PATCH",
       "triggersFlow": "FLOW_ABOT_LINKING_AND_PROVENANCE"
     },
     {
@@ -646,6 +657,17 @@
       "summary": "API nội bộ/Owner trả nguồn ngoài gộp theo danh sách Lesson ID để Abot join sau retrieval",
       "handler": "app/api/v1/roadmaps/provenance-by-lessons/route.ts#GET",
       "triggersFlow": "FLOW_ABOT_LINKING_AND_PROVENANCE"
+    },
+    {
+      "id": "EP_API_ROADMAP_PROVENANCE_SNAPSHOT",
+      "type": "api_route",
+      "path": "/api/v1/roadmaps/provenance/[id]/snapshot",
+      "method": "GET",
+      "authRequirement": "owner_only",
+      "domainId": "roadmap-learning",
+      "summary": "Đọc bản chụp văn bản gốc bất biến từ R2 private bucket theo id hoặc claimRefKey của KnowledgeProvenance",
+      "handler": "app/api/v1/roadmaps/provenance/[id]/snapshot/route.ts#GET",
+      "triggersFlow": "FLOW_NEWS_ADD_TO_LESSON"
     },
     {
       "id": "EP_API_ROADMAP_SECTIONS_PATCH",
@@ -3111,6 +3133,7 @@
         "source -> NewsSource?",
         "jobs -> IngestJob[]",
         "provenances -> KnowledgeProvenance[]",
+        "contradictionLinks -> KnowledgeRelation[]",
         "publication -> Publication?"
       ],
       "invariants": [
@@ -3263,6 +3286,7 @@
         "authorType",
         "collectedAt",
         "extractedAt",
+        "snapshotR2Key",
         "createdAt"
       ],
       "relations": [
@@ -3286,11 +3310,15 @@
         "fromLessonId",
         "toLessonId",
         "relationType",
+        "status",
+        "note",
+        "newsItemId",
         "createdAt"
       ],
       "relations": [
         "fromLesson -> RoadmapItem (onDelete Cascade)",
-        "toLesson -> RoadmapItem (onDelete Cascade)"
+        "toLesson -> RoadmapItem (onDelete Cascade)",
+        "newsItem -> NewsItem? (onDelete SetNull)"
       ],
       "invariants": [
         "Quan hệ đối xứng relates luôn lưu theo thứ tự chuẩn fromLessonId < toLessonId",
