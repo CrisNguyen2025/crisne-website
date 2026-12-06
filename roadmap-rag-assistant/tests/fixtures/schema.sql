@@ -36,6 +36,9 @@ CREATE TABLE "RoadmapItem" (
     "order" INTEGER NOT NULL DEFAULT 0,
     "status" TEXT NOT NULL DEFAULT 'known',
     "statusUpdatedAt" DATETIME,
+    "reviewIntervalDays" REAL,
+    "nextReviewAt" DATETIME,
+    "easeScore" REAL,
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" DATETIME NOT NULL,
     CONSTRAINT "RoadmapItem_roadmapId_fkey" FOREIGN KEY ("roadmapId") REFERENCES "Roadmap" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
@@ -336,6 +339,9 @@ CREATE INDEX "RoadmapItem_roadmapId_idx" ON "RoadmapItem"("roadmapId");
 
 -- CreateIndex
 CREATE INDEX "RoadmapItem_sectionId_idx" ON "RoadmapItem"("sectionId");
+
+-- CreateIndex
+CREATE INDEX "RoadmapItem_status_nextReviewAt_idx" ON "RoadmapItem"("status", "nextReviewAt");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "RoadmapItem_roadmapId_title_key" ON "RoadmapItem"("roadmapId", "title");

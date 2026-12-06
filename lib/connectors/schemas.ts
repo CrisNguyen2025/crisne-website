@@ -84,3 +84,72 @@ export interface SanitizedGmailMessage {
   snippet: string;
   body: string;
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// GitHub Repo Connector Schemas (ADR-0026): manifest-only techstack radar
+// ─────────────────────────────────────────────────────────────────────────────
+
+export const GITHUB_PROVIDER = "github";
+export const MAX_GITHUB_REPOS = 10;
+
+export const GithubRepoSlugSchema = z
+  .string()
+  .trim()
+  .regex(/^[A-Za-z0-9_.-]{1,80}\/[A-Za-z0-9_.-]{1,100}$/, "Repo phải có dạng owner/repo");
+
+export const GithubConfigSchema = z
+  .object({
+    personalAccessToken: z.string().trim().min(10).max(256).optional(),
+    selectedRepos: z.array(GithubRepoSlugSchema).max(MAX_GITHUB_REPOS).optional(),
+  })
+  .strict();
+
+export const GithubScanSchema = z
+  .object({
+    repos: z.array(GithubRepoSlugSchema).min(1).max(MAX_GITHUB_REPOS).optional(),
+  })
+  .strict();
+
+export interface GithubConnectorConfig {
+  selectedRepos: string[];
+}
+
+export const DEFAULT_GITHUB_CONFIG: GithubConnectorConfig = {
+  selectedRepos: [],
+};
+
+export function parseGithubConfigJson(raw: string | null | undefined): GithubConnectorConfig {
+  if (!raw) return { ...DEFAULT_GITHUB_CONFIG };
+  try {
+    const parsed = z
+      .object({ selectedRepos: z.array(GithubRepoSlugSchema).max(MAX_GITHUB_REPOS).optional() })
+      .safeParse(JSON.parse(raw));
+    if (!parsed.success) return { ...DEFAULT_GITHUB_CONFIG };
+    return {
+      selectedRepos: Array.from(new Set(parsed.data.selectedRepos ?? [])).slice(0, MAX_GITHUB_REPOS),
+    };
+  } catch {
+    return { ...DEFAULT_GITHUB_CONFIG };
+  }
+}
+
+export interface GithubConnectorStatusPayload {
+  connected: boolean;
+  status: "disconnected" | "connected" | "expired" | "error";
+  accountLogin: string | null;
+  config: GithubConnectorConfig;
+  lastSyncedAt?: string | null;
+  lastError?: string | null;
+}
+
+export interface RepoManifestSummary {
+  repo: string;
+  manifestsFound: string[];
+  dependencies: string[];
+}
+
+export interface GithubScanResult {
+  accountLogin: string;
+  reposScanned: RepoManifestSummary[];
+  detectedTech: string[];
+}

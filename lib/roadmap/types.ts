@@ -17,9 +17,12 @@ export interface ChecklistItem {
   /** Related lesson edge count from SSR so client skeleton renders only when links exist */
   relatedLessonCount?: number;
   roadmapSlug?: string;
-  /** Lesson Status (ADR-0010); present only for the Owner */
+  /** Lesson Status (ADR-0010) & FSRS-lite state (ADR-0025); present only for the Owner */
   status?: LessonStatus;
   statusUpdatedAt?: string | null;
+  reviewIntervalDays?: number | null;
+  nextReviewAt?: string | null;
+  easeScore?: number | null;
 }
 
 export interface RoadmapStats {

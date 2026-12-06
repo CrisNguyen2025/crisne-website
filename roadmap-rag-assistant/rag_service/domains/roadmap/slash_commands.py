@@ -16,6 +16,13 @@ from rag_service.domains.roadmap.lesson_status import (
     LESSON_STATUS_LABEL,
     _all_owner_items,
     _status_of,
+    format_digest_reply,
+)
+from rag_service.domains.roadmap.techstack_radar import (
+    analyze_techstack_radar,
+    collect_memory_techstack,
+    fetch_github_radar_scan,
+    format_techstack_radar_reply,
 )
 from rag_service.tools import get_adapter
 
@@ -29,6 +36,8 @@ KNOWN_SLASH_COMMANDS = frozenset({
     "status",
     "review",
     "next",
+    "digest",
+    "radar",
     "draft",
     "remember",
     "gmail",
@@ -104,8 +113,10 @@ def _format_slash_status_reply(items: list[dict], topic_title: Optional[str], st
 
 def _slash_help_text(cmd: str) -> str:
     owner_hint = (
+        "\n- `/digest` — Bản tin tiến độ & bài đến hạn ôn FSRS-lite"
         "\n- `/review` — Xem bài cần ôn hôm nay"
         "\n- `/next` — Gợi ý bài học tiếp theo"
+        "\n- `/radar` — Đối chiếu techstack GitHub/Memory với lộ trình"
         "\n- `/status [target|learning|known]` — Thống kê trạng thái bài học"
         "\n- `/draft <chủ đề>` — Soạn Preview tạo Topic/Lesson mới"
         "\n- `/remember <ghi chú>` — Lưu vào Owner Memory (qua duyệt)"
@@ -234,6 +245,63 @@ class SlashCommandMixin(AgentHostMixin):
             ):
                 yield ev
 
+    async def _handle_slash_digest(
+        self,
+        *,
+        arg: str,
+        page_context: Any,
+        session_ctx: Any,
+        delay: float,
+    ) -> AsyncGenerator[dict, None]:
+        if not is_owner():
+            async for ev in self._stream_text(OWNER_ONLY_MESSAGE, delay):
+                yield ev
+            return
+        adapter = get_adapter()
+        topic = await self._resolve_target_topic(None, arg, page_context, session_ctx) if arg else None
+        items = topic.get("items") or [] if topic else await _all_owner_items(adapter)
+        topic_title = topic.get("title") if topic else None
+        reply = format_digest_reply(items, topic_title=topic_title)
+        yield {"type": "tool_start", "name": "get_learning_digest", "args": {"scope": topic_title or "all"}}
+        yield {"type": "tool_end", "name": "get_learning_digest", "result": reply}
+        async for ev in self._stream_text(reply, delay):
+            yield ev
+
+    async def _handle_slash_radar(
+        self,
+        *,
+        delay: float,
+    ) -> AsyncGenerator[dict, None]:
+        if not is_owner():
+            async for ev in self._stream_text(OWNER_ONLY_MESSAGE, delay):
+                yield ev
+            return
+        yield {"type": "tool_start", "name": "scan_techstack_radar", "args": {}}
+        gh_scan = await fetch_github_radar_scan()
+        mem_tech = await collect_memory_techstack()
+        combined_tech = [*gh_scan.detected_tech, *mem_tech]
+        if gh_scan.ok and gh_scan.repos:
+            source_summary = f"GitHub @{gh_scan.account_login} ({len(gh_scan.repos)} repo)"
+            if mem_tech:
+                source_summary += f" + {len(mem_tech)} mục Memory"
+        elif mem_tech:
+            source_summary = f"Owner Memory ({len(mem_tech)} mục techstack)"
+        else:
+            source_summary = "Chưa có nguồn techstack"
+
+        items = await _all_owner_items(get_adapter())
+        analysis = analyze_techstack_radar(combined_tech, items, source_summary)
+        reply, suggestions = format_techstack_radar_reply(analysis)
+        yield {
+            "type": "tool_end",
+            "name": "scan_techstack_radar",
+            "result": f"Phát hiện {len(analysis.missing_gaps)} khoảng trống công nghệ",
+        }
+        if suggestions:
+            yield {"type": "suggestions", "items": suggestions}
+        async for ev in self._stream_text(reply, delay):
+            yield ev
+
     def _static_slash_notice(self, cmd: str) -> str:
         if cmd == "draft":
             return (
@@ -278,6 +346,10 @@ class SlashCommandMixin(AgentHostMixin):
             "next": self._handle_slash_review_or_next(
                 is_review=False, arg=arg, page_context=page_context, session_ctx=session_ctx, delay=delay,
             ),
+            "digest": self._handle_slash_digest(
+                arg=arg, page_context=page_context, session_ctx=session_ctx, delay=delay,
+            ),
+            "radar": self._handle_slash_radar(delay=delay),
             "remember": self._handle_slash_remember(arg=arg, page_context=page_context, session_ctx=session_ctx, delay=delay),
         }
         gen = async_handlers.get(cmd)

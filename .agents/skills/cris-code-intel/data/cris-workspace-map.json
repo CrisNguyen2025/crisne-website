@@ -153,10 +153,17 @@
         "app/api/v1/connectors/gmail/config/route.ts",
         "app/api/v1/connectors/gmail/disconnect/route.ts",
         "app/api/v1/connectors/gmail/query/route.ts",
+        "app/api/v1/connectors/github/status/route.ts",
+        "app/api/v1/connectors/github/config/route.ts",
+        "app/api/v1/connectors/github/disconnect/route.ts",
+        "app/api/v1/connectors/github/scan/route.ts",
         "lib/connectors/crypto.ts",
         "lib/connectors/schemas.ts",
         "lib/connectors/gmail-client.ts",
         "lib/connectors/gmail-service.ts",
+        "lib/connectors/github-client.ts",
+        "lib/connectors/github-service.ts",
+        "lib/roadmap/fsrs.ts",
         "app/api/v1/memories/route.ts",
         "app/api/v1/memories/[id]/route.ts",
         "app/api/v1/memories/settings/route.ts",
@@ -1459,6 +1466,50 @@
       "domainId": "roadmap-assistant-abot",
       "summary": "Truy vấn Gmail theo bộ lọc cho Python Abot, tách HTML, lọc OTP và trả văn bản sạch (ADR-0021)",
       "handler": "app/api/v1/connectors/gmail/query/route.ts#POST",
+      "triggersFlow": "FLOW_ABOT_GMAIL_CONNECTOR"
+    },
+    {
+      "id": "EP_API_GITHUB_CONNECTOR_STATUS",
+      "type": "api_route",
+      "path": "/api/v1/connectors/github/status",
+      "method": "GET",
+      "authRequirement": "owner_only",
+      "domainId": "roadmap-assistant-abot",
+      "summary": "Trả trạng thái kết nối GitHub Connector, accountLogin và danh sách repo cấu hình cho Techstack Radar (ADR-0026)",
+      "handler": "app/api/v1/connectors/github/status/route.ts#GET",
+      "triggersFlow": "FLOW_ABOT_GMAIL_CONNECTOR"
+    },
+    {
+      "id": "EP_API_GITHUB_CONNECTOR_CONFIG",
+      "type": "api_route",
+      "path": "/api/v1/connectors/github/config",
+      "method": "PATCH",
+      "authRequirement": "owner_only",
+      "domainId": "roadmap-assistant-abot",
+      "summary": "Mã hoá AES-256-GCM fine-grained PAT (contents:read) và lưu danh sách <= 10 repo cho GitHub Connector (ADR-0026)",
+      "handler": "app/api/v1/connectors/github/config/route.ts#PATCH",
+      "triggersFlow": "FLOW_ABOT_GMAIL_CONNECTOR"
+    },
+    {
+      "id": "EP_API_GITHUB_CONNECTOR_DISCONNECT",
+      "type": "api_route",
+      "path": "/api/v1/connectors/github/disconnect",
+      "method": "POST",
+      "authRequirement": "owner_only",
+      "domainId": "roadmap-assistant-abot",
+      "summary": "Xoá bản ghi OwnerConnector provider='github' khỏi Turso (ADR-0026)",
+      "handler": "app/api/v1/connectors/github/disconnect/route.ts#POST",
+      "triggersFlow": "FLOW_ABOT_GMAIL_CONNECTOR"
+    },
+    {
+      "id": "EP_API_GITHUB_CONNECTOR_SCAN",
+      "type": "api_route",
+      "path": "/api/v1/connectors/github/scan",
+      "method": "POST",
+      "authRequirement": "owner_only",
+      "domainId": "roadmap-assistant-abot",
+      "summary": "Đọc tối đa 4 file manifest dependency (package.json, pyproject.toml, Cargo.toml, go.mod) trên các repo đã chọn cho lệnh /radar (ADR-0026)",
+      "handler": "app/api/v1/connectors/github/scan/route.ts#POST",
       "triggersFlow": "FLOW_ABOT_GMAIL_CONNECTOR"
     }
   ],
@@ -3028,6 +3079,9 @@
         "order",
         "status",
         "statusUpdatedAt",
+        "reviewIntervalDays",
+        "nextReviewAt",
+        "easeScore",
         "createdAt",
         "updatedAt"
       ],
@@ -3500,6 +3554,26 @@
       "ruleId": "ADR-0022",
       "title": "Owner-only site except Publication link /p/<token> (supersedes ADR-0019)",
       "summary": "Giữ site chỉ dành cho Owner, chỉ mở thêm tiền tố /p/ cho Publication: link unlisted, mỗi News Item (sau này Lesson) có tối đa 1 link. Token 24 byte base64url là quyền đọc duy nhất. Nội dung live, thu hồi bằng cách xoá dòng. Adapter có allowlist, noindex + no-referrer, không có Abot; publish/unpublish gọi requireWriteAccess."
+    },
+    {
+      "ruleId": "ADR-0023",
+      "title": "Multimodal News Analysis & Source Discovery Jobs",
+      "summary": "Bổ sung NewsItemAnalysis đa lượt (default/whisper/vision/hybrid/preset) và SourceDiscoveryJob bất đồng bộ qua hàng đợi Next.js để worker dò các nguồn không có RSS."
+    },
+    {
+      "ruleId": "ADR-0024",
+      "title": "Ordered First-Class RoadmapSection (supersedes ADR-0009)",
+      "summary": "Nâng cấp Section thành model RoadmapSection có thứ tự order độc lập kèm khoá ngoại tuỳ chọn RoadmapItem.sectionId (dual-write với chuỗi section) để giữ chương rỗng và sắp xếp chương chuẩn xác."
+    },
+    {
+      "ruleId": "ADR-0025",
+      "title": "Owner-Only FSRS-Lite Spaced Repetition & Learning Digest (/digest)",
+      "summary": "Thêm reviewIntervalDays, nextReviewAt, easeScore trên RoadmapItem (chỉ Owner thấy, không reindex RAG khi cập nhật) và lệnh /digest tổng hợp bài đến hạn ôn cùng tiến độ học tập."
+    },
+    {
+      "ruleId": "ADR-0026",
+      "title": "GitHub Repo Connector, Techstack Radar (/radar) & Prerequisite Relations",
+      "summary": "Mở rộng OwnerConnector cho provider='github' (chỉ đọc file manifest dependency, mã hoá PAT AES-256-GCM), lệnh /radar gợi ý khoảng trống kỹ năng qua cổng Preview -> ok, và quan hệ prerequisite giữa các Lesson."
     }
   ]
 }

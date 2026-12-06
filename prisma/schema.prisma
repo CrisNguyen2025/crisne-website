@@ -58,11 +58,14 @@ model RoadmapItem {
   description String?
   content     String?      // Rich-text HTML content from Lexical editor
   order       Int          @default(0)
-  // Lesson Status (ADR-0010): target | learning | known. The Owner's progress, shown to the Owner only
-  status          String    @default("known")
-  statusUpdatedAt DateTime? // When the status last changed; null = never changed since it was created
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
+  // Lesson Status (ADR-0010) & FSRS-lite review state (ADR-0025): Owner-only, never exposed to Visitors
+  status             String    @default("known")
+  statusUpdatedAt    DateTime? // When the status last changed; null = never changed since it was created
+  reviewIntervalDays Float?
+  nextReviewAt       DateTime?
+  easeScore          Float?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
   provenances   KnowledgeProvenance[]
   relationsFrom KnowledgeRelation[] @relation("RelationFrom")
@@ -72,6 +75,7 @@ model RoadmapItem {
   @@unique([roadmapId, title])
   @@index([roadmapId])
   @@index([sectionId])
+  @@index([status, nextReviewAt])
 }
 
 model SlugRedirect {
@@ -415,7 +419,7 @@ model SourceDiscoveryJob {
 
 model OwnerConnector {
   id                    String    @id @default(uuid(7))
-  provider              String    @unique // "gmail" (single connected Gmail account for Agent)
+  provider              String    @unique // "gmail" | "github" (single connected account per provider)
   status                String    @default("connected") // "connected" | "expired" | "error"
   accountEmail          String
   encryptedRefreshToken String

@@ -53,6 +53,9 @@ export async function GET(req: NextRequest, context: RouteContext) {
         ? {
             status: isLessonStatus(item.status) ? item.status : DEFAULT_LESSON_STATUS,
             statusUpdatedAt: item.statusUpdatedAt ? item.statusUpdatedAt.toISOString() : null,
+            ...(item.reviewIntervalDays != null ? { reviewIntervalDays: item.reviewIntervalDays } : {}),
+            ...(item.nextReviewAt ? { nextReviewAt: item.nextReviewAt.toISOString() } : {}),
+            ...(item.easeScore != null ? { easeScore: item.easeScore } : {}),
           }
         : {}),
     }));

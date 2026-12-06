@@ -80,6 +80,11 @@ export function RelatedLessons({
                 Cập nhật / Mâu thuẫn
               </span>
             )}
+            {rel.relationType === "prerequisite" && (
+              <span className="rounded bg-[var(--editorial-accent-soft)] px-1.5 py-0.5 text-xs font-medium text-[var(--editorial-accent)]">
+                Cần học trước
+              </span>
+            )}
             <Link
               href={lessonPath(rel.roadmapSlug, rel.lessonSlug)}
               prefetch={true}

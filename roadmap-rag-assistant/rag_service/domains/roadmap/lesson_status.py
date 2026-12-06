@@ -10,6 +10,7 @@ Provides pure sorting/filtering functions for:
 from __future__ import annotations
 
 import asyncio
+from datetime import UTC, datetime, timedelta
 import logging
 import re
 from dataclasses import dataclass
@@ -43,24 +44,134 @@ def _status_of(item: dict) -> str:
     return str(status).strip().lower() if status else "known"
 
 
-def filter_and_sort_review_lessons(items: Sequence[dict]) -> list[dict]:
-    """Filter 'known' lessons and sort: statusUpdatedAt null/empty first, then ascending."""
+def compute_fsrs_next_review(
+    interval_days: float | None,
+    ease_score: float | None,
+    pass_ratio: float = 1.0,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Pure FSRS-lite interval progression (ADR-0025) for Owner-only Active Recall scheduling."""
+    base_now = now or datetime.now(UTC)
+    ease = max(1.3, min(3.5, float(ease_score) if ease_score is not None else 2.5))
+    prev = float(interval_days) if interval_days is not None and float(interval_days) > 0 else 0.0
+
+    if pass_ratio < 0.66:
+        next_ease = max(1.3, round(ease - 0.2, 2))
+        next_interval = 1.0
+    elif pass_ratio < 0.99:
+        next_ease = max(1.3, round(ease - 0.05, 2))
+        next_interval = 1.5 if prev <= 0 else min(180.0, round(max(1.0, prev * 1.25), 1))
+    else:
+        next_ease = min(3.5, round(ease + 0.1, 2))
+        next_interval = 3.0 if prev <= 0 else min(180.0, round(prev * next_ease, 1))
+
+    next_at = (base_now + timedelta(days=next_interval)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return {
+        "reviewIntervalDays": next_interval,
+        "easeScore": next_ease,
+        "nextReviewAt": next_at,
+    }
+
+
+def split_due_and_upcoming_reviews(
+    items: Sequence[dict],
+    now_iso: str | None = None,
+) -> tuple[list[dict], list[dict]]:
+    """Split 'known' lessons into due now (overdue or never scheduled) vs future scheduled."""
+    ref_iso = now_iso or datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    ordered = filter_and_sort_review_lessons(items, now_iso=ref_iso)
+    due: list[dict] = []
+    upcoming: list[dict] = []
+    for item in ordered:
+        next_rev = str(item.get("nextReviewAt") or "").strip()
+        if next_rev and next_rev > ref_iso:
+            upcoming.append(item)
+        else:
+            due.append(item)
+    return due, upcoming
+
+
+def filter_and_sort_review_lessons(
+    items: Sequence[dict],
+    now_iso: str | None = None,
+) -> list[dict]:
+    """Filter 'known' lessons and prioritize FSRS overdue -> unscheduled -> oldest statusUpdatedAt -> future."""
+    ref_iso = now_iso or datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     known = [i for i in items if _status_of(i) == "known"]
 
     def _sort_key(item: dict) -> tuple[int, str]:
-        ts = item.get("statusUpdatedAt")
+        next_rev = str(item.get("nextReviewAt") or "").strip()
+        if next_rev:
+            if next_rev <= ref_iso:
+                return (0, next_rev)
+            return (3, next_rev)
+        ts = str(item.get("statusUpdatedAt") or "").strip()
         if not ts:
-            return (0, "")
-        return (1, str(ts))
+            return (1, "")
+        return (2, ts)
 
     return sorted(known, key=_sort_key)
 
 
-def filter_and_sort_next_lessons(items: Sequence[dict]) -> tuple[list[dict], list[dict]]:
-    """Separate lessons into learning (first) and target (second)."""
+def filter_and_sort_next_lessons(
+    items: Sequence[dict],
+    prerequisite_ids: Sequence[str] = (),
+) -> tuple[list[dict], list[dict]]:
+    """Separate lessons into learning (first) and target (second, unmet prerequisites first)."""
+    prereq_set = {str(pid).strip() for pid in prerequisite_ids if str(pid).strip()}
     learning = [i for i in items if _status_of(i) == "learning"]
     target = [i for i in items if _status_of(i) == "target"]
+    if prereq_set:
+        target = sorted(
+            target,
+            key=lambda it: (0 if str(it.get("id") or "") in prereq_set else 1),
+        )
     return learning, target
+
+
+def format_digest_reply(
+    items: Sequence[dict],
+    topic_title: Optional[str] = None,
+    now_iso: Optional[str] = None,
+) -> str:
+    """Format daily/weekly learning digest (/digest, ADR-0025)."""
+    known = filter_known_lessons(items)
+    learning, target = filter_and_sort_next_lessons(items)
+    due, upcoming = split_due_and_upcoming_reviews(items, now_iso=now_iso)
+
+    scope = f"Topic **{topic_title}**" if topic_title else "**toàn bộ lộ trình**"
+    lines = [
+        f"🗓️ **Bản tin ôn tập & tiến độ (`/digest`) — {scope}**\n",
+        f"- ✅ Đã nắm: **{len(known)}** · 📖 Đang học: **{len(learning)}** · 🎯 Mục tiêu: **{len(target)}**",
+    ]
+    if due:
+        lines.append(f"\n🔔 **Đến hạn ôn hôm nay ({len(due)} bài):**")
+        for idx, item in enumerate(due[:3], start=1):
+            ivl = item.get("reviewIntervalDays")
+            ivl_note = f" *(chu kỳ {ivl:g} ngày)*" if isinstance(ivl, (int, float)) else ""
+            topic_note = f" — *{item.get('topic_title')}*" if not topic_title and item.get("topic_title") else ""
+            lines.append(f"{idx}. **{item.get('title') or item.get('id')}**{topic_note}{ivl_note}")
+    elif upcoming:
+        nxt = upcoming[0]
+        nxt_date = str(nxt.get("nextReviewAt") or "")[:10]
+        lines.append(
+            f"\n✨ Không có bài quá hạn hôm nay. Lượt ôn gần nhất: **{nxt.get('title')}** ({nxt_date})."
+        )
+
+    if learning:
+        lines.append(f"\n📖 **Đang học dở ({len(learning)} bài):**")
+        for idx, item in enumerate(learning[:3], start=1):
+            topic_note = f" — *{item.get('topic_title')}*" if not topic_title and item.get("topic_title") else ""
+            lines.append(f"{idx}. **{item.get('title') or item.get('id')}**{topic_note}")
+
+    if target:
+        lines.append("\n🎯 **Mục tiêu kế tiếp:**")
+        for idx, item in enumerate(target[:2], start=1):
+            topic_note = f" — *{item.get('topic_title')}*" if not topic_title and item.get("topic_title") else ""
+            lines.append(f"{idx}. **{item.get('title') or item.get('id')}**{topic_note}")
+
+    lines.append("\n💡 Gõ `quiz bài cần ôn nhất` để ôn ngay 3 câu, hoặc `/radar` để rà khoảng trống kỹ năng.")
+    return "\n".join(lines)
 
 
 def filter_known_lessons(items: Sequence[dict]) -> list[dict]:

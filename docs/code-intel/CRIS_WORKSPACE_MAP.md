@@ -258,8 +258,11 @@ sequenceDiagram
 | `POST`   | `/internal/ask-news-context`                    | Internal Key        | `roadmap-assistant-abot` | `rag_service/api/routes.py#ask_news_context_internal`            | `FLOW_ABOT_LINKING_AND_PROVENANCE` |
 | `GET`    | `/p/[token]`                                    | None (token)        | `private-news`           | `app/(publication)/p/[token]/page.tsx`                           | `FLOW_PUBLICATION_LINK` |
 | `GET`    | `/api/v1/roadmaps/items/[id]/provenance`        | Owner Only          | `roadmap-learning`       | `app/api/v1/roadmaps/items/[id]/provenance/route.ts#GET`         | `FLOW_NEWS_ADD_TO_LESSON` |
-| `GET/POST/DELETE` | `/api/v1/roadmaps/items/[id]/relations` | Owner Only         | `roadmap-learning`       | `app/api/v1/roadmaps/items/[id]/relations/route.ts`              | `FLOW_ABOT_LINKING_AND_PROVENANCE` |
+| `GET`    | `/api/v1/roadmaps/provenance/[id]/snapshot`     | Owner Only          | `roadmap-learning`       | `app/api/v1/roadmaps/provenance/[id]/snapshot/route.ts#GET`      | `FLOW_NEWS_ADD_TO_LESSON` |
+| `GET/POST/PATCH/DELETE` | `/api/v1/roadmaps/items/[id]/relations` | Owner Only    | `roadmap-learning`       | `app/api/v1/roadmaps/items/[id]/relations/route.ts`              | `FLOW_ABOT_LINKING_AND_PROVENANCE` |
 | `GET`    | `/api/v1/roadmaps/provenance-by-lessons`        | Owner Only          | `roadmap-learning`       | `app/api/v1/roadmaps/provenance-by-lessons/route.ts#GET`         | `FLOW_ABOT_LINKING_AND_PROVENANCE` |
+| `GET/PUT` | `/api/v1/roadmaps/embedding-cache`             | Owner Only          | `roadmap-learning`       | `app/api/v1/roadmaps/embedding-cache/route.ts`                   | `FLOW_ABOT_CHAT_QUERY` |
+| `GET/PATCH/POST` | `/api/v1/connectors/github/status` · `/api/v1/connectors/github/config` · `/api/v1/connectors/github/scan` · `/api/v1/connectors/github/disconnect` | Owner Only | `roadmap-assistant-abot` | `app/api/v1/connectors/github/**` | `FLOW_ABOT_GMAIL_CONNECTOR` |
 
 ---
 
@@ -273,7 +276,7 @@ sequenceDiagram
 - **ADR-0006**: RAG Assistant sử dụng in-memory vector search trên RAM (pure-Python cosine trong `hybrid.py` + BM25 FTS) để đảm bảo độ trễ thấp và đơn giản hóa kiến trúc.
 - **ADR-0007**: Thuật ngữ tuân thủ `GLOSSARY.md`, nhưng chấp nhận các từ đồng nghĩa trong mục `_Also_` đã tồn tại trong codebase.
 - **ADR-0008**: Loại bỏ cấu trúc nhóm `level` trung gian; Topic trực tiếp chứa các bài học.
-- **ADR-0009**: Section là mục tuỳ chọn của Topic để gom bài; là chuỗi tự do (free-form string), so khớp không phân biệt hoa thường; không tạo bảng riêng.
+- **ADR-0009** (superseded by ADR-0024): Section từng là chuỗi tự do trên `RoadmapItem`; nay được nâng cấp thành `RoadmapSection` có thứ tự độc lập ở `ADR-0024`.
 - **ADR-0010**: Lesson Status gồm 3 trạng thái (`target`, `learning`, `known`), phản ánh tiến trình của Owner, ẩn với Visitor và mặc định là `known` (bài mới từ Concept Promotion / News Integrate mặc định `target`).
 - **ADR-0011**: Bỏ Knowledge Triage; Langfuse giữ Feedback (`Cris AI` 👍/👎 giữ nguyên) và Golden Set; Abot giữ tắt nút 👍/👎 (`onFeedback` tắt theo Q3 Option A), giữ nút `ID` copy `traceId` cho Owner.
 - **ADR-0012**: Lịch sử và ngữ cảnh `Topic`/`Lesson` của Thread Owner lưu ở Turso (`ThreadState`, `ThreadMessage` schema tối giản); Thread Visitor và mọi `Pending Action` chỉ nằm trong RAM (TTL 600s).
@@ -287,4 +290,7 @@ sequenceDiagram
 - **ADR-0021**: Nút `+ Add Context` góc trái `ChatComposer` (Unified 2-Row Card), `Actions (Slash)` với `/quiz` gợi ý `Topic` → danh sách bài quiz phù hợp (`suggestions`), cột `ThreadMessage.contextJson` khôi phục chip ngữ cảnh, và 1 `Gmail Connector` (`OwnerConnector`) cấp quyền đọc `gmail.readonly`, mã hóa AES-256-GCM tái sử dụng `AUTH_GOOGLE_ID`/`SECRET`.
 - **ADR-0019** (superseded by ADR-0022): Site chỉ dành cho Owner, trừ `/login`; không còn Public News, `/feed-ingestion` redirect sang `/news`; route riêng tư tự kiểm `requireWriteAccess` vì middleware cho qua request có header key; WebMCP chỉ đăng ký read-only khi `canWrite === true`.
 - **ADR-0022**: Giữ ADR-0019, chỉ mở thêm Publication `/p/<token>`: link unlisted read-only cho News Item và Lesson, token 24 byte là quyền đọc duy nhất, nội dung live, thu hồi bằng cách xoá dòng `Publication` (FK riêng + Cascade), adapter allowlist, `noindex` + `no-referrer`, không có Abot.
-- **ADR-0023**: Mở rộng `news-ingest-worker` nhận thêm `SourceDiscoveryJob` (`/api/news/sources/jobs/claim` & `complete`) dò danh sách URL mới cho `NewsSource` không có RSS (như `tiktok_profile`), trả mảng URL về Next.js khử trùng và tạo `IngestJob` ở chế độ Default nhẹ; worker vẫn không chạm thẳng DB hay đọc `Topic`/`Lesson`.
+- **ADR-0023**: Mở rộng `news-ingest-worker` nhận thêm `SourceDiscoveryJob` (`/api/news/sources/jobs/claim` & `complete`) dò danh sách URL mới cho `NewsSource` không có RSS (`tiktok_profile`, `github_release`, `youtube_channel`, `web_changelog`), trả mảng URL về Next.js khử trùng và tạo `IngestJob` (hoặc `lazySummarize` metadata-only); worker vẫn không chạm thẳng DB hay đọc `Topic`/`Lesson`.
+- **ADR-0024**: Nâng cấp Section thành model `RoadmapSection` có thứ tự `order` độc lập (giữ được chương rỗng, sắp xếp lại chương) kèm khoá ngoại tuỳ chọn `RoadmapItem.sectionId` đồng bộ hai chiều với chuỗi `RoadmapItem.section`; UI hiển thị `"Chương"`, code giữ `Section`.
+- **ADR-0025**: Bổ sung các cột FSRS-lite (`reviewIntervalDays`, `nextReviewAt`, `easeScore`) trên `RoadmapItem` (chỉ Owner thấy, không reindex RAG khi cập nhật) và lệnh `/digest` tổng hợp bài đến hạn ôn cùng tiến độ học tập.
+- **ADR-0026**: Mở rộng `OwnerConnector` cho `provider="github"` (chỉ đọc tối đa 4 file manifest dependency `package.json`, `pyproject.toml`, `Cargo.toml`, `go.mod`, mã hoá PAT bằng AES-256-GCM), lệnh `/radar` gợi ý khoảng trống công nghệ qua cổng `Preview -> ok`, và quan hệ `prerequisite` giữa các Lesson.

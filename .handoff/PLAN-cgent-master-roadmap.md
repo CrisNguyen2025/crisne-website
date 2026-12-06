@@ -1,6 +1,6 @@
 # PLAN: Lộ Trình Tổng Thể Đa Pha Cho Hệ Sinh Thái CGent & Cbot (Phase 0 → Phase 5)
 
-- **Trạng thái:** `IN_PROGRESS` (Đang triển khai tuần tự từ `Phase 0 → Phase 5` trên nhánh `feat/cgent-master-roadmap`)
+- **Trạng thái:** `COMPLETED` (Đã hoàn thành toàn bộ `Phase 0 → Phase 5` trên nhánh `feat/cgent-master-roadmap`)
 - **Ngày lập:** `2026-12-06` · **Cập nhật:** `2026-12-06`
 - **Mốc codebase đối chiếu:** `main` @ `073d97a`
 - **Phạm vi liên quan:** `roadmap-learning`, `roadmap-assistant-abot`, `knowledge-acquisition`, `storage-media`, `auth-security`, `observability`, `design-system`, `tooling`
@@ -26,11 +26,11 @@
 | Phase | Phạm vi chính | ADRs liên quan | Phụ thuộc | Trạng thái |
 | :--- | :--- | :--- | :--- | :--- |
 | **Phase 0** | Ổn định Vitest/Node 22, bịt rò rỉ `/sitemap.xml` & `/robots.txt` & `llms.txt`, dọn snapshot R2 mồ côi khi purge, xoá `BE-QUERY-IN-LOOP` + `DEAD-KNIP`, đồng bộ `BACKLOG.md` | `ADR-0019`, `ADR-0022` | — | `DONE` (`e05d275`) |
-| **Phase 1** | `UsageCallback` toàn cục + sửa đếm trùng `cache_read` + internal/worker telemetry, thêm provider `openai_compatible`, đại tu `IntentRouter` hạ mạnh `wrong_branch` (`91 → 53`) & `preview_violation` (`23 → 7`) | `ADR-0001`, `ADR-0004`, `ADR-0011` | Phase 0 | `DONE` |
-| **Phase 2** | Hợp nhất token `:root`/`.dark`, gỡ `antd`/`react-toastify` (→ semantic toast)/`motion`, namespace `--abot-*` hỗ trợ dark mode cho SDK, nâng cấp `RoadmapSection` có thứ tự | `ADR-0007`, `ADR-0010`, `ADR-0024` | Phase 0, Phase 3.1 | `DONE` |
-| **Phase 3** | Sổ cái `_MigrationHistory` (`scripts/db-migrate.ts`), sửa SHA-1 cache `hybrid.py` + đồng bộ cache embedding lên R2 private + incremental sync, hourly cron + live stats cho worker | `ADR-0005`, `ADR-0006`, `ADR-0023` | Phase 0 | `DONE` |
-| **Phase 4** | Mở rộng `SourceDiscoveryJob` (`github_release`, `youtube_channel`, `web_changelog`), `snapshotR2Key` trên `KnowledgeProvenance` + `lazySummarize`, phát hiện `contradicts` & bài cũ | `ADR-0016`, `ADR-0017`, `ADR-0023` | Phase 1, Phase 3 | `DONE` |
-| **Phase 5** | Động cơ ôn tập thích ứng FSRS-lite + lệnh `/digest`, `OwnerConnector` (`provider="github"`) + Techstack Radar `/radar`, quan hệ `prerequisite` & bản đồ liên kết bài học | `ADR-0020`, `ADR-0021`, `ADR-0025`, `ADR-0026` | Phase 2, Phase 4 | `PENDING` |
+| **Phase 1** | `UsageCallback` toàn cục + sửa đếm trùng `cache_read` + internal/worker telemetry, thêm provider `openai_compatible`, đại tu `IntentRouter` hạ mạnh `wrong_branch` (`91 → 53`) & `preview_violation` (`23 → 7`) | `ADR-0001`, `ADR-0004`, `ADR-0011` | Phase 0 | `DONE` (`73e9b23`) |
+| **Phase 2** | Hợp nhất token `:root`/`.dark`, gỡ `antd`/`react-toastify` (→ semantic toast)/`motion`, namespace `--abot-*` hỗ trợ dark mode cho SDK, nâng cấp `RoadmapSection` có thứ tự | `ADR-0007`, `ADR-0010`, `ADR-0024` | Phase 0, Phase 3.1 | `DONE` (`b6932b5`) |
+| **Phase 3** | Sổ cái `_MigrationHistory` (`scripts/db-migrate.ts`), sửa SHA-1 cache `hybrid.py` + đồng bộ cache embedding lên R2 private + incremental sync, hourly cron + live stats cho worker | `ADR-0005`, `ADR-0006`, `ADR-0023` | Phase 0 | `DONE` (`b946b46`) |
+| **Phase 4** | Mở rộng `SourceDiscoveryJob` (`github_release`, `youtube_channel`, `web_changelog`), `snapshotR2Key` trên `KnowledgeProvenance` + `lazySummarize`, phát hiện `contradicts` & bài cũ | `ADR-0016`, `ADR-0017`, `ADR-0023` | Phase 1, Phase 3 | `DONE` (`968cf8f`) |
+| **Phase 5** | Động cơ ôn tập thích ứng FSRS-lite + lệnh `/digest`, `OwnerConnector` (`provider="github"`) + Techstack Radar `/radar`, quan hệ `prerequisite` & bản đồ liên kết bài học | `ADR-0020`, `ADR-0021`, `ADR-0025`, `ADR-0026` | Phase 2, Phase 4 | `DONE` |
 
 ---
 
@@ -58,5 +58,21 @@
 
 - `msw@3.0.7` (`tests/setup/msw.ts`) hoạt động hoàn toàn ổn định dưới Node `v22.22.2` (`.nvmrc`); lỗi `AsyncHandlersController.reset` trước đó xuất phát từ phiên shell gọi nhầm Node `v20.19.3`.
 - `GmailConnectorDialog.tsx` gọi `fetchStatus()` trong `useEffect` ngay lúc mount nên test cần chờ `findByRole("button", { name: "Dùng ngay" })` thay vì `getByRole` đồng bộ.
+- `PATCH /api/v1/roadmaps/items/[id]` tự động tính chu kỳ ôn FSRS-lite (`computeFsrsNextReview`) ngay khi `markReviewed: true` hoặc `status` chuyển sang `"known"` mà không gọi `notifyRoadmapChanged()`, giữ nguyên tương thích 100% với contract `update_item(markReviewed=True)` hiện có của Abot.
+
+---
+
+## 6. Hướng dẫn Deploy Production cho Owner (`Deploy Steps`)
+
+1. **Kiểm tra sổ cái Migration Turso (Dry-Run trước khi Apply):**
+   - `yarn db:migrate:status` (kiểm tra danh sách `0000_baseline.sql` → `0003_phase5_fsrs_review.sql`).
+   - Nếu DB production đã có baseline trước đó, đánh dấu baseline: `yarn db:migrate --baseline 0000_baseline.sql --apply`.
+   - Xem dry-run cho `0001`..`0003`: `yarn db:migrate`, sau đó áp dụng thật: `yarn db:migrate --apply`.
+2. **Thứ tự Deploy các Service:**
+   - Bước 1: Deploy `roadmap-rag-assistant` (Render) để sẵn sàng `/digest`, `/radar`, đồng bộ cache embedding R2 và `UsageCallback`.
+   - Bước 2: Deploy Next.js (Vercel) để mở các route mới (`/api/v1/roadmaps/embedding-cache`, `/api/v1/roadmaps/provenance/[id]/snapshot`, `/api/v1/connectors/github/*`, `GET/POST/PUT /api/v1/roadmaps/[slug]/sections`).
+   - Bước 3: Deploy `news-ingest-worker` để kích hoạt `/internal/stats` và đa nguồn `SourceDiscoveryJob` (`github_release`, `youtube_channel`, `web_changelog`).
+3. **Biến môi trường tuỳ chọn:**
+   - `R2_PRIVATE_BUCKET_NAME` (cache vector gzipped + snapshot chống link rot), `CONNECTOR_ENCRYPTION_KEY` (32-byte key mã hoá token Gmail/GitHub), `OPENAI_COMPAT_*` (nếu bật provider LLM giá rẻ), GitHub Actions Secrets `CRON_SECRET` + `APP_BASE_URL` cho `.github/workflows/news-hourly-cron.yml`.
 - `lib/r2-private.ts` lưu 2 object cho mỗi tin (`news-raw/<id>.txt` và `news-raw/<id>.signals.json`), nên bước purge `NewsItem` phải dọn cả hai key khi không có `KnowledgeProvenance` tham chiếu.
 - `roadmap-rag-assistant/rag_service/core/retrieval/hybrid.py:58` đang cắt `_nfc(text)[:1000]` khi tạo khoá cache SHA-1, cần băm toàn văn để sửa nửa sau bài học dài vẫn cập nhật đúng embedding.

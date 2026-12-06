@@ -357,26 +357,56 @@ class SqliteAdapter:
         current_dict: dict[str, object],
         kwargs: dict[str, object],
         sets: list[str],
-        args: list[str | int | None],
+        args: list[str | int | float | None],
     ) -> None:
+        from rag_service.domains.roadmap.lesson_status import compute_fsrs_next_review
+
+        status_changed = False
+        next_status = ""
         if kwargs.get("status") is not None:
             status = str(kwargs["status"]).strip().lower()
             if status not in ("known", "learning", "target"):
                 raise ValueError(f"Invalid lesson status '{status}'")
             current_status = current_dict.get("status") or "known"
             if status != current_status:
+                status_changed = True
+                next_status = status
                 sets.extend(["status = ?", "statusUpdatedAt = ?"])
                 args.extend([status, _now_iso()])
-                return
-        if kwargs.get("markReviewed") is True:
+        if not status_changed and kwargs.get("markReviewed") is True:
             sets.append("statusUpdatedAt = ?")
             args.append(_now_iso())
 
+        if any(k in kwargs for k in ("reviewIntervalDays", "nextReviewAt", "easeScore")):
+            for col in ("reviewIntervalDays", "nextReviewAt", "easeScore"):
+                if col in kwargs:
+                    sets.append(f"{col} = ?")
+                    args.append(kwargs[col])  # type: ignore[arg-type]
+            return
+
+        if status_changed and next_status != "known":
+            sets.extend(["reviewIntervalDays = ?", "nextReviewAt = ?"])
+            args.extend([None, None])
+            return
+
+        if kwargs.get("markReviewed") is True or (status_changed and next_status == "known"):
+            outcome_raw = str(kwargs.get("reviewOutcome") or "good")
+            pass_ratio = 0.7 if outcome_raw == "hard" else (0.0 if outcome_raw == "lapse" else 1.0)
+            prev_ivl = None if status_changed else current_dict.get("reviewIntervalDays")
+            raw_ease = current_dict.get("easeScore")
+            fsrs = compute_fsrs_next_review(
+                float(prev_ivl) if isinstance(prev_ivl, (int, float)) else None,
+                float(raw_ease) if isinstance(raw_ease, (int, float)) else None,
+                pass_ratio,
+            )
+            sets.extend(["reviewIntervalDays = ?", "easeScore = ?", "nextReviewAt = ?"])
+            args.extend([fsrs["reviewIntervalDays"], fsrs["easeScore"], fsrs["nextReviewAt"]])
+
     async def _build_item_update_clause(
         self, db, item_id: str, current: dict[str, object], kwargs: dict[str, object]
-    ) -> tuple[list[str], list[str | int | None]]:
+    ) -> tuple[list[str], list[str | int | float | None]]:
         sets = ["updatedAt = ?"]
-        args: list[str | int | None] = [_now_iso()]
+        args: list[str | int | float | None] = [_now_iso()]
         if kwargs.get("title") is not None:
             title = str(kwargs["title"]).strip()
             siblings = await self._items_of(db, str(current["roadmapId"]))

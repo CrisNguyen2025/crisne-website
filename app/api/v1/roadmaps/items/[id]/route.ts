@@ -5,6 +5,7 @@ import { isMissingTableError } from '@/lib/provenance/relations';
 import { requireWriteAccess } from "@/lib/auth/write-access";
 import { duplicateResponse, findDuplicate, normalizeTitle } from '@/lib/roadmap/duplicates';
 import { notifyRoadmapChanged } from '@/lib/roadmap/rag-reindex';
+import { computeFsrsNextReview, type FsrsReviewOutcome } from '@/lib/roadmap/fsrs';
 import { sectionSpelling } from '@/lib/roadmap/sections';
 import { type LessonStatus } from '@/lib/roadmap/status';
 import { UpdateLessonSchema, parseJsonBody } from '@/lib/roadmap/schemas';
@@ -25,6 +26,9 @@ type LessonUpdateData = {
   sectionId?: string | null;
   status?: LessonStatus;
   statusUpdatedAt?: Date;
+  reviewIntervalDays?: number | null;
+  nextReviewAt?: Date | null;
+  easeScore?: number | null;
 };
 
 async function resolveSectionIdForUpdate(roadmapId: string, sectionName: string | null): Promise<string | null | undefined> {
@@ -56,6 +60,8 @@ interface CurrentLessonSnapshot {
   section: string | null;
   slug: string | null;
   status: string;
+  reviewIntervalDays?: number | null;
+  easeScore?: number | null;
 }
 
 async function resolveTargetRoadmapId(currentRoadmapId: string, roadmapSlug: unknown): Promise<string | NextResponse> {
@@ -179,6 +185,69 @@ async function syncSectionIdOnData(targetRoadmapId: string, data: LessonUpdateDa
   }
 }
 
+function applyExplicitFsrsOverrides(
+  input: {
+    reviewIntervalDays?: number | null;
+    nextReviewAt?: string | null;
+    easeScore?: number | null;
+  },
+  data: LessonUpdateData
+): boolean {
+  const hasExplicit =
+    input.reviewIntervalDays !== undefined ||
+    input.nextReviewAt !== undefined ||
+    input.easeScore !== undefined;
+  if (!hasExplicit) return false;
+  if (input.reviewIntervalDays !== undefined) data.reviewIntervalDays = input.reviewIntervalDays;
+  if (input.nextReviewAt !== undefined) {
+    data.nextReviewAt = input.nextReviewAt ? new Date(input.nextReviewAt) : null;
+  }
+  if (input.easeScore !== undefined) data.easeScore = input.easeScore;
+  return true;
+}
+
+function applyStatusAndFsrsUpdates(
+  current: CurrentLessonSnapshot,
+  input: {
+    status?: LessonStatus;
+    markReviewed?: boolean;
+    reviewOutcome?: FsrsReviewOutcome;
+    reviewIntervalDays?: number | null;
+    nextReviewAt?: string | null;
+    easeScore?: number | null;
+  },
+  data: LessonUpdateData
+): void {
+  const now = new Date();
+  const statusChanged = input.status !== undefined && input.status !== current.status;
+  if (statusChanged) {
+    data.status = input.status;
+    data.statusUpdatedAt = now;
+  } else if (input.markReviewed === true) {
+    data.statusUpdatedAt = now;
+  }
+
+  if (applyExplicitFsrsOverrides(input, data)) return;
+
+  if (statusChanged && input.status !== 'known') {
+    data.nextReviewAt = null;
+    data.reviewIntervalDays = null;
+    return;
+  }
+
+  if (input.markReviewed === true || (statusChanged && input.status === 'known')) {
+    const scheduled = computeFsrsNextReview({
+      intervalDays: statusChanged ? null : current.reviewIntervalDays,
+      easeScore: current.easeScore,
+      outcome: input.reviewOutcome ?? 'good',
+      now,
+    });
+    data.reviewIntervalDays = scheduled.reviewIntervalDays;
+    data.easeScore = scheduled.easeScore;
+    data.nextReviewAt = scheduled.nextReviewAt;
+  }
+}
+
 // PATCH /api/v1/roadmaps/items/[id] - Update title, description, section, topic, slug and Lesson Status
 export async function PATCH(req: NextRequest, context: RouteContext) {
   const denied = await requireWriteAccess(req);
@@ -188,7 +257,19 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
     const { id } = await context.params;
     const parsed = await parseJsonBody(req, UpdateLessonSchema);
     if (!parsed.ok) return parsed.response;
-    const { title, description, section, status, slug, roadmapSlug, markReviewed } = parsed.data;
+    const {
+      title,
+      description,
+      section,
+      status,
+      slug,
+      roadmapSlug,
+      markReviewed,
+      reviewOutcome,
+      reviewIntervalDays,
+      nextReviewAt,
+      easeScore,
+    } = parsed.data;
 
     const current = await prisma.roadmapItem.findUnique({ where: { id } });
     if (!current) return NextResponse.json({ error: 'Item not found' }, { status: 404 });
@@ -206,20 +287,21 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
     const slugResult = await resolveSlugUpdate(current, slug, data);
     if (slugResult instanceof NextResponse) return slugResult;
 
-    // Lesson Status (ADR-0010): the time it changes is kept, so a same-status write keeps the old time
-    // unless `markReviewed: true` explicitly records a completed review pass on a `known` lesson.
-    if (status !== undefined && status !== current.status) {
-      data.status = status;
-      data.statusUpdatedAt = new Date();
-    } else if (markReviewed === true) {
-      data.statusUpdatedAt = new Date();
-    }
+    applyStatusAndFsrsUpdates(
+      current,
+      { status, markReviewed, reviewOutcome, reviewIntervalDays, nextReviewAt, easeScore },
+      data
+    );
 
     const updated = await persistLessonUpdate(id, data, slugResult.previousSlugToRedirect);
 
     if (hasIndexedLessonChanges(data)) {
       notifyRoadmapChanged();
-    } else if (data.status !== undefined || data.statusUpdatedAt !== undefined) {
+    } else if (
+      data.status !== undefined ||
+      data.statusUpdatedAt !== undefined ||
+      data.nextReviewAt !== undefined
+    ) {
       safeRevalidateLayout();
     }
     return NextResponse.json({ item: updated });

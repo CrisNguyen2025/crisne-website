@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { FSRS_REVIEW_OUTCOMES } from './fsrs';
 import { LESSON_STATUSES } from './status';
 
 export const JsonObjectSchema = z.record(z.unknown());
@@ -46,6 +47,10 @@ export const UpdateLessonSchema = z.object({
   slug: z.string().optional(),
   roadmapSlug: z.string().optional(),
   markReviewed: z.boolean().optional(),
+  reviewOutcome: z.enum(FSRS_REVIEW_OUTCOMES).optional(),
+  reviewIntervalDays: z.number().min(0.5).max(365).nullable().optional(),
+  nextReviewAt: z.string().datetime().nullable().optional(),
+  easeScore: z.number().min(1.3).max(4).nullable().optional(),
 });
 
 export const UpdateLessonContentSchema = z.object({

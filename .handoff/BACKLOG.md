@@ -2,15 +2,11 @@
 
 Chỉ mục việc đang mở. Mỗi dòng trỏ tới nơi chứa chi tiết, không chép nội dung vào đây. Việc nào xong thì xoá dòng đó; nơi chứa chi tiết cũ thì ghi rõ trong dòng.
 
-## Lộ trình tổng thể hiện hành (`Phase 0 → Phase 5`)
-
-- Lộ trình tổng thể đa pha cho **CGent & Cbot** (Phase 0 ổn định nền & bảo mật, Phase 1 cost observability + cheap LLM + router overhaul, Phase 2 hợp nhất Brand tokens + gỡ `antd`/`react-toastify`/`motion` + `RoadmapSection` có thứ tự, Phase 3 sổ cái migration Turso + R2 embedding cache + worker telemetry, Phase 4 thu thập đa nguồn phi-RSS + chống link rot + `contradicts`, Phase 5 FSRS-lite `/digest` + GitHub Techstack Radar `/radar`): `.handoff/PLAN-cgent-master-roadmap.md`, `.handoff/PLAN-second-brain.md`.
-
 ## Deploy Steps & Cấu hình Môi trường Production (Chờ Owner chạy trên hạ tầng thật)
 
-- Kiểm tra và áp dụng các migration Turso trên production (luôn xem dry-run trước khi `--apply`): `Rovo Owner Memory` (`ADR-0020`), `Gmail Connector & contextJson` (`ADR-0021`), `Multimodal News Analyses & SourceDiscoveryJob` (`073d97a`, `ADR-0023`), và các migration mới trong `prisma/migrations-turso/`: `docs/DEPLOY_ENV.md`, `.handoff/PLAN-cgent-master-roadmap.md`.
-- Biến môi trường tuỳ chọn/mới trên Vercel & Render: `CONNECTOR_ENCRYPTION_KEY` + Redirect URI `/api/v1/connectors/gmail/callback` (cho Gmail/GitHub Connectors), `R2_PRIVATE_BUCKET_NAME` (cho snapshot chống link rot & cache embedding), `GITHUB_TOKEN` (tăng rate limit GitHub Releases), `OPENAI_COMPAT_*` (khi bật provider LLM giá rẻ): `docs/DEPLOY_ENV.md`.
-- Thứ tự deploy hai chiều khi lên bản mới: các endpoint nội bộ mới của Cbot (`/internal/*`) deploy **Render `roadmap-rag-assistant` trước Vercel Next.js**; các endpoint hàng đợi mới của Next.js (`/api/news/sources/jobs/*`) deploy **Vercel Next.js trước `news-ingest-worker`** (`ADR-0023`).
+- Kiểm tra và áp dụng các migration Turso trên production (luôn xem dry-run `yarn db:migrate` trước khi `yarn db:migrate --apply`): `0000_baseline.sql`, `0001_ordered_roadmap_sections.sql` (`ADR-0024`), `0002_phase4_provenance_and_relations.sql` (`ADR-0017`), `0003_phase5_fsrs_review.sql` (`ADR-0025`): `docs/DEPLOY_ENV.md`, `.handoff/PLAN-cgent-master-roadmap.md`.
+- Biến môi trường tuỳ chọn/mới trên Vercel, Render & GitHub Actions: `CONNECTOR_ENCRYPTION_KEY` + Redirect URI `/api/v1/connectors/gmail/callback` (cho Gmail/GitHub Connectors), `R2_PRIVATE_BUCKET_NAME` (cho snapshot chống link rot & cache embedding), `CRON_SECRET` + `APP_BASE_URL` (cho `.github/workflows/news-hourly-cron.yml`), `OPENAI_COMPAT_*` (khi bật provider LLM giá rẻ): `docs/DEPLOY_ENV.md`.
+- Thứ tự deploy hai chiều khi lên bản mới: deploy **Render `roadmap-rag-assistant` → Vercel Next.js → `news-ingest-worker`** theo mục `6. Deploy Steps` trong `.handoff/PLAN-cgent-master-roadmap.md`.
 
 ## Kịch bản Manual Test trên Thiết bị & OAuth Thật
 
