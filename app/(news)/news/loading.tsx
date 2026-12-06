@@ -5,7 +5,7 @@ export default function NewsLoading() {
     <div
       role="status"
       aria-label="Đang tải News"
-      className="flex h-dvh w-full items-center justify-center bg-background px-6"
+      className="news-loading-screen flex h-dvh w-full items-center justify-center bg-background px-6"
     >
       <NewsFlowLoader size="md" showWordmark />
     </div>

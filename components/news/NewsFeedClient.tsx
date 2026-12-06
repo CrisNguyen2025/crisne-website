@@ -44,6 +44,8 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { SwipeBackNavigator } from "@/components/ui/swipe-back-navigator";
 import { MobileNewsDrawer } from "./MobileNewsDrawer";
+import { NewsActionsBubble } from "./NewsActionsBubble";
+import { NewsBottomStatusDock } from "./NewsBottomStatusDock";
 import { NewsBulkActionBar } from "./NewsBulkActionBar";
 import { NewsCard } from "./NewsCard";
 import { NewsCompactCard } from "./NewsCompactCard";
@@ -450,31 +452,33 @@ function NewsSavedContextStrip({
   onOpenProcess: () => void;
 }) {
   return (
-    <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--editorial-accent)]/25 bg-[var(--editorial-accent-soft)] px-4 py-2.5 sm:px-5">
-      <div className="min-w-0">
-        <p className="text-xs font-semibold text-[var(--editorial-accent)]">
-          Hàng đợi cuối tuần · {savedCount} bài
-        </p>
-        <p className="truncate text-xs text-muted-foreground">
-          Gom vào Lesson hoặc nén Lưu trữ
-        </p>
-      </div>
-      <div className="flex shrink-0 items-center gap-1.5">
-        {canSelect && (
-          <SelectionModeToggleButton
-            selectionMode={selectionMode}
-            onToggle={onToggleSelectionMode}
-          />
-        )}
-        <Button
-          type="button"
-          size="sm"
-          onClick={onOpenProcess}
-          className="h-9 shrink-0 gap-1.5 rounded-full px-3.5 text-xs font-semibold cursor-pointer"
-        >
-          <Sparkles className="size-3.5" aria-hidden="true" />
-          <span>Process tuần</span>
-        </Button>
+    <div className="mx-auto w-full max-w-3xl shrink-0 px-4 pt-3.5 pb-1 sm:px-6 xl:max-w-none xl:px-3.5">
+      <div className="flex items-center justify-between gap-2 rounded-2xl border border-[var(--editorial-accent)]/25 bg-[var(--editorial-accent-soft)] px-4 py-2.5">
+        <div className="min-w-0">
+          <p className="text-xs font-semibold text-[var(--editorial-accent)]">
+            Hàng đợi cuối tuần · {savedCount} bài
+          </p>
+          <p className="truncate text-xs text-muted-foreground">
+            Gom vào Lesson hoặc nén Lưu trữ
+          </p>
+        </div>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {canSelect && (
+            <SelectionModeToggleButton
+              selectionMode={selectionMode}
+              onToggle={onToggleSelectionMode}
+            />
+          )}
+          <Button
+            type="button"
+            size="sm"
+            onClick={onOpenProcess}
+            className="h-9 shrink-0 gap-1.5 rounded-full px-3.5 text-xs font-semibold cursor-pointer"
+          >
+            <Sparkles className="size-3.5" aria-hidden="true" />
+            <span>Process tuần</span>
+          </Button>
+        </div>
       </div>
     </div>
   );
@@ -496,8 +500,10 @@ function NewsUnreadContextStrip({
   onMarkAllRead: () => void;
 }) {
   return (
-    <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/80 bg-muted/30 px-4 py-2 text-xs sm:px-5">
-      <span className="text-muted-foreground tabular-nums">{unreadInListCount} tin chưa đọc</span>
+    <div className="mx-auto flex w-full max-w-3xl shrink-0 items-center justify-between gap-2 px-4 pt-3.5 pb-1 text-xs sm:px-6 xl:max-w-none xl:px-3.5">
+      <span className="font-semibold uppercase tracking-wider text-muted-foreground tabular-nums">
+        Chờ xử lý · {unreadInListCount} tin chưa đọc
+      </span>
       <div className="flex shrink-0 items-center gap-1">
         {canSelect && (
           <SelectionModeToggleButton
@@ -511,7 +517,7 @@ function NewsUnreadContextStrip({
           size="xs"
           disabled={isMarkingRead}
           onClick={onMarkAllRead}
-          className="h-7 gap-1 px-2 text-xs font-medium text-foreground cursor-pointer"
+          className="h-7 gap-1 px-2 text-xs font-medium text-primary hover:text-primary cursor-pointer"
         >
           {isMarkingRead ? (
             <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
@@ -579,7 +585,7 @@ function NewsViewContextStrip({
   }
   if (view === "queue" && partialCount > 0) {
     return (
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/80 bg-muted/30 px-4 py-2 text-xs sm:px-5">
+      <div className="mx-auto flex w-full max-w-3xl shrink-0 items-center justify-between gap-2 px-4 pt-3.5 pb-1 text-xs sm:px-6 xl:max-w-none xl:px-3.5">
         <span className="text-muted-foreground">Thử lại tin bị chặn IP khi proxy sẵn sàng</span>
         <div className="flex shrink-0 items-center gap-1">
           {canSelect && (
@@ -609,32 +615,34 @@ function NewsViewContextStrip({
   }
   if (view === "savedArchived" && hasItems) {
     return (
-      <div className="shrink-0 border-b border-border/80 bg-muted/40 px-4 py-2 text-xs text-muted-foreground sm:px-5">
-        Bản nén Compact · Giữ ý cốt lõi &amp; liên kết Lesson
+      <div className="mx-auto w-full max-w-3xl shrink-0 px-4 pt-3.5 pb-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground sm:px-6 xl:max-w-none xl:px-3.5">
+        Lưu trữ · Giữ ý cốt lõi &amp; liên kết Lesson
       </div>
     );
   }
   if (view === "dismissed" && hasItems) {
     return (
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-destructive/20 bg-destructive/10 px-4 py-2 text-xs text-destructive sm:px-5">
-        <div className="flex min-w-0 items-center gap-1.5">
-          <Clock className="size-3.5 shrink-0" aria-hidden="true" />
-          <span className="truncate">
-            Tự động xoá sau 14 ngày · Mở bài bấm Lưu để giữ thẳng sang Đã lưu
-          </span>
+      <div className="mx-auto w-full max-w-3xl shrink-0 px-4 pt-3.5 pb-1 sm:px-6 xl:max-w-none xl:px-3.5">
+        <div className="flex items-center justify-between gap-2 rounded-2xl border border-destructive/20 bg-destructive/10 px-4 py-2 text-xs text-destructive">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <Clock className="size-3.5 shrink-0" aria-hidden="true" />
+            <span className="truncate">
+              Tự động xoá sau 14 ngày · Mở bài bấm Lưu để giữ thẳng sang Đã lưu
+            </span>
+          </div>
+          {canSelect && (
+            <SelectionModeToggleButton
+              selectionMode={selectionMode}
+              onToggle={onToggleSelectionMode}
+            />
+          )}
         </div>
-        {canSelect && (
-          <SelectionModeToggleButton
-            selectionMode={selectionMode}
-            onToggle={onToggleSelectionMode}
-          />
-        )}
       </div>
     );
   }
   if (canSelect && onToggleSelectionMode) {
     return (
-      <div className="flex shrink-0 items-center justify-end border-b border-border/80 bg-muted/20 px-4 py-1.5 sm:px-5">
+      <div className="mx-auto flex w-full max-w-3xl shrink-0 items-center justify-end px-4 pt-3.5 pb-1 sm:px-6 xl:max-w-none xl:px-3.5">
         <SelectionModeToggleButton
           selectionMode={selectionMode}
           onToggle={onToggleSelectionMode}
@@ -657,7 +665,7 @@ function NewsActiveFilterStrip({
     <div
       aria-label="Bộ lọc đang bật"
       className={cn(
-        "flex shrink-0 flex-wrap items-center gap-1.5 border-b border-border/80 border-l-4 bg-background/70 pl-3 pr-4 py-2 sm:pl-4 sm:pr-5",
+        "mx-auto mt-2.5 flex w-full max-w-3xl shrink-0 flex-wrap items-center gap-1.5 border-l-4 px-4 py-1 sm:px-6 xl:max-w-none xl:px-3.5",
         leftBorderClass
       )}
     >
@@ -711,7 +719,7 @@ function NewsFeedCardsSection({
   onLoadMore: () => void;
 }) {
   return (
-    <>
+    <div className="mx-auto w-full max-w-3xl space-y-2.5 px-4 py-2.5 sm:px-6 xl:max-w-none xl:px-3.5">
       {items.map((item) =>
         view === "savedArchived" ? (
           <NewsCompactCard
@@ -736,21 +744,21 @@ function NewsFeedCardsSection({
         )
       )}
       {hasMore && (
-        <div className="flex justify-center border-b border-border py-4">
+        <div className="flex justify-center pt-2 pb-4">
           <Button
             type="button"
             variant="outline"
             size="sm"
             disabled={isLoadingMore}
             onClick={onLoadMore}
-            className="h-9 gap-1.5 px-4 text-xs cursor-pointer"
+            className="h-9 gap-1.5 rounded-full px-4 text-xs cursor-pointer"
           >
             {isLoadingMore && <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />}
             <span>Tải thêm</span>
           </Button>
         </div>
       )}
-    </>
+    </div>
   );
 }
 
@@ -2399,20 +2407,29 @@ export function NewsFeedClient({
   }, [nextQueueItem?.thumbnailUrl]);
 
   const getItemLabel = useCallback((item: NewsItemDto) => item.title, []);
+  const isOverlayOpen =
+    isNarrowDrawerOpen ||
+    isPasteOpen ||
+    isSourcesOpen ||
+    isFilterOpen ||
+    isProcessOpen ||
+    isShortcutsOpen;
 
   return (
     <div className="flex h-dvh min-h-0 flex-col overflow-x-hidden">
       <SwipeBackNavigator
         href="/"
-        enabled={
-          !isNarrowDrawerOpen &&
-          !isPasteOpen &&
-          !isSourcesOpen &&
-          !isFilterOpen &&
-          !isProcessOpen &&
-          !isShortcutsOpen
-        }
+        enabled={!isOverlayOpen}
         label="Về Crisne"
+      />
+      <NewsActionsBubble
+        visible={!isOverlayOpen}
+        sourcesCount={sources.length}
+        activeFilterCount={activeFilterCount}
+        isFilterOpen={isFilterOpen}
+        isSourcesOpen={isSourcesOpen}
+        onToggleFilterOpen={() => setIsFilterOpen((open) => !open)}
+        onOpenSources={handleOpenSources}
       />
       <NewsFeedHeader
         isInert={isNarrowDrawerOpen}
@@ -2450,12 +2467,12 @@ export function NewsFeedClient({
           inert={isNarrowDrawerOpen || undefined}
           aria-hidden={isNarrowDrawerOpen || undefined}
           className={cn(
-            "relative flex w-full min-w-0 flex-1 flex-col bg-card",
+            "relative flex w-full min-w-0 flex-1 flex-col bg-background",
             !isFeedEmpty && "border-r border-border/80 xl:w-96 xl:flex-none 2xl:w-[26rem]"
           )}
         >
           {isSwitchingView && !loadError && !isLoadingMore && (
-            <div aria-hidden="true" className="news-feed-loading-hairline">
+            <div aria-hidden="true" className="news-feed-loading-hairline hidden lg:block">
               <div className="news-feed-loading-hairline-bar" />
             </div>
           )}
@@ -2492,12 +2509,12 @@ export function NewsFeedClient({
           <div
             ref={listScrollRef}
             className={cn(
-              "min-h-0 flex-1 overflow-y-auto overscroll-contain",
-              isFeedEmpty && "flex flex-col"
+              "news-feed-scroll-area min-h-0 flex-1 overflow-y-auto overscroll-contain",
+              (isFeedEmpty || isLoading || showSwitchSkeleton) && "flex flex-col"
             )}
           >
             {!isTabView && (
-              <div className="flex shrink-0 items-center justify-between gap-2 px-4 pt-3 text-sm sm:px-5">
+              <div className="mx-auto flex w-full max-w-3xl shrink-0 items-center justify-between gap-2 px-4 pt-3 text-sm sm:px-6 xl:max-w-none xl:px-3.5">
                 <span className="font-medium text-foreground">{EXTRA_VIEW_LABELS[view] ?? view}</span>
                 <Button
                   type="button"
@@ -2513,8 +2530,8 @@ export function NewsFeedClient({
             )}
 
             {activeJobsCount > 0 && view !== "queue" && (
-              <div className="shrink-0 px-4 pt-3 sm:px-5 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-1 duration-200">
-                <div className="flex items-center gap-2 rounded-lg bg-[var(--status-learning-bg)] px-3 py-2 text-xs text-[var(--status-learning)]">
+              <div className="mx-auto w-full max-w-3xl shrink-0 px-4 pt-3 sm:px-6 xl:max-w-none xl:px-3.5 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-1 duration-200">
+                <div className="flex items-center gap-2 rounded-2xl border border-[var(--status-learning-border)] bg-[var(--status-learning-bg)] px-3.5 py-2 text-xs text-[var(--status-learning)]">
                   <Loader2 className="size-3.5 animate-spin" />
                   <span>{activeJobsCount} link đang được tóm tắt</span>
                   <span className="text-muted-foreground">·</span>
@@ -2556,6 +2573,15 @@ export function NewsFeedClient({
               onLoadMore={() => void handleLoadMore()}
             />
           </div>
+          <NewsBottomStatusDock
+            isInert={isNarrowDrawerOpen}
+            view={view}
+            counts={displayData.counts}
+            filteredCount={displayData.items.length}
+            hasActiveFilter={activeFilterCount > 0 || Boolean(q.trim())}
+            onSelectView={handleSelectView}
+            onOpenPaste={handleOpenPaste}
+          />
         </section>
 
         {!isFeedEmpty && (

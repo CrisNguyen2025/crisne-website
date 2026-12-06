@@ -738,15 +738,20 @@ input[type="search"]::-webkit-search-cancel-button {
   background: conic-gradient(
     from 0deg,
     transparent 0deg,
-    transparent 200deg,
+    transparent 195deg,
     color-mix(in srgb, var(--primary) 35%, transparent) 275deg,
     var(--primary) 345deg,
     transparent 360deg
   );
-  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
-  mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
   animation: news-loader-orbit 1.3s linear infinite;
   will-change: transform;
+}
+
+.news-loading-screen {
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: calc(2.5rem + env(safe-area-inset-bottom, 0px));
 }
 
 .news-loader-flow-track {
@@ -1160,6 +1165,23 @@ input[type="search"]::-webkit-search-cancel-button {
     var(--status-target),
     transparent
   );
+}
+
+.news-bottom-dock-wrap {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
+  padding-left: max(0.75rem, env(safe-area-inset-left, 0px));
+  padding-right: max(0.75rem, env(safe-area-inset-right, 0px));
+}
+
+.news-no-touch-callout {
+  -webkit-touch-callout: none;
+}
+
+@media (max-width: 1023.98px) {
+  .news-feed-scroll-area {
+    padding-bottom: calc(8.5rem + env(safe-area-inset-bottom, 0px));
+    scroll-padding-bottom: calc(8.5rem + env(safe-area-inset-bottom, 0px));
+  }
 }
 
 .news-reader-scroll-body {

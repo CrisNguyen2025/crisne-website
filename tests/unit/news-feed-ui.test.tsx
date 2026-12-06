@@ -57,21 +57,29 @@ describe("news feed UI components", () => {
     vi.unstubAllGlobals();
   });
 
-  it("renders NewsCard Option 2 with status dot, colored status pills, topic tags, and no quick actions", () => {
-    const item = makeItem({ isSaved: true, tags: ["tip", "ai", "architecture"] });
+  it("renders NewsCard Option 2 with status dot, crawl date (createdAt), colored status pills, hidden tags, and no quick actions", () => {
+    const crawledJustNow = new Date(Date.now() - 2 * 60_000).toISOString();
+    const item = makeItem({
+      isSaved: true,
+      tags: ["tip", "ai", "architecture"],
+      publishedAt: "2025-01-10T08:00:00.000Z",
+      createdAt: crawledJustNow,
+    });
     const onSelect = vi.fn();
 
     render(<NewsCard item={item} onSelect={onSelect} />);
 
     expect(screen.getByText(item.title)).toBeTruthy();
     expect(screen.getByText(item.tldr!)).toBeTruthy();
+    expect(screen.getByText(/2 phút trước/)).toBeTruthy();
+    expect(screen.queryByText(/10\/01\/2025/)).toBeNull();
     expect(screen.queryByText("Mẹo")).toBeNull();
     expect(screen.queryByText("Đã lưu")).toBeNull();
     expect(screen.getByLabelText("Đã lưu")).toBeTruthy();
     expect(screen.getByLabelText("Chưa đọc")).toBeTruthy();
     expect(screen.getByText("Mới")).toBeTruthy();
-    expect(screen.getByText("#ai")).toBeTruthy();
-    expect(screen.getByText("#architecture")).toBeTruthy();
+    expect(screen.queryByText("#ai")).toBeNull();
+    expect(screen.queryByText("#architecture")).toBeNull();
     // The title button stretches over the whole row, so it is the row's only control
     const buttons = screen.getAllByRole("button");
     expect(buttons).toHaveLength(1);

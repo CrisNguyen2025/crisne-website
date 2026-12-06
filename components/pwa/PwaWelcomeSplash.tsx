@@ -251,6 +251,7 @@ export function PwaWelcomeSplash() {
   useEffect(() => {
     if (!isVisible) {
       clearWelcomePrePaintState();
+      removeWelcomeThemeColor();
       return;
     }
 
@@ -286,6 +287,13 @@ export function PwaWelcomeSplash() {
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isVisible, stage, handleSkip]);
+
+  useEffect(() => {
+    return () => {
+      clearWelcomePrePaintState();
+      removeWelcomeThemeColor();
+    };
+  }, []);
 
   if (!isVisible) return null;
 

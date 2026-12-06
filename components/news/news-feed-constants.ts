@@ -1,4 +1,4 @@
-import { Archive, BookmarkCheck, EyeOff, Inbox, Layers } from "lucide-react";
+import { Archive, BookmarkCheck, EyeOff, Inbox } from "lucide-react";
 import type {
   IngestStatus,
   NewsFeedResponseDto,
@@ -98,19 +98,10 @@ export const TAB_VIEWS: {
       "bg-destructive/10 font-semibold text-destructive ring-1 ring-destructive/25 hover:bg-destructive/10 hover:text-destructive",
     leftBorderClass: "border-l-destructive",
   },
-  {
-    id: "all",
-    label: "Tất cả",
-    countKey: "total",
-    icon: Layers,
-    iconClass: "text-muted-foreground",
-    activeSegmentClass:
-      "bg-muted font-semibold text-foreground ring-1 ring-border hover:bg-muted hover:text-foreground",
-    leftBorderClass: "border-l-border",
-  },
 ];
 
 export const EXTRA_VIEW_LABELS: Partial<Record<NewsFeedView, string>> = {
+  all: "Tất cả",
   queue: "Hàng đợi",
   unread: "Chưa đọc",
   done: "Đã xử lý",

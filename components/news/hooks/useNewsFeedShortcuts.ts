@@ -91,7 +91,7 @@ function dispatchNewsItemShortcut(
   if (opts.selectedItem && handleSelectedItemShortcut(key, opts.selectedItem, opts.busyItemId, opts)) {
     return true;
   }
-  if (/^[1-5]$/.test(key) && opts.onSelectView) {
+  if (/^[1-4]$/.test(key) && opts.onSelectView) {
     const targetTab = TAB_VIEWS[Number(key) - 1];
     if (targetTab) {
       opts.onSelectView(targetTab.id);

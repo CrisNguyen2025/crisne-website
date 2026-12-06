@@ -73,7 +73,7 @@ export function NewsLeftSidebar({
       aria-label="Công cụ và trạng thái"
       inert={isInert || undefined}
       aria-hidden={isInert || undefined}
-      className="flex w-15 shrink-0 flex-col items-center justify-between gap-2.5 overflow-y-auto no-scrollbar border-r border-border/80 bg-background px-1.5 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] sm:w-13 sm:gap-2 sm:px-1.5 sm:pt-2.5 sm:pb-2.5"
+      className="hidden w-13 shrink-0 flex-col items-center justify-between gap-2 overflow-y-auto no-scrollbar border-r border-border/80 bg-background px-1.5 py-2.5 lg:flex"
     >
       <div className={RAIL_CAPSULE_CLASS}>
         <Button

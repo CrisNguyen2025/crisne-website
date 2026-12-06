@@ -10,6 +10,14 @@
  * so every token the dark block overrides is restated here with its light value.
  */
 
+html[data-design="apple"]:not([data-pwa-welcome]),
+html[data-design="apple"]:not([data-pwa-welcome]) body {
+  color-scheme: light;
+  --background: #ffffff;
+  --foreground: #1d1d1f;
+  background-color: #ffffff;
+}
+
 html[data-design="apple"] .roadmap-theme {
   color-scheme: light;
 

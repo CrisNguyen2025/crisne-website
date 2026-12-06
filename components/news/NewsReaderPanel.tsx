@@ -317,12 +317,10 @@ const PRESET_LABELS: Record<SummarizePreset, string> = {
 
 function ReaderMetaBar({
   item,
-  publishedAt,
   contentTypeLabel,
   onCloseDrawer,
 }: {
   item: NewsItemDto;
-  publishedAt: string;
   contentTypeLabel: string | null;
   onCloseDrawer?: () => void;
 }) {
@@ -342,7 +340,15 @@ function ReaderMetaBar({
           {item.domain}
           {item.author ? ` · ${item.author}` : ""}
         </span>
-        <time dateTime={publishedAt}>· {dayjs(publishedAt).format("DD/MM/YYYY HH:mm")}</time>
+        {item.publishedAt ? (
+          <time dateTime={item.publishedAt} title="Ngày tạo gốc của bài tin">
+            · Ngày gốc {dayjs(item.publishedAt).format("DD/MM/YYYY HH:mm")}
+          </time>
+        ) : (
+          <time dateTime={item.createdAt} title="Thời điểm crawl vào News">
+            · Crawl {dayjs(item.createdAt).format("DD/MM/YYYY HH:mm")}
+          </time>
+        )}
         {item.extractionMethod && (
           <span className="rounded-md bg-muted px-1.5 py-0.5">
             via {METHOD_LABELS[item.extractionMethod]}
@@ -1258,7 +1264,6 @@ export function NewsReaderPanel({
     return () => window.clearTimeout(timer);
   }, [itemId, reviewStatus, readState]);
 
-  const publishedAt = item.publishedAt ?? item.createdAt;
   const contentTypeLabel = isPendingIngest(item) ? null : formatNewsContentType(item.tags);
   const safeThumbnailUrl = item.thumbnailUrl ? toSafeHttpHref(item.thumbnailUrl) : undefined;
 
@@ -1284,7 +1289,6 @@ export function NewsReaderPanel({
           <div className="news-reader-content-stack mx-auto w-full min-w-0 max-w-2xl px-4 pt-[max(1.5rem,env(safe-area-inset-top))] pb-6 sm:px-7 sm:py-5">
             <ReaderMetaBar
               item={item}
-              publishedAt={publishedAt}
               contentTypeLabel={contentTypeLabel}
               onCloseDrawer={onCloseDrawer}
             />

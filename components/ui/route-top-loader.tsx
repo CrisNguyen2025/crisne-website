@@ -163,6 +163,8 @@ export function RouteTopLoader() {
     };
 
     const start = (initial = 0.24) => {
+      // Mobile viewports sync header seamlessly with OS status bar and use centered loaders instead
+      if (window.matchMedia?.("(max-width: 1023.98px)").matches) return;
       clearTimers();
       activeRef.current = true;
       visibleRef.current = false;
@@ -257,7 +259,7 @@ export function RouteTopLoader() {
     <div aria-hidden="true" className="roadmap-theme contents">
       <div
         ref={barRef}
-        className="route-top-loader pointer-events-none fixed inset-x-0 top-0 z-50 h-0.75 origin-left bg-primary opacity-0 motion-reduce:transition-none"
+        className="route-top-loader pointer-events-none fixed inset-x-0 top-0 z-50 hidden h-0.75 origin-left bg-primary opacity-0 motion-reduce:transition-none lg:block"
       >
         <span className="absolute right-0 top-0 h-full w-16 bg-gradient-to-r from-transparent to-primary-foreground/65" />
       </div>

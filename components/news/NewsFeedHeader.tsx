@@ -54,7 +54,7 @@ export function NewsFeedHeader({
       className="shrink-0 border-b border-border/80 bg-background"
     >
       <h1 className="sr-only">News</h1>
-      <div className="flex h-14 items-center gap-2.5 px-4 sm:h-15 sm:px-5">
+      <div className="mx-auto flex h-14 w-full max-w-3xl items-center justify-between gap-2.5 px-4 sm:h-15 sm:px-6 xl:max-w-none xl:px-5">
         <Link
           href="/"
           prefetch={true}
@@ -67,7 +67,7 @@ export function NewsFeedHeader({
         </Link>
 
         {ENABLE_NEWS_SEARCH && (
-          <label className="relative flex h-8 min-w-0 flex-1 items-center rounded-xl border border-border/80 bg-card px-2.5 transition-[border-color,box-shadow] duration-150 focus-within:ring-2 focus-within:ring-ring sm:h-9 sm:max-w-sm">
+          <label className="relative flex h-8 min-w-0 flex-1 items-center rounded-full border border-border/80 bg-secondary/60 px-3 transition-[border-color,background-color,box-shadow] duration-150 focus-within:bg-card focus-within:ring-2 focus-within:ring-ring sm:h-9 sm:max-w-xs">
             <Search
               className="pointer-events-none mr-1.5 size-3.5 shrink-0 text-muted-foreground"
               aria-hidden="true"
@@ -96,35 +96,42 @@ export function NewsFeedHeader({
           </label>
         )}
 
-        <div className="ml-auto flex shrink-0 items-center gap-2">
-          <ActionMenu
-            label={`Đang xem: ${viewLabel} (${countLabel})`}
-            align="end"
-            triggerClassName={cn(
-              "h-9 w-auto gap-1.5 rounded-full px-3 text-xs shadow-2xs",
-              pillToneClass
-            )}
-            icon={
-              <span className="inline-flex items-center gap-1.5">
-                <ActiveIcon className="size-3.5 shrink-0" aria-hidden="true" />
-                <span>{viewLabel}</span>
-                <span className="tabular-nums opacity-85">{countLabel}</span>
-                <ChevronDown className="size-3.5 shrink-0 opacity-75" aria-hidden="true" />
-              </span>
-            }
-            items={TAB_VIEWS.map((tab) => ({
-              label: tab.label,
-              icon: tab.icon,
-              iconClassName: tab.iconClass,
-              badge: (
-                <span className="text-xs tabular-nums text-muted-foreground">
-                  {counts[tab.countKey]}
+        <div
+          className={cn(
+            "ml-auto shrink-0 items-center gap-2",
+            ENABLE_DESIGN_SWITCHER ? "flex" : "hidden lg:flex"
+          )}
+        >
+          <div className="hidden lg:block">
+            <ActionMenu
+              label={`Đang xem: ${viewLabel} (${countLabel})`}
+              align="end"
+              triggerClassName={cn(
+                "h-9 w-auto gap-1.5 rounded-full px-3 text-xs shadow-2xs",
+                pillToneClass
+              )}
+              icon={
+                <span className="inline-flex items-center gap-1.5">
+                  <ActiveIcon className="size-3.5 shrink-0" aria-hidden="true" />
+                  <span>{viewLabel}</span>
+                  <span className="tabular-nums opacity-85">{countLabel}</span>
+                  <ChevronDown className="size-3.5 shrink-0 opacity-75" aria-hidden="true" />
                 </span>
-              ),
-              active: view === tab.id,
-              onSelect: () => onSelectView(tab.id),
-            }))}
-          />
+              }
+              items={TAB_VIEWS.map((tab) => ({
+                label: tab.label,
+                icon: tab.icon,
+                iconClassName: tab.iconClass,
+                badge: (
+                  <span className="text-xs tabular-nums text-muted-foreground">
+                    {counts[tab.countKey]}
+                  </span>
+                ),
+                active: view === tab.id,
+                onSelect: () => onSelectView(tab.id),
+              }))}
+            />
+          </div>
           {ENABLE_DESIGN_SWITCHER && <DesignMenu triggerClassName="size-8 sm:size-9" />}
         </div>
       </div>

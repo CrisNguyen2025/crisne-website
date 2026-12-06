@@ -33,6 +33,18 @@ File liên quan: `components/news/NewsFeedClient.tsx`, `NewsCard.tsx`, `NewsComp
 
 ## Ghi kết quả
 
+### Lần chạy 2026-12-06 (chưa commit, trên `148f4f0`, Mobile Bottom Status Pill Dock Option A & Bong bóng Công cụ xếp dọc)
+
+Môi trường: `yarn dev` cổng 3334 (`DEV_OWNER_BYPASS=true`), Browser Subagent của Antigravity (`390×844`, `375×667`, `360×800` mobile & `1280×800` desktop). Chỉ kiểm tra UI/tương tác không ghi DB mới.
+
+| ID / Hạng mục | Kết quả | Ghi chú |
+|---|---|---|
+| Mobile Header & Ẩn Rail dọc (`390×844` & `360×800`) | Pass | `NewsLeftSidebar` và dropdown `Đang xem:` ẩn trên `< lg`; không tràn ngang; đã khử khoảng trống `gap-2.5` bên phải ô tìm kiếm khi `ENABLE_DESIGN_SWITCHER = false` |
+| Bottom Status Pill Dock Option A (`360×800` & `390×844`) | Pass | Chuyển qua đủ 5 tab (`Chờ xử lý`, `Đã lưu`, `Lưu trữ`, `Đã bỏ qua`, `Tất cả`): `aria-current="page"` và `?view=...` đồng bộ, cả 5 nút nằm gọn trong pill (`x: 17..334px <= 351px`), nhãn đang chọn không bị cắt chữ ở `360px` |
+| Đệm cuộn cuối danh sách (`390×844`, 58 bài) | Pass | `.news-feed-scroll-area` (`pb: calc(8.5rem + safe-area)`) giúp đáy bài cuối (`y = 708px`) nằm cao hơn bong bóng `Công cụ` (`y = 716px`) và Bottom Pill Dock (`y = 774px`) |
+| Bong bóng `Công cụ` (chạm, nhấn đè–lướt–nhả, kéo cạnh & đảo chiều đỉnh) | Pass | Chạm mở/đóng menu xếp dọc (`Thêm link` sát ngón tay nhất → `Bộ lọc` → `RSS & Cron` → `Worker`), chạm scrim đóng menu không mở nhầm card dưới; nhấn đè ~230ms bung menu ngay khi giữ tay, lướt sang `Bộ lọc` (`scale-105`) và nhả mở đúng `NewsFilterSheet` đồng thời ẩn bong bóng; kéo sang mép trái neo `left: 12px`, kéo sát đỉnh (`y = 64`) menu tự bung xuống (`menu.y = 118 > bubble.bottom = 108`). Khoá bằng unit test `tests/unit/news-mobile-nav.test.tsx` |
+| Mobile Reader Drawer (`375×667`) & Desktop (`1280×800`) | Pass | Mở bài đọc ẩn hoàn toàn bong bóng và không đè lên thanh đáy `[Lưu] / [Xoá]`, bấm `✕` khôi phục lại cả hai; ở `1280×800` giữ nguyên `NewsLeftSidebar` (`52×739`) + pill header, ẩn Bottom Dock và bong bóng mobile |
+
 ### Lần chạy 2026-11-29 (chưa commit, nhánh `feat/pwa-quick-share` từ `f1d4628`, quick share PWA qua service worker)
 
 Môi trường: `npm run dev` cổng 3334 (`DEV_OWNER_BYPASS=true`, DB Turso nên không share link hợp lệ để tránh tạo bài thật), Browser pane của Claude Code (desktop và `375×812`), `curl`. Chưa có Android thật.

@@ -35,8 +35,10 @@ export const NewsCompactCard = React.memo(function NewsCompactCard({
   return (
     <article
       data-news-card-id={item.id}
-      className={`group relative cursor-pointer border-b border-border/80 px-4 py-3 [contain:layout_style] [content-visibility:auto] [contain-intrinsic-size:auto_6.5rem] transition-colors duration-150 ease-out sm:px-4 sm:py-2.5 ${
-        isSelected ? "editorial-nav-active bg-card" : "bg-card hover:bg-muted/40 active:bg-muted/60"
+      className={`group relative cursor-pointer rounded-2xl border px-4 py-3.5 [contain:layout_style] [content-visibility:auto] [contain-intrinsic-size:auto_6.5rem] transition-[border-color,background-color,transform] duration-150 ease-out active:scale-[0.99] sm:py-3 ${
+        isSelected
+          ? "editorial-nav-active border-primary/40 bg-card shadow-2xs"
+          : "border-border bg-card shadow-2xs hover:border-foreground/20 hover:bg-secondary/30"
       }`}
     >
       <div className="flex min-w-0 items-center justify-between gap-2 text-xs text-muted-foreground">
@@ -47,7 +49,7 @@ export const NewsCompactCard = React.memo(function NewsCompactCard({
             {item.author ? ` · ${item.author}` : ""}
           </span>
           <span className="shrink-0">
-            · {formatFriendlyTime(item.archivedAt ?? item.publishedAt ?? item.createdAt)}
+            · {formatFriendlyTime(item.archivedAt ?? item.createdAt)}
           </span>
         </div>
 

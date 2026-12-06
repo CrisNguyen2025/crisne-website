@@ -11,7 +11,7 @@ const SHORTCUTS: { keys: string; description: string }[] = [
   { keys: "O", description: "Mở bài gốc ở tab mới" },
   { keys: "N", description: "Dán link mới (Quick Paste)" },
   { keys: "/", description: "Focus ô tìm kiếm" },
-  { keys: "1 – 5", description: "Chuyển nhanh 5 tab" },
+  { keys: "1 – 4", description: "Chuyển nhanh 4 tab" },
   { keys: "?", description: "Mở hoặc đóng bảng phím tắt" },
 ];
 

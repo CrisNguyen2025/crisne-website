@@ -4,6 +4,7 @@ import React from "react";
 import {
   AlertTriangle,
   BookmarkCheck,
+  ChevronRight,
   CircleAlert,
   Clapperboard,
   EyeOff,
@@ -13,7 +14,6 @@ import {
   Youtube,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { isNewsContentTypeTag } from "@/lib/news/content-type";
 import { DISMISSED_PURGE_DAYS } from "@/lib/news/purge-constants";
 import type { NewsItemDto, NewsPlatform } from "@/lib/news/schemas";
 import { dayjs, formatFriendlyTime } from "@/lib/roadmap/date-utils";
@@ -29,8 +29,6 @@ interface NewsCardProps {
   onToggleSelect?: (itemId: string) => void;
   onSelect: (item: NewsItemDto) => void;
 }
-
-const MAX_CARD_TAGS = 3;
 
 const ERROR_HINT_RULES: { match: (text: string) => boolean; message: string }[] = [
   {
@@ -194,13 +192,14 @@ export const NewsCard = React.memo(function NewsCard({
   const isUnread = item.readState === "unread" && !isPending;
   const isDone = isNewsItemDone(item);
   const statusMeta = resolveCardStatusMeta(item);
-  const visibleTags = item.tags.filter((tag) => !isNewsContentTypeTag(tag)).slice(0, MAX_CARD_TAGS);
 
-  let surfaceClass = "bg-background/60 hover:bg-muted/60 active:bg-muted";
+  let surfaceClass =
+    "border-border/75 bg-secondary/35 hover:border-border hover:bg-secondary/55 active:scale-[0.99]";
   if (isSelected) {
-    surfaceClass = "editorial-nav-active bg-card";
+    surfaceClass = "editorial-nav-active border-primary/40 bg-card shadow-2xs";
   } else if (isUnread) {
-    surfaceClass = "bg-card hover:bg-muted/40 active:bg-muted/60";
+    surfaceClass =
+      "border-border bg-card shadow-2xs hover:border-foreground/20 hover:bg-secondary/30 active:scale-[0.99]";
   }
 
   let titleToneClass = "[overflow-wrap:anywhere] font-sans text-base leading-snug sm:text-sm";
@@ -217,7 +216,7 @@ export const NewsCard = React.memo(function NewsCard({
       data-news-card-id={item.id}
       data-news-fresh={isFresh ? "true" : undefined}
       data-news-ready={justReady ? "true" : undefined}
-      className={`group relative cursor-pointer overflow-hidden border-b border-border/80 px-4 py-3 [contain:layout_style] [content-visibility:auto] [contain-intrinsic-size:auto_6.5rem] transition-colors duration-150 ease-out sm:px-4 sm:py-2.5 ${surfaceClass}`}
+      className={`group relative cursor-pointer overflow-hidden rounded-2xl border px-4 py-3.5 [contain:layout_style] [content-visibility:auto] [contain-intrinsic-size:auto_6.5rem] transition-[border-color,background-color,transform] duration-150 ease-out sm:py-3 ${surfaceClass}`}
     >
       {(isFresh || justReady) && (
         <span aria-hidden="true" className="news-card-arrival-wash pointer-events-none absolute inset-0" />
@@ -242,7 +241,7 @@ export const NewsCard = React.memo(function NewsCard({
           {item.domain}
           {item.author ? ` · ${item.author}` : ""}
         </span>
-        <span className="shrink-0">· {formatFriendlyTime(item.publishedAt ?? item.createdAt)}</span>
+        <span className="shrink-0">· {formatFriendlyTime(item.createdAt)}</span>
 
         {(item.origin === "cron" || isUnread || statusMeta.pill) && (
           <span className="ml-auto flex shrink-0 items-center gap-1.5">
@@ -270,22 +269,28 @@ export const NewsCard = React.memo(function NewsCard({
         )}
       </div>
 
-      <h2 className="mt-1.5 min-w-0">
-        <Button
-          type="button"
-          variant="link"
-          onClick={() => (selectionMode && onToggleSelect ? onToggleSelect(item.id) : onSelect(item))}
-          aria-current={isSelected ? "true" : undefined}
-          className="static h-auto w-full min-w-0 justify-start whitespace-normal rounded-none border-0 p-0 text-left touch-manipulation decoration-1 underline-offset-4 transition-colors duration-150 hover:no-underline group-hover:underline active:translate-y-0 focus-visible:border-transparent focus-visible:ring-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring cursor-pointer after:absolute after:inset-0 after:content-[''] pointer-coarse:after:inset-0"
-        >
-          <span className={`line-clamp-2 w-full ${titleToneClass}`}>
-            {formatNewsTitle(item)}
-          </span>
-        </Button>
-      </h2>
+      <div className="mt-1.5 flex items-start justify-between gap-2.5">
+        <h2 className="min-w-0 flex-1">
+          <Button
+            type="button"
+            variant="link"
+            onClick={() => (selectionMode && onToggleSelect ? onToggleSelect(item.id) : onSelect(item))}
+            aria-current={isSelected ? "true" : undefined}
+            className="static h-auto w-full min-w-0 justify-start whitespace-normal rounded-none border-0 p-0 text-left touch-manipulation decoration-1 underline-offset-4 transition-colors duration-150 hover:no-underline group-hover:underline active:translate-y-0 focus-visible:border-transparent focus-visible:ring-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring cursor-pointer after:absolute after:inset-0 after:content-[''] pointer-coarse:after:inset-0"
+          >
+            <span className={`line-clamp-2 w-full ${titleToneClass}`}>
+              {formatNewsTitle(item)}
+            </span>
+          </Button>
+        </h2>
+        <ChevronRight
+          className="mt-1 size-4 shrink-0 text-muted-foreground/60 transition-transform group-hover:translate-x-0.5 group-hover:text-foreground"
+          aria-hidden="true"
+        />
+      </div>
 
       {item.tldr && (
-        <p className="mt-1 hidden [overflow-wrap:anywhere] text-xs leading-snug text-muted-foreground sm:line-clamp-1">
+        <p className="mt-1 line-clamp-2 [overflow-wrap:anywhere] text-xs leading-relaxed text-muted-foreground sm:line-clamp-1">
           {item.tldr}
         </p>
       )}
@@ -293,23 +298,6 @@ export const NewsCard = React.memo(function NewsCard({
         <p className="mt-1 line-clamp-1 [overflow-wrap:anywhere] text-xs text-muted-foreground">
           {formatNewsExtractionHint(item.extractionError)}
         </p>
-      )}
-      {(visibleTags.length > 0 || item.summaryMeta?.signalLevel === "high") && (
-        <div className="mt-1.5 flex flex-wrap items-center gap-1 sm:mt-1">
-          {item.summaryMeta?.signalLevel === "high" && (
-            <span className="rounded bg-[var(--status-known-bg)] px-1.5 py-0.5 text-xs font-medium leading-none text-[var(--status-known)]">
-              Tín hiệu cao
-            </span>
-          )}
-          {visibleTags.map((tag) => (
-            <span
-              key={tag}
-              className="rounded bg-muted px-1.5 py-0.5 text-xs leading-none text-muted-foreground"
-            >
-              #{tag}
-            </span>
-          ))}
-        </div>
       )}
     </article>
   );
