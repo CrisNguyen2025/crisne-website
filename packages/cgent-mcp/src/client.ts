@@ -24,7 +24,10 @@ export class CgentApiError extends Error {
   }
 }
 
-export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
+export type FetchLike = (
+  input: string,
+  init?: RequestInit
+) => Promise<Response>;
 
 function isTransientUpstreamFailure(error: unknown): boolean {
   if (error instanceof CgentApiError) {
@@ -44,7 +47,11 @@ export class CgentGatewayClient {
 
   private async requestJson<T>(
     path: string,
-    init?: { method?: string; body?: unknown; params?: Record<string, string | number | undefined> }
+    init?: {
+      method?: string;
+      body?: unknown;
+      params?: Record<string, string | number | undefined>;
+    }
   ): Promise<T> {
     const url = new URL(`${this.config.baseUrl}${path}`);
     if (init?.params) {
@@ -76,8 +83,16 @@ export class CgentGatewayClient {
       : null;
 
     if (!response.ok) {
+      if (response.status === 401) {
+        throw new CgentApiError(
+          401,
+          `Xác thực thất bại (HTTP 401): CGENT_ADMIN_API_KEY không khớp với ADMIN_API_KEY trên ${this.config.baseUrl}.`
+        );
+      }
       const apiMsg =
-        (parsedBody && typeof parsedBody.error === "string" && parsedBody.error) ||
+        (parsedBody &&
+          typeof parsedBody.error === "string" &&
+          parsedBody.error) ||
         `CGent API returned HTTP ${response.status}`;
       throw new CgentApiError(response.status, apiMsg);
     }
@@ -90,19 +105,24 @@ export class CgentGatewayClient {
     topicSlug?: string;
     q?: string;
   }): Promise<OwnerMemoryDto[]> {
-    const res = await this.requestJson<{ memories?: OwnerMemoryDto[] }>("/api/v1/memories", {
-      params: {
-        status: "active",
-        kind: params.kind,
-        topic: params.topicSlug,
-        q: params.q,
-      },
-    });
+    const res = await this.requestJson<{ memories?: OwnerMemoryDto[] }>(
+      "/api/v1/memories",
+      {
+        params: {
+          status: "active",
+          kind: params.kind,
+          topic: params.topicSlug,
+          q: params.q,
+        },
+      }
+    );
     return res.memories ?? [];
   }
 
   async listTopics(): Promise<RoadmapSummaryDto[]> {
-    const res = await this.requestJson<{ roadmaps?: RoadmapSummaryDto[] }>("/api/v1/roadmaps");
+    const res = await this.requestJson<{ roadmaps?: RoadmapSummaryDto[] }>(
+      "/api/v1/roadmaps"
+    );
     return res.roadmaps ?? [];
   }
 
@@ -120,7 +140,9 @@ export class CgentGatewayClient {
     return res.item;
   }
 
-  async getLessonProvenance(lessonId: string): Promise<LessonProvenanceResponseDto> {
+  async getLessonProvenance(
+    lessonId: string
+  ): Promise<LessonProvenanceResponseDto> {
     return this.requestJson<LessonProvenanceResponseDto>(
       `/api/v1/roadmaps/items/${encodeURIComponent(lessonId)}/provenance`
     );
@@ -131,9 +153,16 @@ export class CgentGatewayClient {
     topicSlug: string | undefined,
     limit: number
   ): Promise<McpRetrieveResponseDto> {
-    const res = await this.requestJson<GlobalSearchResponseDto>("/api/v1/search", {
-      params: { q: query, scope: "lessons", limit: topicSlug ? Math.min(30, limit * 3) : limit },
-    });
+    const res = await this.requestJson<GlobalSearchResponseDto>(
+      "/api/v1/search",
+      {
+        params: {
+          q: query,
+          scope: "lessons",
+          limit: topicSlug ? Math.min(30, limit * 3) : limit,
+        },
+      }
+    );
     const rawHits = res.lessons ?? [];
     const normalizedTopic = topicSlug?.trim().toLowerCase();
     const filtered = normalizedTopic
@@ -153,7 +182,9 @@ export class CgentGatewayClient {
         title: hit.title,
         href: `/${hit.roadmapSlug}/${hit.slug}`,
         score: Number((1 / (idx + 1)).toFixed(4)),
-        passages: hit.snippet ? [{ heading: null, anchor: null, text: hit.snippet }] : [],
+        passages: hit.snippet
+          ? [{ heading: null, anchor: null, text: hit.snippet }]
+          : [],
       })),
     };
   }
@@ -247,7 +278,9 @@ export class CgentGatewayClient {
     description?: string;
     content?: string;
     status?: LessonStatus;
-  }): Promise<{ item: { id: string; slug: string; title: string; roadmapSlug: string } }> {
+  }): Promise<{
+    item: { id: string; slug: string; title: string; roadmapSlug: string };
+  }> {
     return this.requestJson("/api/v1/roadmaps/items", {
       method: "POST",
       body: payload,
@@ -263,20 +296,26 @@ export class CgentGatewayClient {
       status?: LessonStatus;
     }
   ): Promise<{ item: { id: string; slug: string; status: LessonStatus } }> {
-    return this.requestJson(`/api/v1/roadmaps/items/${encodeURIComponent(lessonId)}`, {
-      method: "PATCH",
-      body: payload,
-    });
+    return this.requestJson(
+      `/api/v1/roadmaps/items/${encodeURIComponent(lessonId)}`,
+      {
+        method: "PATCH",
+        body: payload,
+      }
+    );
   }
 
   async updateLessonContent(
     lessonId: string,
     content: string
   ): Promise<{ item: { id: string } }> {
-    return this.requestJson(`/api/v1/roadmaps/items/${encodeURIComponent(lessonId)}/content`, {
-      method: "PATCH",
-      body: { content },
-    });
+    return this.requestJson(
+      `/api/v1/roadmaps/items/${encodeURIComponent(lessonId)}/content`,
+      {
+        method: "PATCH",
+        body: { content },
+      }
+    );
   }
 
   async saveOwnerMemory(payload: {
