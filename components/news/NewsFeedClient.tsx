@@ -2440,6 +2440,10 @@ export function NewsFeedClient({
         hasActiveFilter={activeFilterCount > 0 || Boolean(q.trim())}
         q={q}
         searchInputRef={searchInputRef}
+        workerStatus={workerStatus}
+        isCheckingWorker={isCheckingWorker}
+        activeJobsCount={activeJobsCount}
+        onCheckWorkerHealth={() => void handleCheckWorkerHealth()}
         onSelectView={handleSelectView}
         onSearchChange={handleSearchChange}
       />
@@ -2450,8 +2454,6 @@ export function NewsFeedClient({
           view={view}
           counts={displayData.counts}
           sourcesCount={sources.length}
-          workerStatus={workerStatus}
-          isCheckingWorker={isCheckingWorker}
           isFilterOpen={isFilterOpen}
           isSourcesOpen={isSourcesOpen}
           activeFilterCount={activeFilterCount}
@@ -2459,7 +2461,6 @@ export function NewsFeedClient({
           onOpenPaste={handleOpenPaste}
           onToggleFilterOpen={() => setIsFilterOpen((open) => !open)}
           onOpenSources={handleOpenSources}
-          onCheckWorkerHealth={() => void handleCheckWorkerHealth()}
         />
 
         <section
@@ -2526,25 +2527,6 @@ export function NewsFeedClient({
                   <Inbox className="size-3.5" aria-hidden="true" />
                   <span>Về Chờ xử lý</span>
                 </Button>
-              </div>
-            )}
-
-            {activeJobsCount > 0 && view !== "queue" && (
-              <div className="mx-auto w-full max-w-3xl shrink-0 px-4 pt-3 sm:px-6 xl:max-w-none xl:px-3.5 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-1 duration-200">
-                <div className="flex items-center gap-2 rounded-2xl border border-[var(--status-learning-border)] bg-[var(--status-learning-bg)] px-3.5 py-2 text-xs text-[var(--status-learning)]">
-                  <Loader2 className="size-3.5 animate-spin" />
-                  <span>{activeJobsCount} link đang được tóm tắt</span>
-                  <span className="text-muted-foreground">·</span>
-                  <Button
-                    type="button"
-                    variant="link"
-                    size="xs"
-                    onClick={() => handleSelectView("queue")}
-                    className="h-auto p-0 text-xs font-medium text-current cursor-pointer"
-                  >
-                    Xem hàng đợi
-                  </Button>
-                </div>
               </div>
             )}
 

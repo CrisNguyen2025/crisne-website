@@ -9,6 +9,7 @@ import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { ToastProvider } from "@/components/ui/toast";
 import { NewsCard } from "@/components/news/NewsCard";
 import { NewsFeedClient } from "@/components/news/NewsFeedClient";
+import { NewsFeedHeader } from "@/components/news/NewsFeedHeader";
 import { NewsReaderPanel } from "@/components/news/NewsReaderPanel";
 import { QuickPasteDialog } from "@/components/news/QuickPasteDialog";
 import { SourcesManagerSheet } from "@/components/news/SourcesManagerSheet";
@@ -2021,4 +2022,94 @@ describe("news feed UI components", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: /Đào sâu kỹ thuật/i }));
     expect(onResummarize).toHaveBeenCalledWith(richItem, "deep_technical");
   });
+  it("collapses header search to an icon by default, blurs keyboard on close/Escape/outside tap, and renders combined worker + active job pill next to search", () => {
+    const onSearchChange = vi.fn();
+    const onSelectView = vi.fn();
+    const onCheckWorkerHealth = vi.fn();
+    const counts = {
+      total: 2,
+      queued: 1,
+      processing: 1,
+      ready: 2,
+      partial: 0,
+      failed: 0,
+      draft: 0,
+      unread: 2,
+      saved: 1,
+      savedArchived: 0,
+      dismissed: 0,
+      queue: 2,
+      inbox: 2,
+      done: 0,
+    };
+
+    const { rerender } = render(
+      <NewsFeedHeader
+        isInert={false}
+        view="inbox"
+        counts={counts}
+        fallbackCount={2}
+        filteredCount={2}
+        hasActiveFilter={false}
+        q=""
+        activeJobsCount={0}
+        onCheckWorkerHealth={onCheckWorkerHealth}
+        onSelectView={onSelectView}
+        onSearchChange={onSearchChange}
+      />
+    );
+
+    const searchInput = screen.getByLabelText("Tìm kiếm bài tin") as HTMLInputElement;
+    const pill = searchInput.closest("[data-expanded]") as HTMLElement;
+    expect(pill.dataset.expanded).toBe("false");
+    expect(screen.queryByRole("button", { name: "Đóng tìm kiếm" })).toBeNull();
+
+    // Idle worker health button sits next to search and checks health on click
+    fireEvent.click(screen.getByRole("button", { name: "Worker Chưa rõ" }));
+    expect(onCheckWorkerHealth).toHaveBeenCalledTimes(1);
+
+    // Clicking the collapsed search icon expands the pill and focuses the input
+    fireEvent.click(searchInput.closest("label") as HTMLElement);
+    expect(pill.dataset.expanded).toBe("true");
+    expect(document.activeElement).toBe(searchInput);
+
+    // Clicking close ('Đóng tìm kiếm') blurs input (dismisses keyboard) and collapses pill
+    fireEvent.click(screen.getByRole("button", { name: "Đóng tìm kiếm" }));
+    expect(pill.dataset.expanded).toBe("false");
+    expect(document.activeElement).not.toBe(searchInput);
+
+    // Outside pointerdown blurs input and collapses when empty
+    fireEvent.click(searchInput.closest("label") as HTMLElement);
+    expect(document.activeElement).toBe(searchInput);
+    fireEvent.pointerDown(document.body);
+    expect(pill.dataset.expanded).toBe("false");
+    expect(document.activeElement).not.toBe(searchInput);
+
+    // Active query + active jobs: pill stays visible on blur, Escape/X blurs input, and job pill opens queue
+    fireEvent.focus(searchInput);
+    rerender(
+      <NewsFeedHeader
+        isInert={false}
+        view="inbox"
+        counts={counts}
+        fallbackCount={2}
+        filteredCount={1}
+        hasActiveFilter={true}
+        q="agent"
+        activeJobsCount={2}
+        onCheckWorkerHealth={onCheckWorkerHealth}
+        onSelectView={onSelectView}
+        onSearchChange={onSearchChange}
+      />
+    );
+
+    const jobBtn = screen.getByRole("button", { name: /2 link đang tóm tắt · Xem hàng đợi/ });
+    fireEvent.click(jobBtn);
+    expect(onSelectView).toHaveBeenCalledWith("queue");
+
+    fireEvent.keyDown(searchInput, { key: "Escape" });
+    expect(onSearchChange).toHaveBeenCalledWith("");
+    expect(document.activeElement).not.toBe(searchInput);
+  });
 });
+

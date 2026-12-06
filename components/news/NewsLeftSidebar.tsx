@@ -1,11 +1,11 @@
 "use client";
 
 import React from "react";
-import { Activity, Loader2, Plus, Rss, SlidersHorizontal } from "lucide-react";
+import { Plus, Rss, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { NewsFeedResponseDto, NewsFeedView } from "@/lib/news/schemas";
 import { cn } from "@/lib/utils";
-import { TAB_VIEWS, type WorkerStatusKey } from "./news-feed-constants";
+import { TAB_VIEWS } from "./news-feed-constants";
 
 const RAIL_CAPSULE_CLASS =
   "flex w-full flex-col items-center gap-1 rounded-full border border-border/80 bg-card p-1 shadow-2xs sm:gap-0.5 sm:p-0.5";
@@ -16,32 +16,11 @@ const RAIL_SEGMENT_BTN =
 const ACTIVE_ACCENT_SEGMENT =
   "bg-[var(--editorial-accent)]/12 text-[var(--editorial-accent)] ring-1 ring-[var(--editorial-accent)]/30 hover:bg-[var(--editorial-accent)]/15 hover:text-[var(--editorial-accent)]";
 
-const WORKER_SEGMENT_TONE: Record<WorkerStatusKey, string> = {
-  ok: "bg-[var(--status-known-bg)]/70 text-[var(--status-known)] hover:bg-[var(--status-known-bg)] hover:text-[var(--status-known)]",
-  offline: "bg-destructive/10 text-destructive ring-1 ring-destructive/25 hover:bg-destructive/15 hover:text-destructive",
-  unconfigured: "",
-  unknown: "",
-};
-
-const WORKER_ICON_TONE: Record<WorkerStatusKey, string> = {
-  ok: "text-[var(--status-known)]",
-  offline: "text-destructive",
-  unconfigured: "text-muted-foreground",
-  unknown: "text-muted-foreground",
-};
-
 interface NewsLeftSidebarProps {
   isInert: boolean;
   view: NewsFeedView;
   counts: NewsFeedResponseDto["counts"];
   sourcesCount: number;
-  workerStatus: {
-    key: WorkerStatusKey;
-    label: string;
-    shortLabel: string;
-    dotClass: string;
-  };
-  isCheckingWorker: boolean;
   isFilterOpen: boolean;
   isSourcesOpen: boolean;
   activeFilterCount: number;
@@ -49,7 +28,6 @@ interface NewsLeftSidebarProps {
   onOpenPaste: () => void;
   onToggleFilterOpen: () => void;
   onOpenSources: () => void;
-  onCheckWorkerHealth: () => void;
 }
 
 export function NewsLeftSidebar({
@@ -57,8 +35,6 @@ export function NewsLeftSidebar({
   view,
   counts,
   sourcesCount,
-  workerStatus,
-  isCheckingWorker,
   isFilterOpen,
   isSourcesOpen,
   activeFilterCount,
@@ -66,7 +42,6 @@ export function NewsLeftSidebar({
   onOpenPaste,
   onToggleFilterOpen,
   onOpenSources,
-  onCheckWorkerHealth,
 }: NewsLeftSidebarProps) {
   return (
     <aside
@@ -118,27 +93,9 @@ export function NewsLeftSidebar({
           )}
         >
           <Rss className="size-4 shrink-0" aria-hidden="true" />
-          <span className="text-xs leading-none tabular-nums">{sourcesCount}</span>
-        </Button>
-
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          onClick={onCheckWorkerHealth}
-          aria-label={`Worker ${workerStatus.shortLabel}`}
-          title={`${workerStatus.label} · Bấm để kiểm tra lại`}
-          className={cn(RAIL_SEGMENT_BTN, WORKER_SEGMENT_TONE[workerStatus.key])}
-        >
-          {isCheckingWorker ? (
-            <Loader2 className="size-4 animate-spin text-muted-foreground" aria-hidden="true" />
-          ) : (
-            <Activity className={cn("size-4", WORKER_ICON_TONE[workerStatus.key])} aria-hidden="true" />
-          )}
-          <span
-            aria-hidden="true"
-            className={cn("absolute right-1.5 top-1.5 size-1.5 rounded-full", workerStatus.dotClass)}
-          />
+          <span className="text-xs leading-none tabular-nums">
+            {sourcesCount}
+          </span>
         </Button>
       </div>
 
