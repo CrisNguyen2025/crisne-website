@@ -101,6 +101,8 @@ const ROADMAPS_DIR = path.join(process.cwd(), "app/api/v1/roadmaps");
 const NOT_INDEXED = new Set<string>([
   "items/[id]/relations/route.ts",
   "items/[id]/publication/route.ts",
+  // Persisted by the RAG service itself after computing vectors; re-notifying would loop
+  "embedding-cache/route.ts",
 ]);
 
 function routeFiles(dir: string): string[] {

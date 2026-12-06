@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useSyncExternalStore } from "react";
 import { AlertCircle, CheckCircle2, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 type ToastType = "success" | "error";
@@ -64,7 +65,7 @@ function ToastCard({ item }: { item: ToastEntry }) {
 
   return (
     <div
-      role={isError ? "alert" : "status"}
+      role="alert"
       aria-live={isError ? "assertive" : "polite"}
       className={cn(
         "pointer-events-auto flex w-full max-w-sm items-start gap-2.5 rounded-xl border bg-popover px-3.5 py-2.5 text-sm font-medium text-popover-foreground shadow-lg transition-all duration-150 animate-in fade-in slide-in-from-top-2",
@@ -77,14 +78,16 @@ function ToastCard({ item }: { item: ToastEntry }) {
         <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-[var(--status-known)]" aria-hidden="true" />
       )}
       <span className="min-w-0 flex-1 leading-snug">{item.message}</span>
-      <button
+      <Button
         type="button"
+        variant="ghost"
+        size="icon-xs"
         onClick={() => dismissToast(item.id)}
         aria-label="Close notification"
-        className="inline-flex size-5 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground cursor-pointer"
+        className="size-5 shrink-0 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
       >
         <X className="size-3.5" aria-hidden="true" />
-      </button>
+      </Button>
     </div>
   );
 }

@@ -57,6 +57,8 @@ const eslintConfig = defineConfig([
     "build/**",
     "next-env.d.ts",
     ".claude/worktrees/**",
+    ".worktrees/**",
+    ".gitnexus/**",
     "roadmap-rag-assistant/**",
     "news-ingest-worker/**",
     "scripts/archive-migrations/**",

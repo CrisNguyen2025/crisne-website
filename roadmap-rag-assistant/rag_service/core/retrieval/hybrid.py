@@ -309,8 +309,7 @@ class HybridVectorStore:
         return tuple(_nfc(str(getattr(doc, f) or "")) for f in self._fields)
 
     def index_documents(self, docs: List[Any]) -> int:
-        """Phase 1: Incrementally sync FTS5 rows and _docs_map, keeping unchanged vectors hot."""
-        conn = self.conn
+        """Phase 1: Atomically swap an updated FTS5 connection while incrementally diffing rows and vectors."""
         docs_map: dict[str, Any] = {}
         new_hashes: dict[str, str] = {}
         vectors: dict[str, List[float]] = {}
@@ -320,12 +319,19 @@ class HybridVectorStore:
         prev_hashes = self._doc_hashes
         removed_ids = set(prev_hashes) - {d.id for d in docs}
 
+        if prev_hashes and self._db_path == ":memory:":
+            conn = sqlite3.connect(":memory:", check_same_thread=False)
+            conn.row_factory = sqlite3.Row
+            self.conn.backup(conn)
+        else:
+            conn = self._connect()
+            prev_hashes = {}
+
         with conn:
-            if not prev_hashes:
+            if not prev_hashes and self._db_path != ":memory:":
                 conn.execute("DELETE FROM fts_docs")
-            else:
-                for doc_id in removed_ids:
-                    conn.execute("DELETE FROM fts_docs WHERE id = ?", (doc_id,))
+            for doc_id in removed_ids:
+                conn.execute("DELETE FROM fts_docs WHERE id = ?", (doc_id,))
 
             for d in docs:
                 docs_map[d.id] = d
@@ -338,10 +344,11 @@ class HybridVectorStore:
                     conn.execute("DELETE FROM fts_docs WHERE id = ?", (d.id,))
                 conn.execute(insert_sql, (d.id, *row_vals))
 
+        old_hashes = self._doc_hashes
         cache = _load_embedding_cache()
         hits = 0
         for d in docs:
-            if prev_hashes.get(d.id) == new_hashes[d.id] and d.id in self._vectors:
+            if old_hashes.get(d.id) == new_hashes[d.id] and d.id in self._vectors:
                 vectors[d.id] = self._vectors[d.id]
                 hits += 1
                 continue
