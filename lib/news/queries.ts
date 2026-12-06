@@ -23,7 +23,6 @@ import {
   serializeNewsItemAnalysis,
 } from "./schemas";
 
-const SEARCH_BATCH_SIZE = 500;
 const MAX_SEARCH_SCANNED_ROWS = 5000;
 const MAX_RETURNED_TAGS = 40;
 const MAX_FEED_LIMIT = 300;
@@ -247,21 +246,13 @@ async function collectFeedItems(
   }
 
   const matches: NewsItemDto[] = [];
-  let cursorId: string | undefined = initialCursor;
-  let scanned = 0;
-  while (matches.length < limit && scanned < MAX_SEARCH_SCANNED_ROWS) {
-    const rows = await prisma.newsItem.findMany({
-      where,
-      orderBy,
-      take: SEARCH_BATCH_SIZE,
-      ...(cursorId ? { cursor: { id: cursorId }, skip: 1 } : {}),
-    });
-    if (rows.length === 0) break;
-    scanned += rows.length;
-    const reachedLimit = appendQueryMatches(rows, normalizedQuery, limit, matches);
-    if (reachedLimit || rows.length < SEARCH_BATCH_SIZE) break;
-    cursorId = rows[rows.length - 1].id;
-  }
+  const rows = await prisma.newsItem.findMany({
+    where,
+    orderBy,
+    take: MAX_SEARCH_SCANNED_ROWS,
+    ...(initialCursor ? { cursor: { id: initialCursor }, skip: 1 } : {}),
+  });
+  appendQueryMatches(rows, normalizedQuery, limit, matches);
   return matches;
 }
 

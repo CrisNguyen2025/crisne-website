@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded by ADR-0024
 ---
 
 # Topic chứa Lesson trực tiếp, Section thay cho Layer và Group

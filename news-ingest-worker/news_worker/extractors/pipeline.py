@@ -241,8 +241,8 @@ async def _load_media_info(
             info.description = fb_og.description
             if fb_og.image_urls:
                 info.thumbnail_url = fb_og.image_urls[0]
-        except Exception:
-            pass
+        except Exception as exc:
+            info.errors.append(f"Facebook OG: {exc}")
 
     try:
         _apply_metadata(info, await media.fetch_video_metadata(lookup_url, settings=settings))
@@ -321,164 +321,98 @@ async def _extract_tiktok_photo_post(
     )
 
 
-async def _run_targeted_video_pass(
+async def _run_whisper_video_pass(
+    url: str,
+    job_id: str,
+    settings: Settings,
+    info: _MediaInfo,
+    caption: str,
+    cached_whisper: str,
+) -> ExtractionResult:
+    if cached_whisper:
+        combined = compose_multimodal_text(caption=caption or None, whisper_transcript=cached_whisper)
+        return info.result(
+            combined or cached_whisper,
+            "whisper",
+            signals=SignalChannels(caption=caption or None, whisperTranscript=cached_whisper),
+        )
+    tmp_dir = tempfile.mkdtemp(prefix=f"news-{job_id}-")
+    try:
+        transcript = (
+            await asyncio.wait_for(
+                media.transcribe_audio_with_whisper(
+                    url, tmp_dir, settings, duration=info.duration, media_url=info.media_url
+                ),
+                timeout=MEDIA_TIER_TIMEOUT_SECONDS,
+            )
+        ).strip()
+    except Exception as exc:
+        info.errors.append(f"Whisper: {exc}")
+        transcript = ""
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+    if not transcript:
+        return info.result("", "metadata_only", " | ".join(info.errors) or "Whisper không đọc được âm thanh.")
+    combined = compose_multimodal_text(caption=caption or None, whisper_transcript=transcript)
+    return info.result(
+        combined or transcript,
+        "whisper",
+        signals=SignalChannels(caption=caption or None, whisperTranscript=transcript),
+    )
+
+
+async def _run_vision_video_pass(
     url: str,
     lookup_url: str,
     is_photo_url: bool,
     job: ClaimedJob,
     settings: Settings,
     info: _MediaInfo,
+    caption: str,
+    cached_vision: str,
 ) -> ExtractionResult:
-    target_pass = job.analysisPass or "default"
-    existing = job.existingSignals
-    caption = (info.description or "").strip() or (
-        (existing.caption or "").strip() if existing else ""
-    )
-
-    if target_pass == "whisper":
-        cached_whisper = (existing.whisperTranscript or "").strip() if existing else ""
-        if cached_whisper:
-            combined = compose_multimodal_text(caption=caption or None, whisper_transcript=cached_whisper)
-            return info.result(
-                combined or cached_whisper,
-                "whisper",
-                signals=SignalChannels(caption=caption or None, whisperTranscript=cached_whisper),
-            )
-        tmp_dir = tempfile.mkdtemp(prefix=f"news-{job.jobId}-")
-        try:
-            transcript = (
-                await asyncio.wait_for(
-                    media.transcribe_audio_with_whisper(
-                        url, tmp_dir, settings, duration=info.duration, media_url=info.media_url
-                    ),
-                    timeout=MEDIA_TIER_TIMEOUT_SECONDS,
-                )
-            ).strip()
-        except Exception as exc:
-            info.errors.append(f"Whisper: {exc}")
-            transcript = ""
-        finally:
-            shutil.rmtree(tmp_dir, ignore_errors=True)
-        if not transcript:
-            return info.result("", "metadata_only", " | ".join(info.errors) or "Whisper không đọc được âm thanh.")
-        combined = compose_multimodal_text(caption=caption or None, whisper_transcript=transcript)
+    if cached_vision:
+        combined = compose_multimodal_text(caption=caption or None, vision_slides=cached_vision)
         return info.result(
-            combined or transcript,
-            "whisper",
-            signals=SignalChannels(caption=caption or None, whisperTranscript=transcript),
-        )
-
-    if target_pass == "vision":
-        cached_vision = (existing.visionSlides or "").strip() if existing else ""
-        if cached_vision:
-            combined = compose_multimodal_text(caption=caption or None, vision_slides=cached_vision)
-            return info.result(
-                combined or cached_vision,
-                "vision",
-                signals=SignalChannels(caption=caption or None, visionSlides=cached_vision),
-            )
-        if job.platform == "tiktok":
-            slide_urls = await tiktok.detect_tiktok_slide_urls(url, lookup_url, settings)
-            if slide_urls or is_photo_url or info.is_audio_only:
-                return await _extract_tiktok_photo_post(url, lookup_url, job.jobId, settings, info)
-        tmp_dir = tempfile.mkdtemp(prefix=f"news-{job.jobId}-")
-        try:
-            vision_text = (
-                await asyncio.wait_for(
-                    media.extract_slides_with_vision(
-                        url, tmp_dir, settings, duration=info.duration, media_url=info.media_url
-                    ),
-                    timeout=MEDIA_TIER_TIMEOUT_SECONDS,
-                )
-            ).strip()
-        except Exception as exc:
-            info.errors.append(f"Vision: {exc}")
-            vision_text = ""
-        finally:
-            shutil.rmtree(tmp_dir, ignore_errors=True)
-        if not vision_text:
-            return info.result("", "metadata_only", " | ".join(info.errors) or "Vision không đọc được nội dung hình.")
-        combined = compose_multimodal_text(caption=caption or None, vision_slides=vision_text)
-        return info.result(
-            combined or vision_text,
+            combined or cached_vision,
             "vision",
-            signals=SignalChannels(caption=caption or None, visionSlides=vision_text),
+            signals=SignalChannels(caption=caption or None, visionSlides=cached_vision),
         )
-
-    # target_pass == "hybrid": fuse Whisper + Vision with single-pass video download
-    whisper_text = (existing.whisperTranscript or "").strip() if existing else ""
-    vision_text = (existing.visionSlides or "").strip() if existing else ""
-
-    slide_urls: list[str] = []
-    if not vision_text and job.platform == "tiktok":
-        slide_urls = await tiktok.detect_tiktok_slide_urls(url, lookup_url, settings)
-
-    is_pure_photo = bool(slide_urls and (is_photo_url or info.is_audio_only))
-    need_whisper = not whisper_text and not is_pure_photo
-    need_video_vision = not vision_text and not slide_urls
-
+    if job.platform == "tiktok":
+        detected_slides = await tiktok.detect_tiktok_slide_urls(url, lookup_url, settings)
+        if detected_slides or is_photo_url or info.is_audio_only:
+            return await _extract_tiktok_photo_post(url, lookup_url, job.jobId, settings, info)
     tmp_dir = tempfile.mkdtemp(prefix=f"news-{job.jobId}-")
     try:
-        shared_video_path = None
-        if need_whisper and need_video_vision:
-            try:
-                shared_video_path = await asyncio.wait_for(
-                    media.acquire_shared_video_file(url, tmp_dir, settings, media_url=info.media_url),
-                    timeout=MEDIA_TIER_TIMEOUT_SECONDS,
-                )
-            except Exception as exc:
-                info.errors.append(f"Download: {exc}")
-
-        tasks: dict[str, asyncio.Task[str]] = {}
-        if need_whisper:
-            tasks["whisper"] = asyncio.create_task(
-                asyncio.wait_for(
-                    media.transcribe_audio_with_whisper(
-                        url,
-                        tmp_dir,
-                        settings,
-                        duration=info.duration,
-                        media_url=info.media_url,
-                        local_media_path=shared_video_path,
-                    ),
-                    timeout=MEDIA_TIER_TIMEOUT_SECONDS,
-                )
+        vision_text = (
+            await asyncio.wait_for(
+                media.extract_slides_with_vision(
+                    url, tmp_dir, settings, duration=info.duration, media_url=info.media_url
+                ),
+                timeout=MEDIA_TIER_TIMEOUT_SECONDS,
             )
-        if slide_urls and not vision_text:
-            tasks["vision"] = asyncio.create_task(
-                asyncio.wait_for(
-                    media.extract_photo_post_with_vision(slide_urls, tmp_dir, settings),
-                    timeout=MEDIA_TIER_TIMEOUT_SECONDS,
-                )
-            )
-        elif need_video_vision:
-            tasks["vision"] = asyncio.create_task(
-                asyncio.wait_for(
-                    media.extract_slides_with_vision(
-                        url,
-                        tmp_dir,
-                        settings,
-                        duration=info.duration,
-                        media_url=info.media_url,
-                        local_media_path=shared_video_path,
-                    ),
-                    timeout=MEDIA_TIER_TIMEOUT_SECONDS,
-                )
-            )
-
-        if tasks:
-            results = await asyncio.gather(*tasks.values(), return_exceptions=True)
-            for key, outcome in zip(tasks.keys(), results, strict=False):
-                if isinstance(outcome, BaseException):
-                    info.errors.append(f"{key.capitalize()}: {outcome}")
-                elif isinstance(outcome, str) and outcome.strip():
-                    if key == "whisper":
-                        whisper_text = outcome.strip()
-                    else:
-                        vision_text = outcome.strip()
+        ).strip()
+    except Exception as exc:
+        info.errors.append(f"Vision: {exc}")
+        vision_text = ""
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)
+    if not vision_text:
+        return info.result("", "metadata_only", " | ".join(info.errors) or "Vision không đọc được nội dung hình.")
+    combined = compose_multimodal_text(caption=caption or None, vision_slides=vision_text)
+    return info.result(
+        combined or vision_text,
+        "vision",
+        signals=SignalChannels(caption=caption or None, visionSlides=vision_text),
+    )
 
+
+def _format_hybrid_outcome(
+    info: _MediaInfo,
+    caption: str,
+    whisper_text: str,
+    vision_text: str,
+) -> ExtractionResult:
     if whisper_text and vision_text:
         combined = compose_multimodal_text(
             caption=caption or None,
@@ -512,6 +446,134 @@ async def _run_targeted_video_pass(
         "",
         "metadata_only",
         " | ".join(info.errors) or "Không bóc tách được âm thanh hoặc hình ảnh.",
+    )
+
+
+async def _gather_hybrid_tasks(
+    url: str,
+    tmp_dir: str,
+    settings: Settings,
+    info: _MediaInfo,
+    slide_urls: list[str],
+    need_whisper: bool,
+    need_video_vision: bool,
+    has_vision: bool,
+) -> tuple[str, str]:
+    shared_video_path = None
+    if need_whisper and need_video_vision:
+        try:
+            shared_video_path = await asyncio.wait_for(
+                media.acquire_shared_video_file(url, tmp_dir, settings, media_url=info.media_url),
+                timeout=MEDIA_TIER_TIMEOUT_SECONDS,
+            )
+        except Exception as exc:
+            info.errors.append(f"Download: {exc}")
+
+    tasks: dict[str, asyncio.Task[str]] = {}
+    if need_whisper:
+        tasks["whisper"] = asyncio.create_task(
+            asyncio.wait_for(
+                media.transcribe_audio_with_whisper(
+                    url,
+                    tmp_dir,
+                    settings,
+                    duration=info.duration,
+                    media_url=info.media_url,
+                    local_media_path=shared_video_path,
+                ),
+                timeout=MEDIA_TIER_TIMEOUT_SECONDS,
+            )
+        )
+    if slide_urls and not has_vision:
+        tasks["vision"] = asyncio.create_task(
+            asyncio.wait_for(
+                media.extract_photo_post_with_vision(slide_urls, tmp_dir, settings),
+                timeout=MEDIA_TIER_TIMEOUT_SECONDS,
+            )
+        )
+    elif need_video_vision:
+        tasks["vision"] = asyncio.create_task(
+            asyncio.wait_for(
+                media.extract_slides_with_vision(
+                    url,
+                    tmp_dir,
+                    settings,
+                    duration=info.duration,
+                    media_url=info.media_url,
+                    local_media_path=shared_video_path,
+                ),
+                timeout=MEDIA_TIER_TIMEOUT_SECONDS,
+            )
+        )
+
+    got_whisper = ""
+    got_vision = ""
+    if tasks:
+        results = await asyncio.gather(*tasks.values(), return_exceptions=True)
+        for key, outcome in zip(tasks.keys(), results, strict=False):
+            if isinstance(outcome, BaseException):
+                info.errors.append(f"{key.capitalize()}: {outcome}")
+            elif isinstance(outcome, str) and outcome.strip():
+                if key == "whisper":
+                    got_whisper = outcome.strip()
+                else:
+                    got_vision = outcome.strip()
+    return got_whisper, got_vision
+
+
+async def _run_targeted_video_pass(
+    url: str,
+    lookup_url: str,
+    is_photo_url: bool,
+    job: ClaimedJob,
+    settings: Settings,
+    info: _MediaInfo,
+) -> ExtractionResult:
+    analysis_mode = job.analysisPass or "default"
+    existing = job.existingSignals
+    caption = (info.description or "").strip() or (
+        (existing.caption or "").strip() if existing else ""
+    )
+    cached_whisper = (existing.whisperTranscript or "").strip() if existing else ""
+    cached_vision = (existing.visionSlides or "").strip() if existing else ""
+
+    if analysis_mode == "whisper":
+        return await _run_whisper_video_pass(
+            url, job.jobId, settings, info, caption, cached_whisper
+        )
+    if analysis_mode == "vision":
+        return await _run_vision_video_pass(
+            url, lookup_url, is_photo_url, job, settings, info, caption, cached_vision
+        )
+
+    slide_urls: list[str] = []
+    if not cached_vision and job.platform == "tiktok":
+        slide_urls = await tiktok.detect_tiktok_slide_urls(url, lookup_url, settings)
+
+    is_pure_photo = bool(slide_urls and (is_photo_url or info.is_audio_only))
+    need_whisper = not cached_whisper and not is_pure_photo
+    need_video_vision = not cached_vision and not slide_urls
+
+    tmp_dir = tempfile.mkdtemp(prefix=f"news-{job.jobId}-")
+    try:
+        got_whisper, got_vision = await _gather_hybrid_tasks(
+            url,
+            tmp_dir,
+            settings,
+            info,
+            slide_urls,
+            need_whisper,
+            need_video_vision,
+            bool(cached_vision),
+        )
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+
+    return _format_hybrid_outcome(
+        info,
+        caption,
+        cached_whisper or got_whisper,
+        cached_vision or got_vision,
     )
 
 

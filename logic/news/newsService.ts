@@ -122,10 +122,6 @@ export async function fetchNewsFeed(
   return (await res.json()) as NewsFeedResponseDto;
 }
 
-export async function fetchNewsList(limit = 50): Promise<NewsFeedResponseDto> {
-  return fetchNewsFeed({ limit });
-}
-
 export async function ingestNewsUrl(payload: {
   url: string;
   origin?: NewsOrigin;

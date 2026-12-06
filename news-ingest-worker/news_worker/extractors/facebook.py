@@ -89,7 +89,8 @@ def parse_facebook_html_meta(raw_html: str) -> FacebookPostMeta:
         if key and val:
             meta_map.setdefault(key, []).append(val)
 
-    raw_title = (meta_map.get("og:title") or [None])[0]
+    og_titles = meta_map.get("og:title") or []
+    raw_title: str | None = og_titles[0] if og_titles else None
     if not raw_title:
         title_match = _TITLE_TAG_RE.search(raw_html[:64_000])
         if title_match:

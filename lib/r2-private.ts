@@ -1,4 +1,4 @@
-import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { DeleteObjectsCommand, GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 
 const R2_ACCOUNT_ID = process.env.R2_ACCOUNT_ID;
 const R2_ACCESS_KEY_ID = process.env.R2_ACCESS_KEY_ID;
@@ -184,4 +184,35 @@ export async function mergeNewsSignalBundle(
   const composed = composeRawTextFromSignals(merged);
   const textKey = composed ? await putNewsRawText(newsItemId, composed) : null;
   return { bundleKey, textKey, bundle: merged };
+}
+
+export async function deleteNewsPrivateSnapshots(newsItemIds: string[]): Promise<number> {
+  const uniqueIds = Array.from(new Set(newsItemIds.map((id) => id.trim()).filter(Boolean)));
+  if (uniqueIds.length === 0) return 0;
+
+  const client = getPrivateR2Client();
+  const bucket = resolvePrivateBucketName();
+  if (!client || !bucket) return 0;
+
+  const keys = uniqueIds.flatMap((id) => [
+    { Key: `news-raw/${id}.txt` },
+    { Key: `news-raw/${id}.signals.json` },
+  ]);
+
+  let deleted = 0;
+  for (let offset = 0; offset < keys.length; offset += 1000) {
+    const chunk = keys.slice(offset, offset + 1000);
+    try {
+      await client.send(
+        new DeleteObjectsCommand({
+          Bucket: bucket,
+          Delete: { Objects: chunk, Quiet: true },
+        })
+      );
+      deleted += chunk.length;
+    } catch (error) {
+      console.warn("[r2-private] Failed to delete private news snapshots:", error);
+    }
+  }
+  return deleted;
 }

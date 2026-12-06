@@ -12,8 +12,8 @@ _Also_: Roadmap
 _Avoid_: course, lộ trình con
 
 **Section**:
-Mục tuỳ chọn của một Topic, gom các Lesson cùng mảng; là chuỗi tự do, so khớp không phân biệt hoa thường. Lesson không có Section nằm ở mục chung của Topic.
-_Also_: mục
+Mục tuỳ chọn của một Topic, gom các Lesson cùng mảng theo thứ tự rõ ràng; so khớp tên không phân biệt hoa thường. Lesson chưa xếp Section nằm ở khay chung cuối Topic.
+_Also_: mục, chương
 _Avoid_: layer, group, category, module, domain, level
 
 **Lesson**:
@@ -105,7 +105,7 @@ Lệnh của Owner để Roadmap Assistant tạo trọn một Topic từ một m
 _Avoid_: auto-generate
 
 **Connector**:
-Kết nối một tài khoản ngoài của Owner (như hộp thư Gmail) với Roadmap Assistant để trợ lý truy xuất ngữ cảnh theo yêu cầu trong từng lượt hỏi mà không nạp vào kho Lesson.
+Kết nối một tài khoản ngoài của Owner (như hộp thư Gmail hoặc repository GitHub) với Roadmap Assistant để trợ lý truy xuất ngữ cảnh hoặc cấu hình phụ thuộc theo yêu cầu mà không nạp mã nguồn hay thư tín vào kho Lesson.
 _Avoid_: plugin, external sync, mailbox sync
 
 ## News

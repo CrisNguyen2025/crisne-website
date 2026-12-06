@@ -176,7 +176,7 @@ describe("Abot + Add Context, Slash Actions (/quiz -> Topic), & Gmail Dialog", (
     expect(chip).toBeTruthy();
     fireEvent.click(chip.querySelector("button")!);
     expect(await screen.findByRole("dialog", { name: "Cấu hình Gmail Connector" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Dùng ngay" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Dùng ngay" }));
 
     // Sending message attaches `connectors: ["gmail"]`
     const textarea = screen.getByPlaceholderText("Hỏi Cbot…");

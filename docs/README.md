@@ -26,7 +26,7 @@ Core docs được ghi trong buổi `/grill-with-docs` hoặc khi Owner yêu c�
 | [0006](adr/0006-in-memory-vector-search.md)                   | Tìm kiếm vector trong bộ nhớ                                 | accepted               |
 | [0007](adr/0007-glossary-accepts-synonyms.md)                 | Glossary chấp nhận tên đồng nghĩa qua `_Also_`               | accepted               |
 | [0008](adr/0008-drop-level-group-by-name.md)                  | Bỏ Level, Group là nhóm Lesson có tên                        | superseded by ADR-0009 |
-| [0009](adr/0009-topic-holds-lessons-by-section.md)            | Topic chứa Lesson trực tiếp, Section thay cho Layer và Group | accepted               |
+| [0009](adr/0009-topic-holds-lessons-by-section.md)            | Topic chứa Lesson trực tiếp, Section thay cho Layer và Group | superseded by ADR-0024 |
 | [0010](adr/0010-lesson-status-known-learning-target.md)       | Lesson có trạng thái: target, learning, known                | accepted               |
 | [0011](adr/0011-drop-knowledge-triage.md)                     | Bỏ Knowledge Triage, Langfuse vẫn giữ Feedback và Golden Set | accepted               |
 | [0012](adr/0012-owner-thread-state-in-turso.md)               | Thread Owner lưu ở Turso, Thread Visitor chỉ trong RAM       | accepted               |
@@ -41,6 +41,9 @@ Core docs được ghi trong buổi `/grill-with-docs` hoặc khi Owner yêu c�
 | [0021](adr/0021-abot-add-context-slash-actions-and-gmail-connector.md) | Nút thêm ngữ cảnh, lệnh Slash trước định tuyến và Gmail Connector một tài khoản | accepted               |
 | [0022](adr/0022-owner-only-site-except-publication-link.md)   | Site chỉ dành cho Owner, trừ Publication link `/p/<token>`   | accepted               |
 | [0023](adr/0023-worker-source-discovery-jobs.md)              | Mở rộng News Ingest Worker nhận job dò danh sách URL mới của News Source | accepted               |
+| [0024](adr/0024-ordered-roadmap-sections.md)                  | Nâng cấp Section thành thực thể riêng có thứ tự và mô tả cho Topic | accepted               |
+| [0025](adr/0025-spaced-repetition-and-weekly-digest.md)       | Lịch ôn tập ngắt quãng thích ứng (FSRS-lite) và bản tóm tắt học tập tuần (`/digest`) | accepted               |
+| [0026](adr/0026-github-connector-and-techstack-radar.md)      | GitHub Repo Connector và Techstack Radar theo dõi phụ thuộc thực tế của Owner | accepted               |
 
 ## Sơ đồ Mermaid
 

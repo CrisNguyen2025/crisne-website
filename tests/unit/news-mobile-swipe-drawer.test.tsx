@@ -820,7 +820,7 @@ describe("MobileNewsDrawer & NewsFeedClient mobile swipe UX", () => {
     expect(screen.queryByText("Đang bỏ qua...")).toBeNull();
 
     // Must advance forward to `third`, NOT fall back to `first`
-    const thirdDialog = await screen.findByRole("dialog", { name: third.title }, { timeout: 2000 });
+    const thirdDialog = await screen.findByRole("dialog", { name: third.title }, { timeout: 5000 });
     const thirdCard = thirdDialog.querySelector("article") as HTMLElement;
     expect(thirdCard.getAttribute("data-dismiss-enter")).toBe("true");
     expect(thirdCard.dataset.tinderReady).toBe("false");

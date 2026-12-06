@@ -1,12 +1,3 @@
-# Cris Nguyen
+# CGent
 
-> Website cá nhân của Cris Nguyen, Frontend/AI engineer: portfolio, learning roadmap có trợ lý AI và ghi chú kỹ thuật.
-
-## Pages
-- [/](https://crisne.blog/): Learning roadmap: các Topic, Section và Lesson về AI/LLM, frontend, backend
-- [/portfolio](https://crisne.blog/portfolio): Kinh nghiệm, dự án và kỹ năng của Cris
-- [/notes](https://crisne.blog/notes): Ghi chú kỹ thuật
-
-## Public API
-- `GET /api/v1/roadmaps`: Danh sách Topic
-- `GET /api/v1/roadmaps/[slug]`: Một Topic cùng các Lesson theo thứ tự trang
+> Workspace tri thức cá nhân của Cris (Owner-only theo ADR-0022). Không cung cấp trang danh sách hay API công khai; các bản chia sẻ chỉ đọc được cấp theo từng mục qua link unlisted `/p/<token>` (`noindex`).

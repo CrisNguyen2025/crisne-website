@@ -107,7 +107,6 @@ export const NewsCodeSnippetSchema = z.object({
   language: z.string().trim().max(24).nullable().optional(),
   code: z.string().trim().min(1).max(600),
 });
-export type NewsCodeSnippet = z.infer<typeof NewsCodeSnippetSchema>;
 
 export const NewsSummaryMetaSchema = z.object({
   whyItMatters: z.string().trim().min(5).max(360).nullable().optional(),

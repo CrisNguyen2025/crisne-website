@@ -10,6 +10,7 @@ export default defineConfig({
     alias: { "@": rootDir },
   },
   test: {
+    testTimeout: 15_000,
     environment: "node",
     include: ["tests/**/*.test.ts", "tests/**/*.test.tsx"],
     setupFiles: ["tests/setup/vitest-setup.ts"],

@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { deleteNewsPrivateSnapshots } from "@/lib/r2-private";
 import { DISMISSED_PURGE_DAYS, DISMISSED_TOMBSTONE_DAYS } from "./purge-constants";
 
 export { DISMISSED_PURGE_DAYS, DISMISSED_TOMBSTONE_DAYS };
@@ -52,6 +53,17 @@ export async function purgeExpiredDismissedNewsItems(
   const cronUrls = Array.from(cronMap.keys());
   const expiredIds = expired.map((row) => row.id);
 
+  const referencedProvenance = await prisma.knowledgeProvenance.findMany({
+    where: { newsItemId: { in: expiredIds } },
+    select: { newsItemId: true },
+  });
+  const preservedItemIds = new Set(
+    referencedProvenance
+      .map((row) => row.newsItemId)
+      .filter((id): id is string => typeof id === "string" && id.length > 0)
+  );
+  const deletableSnapshotItemIds = expiredIds.filter((id) => !preservedItemIds.has(id));
+
   await prisma.$transaction(async (tx) => {
     if (cronUrls.length > 0) {
       await tx.newsDismissedTombstone.deleteMany({
@@ -74,6 +86,10 @@ export async function purgeExpiredDismissedNewsItems(
       where: { expiresAt: { lte: now } },
     });
   });
+
+  if (deletableSnapshotItemIds.length > 0) {
+    await deleteNewsPrivateSnapshots(deletableSnapshotItemIds);
+  }
 
   return {
     purgedCount: expiredIds.length,
