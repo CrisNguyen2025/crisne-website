@@ -36,7 +36,7 @@ import {
   openStateKey,
   saveOpenState,
 } from "./storage";
-import { WIDGET_THEME_VARS } from "./tokens";
+import { getWidgetThemeVars, useHostDarkMode } from "./tokens";
 import { ChatNavigationContext } from "./utils/navigation";
 import { useActiveContextRef } from "./utils/pageContextRef";
 
@@ -65,6 +65,8 @@ export function RoadmapChatbotWidget({
   restoreLatestThread = false,
 }: ChatbotConfig) {
   const openStorageKey = openStateKey(baseUrl);
+  const isHostDark = useHostDarkMode();
+  const widgetThemeVars = useMemo(() => getWidgetThemeVars(isHostDark), [isHostDark]);
   const [isOpen, setIsOpenState] = useState<boolean>(
     () => loadOpenState(openStorageKey) ?? initialOpen
   );
@@ -518,11 +520,11 @@ export function RoadmapChatbotWidget({
           ref={containerRef}
           data-abot-overlay-root=""
           data-abot-view-mode={viewMode}
-          style={{ ...WIDGET_THEME_VARS, ...keyboardBox }}
-          className={`pointer-events-auto fixed inset-0 z-50 flex h-[100dvh] max-h-[100dvh] w-full flex-col overflow-hidden bg-[#FFFFFF] text-[#1F1E1C] max-md:shadow-[-8px_0_28px_rgba(0,0,0,0.15)] transition-none animate-in fade-in animation-duration-200 max-md:slide-in-from-right max-md:animation-duration-300 motion-reduce:animate-none rounded-none border-0 md:relative md:inset-auto md:z-auto md:w-[25rem] ${
+          style={{ ...widgetThemeVars, ...keyboardBox }}
+          className={`pointer-events-auto fixed inset-0 z-50 flex h-[100dvh] max-h-[100dvh] w-full flex-col overflow-hidden bg-[var(--abot-bg)] text-[var(--abot-text)] max-md:shadow-[-8px_0_28px_rgba(0,0,0,0.15)] transition-none animate-in fade-in animation-duration-200 max-md:slide-in-from-right max-md:animation-duration-300 motion-reduce:animate-none rounded-none border-0 md:relative md:inset-auto md:z-auto md:w-[25rem] ${
             viewMode === "sidebar"
-              ? "md:h-dvh md:max-h-dvh md:max-w-none md:rounded-none md:border-l md:border-[#E6E4DF] md:shadow-none"
-              : "md:h-[40.625rem] md:max-h-[calc(100dvh-3rem)] md:max-w-[calc(100vw-2rem)] md:rounded-2xl md:border md:border-[#E6E4DF] md:shadow-[0_1px_2px_rgb(0_0_0_/_0.06)] md:zoom-in-95"
+              ? "md:h-dvh md:max-h-dvh md:max-w-none md:rounded-none md:border-l md:border-[var(--abot-border)] md:shadow-none"
+              : "md:h-[40.625rem] md:max-h-[calc(100dvh-3rem)] md:max-w-[calc(100vw-2rem)] md:rounded-2xl md:border md:border-[var(--abot-border)] md:shadow-[0_1px_2px_rgb(0_0_0_/_0.06)] md:zoom-in-95"
           }`}
         >
           {viewMode === "floating" && !position.startsWith("top") && (

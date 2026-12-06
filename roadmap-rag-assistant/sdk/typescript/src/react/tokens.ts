@@ -1,35 +1,30 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 
 /**
- * Abot Design System Tokens
- * Centralized design tokens for colors, typography, and theme variables across the Abot React SDK.
- * All colors conform to WCAG AA / AAA contrast standards on both white (#FFFFFF) and surface (#F4F3F0).
+ * Abot / Cbot Design System Tokens
+ * Namespaced under `--abot-*` (with `--chat-*` / `--bg` aliases for internal SDK components)
+ * so embedding never overrides the host app's `--background` / `--foreground` / `--primary`.
  */
 
 export const CHAT_COLORS = {
-  // Surfaces & Backgrounds
   bg: "#FFFFFF",
   surface: "#F4F3F0",
   surfaceHover: "#ECEAE5",
 
-  // Borders
   border: "#E6E4DF",
   borderFocus: "#D6D3CC",
   borderDanger: "rgba(180, 35, 24, 0.2)",
 
-  // Text Hierarchies
-  text: "#1F1E1C", // High-contrast primary text (14.5:1 on white)
-  textSecondary: "#4D4B46", // Balanced secondary text (8.5:1 on white)
-  textMuted: "#5E5B55", // WCAG AAA muted text (6.8:1 on white, 6.1:1 on surface)
-  textSubtle: "#75716A", // WCAG AA subtle labels, icons, dots (4.9:1 on white, 4.5:1 on surface)
+  text: "#1F1E1C",
+  textSecondary: "#4D4B46",
+  textMuted: "#5E5B55",
+  textSubtle: "#75716A",
   textPlaceholder: "#75716A",
 
-  // Brand Accent (Terracotta)
   accent: "#C2410C",
   accentHover: "#9A3412",
   accentSoft: "#FBEDE5",
 
-  // Semantics: Success, Danger, Warning
   success: "#3F7D58",
   successSoft: "#E6F1EA",
   danger: "#B42318",
@@ -37,42 +32,91 @@ export const CHAT_COLORS = {
   warning: "#B54708",
 } as const;
 
-/**
- * CSS custom property bindings for the widget container root.
- */
-export const WIDGET_THEME_VARS: React.CSSProperties = {
-  colorScheme: "light",
-  ...({
-    "--bg": CHAT_COLORS.bg,
-    "--surface": CHAT_COLORS.surface,
-    "--border": CHAT_COLORS.border,
-    "--text": CHAT_COLORS.text,
-    "--text-muted": CHAT_COLORS.textMuted,
-    "--accent": CHAT_COLORS.accent,
-    "--accent-soft": CHAT_COLORS.accentSoft,
-    "--success": CHAT_COLORS.success,
-    "--danger": CHAT_COLORS.danger,
-    "--background": CHAT_COLORS.bg,
-    "--foreground": CHAT_COLORS.text,
-    "--muted-foreground": CHAT_COLORS.textMuted,
-    "--card": CHAT_COLORS.surface,
-    "--card-foreground": CHAT_COLORS.text,
-    "--popover": CHAT_COLORS.bg,
-    "--popover-foreground": CHAT_COLORS.text,
-    "--input": CHAT_COLORS.surface,
-    "--muted": CHAT_COLORS.surface,
-    "--primary": CHAT_COLORS.accent,
-    "--primary-foreground": "#FFFFFF",
-    // Step rows (ToolStepRow) & Chat namespaced variables
-    "--chat-text": CHAT_COLORS.text,
-    "--chat-text-secondary": CHAT_COLORS.textSecondary,
-    "--chat-text-muted": CHAT_COLORS.textMuted,
-    "--chat-text-subtle": CHAT_COLORS.textSubtle,
-    "--chat-surface": CHAT_COLORS.surface,
-    "--chat-border": CHAT_COLORS.border,
-    "--chat-accent": CHAT_COLORS.accent,
-    "--chat-success": CHAT_COLORS.success,
-    "--chat-warning": CHAT_COLORS.warning,
-    "--chat-danger": CHAT_COLORS.danger,
-  } as React.CSSProperties),
-};
+export const CHAT_COLORS_DARK = {
+  bg: "#141416",
+  surface: "#1D1D21",
+  surfaceHover: "#27272D",
+
+  border: "#2E2E36",
+  borderFocus: "#3F3F4A",
+  borderDanger: "rgba(248, 113, 113, 0.28)",
+
+  text: "#F5F5F7",
+  textSecondary: "#D1D1D6",
+  textMuted: "#B0B0B8",
+  textSubtle: "#9A9AA4",
+  textPlaceholder: "#9A9AA4",
+
+  accent: "#FB923C",
+  accentHover: "#FDBA74",
+  accentSoft: "#2E1D12",
+
+  success: "#4ADE80",
+  successSoft: "#14291E",
+  danger: "#F87171",
+  dangerSoft: "#2D1618",
+  warning: "#FBBF24",
+} as const;
+
+export function getWidgetThemeVars(isDark = false): React.CSSProperties {
+  const palette = isDark ? CHAT_COLORS_DARK : CHAT_COLORS;
+  return {
+    colorScheme: isDark ? "dark" : "light",
+    ...({
+      "--abot-bg": palette.bg,
+      "--abot-surface": palette.surface,
+      "--abot-surface-hover": palette.surfaceHover,
+      "--abot-border": palette.border,
+      "--abot-text": palette.text,
+      "--abot-text-secondary": palette.textSecondary,
+      "--abot-text-muted": palette.textMuted,
+      "--abot-text-subtle": palette.textSubtle,
+      "--abot-accent": palette.accent,
+      "--abot-accent-soft": palette.accentSoft,
+      "--abot-success": palette.success,
+      "--abot-warning": palette.warning,
+      "--abot-danger": palette.danger,
+      // Scoped widget-internal aliases (never clobbering host --background / --primary)
+      "--bg": palette.bg,
+      "--surface": palette.surface,
+      "--border": palette.border,
+      "--text": palette.text,
+      "--text-muted": palette.textMuted,
+      "--accent": palette.accent,
+      "--accent-soft": palette.accentSoft,
+      "--success": palette.success,
+      "--danger": palette.danger,
+      "--chat-text": palette.text,
+      "--chat-text-secondary": palette.textSecondary,
+      "--chat-text-muted": palette.textMuted,
+      "--chat-text-subtle": palette.textSubtle,
+      "--chat-surface": palette.surface,
+      "--chat-border": palette.border,
+      "--chat-accent": palette.accent,
+      "--chat-success": palette.success,
+      "--chat-warning": palette.warning,
+      "--chat-danger": palette.danger,
+    } as React.CSSProperties),
+  };
+}
+
+export const WIDGET_THEME_VARS: React.CSSProperties = getWidgetThemeVars(false);
+
+export function useHostDarkMode(): boolean {
+  const [isDark, setIsDark] = useState<boolean>(() => {
+    if (typeof document === "undefined") return false;
+    return document.documentElement.classList.contains("dark");
+  });
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const root = document.documentElement;
+    const sync = () => setIsDark(root.classList.contains("dark"));
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(root, { attributes: true, attributeFilter: ["class"] });
+    return () => observer.disconnect();
+  }, []);
+
+  return isDark;
+}

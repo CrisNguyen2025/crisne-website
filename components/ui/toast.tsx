@@ -1,39 +1,118 @@
 "use client";
 
-import { ToastContainer, toast as toastify, Slide } from "react-toastify";
-import "react-toastify/dist/ReactToastify.css";
-import "@/app/styles/toast.css";
+import React, { useCallback, useEffect, useSyncExternalStore } from "react";
+import { AlertCircle, CheckCircle2, X } from "lucide-react";
+import { cn } from "@/lib/utils";
+
+type ToastType = "success" | "error";
+
+interface ToastEntry {
+  id: number;
+  message: string;
+  type: ToastType;
+}
+
+const AUTO_CLOSE_MS = 3_000;
+const MAX_TOASTS = 4;
+
+let nextToastId = 1;
+let toastsState: ToastEntry[] = [];
+const listeners = new Set<() => void>();
+
+function emit() {
+  for (const listener of listeners) listener();
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+function getSnapshot(): ToastEntry[] {
+  return toastsState;
+}
+
+const EMPTY_TOASTS: ToastEntry[] = [];
+function getServerSnapshot(): ToastEntry[] {
+  return EMPTY_TOASTS;
+}
+
+export function dismissToast(id: number): void {
+  const next = toastsState.filter((item) => item.id !== id);
+  if (next.length !== toastsState.length) {
+    toastsState = next;
+    emit();
+  }
+}
+
+export function pushToast(message: string, type: ToastType = "success"): number {
+  const id = nextToastId++;
+  toastsState = [{ id, message, type }, ...toastsState].slice(0, MAX_TOASTS);
+  emit();
+  return id;
+}
+
+function ToastCard({ item }: { item: ToastEntry }) {
+  useEffect(() => {
+    const timer = window.setTimeout(() => dismissToast(item.id), AUTO_CLOSE_MS);
+    return () => window.clearTimeout(timer);
+  }, [item.id]);
+
+  const isError = item.type === "error";
+
+  return (
+    <div
+      role={isError ? "alert" : "status"}
+      aria-live={isError ? "assertive" : "polite"}
+      className={cn(
+        "pointer-events-auto flex w-full max-w-sm items-start gap-2.5 rounded-xl border bg-popover px-3.5 py-2.5 text-sm font-medium text-popover-foreground shadow-lg transition-all duration-150 animate-in fade-in slide-in-from-top-2",
+        isError ? "border-destructive/40" : "border-border"
+      )}
+    >
+      {isError ? (
+        <AlertCircle className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" />
+      ) : (
+        <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-[var(--status-known)]" aria-hidden="true" />
+      )}
+      <span className="min-w-0 flex-1 leading-snug">{item.message}</span>
+      <button
+        type="button"
+        onClick={() => dismissToast(item.id)}
+        aria-label="Close notification"
+        className="inline-flex size-5 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground cursor-pointer"
+      >
+        <X className="size-3.5" aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
+  const toasts = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+
   return (
     <>
       {children}
-      <ToastContainer
-        position="top-right"
-        autoClose={3000}
-        hideProgressBar={false}
-        newestOnTop
-        closeOnClick
-        rtl={false}
-        pauseOnFocusLoss={false}
-        draggable
-        pauseOnHover
-        theme="colored"
-        transition={Slide}
-        toastClassName="!rounded-xl !text-sm !font-medium !shadow-lg"
-      />
+      {toasts.length > 0 && (
+        <div
+          aria-label="Notifications"
+          className="pointer-events-none fixed top-4 right-4 z-50 flex w-full max-w-sm flex-col gap-2 px-4 sm:px-0"
+        >
+          {toasts.map((item) => (
+            <ToastCard key={item.id} item={item} />
+          ))}
+        </div>
+      )}
     </>
   );
 }
 
 export function useToast() {
-  return {
-    toast: (message: string, type: "success" | "error" = "success") => {
-      if (type === "success") {
-        toastify.success(message);
-      } else {
-        toastify.error(message);
-      }
-    },
-  };
+  const toast = useCallback((message: string, type: ToastType = "success") => {
+    pushToast(message, type);
+  }, []);
+
+  return { toast };
 }

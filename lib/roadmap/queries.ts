@@ -210,6 +210,20 @@ function buildLessonSiblings(
   });
 }
 
+async function loadRoadmapSectionsSafe(roadmapId: string): Promise<{ title: string; order: number }[]> {
+  if (typeof prisma.roadmapSection?.findMany !== 'function') return [];
+  try {
+    return await prisma.roadmapSection.findMany({
+      where: { roadmapId },
+      orderBy: { order: 'asc' },
+      select: { title: true, order: true },
+    });
+  } catch (error) {
+    if (isMissingTableError(error, 'RoadmapSection')) return [];
+    throw error;
+  }
+}
+
 export async function getTopicPageData(
   topicId: string,
   options?: { includeOwnerStatus?: boolean }
@@ -268,6 +282,8 @@ export async function getTopicPageData(
     };
   });
 
+  const explicitSections = await loadRoadmapSectionsSafe(roadmap.id);
+
   return {
     topic: {
       id: roadmap.id,
@@ -280,7 +296,7 @@ export async function getTopicPageData(
       updatedAt: roadmap.updatedAt.toISOString(),
     },
     items,
-    sections: sectionsInOrder(items),
+    sections: sectionsInOrder(items, explicitSections),
     ...(ownerStatusById ? { ownerStatusById } : {}),
   };
 }
@@ -365,7 +381,8 @@ export async function getLessonPageData(
     ownerStatusById[item.id] = itemStatus;
   }
 
-  const orderedSections = sectionsInOrder(siblingItems);
+  const explicitSections = await loadRoadmapSectionsSafe(item.roadmapId);
+  const orderedSections = sectionsInOrder(siblingItems, explicitSections);
   const siblingGroups = groupBySection(siblingItems, orderedSections);
   const flatLessons = siblingGroups.flatMap((group) => group.items);
   const currentIndex = flatLessons.findIndex((l) => l.id === item.id);

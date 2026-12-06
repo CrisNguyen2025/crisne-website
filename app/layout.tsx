@@ -1,7 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
 import Script from "next/script";
-import { Inter, JetBrains_Mono, Fraunces, IBM_Plex_Serif } from "next/font/google";
+import { Inter, JetBrains_Mono, Fraunces } from "next/font/google";
+import { BRAND_TOKENS } from "@/lib/design/brand-tokens";
 import { ThemeProvider } from "@/components/theme-provider";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { JsonLd } from "@/components/json-ld";
@@ -51,17 +52,6 @@ const fraunces = Fraunces({
   weight: "variable",
 });
 
-// Railway theme headings only (app/styles/railway-theme.css); not preloaded, the browser
-// fetches it only when a heading in that theme renders
-const ibmPlexSerif = IBM_Plex_Serif({
-  variable: "--font-plex-serif",
-  subsets: ["latin", "vietnamese"],
-  display: "swap",
-  preload: false,
-  fallback: ["Georgia", "serif"],
-  weight: ["400", "500"],
-});
-
 const SITE_URL = "https://crisne.blog";
 
 export const viewport: Viewport = {
@@ -71,11 +61,9 @@ export const viewport: Viewport = {
   // Android Chrome: the keyboard shrinks the page itself instead of sliding over it and
   // scrolling the focused field into view, so full-height panels (Abot) don't bounce on focus.
   interactiveWidget: "resizes-content",
-  // Locked to #ffffff so mobile status bar & safe-area match the active light Apple surface
-  // even when the device OS is in Dark Mode (PwaWelcomeSplash temporarily prepends #07080C on launch).
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
-    { media: "(prefers-color-scheme: dark)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: light)", color: BRAND_TOKENS.surfaceLight },
+    { media: "(prefers-color-scheme: dark)", color: BRAND_TOKENS.surfaceDark },
   ],
 };
 
@@ -165,7 +153,7 @@ export default function RootLayout({
     <html
       lang="en"
       data-design="apple"
-      className={`${inter.variable} ${jetbrainsMono.variable} ${fraunces.variable} ${ibmPlexSerif.variable} h-full antialiased`}
+      className={`${inter.variable} ${jetbrainsMono.variable} ${fraunces.variable} h-full antialiased`}
       suppressHydrationWarning
     >
       <head>

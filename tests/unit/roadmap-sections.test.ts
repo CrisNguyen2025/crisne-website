@@ -36,4 +36,21 @@ describe("sectionsInOrder", () => {
   it("is empty for a topic with no lessons", () => {
     expect(sectionsInOrder([])).toEqual([]);
   });
+
+  it("prioritizes explicit RoadmapSection order and retains empty chapters (ADR-0024)", () => {
+    const items = [
+      { section: "Chapter 2" },
+      { section: "Chapter 1" },
+    ];
+    const explicit = [
+      { title: "Chapter 1", order: 1 },
+      { title: "Chapter 2", order: 2 },
+      { title: "Chapter 3 (Empty)", order: 3 },
+    ];
+    expect(sectionsInOrder(items, explicit)).toEqual([
+      "Chapter 1",
+      "Chapter 2",
+      "Chapter 3 (Empty)",
+    ]);
+  });
 });

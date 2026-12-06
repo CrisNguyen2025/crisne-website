@@ -1,7 +1,9 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { isMissingTableError } from '@/lib/provenance/relations';
 import { requireWriteAccess } from '@/lib/auth/write-access';
 import { lessonChunks } from '@/lib/roadmap/content-utils';
+import { sectionsInOrder } from '@/lib/roadmap/sections';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -45,10 +47,31 @@ export async function GET(req: Request) {
       },
     });
 
-    const withChunks = roadmaps.map((roadmap) => ({
-      ...roadmap,
-      items: roadmap.items.map((item) => ({ ...item, chunks: lessonChunks(item.content) })),
-    }));
+    const sectionsByRoadmapId = new Map<string, { title: string; order: number }[]>();
+    if (typeof prisma.roadmapSection?.findMany === 'function') {
+      try {
+        const allSections = await prisma.roadmapSection.findMany({
+          orderBy: { order: 'asc' },
+          select: { roadmapId: true, title: true, order: true },
+        });
+        for (const sec of allSections) {
+          const list = sectionsByRoadmapId.get(sec.roadmapId) ?? [];
+          list.push({ title: sec.title, order: sec.order });
+          sectionsByRoadmapId.set(sec.roadmapId, list);
+        }
+      } catch (err) {
+        if (!isMissingTableError(err, 'RoadmapSection')) throw err;
+      }
+    }
+
+    const withChunks = roadmaps.map((roadmap) => {
+      const explicit = sectionsByRoadmapId.get(roadmap.id);
+      return {
+        ...roadmap,
+        sections: sectionsInOrder(roadmap.items, explicit),
+        items: roadmap.items.map((item) => ({ ...item, chunks: lessonChunks(item.content) })),
+      };
+    });
 
     return NextResponse.json(
       { total_roadmaps: withChunks.length, roadmaps: withChunks },

@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { BRAND_TOKENS } from "@/lib/design/brand-tokens";
 import { SHARE_QUICK_PATH } from "@/lib/news/paths";
 
 const PWA_ICON_VERSION = "6";
@@ -19,8 +20,8 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: "/news",
     display: "standalone",
     // Deep obsidian dark OS launch splash (#07080C) paired with #ffffff app status-bar chrome once loaded
-    background_color: "#07080C",
-    theme_color: "#ffffff",
+    background_color: BRAND_TOKENS.splashBg,
+    theme_color: BRAND_TOKENS.surfaceLight,
     orientation: "portrait",
     scope: "/",
     lang: "en",

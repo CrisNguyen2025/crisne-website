@@ -20,6 +20,15 @@ export const RenameSectionSchema = z.object({
   to: z.string().trim().min(1, 'to is required'),
 });
 
+export const CreateSectionSchema = z.object({
+  title: z.string().trim().min(1, 'title is required').max(120, 'title is too long'),
+  description: z.string().trim().max(500).nullable().optional(),
+});
+
+export const ReorderSectionsSchema = z.object({
+  orderedSectionIds: z.array(z.string().trim().min(1)).min(1, 'orderedSectionIds is required'),
+});
+
 export const CreateLessonSchema = z.object({
   roadmapSlug: z.string().trim().min(1, 'roadmapSlug and title are required'),
   title: z.string().trim().min(1, 'roadmapSlug and title are required'),

@@ -46,12 +46,20 @@ export interface RoadmapMeta {
   sectionNames?: string[];
 }
 
-/** A topic with its lessons, in page order. `sections` lists the sections in the order they first appear. */
+export interface RoadmapSectionDto {
+  id: string;
+  title: string;
+  description?: string | null;
+  order: number;
+}
+
+/** A topic with its lessons, in page order. `sections` lists the sections in chapter order (ADR-0024). */
 export interface GetRoadmapResponseDto {
   roadmap: RoadmapMeta;
   items: ChecklistItem[];
-  /** Section names in page order; null is the group of lessons outside any section. */
+  /** Section names in chapter order; null is the group of lessons outside any section. */
   sections: (string | null)[];
+  sectionRecords?: RoadmapSectionDto[];
 }
 
 /** Payload to create a lesson. The topic is named by slug; the section is optional and reused if it exists. */

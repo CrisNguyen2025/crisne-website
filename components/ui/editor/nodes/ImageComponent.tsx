@@ -25,8 +25,8 @@ import {
   SELECTION_CHANGE_COMMAND,
 } from 'lexical';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ImagePreview } from '@/components/ui/image-preview';
 import ImageResizer from '../ui/ImageResizer';
-import { Image as AntImage } from 'antd';
 import { $isImageNode } from './ImageNode';
 type ImageStatus = { error: true } | { error: false; width: number; height: number };
 const imageCache = new Map<string, Promise<ImageStatus> | ImageStatus>();
@@ -459,18 +459,13 @@ export default function ImageComponent({
           )}
         </div>
 
-        {/* Fullscreen Ant Design Image Preview */}
         {showFullscreen && (
-          <div style={{ display: 'none' }}>
-            <AntImage
-              src={getMediaUrl({ url: src })}
-              alt={altText}
-              preview={{
-                open: showFullscreen,
-                onOpenChange: (open) => setShowFullscreen(open),
-              }}
-            />
-          </div>
+          <ImagePreview
+            src={getMediaUrl({ url: src })}
+            alt={altText}
+            visible={showFullscreen}
+            onClose={() => setShowFullscreen(false)}
+          />
         )}
       </>
     </Suspense>

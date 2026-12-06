@@ -6,8 +6,9 @@ Quy ước UI cho code mới của `crisne-website`. Skill `cris-doctor` bắt c
 
 | Thứ | Ở đâu |
 |---|---|
-| Token màu, font, radius toàn site (light/dark) | `app/styles/globals.css`: `@theme inline`, `:root`, `.dark` (Tailwind v4, không có `tailwind.config`) |
-| Token editorial và trạng thái Lesson (`--status-target`, `--status-learning`, `--status-known`, `--editorial-*`) | `app/styles/roadmap-theme.css`, chỉ có hiệu lực trong `.roadmap-theme` |
+| Token màu, font, radius, Lesson Status (`--status-*`), Editorial (`--editorial-*`), Callout (`--callout-*`) và Cbot (`--abot-*`) toàn site (light/dark) | `app/styles/globals.css`: `@theme inline`, `:root`, `.dark` (Tailwind v4, không có `tailwind.config`) |
+| Hằng màu thương hiệu cho PWA manifest, `themeColor` và route sinh ảnh OG/icon | `lib/design/brand-tokens.ts` (`BRAND_TOKENS`) |
+| Quy tắc bố cục editorial & preset Apple Light/Dark | `app/styles/roadmap-theme.css` và `app/styles/apple-theme.css` |
 | Lớp layout dùng chung (`section-padding`, `section-container`…) | `app/styles/spacing.css` |
 | Primitive UI | `components/ui/*.tsx`, sinh bằng shadcn (style `base-nova`, `components.json`) |
 | Icon | `lucide-react` |
@@ -26,17 +27,8 @@ Nút "Tùy chọn" (…) ở header trang chủ, trang topic/lesson (`LectureShe
 
 | Theme | Nguồn token | Light/dark | Ghi chú |
 |---|---|---|---|
-| Figma (Mặc định) | [getdesign.md/figma/design-md](https://getdesign.md/figma/design-md) | Light & Dark | `#f7f7f5` / `#000000`, rail `#1ea64a` (`#157a36` cho chữ nhỏ), Dark `#050505` / `#dceeb1` |
-| Perplexity | Palette `perplexity.ai` | Light & Dark | `#f3f3ee` / `#13343b`, rail `#1fb8cd` (`#186b76` cho chữ nhỏ) |
-| Cursor | Palette `cursor.com` | Light & Dark | `#f7f7f4` / `#26251e`, rail `#f54e00` (`#b83a00` cho chữ nhỏ) |
-| Anthropic | Palette ấm trước đây của `.roadmap-theme` | Light & Dark | `#f7f5f0` / `#141413`, rail `#d97757` (`#a54628` cho chữ nhỏ) |
-| Linear | [getdesign.md/linear/design-md](https://getdesign.md/linear/design-md) | Light & Dark | Dark `#08090a` / `#111215` / `#5e6ad2`; Light suy dẫn `#f4f5f7` / `#4550b5` |
-| Letters | `letters.app` & [getdesign.md/design-md/letters](https://getdesign.md/design-md/letters) | Light & Dark | `#f2f2f4` / `#070709`, rail `#2597d0` (`#166ac4` cho chữ nhỏ); Dark suy dẫn |
-| Stripe | [getdesign.md/stripe/design-md](https://getdesign.md/stripe/design-md) | Light & Dark | `#f6f9fc` / `#0d253d`, rail `#533afd` (`#4434d4` chữ nhỏ), bóng ánh `#003770` |
-| Discord | [getdesign.md/discord/design-md](https://getdesign.md/discord/design-md) | Light & Dark | Dark `#0d0f24` / `#5865f2` / `#00b0f4`; Light suy dẫn `#f3f4f8` / `#4450c9` |
-| Apple | [getdesign.md/apple/design-md](https://getdesign.md/apple/design-md) | Luôn light | System font (SF Pro trên máy Apple) |
-| Railway | DESIGN.md "Inspired by Railway" (2026-11-27) | Luôn dark | IBM Plex Serif cho heading (`--font-plex-serif`), Inter cho body |
-| PostHog | [designmd.me/discover/posthog/raw](https://designmd.me/discover/posthog/raw) | Light & Dark | Stack fallback hệ thống |
+| Apple (Mặc định đang bật) | [getdesign.md/apple/design-md](https://getdesign.md/apple/design-md) + dark pair đạt WCAG AA | Light & Dark | Light `#ffffff` / `#1d1d1f` / `#0066cc`, Dark `#09090b` / `#f5f5f7` / `#4da3ff` |
+| Figma (Base `.roadmap-theme`) | [getdesign.md/figma/design-md](https://getdesign.md/figma/design-md) | Light & Dark | `#f7f7f5` / `#000000`, rail `#1ea64a` (`#157a36` chữ nhỏ), Dark `#050505` / `#dceeb1` |
 
 Các nguồn trích xuất bên thứ ba không phải tài liệu chính thức của từng hãng.
 

@@ -7,7 +7,7 @@ import React, {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { WIDGET_THEME_VARS } from "../tokens";
+import { getWidgetThemeVars, useHostDarkMode } from "../tokens";
 
 export type AbotDialogSize = "sm" | "md" | "lg";
 export type AbotDialogVariant = "dialog" | "sheet";
@@ -326,6 +326,8 @@ export function AbotDialog({
   const containerAlignClass = isSheet
     ? "items-end justify-center px-0 pt-10 pb-0 sm:px-4 sm:pt-12"
     : "items-center justify-center p-3 sm:p-5 md:p-6";
+  const isHostDark = useHostDarkMode();
+  const widgetThemeVars = getWidgetThemeVars(isHostDark);
 
   let panelLayoutClass: string;
   if (isSheet) {
@@ -345,7 +347,7 @@ export function AbotDialog({
       <div
         ref={rootRef}
         data-abot-modal-root=""
-        style={{ ...WIDGET_THEME_VARS, zIndex }}
+        style={{ ...widgetThemeVars, zIndex }}
         onClick={requestClose}
         className={`fixed inset-0 flex font-sans overscroll-none ${containerAlignClass} ${
           isClosing ? "pointer-events-none" : ""
@@ -364,7 +366,7 @@ export function AbotDialog({
           aria-modal="true"
           aria-label={label}
           onClick={(e) => e.stopPropagation()}
-          className={`relative z-10 flex w-full flex-col overflow-hidden border border-[#E6E4DF] bg-[#FFFFFF] text-[#1F1E1C] motion-reduce:transition-none ${panelLayoutClass} ${panelClassName}`}
+          className={`relative z-10 flex w-full flex-col overflow-hidden border border-[var(--abot-border)] bg-[var(--abot-bg)] text-[var(--abot-text)] motion-reduce:transition-none ${panelLayoutClass} ${panelClassName}`}
         >
           {isSheet && (
             <div

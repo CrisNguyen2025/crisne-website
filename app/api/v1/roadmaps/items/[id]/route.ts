@@ -1,6 +1,7 @@
 import { revalidatePath } from 'next/cache';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { isMissingTableError } from '@/lib/provenance/relations';
 import { requireWriteAccess } from "@/lib/auth/write-access";
 import { duplicateResponse, findDuplicate, normalizeTitle } from '@/lib/roadmap/duplicates';
 import { notifyRoadmapChanged } from '@/lib/roadmap/rag-reindex';
@@ -21,9 +22,32 @@ type LessonUpdateData = {
   title?: string;
   description?: string;
   section?: string | null;
+  sectionId?: string | null;
   status?: LessonStatus;
   statusUpdatedAt?: Date;
 };
+
+async function resolveSectionIdForUpdate(roadmapId: string, sectionName: string | null): Promise<string | null | undefined> {
+  if (typeof prisma.roadmapSection?.findMany !== 'function') return undefined;
+  if (!sectionName) return null;
+  try {
+    const existing = await prisma.roadmapSection.findMany({
+      where: { roadmapId },
+      orderBy: { order: 'asc' },
+    });
+    const wanted = normalizeTitle(sectionName);
+    const match = existing.find((s) => normalizeTitle(s.title) === wanted);
+    if (match) return match.id;
+    const nextOrder = existing.reduce((max, s) => Math.max(max, s.order ?? 0), 0) + 1;
+    const created = await prisma.roadmapSection.create({
+      data: { roadmapId, title: sectionName, order: nextOrder },
+    });
+    return created.id;
+  } catch (error) {
+    if (isMissingTableError(error, 'RoadmapSection')) return undefined;
+    return undefined;
+  }
+}
 
 interface CurrentLessonSnapshot {
   id: string;
@@ -147,6 +171,14 @@ async function persistLessonUpdate(
   return applyUpdate(prisma);
 }
 
+async function syncSectionIdOnData(targetRoadmapId: string, data: LessonUpdateData): Promise<void> {
+  if (data.section === undefined) return;
+  const nextSectionId = await resolveSectionIdForUpdate(targetRoadmapId, data.section);
+  if (nextSectionId !== undefined) {
+    data.sectionId = nextSectionId;
+  }
+}
+
 // PATCH /api/v1/roadmaps/items/[id] - Update title, description, section, topic, slug and Lesson Status
 export async function PATCH(req: NextRequest, context: RouteContext) {
   const denied = await requireWriteAccess(req);
@@ -169,6 +201,7 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
 
     const conflict = await resolveTitleSectionUpdates(current, targetRoadmapId, title, section, data);
     if (conflict) return conflict;
+    await syncSectionIdOnData(targetRoadmapId, data);
 
     const slugResult = await resolveSlugUpdate(current, slug, data);
     if (slugResult instanceof NextResponse) return slugResult;

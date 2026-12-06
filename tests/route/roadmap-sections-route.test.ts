@@ -6,6 +6,12 @@ const prismaMock = vi.hoisted(() => ({
     findUnique: vi.fn(),
     findMany: vi.fn(),
   },
+  roadmapSection: {
+    findMany: vi.fn().mockResolvedValue([]),
+    create: vi.fn(),
+    update: vi.fn(),
+    delete: vi.fn(),
+  },
   roadmapItem: {
     findMany: vi.fn(),
     updateMany: vi.fn(),
@@ -22,11 +28,12 @@ vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
 vi.mock("@/lib/auth/write-access", () => ({ requireWriteAccess: vi.fn().mockResolvedValue(null) }));
 vi.mock("@/lib/roadmap/rag-reindex", () => ragReindexMock);
 
-import { DELETE, PATCH } from "@/app/api/v1/roadmaps/[slug]/sections/route";
+import { DELETE, GET, PATCH, POST, PUT } from "@/app/api/v1/roadmaps/[slug]/sections/route";
 
 describe("/api/v1/roadmaps/[slug]/sections", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    prismaMock.roadmapSection.findMany.mockResolvedValue([]);
   });
 
   const createReq = (url: string, method = "DELETE", body?: unknown) =>
@@ -140,6 +147,76 @@ describe("/api/v1/roadmaps/[slug]/sections", () => {
         data: { section: "New Section" },
       });
       expect(ragReindexMock.notifyRoadmapChanged).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("POST & PUT & GET ordered RoadmapSection (ADR-0024)", () => {
+    it("creates an empty chapter and reorders chapters by orderedSectionIds", async () => {
+      prismaMock.roadmap.findUnique.mockResolvedValueOnce({
+        id: "rm-1",
+        slug: "ai-topic",
+        title: "AI Topic",
+      });
+      prismaMock.roadmapSection.findMany.mockResolvedValueOnce([
+        { id: "sec-1", roadmapId: "rm-1", title: "Foundations", description: null, order: 1 },
+      ]);
+      prismaMock.roadmapSection.create.mockResolvedValueOnce({
+        id: "sec-2",
+        roadmapId: "rm-1",
+        title: "Advanced RAG",
+        description: "Deep dive",
+        order: 2,
+      });
+
+      const postRes = await POST(
+        createReq("http://localhost/api/v1/roadmaps/ai-topic/sections", "POST", {
+          title: "Advanced RAG",
+          description: "Deep dive",
+        }),
+        contextFor("ai-topic")
+      );
+      expect(postRes.status).toBe(201);
+      expect(await postRes.json()).toEqual({
+        section: { id: "sec-2", title: "Advanced RAG", description: "Deep dive", order: 2 },
+      });
+
+      prismaMock.roadmap.findUnique.mockResolvedValueOnce({
+        id: "rm-1",
+        slug: "ai-topic",
+        title: "AI Topic",
+      });
+      prismaMock.roadmapSection.findMany.mockResolvedValueOnce([
+        { id: "sec-1", roadmapId: "rm-1", title: "Foundations", description: null, order: 1 },
+        { id: "sec-2", roadmapId: "rm-1", title: "Advanced RAG", description: "Deep dive", order: 2 },
+      ]);
+      prismaMock.roadmapSection.update.mockResolvedValue({});
+
+      const putRes = await PUT(
+        createReq("http://localhost/api/v1/roadmaps/ai-topic/sections", "PUT", {
+          orderedSectionIds: ["sec-2", "sec-1"],
+        }),
+        contextFor("ai-topic")
+      );
+      expect(putRes.status).toBe(200);
+      expect(await putRes.json()).toEqual({ success: true, reordered: 2 });
+
+      prismaMock.roadmap.findUnique.mockResolvedValueOnce({
+        id: "rm-1",
+        slug: "ai-topic",
+        title: "AI Topic",
+      });
+      prismaMock.roadmapSection.findMany.mockResolvedValueOnce([
+        { id: "sec-2", roadmapId: "rm-1", title: "Advanced RAG", description: "Deep dive", order: 1 },
+        { id: "sec-1", roadmapId: "rm-1", title: "Foundations", description: null, order: 2 },
+      ]);
+      prismaMock.roadmapItem.findMany.mockResolvedValueOnce([{ section: "Foundations" }]);
+
+      const getRes = await GET(
+        createReq("http://localhost/api/v1/roadmaps/ai-topic/sections", "GET"),
+        contextFor("ai-topic")
+      );
+      expect(getRes.status).toBe(200);
+      expect((await getRes.json()).sections).toEqual(["Advanced RAG", "Foundations"]);
     });
   });
 });

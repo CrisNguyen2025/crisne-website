@@ -1,7 +1,7 @@
 "use client"
 
 import React, { useCallback, useMemo, useRef, useState } from "react"
-import { AnimatePresence, motion, useMotionTemplate } from "motion/react"
+import { AnimatePresence, motion, useMotionTemplate } from "framer-motion"
 import { cn } from "@/lib/utils"
 
 interface Position {

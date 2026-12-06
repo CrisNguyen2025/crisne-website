@@ -87,12 +87,31 @@ def parse_section_rename(text: str) -> Optional[dict]:
 
 
 def section_counts(topic: dict) -> list[tuple[Optional[str], int]]:
-    """(section, lessons) in page order; None is the topic's general group."""
+    """(section, lessons) in explicit chapter order (ADR-0024) when `sections` is provided, else item order."""
     counts: dict[str, list] = {}
-    for item in topic.get("items") or []:
+    items = topic.get("items") or []
+    explicit = topic.get("sections") or []
+
+    first_unsectioned_top = bool(items) and not (items[0].get("section") or None)
+    if explicit and first_unsectioned_top:
+        counts[""] = [None, 0]
+
+    for sec_name in explicit:
+        if sec_name is None:
+            counts.setdefault("", [None, 0])
+            continue
+        cleaned = str(sec_name).strip()
+        if cleaned:
+            counts.setdefault(normalize_title(cleaned), [cleaned, 0])
+
+    for item in items:
         name = item.get("section") or None
         key = normalize_title(name) if name else ""
         counts.setdefault(key, [name, 0])[1] += 1
+
+    # Drop trailing empty general bucket when no item is unsectioned
+    if "" in counts and counts[""][1] == 0:
+        counts.pop("", None)
     return [(name, n) for name, n in counts.values()]
 
 

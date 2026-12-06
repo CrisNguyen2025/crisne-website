@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { isMissingTableError } from '@/lib/provenance/relations';
 import { ChecklistItem, GetRoadmapResponseDto } from '@/lib/roadmap/types';
 import { findTopic } from '@/lib/roadmap/resolveRoadmap';
 import { hasWriteAccess, requireWriteAccess } from "@/lib/auth/write-access";
@@ -56,6 +57,19 @@ export async function GET(req: NextRequest, context: RouteContext) {
         : {}),
     }));
 
+    let explicitSections: { id: string; title: string; description: string | null; order: number }[] = [];
+    if (typeof prisma.roadmapSection?.findMany === 'function') {
+      try {
+        explicitSections = await prisma.roadmapSection.findMany({
+          where: { roadmapId: roadmap.id },
+          orderBy: { order: 'asc' },
+          select: { id: true, title: true, description: true, order: true },
+        });
+      } catch (err) {
+        if (!isMissingTableError(err, 'RoadmapSection')) throw err;
+      }
+    }
+
     const body: GetRoadmapResponseDto = {
       roadmap: {
         id: roadmap.id,
@@ -67,7 +81,8 @@ export async function GET(req: NextRequest, context: RouteContext) {
         isLocked: Boolean(roadmap.isLocked),
       },
       items,
-      sections: sectionsInOrder(items),
+      sections: sectionsInOrder(items, explicitSections),
+      ...(explicitSections.length > 0 ? { sectionRecords: explicitSections } : {}),
     };
 
     return NextResponse.json(body, { headers: { 'Cache-Control': 'no-store, max-age=0' } });

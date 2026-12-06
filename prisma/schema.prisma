@@ -27,14 +27,33 @@ model Roadmap {
   updatedAt   DateTime       @updatedAt
 
   items       RoadmapItem[]
+  sections    RoadmapSection[]
+}
+
+model RoadmapSection {
+  id          String        @id @default(uuid(7))
+  roadmapId   String
+  roadmap     Roadmap       @relation(fields: [roadmapId], references: [id], onDelete: Cascade)
+  title       String
+  description String?
+  order       Int           @default(0)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  items       RoadmapItem[]
+
+  @@unique([roadmapId, title])
+  @@index([roadmapId, order])
 }
 
 model RoadmapItem {
-  id          String       @id @default(uuid(7))
+  id          String          @id @default(uuid(7))
   roadmapId   String
-  roadmap     Roadmap      @relation(fields: [roadmapId], references: [id], onDelete: Cascade)
-  slug        String       @unique
-  section     String?      // Optional mục of the topic (ADR-0009); null = chung
+  roadmap     Roadmap         @relation(fields: [roadmapId], references: [id], onDelete: Cascade)
+  slug        String          @unique
+  section     String?         // Dual-written chapter title (ADR-0024); null = chung
+  sectionId   String?         // Optional FK to RoadmapSection (ADR-0024)
+  sectionRef  RoadmapSection? @relation(fields: [sectionId], references: [id], onDelete: SetNull)
   title       String
   description String?
   content     String?      // Rich-text HTML content from Lexical editor
@@ -52,6 +71,7 @@ model RoadmapItem {
 
   @@unique([roadmapId, title])
   @@index([roadmapId])
+  @@index([sectionId])
 }
 
 model SlugRedirect {

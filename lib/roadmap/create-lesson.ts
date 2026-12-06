@@ -1,8 +1,34 @@
 import type { Prisma, RoadmapItem } from '@prisma/client';
-import { findDuplicate } from '@/lib/roadmap/duplicates';
+import { isMissingTableError } from '@/lib/provenance/relations';
+import { findDuplicate, normalizeTitle } from '@/lib/roadmap/duplicates';
 import { sectionSpelling } from '@/lib/roadmap/sections';
 import { DEFAULT_LESSON_STATUS, type LessonStatus } from '@/lib/roadmap/status';
 import { allocateGlobalLessonSlug } from '@/lib/utils';
+
+async function resolveOrCreateSectionId(
+  db: Prisma.TransactionClient,
+  roadmapId: string,
+  sectionName: string | null
+): Promise<string | undefined> {
+  if (!sectionName || typeof db.roadmapSection?.findMany !== 'function') return undefined;
+  try {
+    const existing = await db.roadmapSection.findMany({
+      where: { roadmapId },
+      orderBy: { order: 'asc' },
+    });
+    const wanted = normalizeTitle(sectionName);
+    const match = existing.find((s) => normalizeTitle(s.title) === wanted);
+    if (match) return match.id;
+    const nextOrder = existing.reduce((max, s) => Math.max(max, s.order ?? 0), 0) + 1;
+    const created = await db.roadmapSection.create({
+      data: { roadmapId, title: sectionName, order: nextOrder },
+    });
+    return created.id;
+  } catch (error) {
+    if (isMissingTableError(error, 'RoadmapSection')) return undefined;
+    return undefined;
+  }
+}
 
 export interface CreateLessonInput {
   roadmapSlug: string;
@@ -51,6 +77,7 @@ export async function createLesson(db: Prisma.TransactionClient, input: CreateLe
   const itemSlug = allocateGlobalLessonSlug(input.title.trim(), existingSlugs, roadmap.slug, topicSlugs);
 
   const sectionName = sectionSpelling(roadmap.items.map((i) => i.section), input.section);
+  const sectionId = await resolveOrCreateSectionId(db, roadmap.id, sectionName);
   const order = roadmap.items.reduce((max, i) => Math.max(max, i.order), 0) + 1;
 
   const item = await db.roadmapItem.create({
@@ -58,6 +85,7 @@ export async function createLesson(db: Prisma.TransactionClient, input: CreateLe
       roadmapId: roadmap.id,
       slug: itemSlug,
       section: sectionName,
+      ...(sectionId ? { sectionId } : {}),
       title: input.title.trim(),
       description: input.description || '',
       content: input.content || null,

@@ -104,6 +104,7 @@
       ],
       "dataModels": [
         "Roadmap",
+        "RoadmapSection",
         "RoadmapItem",
         "KnowledgeRelation"
       ]
@@ -2955,11 +2956,36 @@
         "updatedAt"
       ],
       "relations": [
-        "items -> RoadmapItem[]"
+        "items -> RoadmapItem[]",
+        "sections -> RoadmapSection[]"
       ],
       "invariants": [
         "slug là duy nhất trên toàn hệ thống",
         "Đại diện cho một Topic theo GLOSSARY.md"
+      ]
+    },
+    {
+      "id": "MODEL_ROADMAP_SECTION",
+      "name": "RoadmapSection (Section / Chương)",
+      "source": "prisma",
+      "table": "RoadmapSection",
+      "domainId": "roadmap-learning",
+      "fields": [
+        "id",
+        "roadmapId",
+        "title",
+        "description",
+        "order",
+        "createdAt",
+        "updatedAt"
+      ],
+      "relations": [
+        "roadmap -> Roadmap",
+        "items -> RoadmapItem[]"
+      ],
+      "invariants": [
+        "@@unique([roadmapId, title]): Tên chương là duy nhất trong cùng một Topic (ADR-0024)",
+        "Tồn tại độc lập kể cả khi có 0 bài học và có thứ tự order riêng biệt so với thứ tự tạo bài"
       ]
     },
     {
@@ -2973,6 +2999,7 @@
         "roadmapId",
         "slug",
         "section",
+        "sectionId",
         "title",
         "description",
         "content",

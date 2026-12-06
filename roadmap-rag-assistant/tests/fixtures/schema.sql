@@ -12,11 +12,24 @@ CREATE TABLE "Roadmap" (
 );
 
 -- CreateTable
+CREATE TABLE "RoadmapSection" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "roadmapId" TEXT NOT NULL,
+    "title" TEXT NOT NULL,
+    "description" TEXT,
+    "order" INTEGER NOT NULL DEFAULT 0,
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" DATETIME NOT NULL,
+    CONSTRAINT "RoadmapSection_roadmapId_fkey" FOREIGN KEY ("roadmapId") REFERENCES "Roadmap" ("id") ON DELETE CASCADE ON UPDATE CASCADE
+);
+
+-- CreateTable
 CREATE TABLE "RoadmapItem" (
     "id" TEXT NOT NULL PRIMARY KEY,
     "roadmapId" TEXT NOT NULL,
     "slug" TEXT NOT NULL,
     "section" TEXT,
+    "sectionId" TEXT,
     "title" TEXT NOT NULL,
     "description" TEXT,
     "content" TEXT,
@@ -25,7 +38,8 @@ CREATE TABLE "RoadmapItem" (
     "statusUpdatedAt" DATETIME,
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" DATETIME NOT NULL,
-    CONSTRAINT "RoadmapItem_roadmapId_fkey" FOREIGN KEY ("roadmapId") REFERENCES "Roadmap" ("id") ON DELETE CASCADE ON UPDATE CASCADE
+    CONSTRAINT "RoadmapItem_roadmapId_fkey" FOREIGN KEY ("roadmapId") REFERENCES "Roadmap" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT "RoadmapItem_sectionId_fkey" FOREIGN KEY ("sectionId") REFERENCES "RoadmapSection" ("id") ON DELETE SET NULL ON UPDATE CASCADE
 );
 
 -- CreateTable
@@ -304,10 +318,19 @@ CREATE TABLE "OwnerConnector" (
 CREATE UNIQUE INDEX "Roadmap_slug_key" ON "Roadmap"("slug");
 
 -- CreateIndex
+CREATE INDEX "RoadmapSection_roadmapId_order_idx" ON "RoadmapSection"("roadmapId", "order");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "RoadmapSection_roadmapId_title_key" ON "RoadmapSection"("roadmapId", "title");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "RoadmapItem_slug_key" ON "RoadmapItem"("slug");
 
 -- CreateIndex
 CREATE INDEX "RoadmapItem_roadmapId_idx" ON "RoadmapItem"("roadmapId");
+
+-- CreateIndex
+CREATE INDEX "RoadmapItem_sectionId_idx" ON "RoadmapItem"("sectionId");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "RoadmapItem_roadmapId_title_key" ON "RoadmapItem"("roadmapId", "title");

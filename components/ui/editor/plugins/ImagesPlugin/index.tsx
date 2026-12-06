@@ -33,9 +33,8 @@ import {
   LexicalEditor,
   LexicalNode,
 } from 'lexical';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect } from 'react';
 
-import { Button, Input } from 'antd';
 import { $createImageNode, $isImageNode, ImageNode, ImagePayload } from '../../nodes/ImageNode';
 
 function $selectImageNodeWithEvent(imageNode: ImageNode, event: KeyboardEvent): true {
@@ -158,97 +157,8 @@ function $handleImageArrowKey(event: KeyboardEvent, direction: 'prev' | 'next'):
 }
 
 export type InsertImagePayload = Readonly<ImagePayload>;
-export type ImagePickerRenderer = (props: {
-  open: boolean;
-  onClose: () => void;
-  onSelect: (payload: InsertImagePayload) => void;
-}) => JSX.Element | null | undefined;
 
 export const INSERT_IMAGE_COMMAND: LexicalCommand<InsertImagePayload> = createCommand('INSERT_IMAGE_COMMAND');
-
-export function InsertImageUriDialogBody({ onClick }: { onClick: (payload: InsertImagePayload) => void }) {
-  const [src, setSrc] = useState('');
-  const [altText, setAltText] = useState('');
-
-  const isDisabled = src === '';
-
-  return (
-    <>
-      <Input
-        placeholder='i.e. https://source.unsplash.com/random'
-        onChange={event => setSrc(event.target.value)}
-        value={src}
-        data-test-id='image-modal-url-input'
-      />
-      <Input
-        placeholder='Random unsplash image'
-        onChange={event => setAltText(event.target.value)}
-        value={altText}
-        data-test-id='image-modal-alt-text-input'
-      />
-      <Button data-test-id='image-modal-confirm-btn' disabled={isDisabled} onClick={() => onClick({ altText, src })}>
-        Confirm
-      </Button>
-    </>
-  );
-}
-
-export function InsertImageUploadedDialogBody({ onClick }: { onClick: (payload: InsertImagePayload) => void }) {
-  const [src] = useState('');
-  const [altText, setAltText] = useState('');
-
-  const isDisabled = src === '';
-
-  return (
-    <>
-      <Input
-        placeholder='Descriptive alternative text'
-        onChange={event => setAltText(event.target.value)}
-        value={altText}
-        data-test-id='image-modal-alt-text-input'
-      />
-      <Button
-        data-test-id='image-modal-file-upload-btn'
-        disabled={isDisabled}
-        onClick={() => onClick({ altText, src })}
-      >
-        Confirm
-      </Button>
-    </>
-  );
-}
-
-export function InsertImageDialog({
-  activeEditor,
-  onClose,
-  open,
-  renderImagePicker,
-}: {
-  activeEditor: LexicalEditor;
-  onClose: () => void;
-  open: boolean;
-  renderImagePicker?: ImagePickerRenderer;
-}): JSX.Element | null {
-  const hasModifier = useRef(false);
-
-  useEffect(() => {
-    hasModifier.current = false;
-    const handler = (e: KeyboardEvent) => {
-      hasModifier.current = e.altKey;
-    };
-    document.addEventListener('keydown', handler);
-    return () => {
-      document.removeEventListener('keydown', handler);
-    };
-  }, [activeEditor]);
-
-  const handleSelectImage = (payload: InsertImagePayload) => {
-    activeEditor.dispatchCommand(INSERT_IMAGE_COMMAND, payload);
-    onClose();
-  };
-
-  return renderImagePicker?.({ open, onClose, onSelect: handleSelectImage }) ?? null;
-}
 
 export function ImagesPlugin({ captionsEnabled }: { captionsEnabled?: boolean }): JSX.Element | null {
   const [editor] = useLexicalComposerContext();

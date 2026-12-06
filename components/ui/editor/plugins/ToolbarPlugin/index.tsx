@@ -1,3 +1,5 @@
+import { Button } from '@/components/ui/button';
+import { Dialog } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { $createLinkNode, $isLinkNode, LinkNode, TOGGLE_LINK_COMMAND } from '@lexical/link';
 import {
@@ -10,7 +12,6 @@ import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext
 import { $createHeadingNode, $createQuoteNode, $isHeadingNode, $isQuoteNode, HeadingTagType } from '@lexical/rich-text';
 import { $createCodeNode, $isCodeNode } from '@lexical/code';
 import { $setBlocksType } from '@lexical/selection';
-import { Button, Input, Modal, Select, Tooltip } from 'antd';
 import {
   $createParagraphNode,
   $createTextNode,
@@ -139,12 +140,6 @@ export const BlockTypeToBlockName = {
   h6: 'Heading 6',
   quote: 'Quote',
   code: 'Code Block',
-};
-
-export const TextFormat = {
-  lowercase: 'Lowercase',
-  uppercase: 'Uppercase',
-  capitalize: 'Capitalize',
 };
 
 export type BlockTypeKey = keyof typeof BlockTypeToBlockName;
@@ -624,24 +619,28 @@ export const ToolbarPlugin = ({ editor: propEditor, disabled }: Props) => {
 
   if (!editor) {
     return (
-      <div className="editor-toolbar flex items-center justify-center text-xs text-gray-400 select-none py-1.5 px-3 bg-gray-50/50 dark:bg-gray-900/50 italic border-b border-gray-200/50 dark:border-gray-800/50 h-[38px] w-full">
+      <div className="editor-toolbar flex h-10 w-full items-center justify-center border-b border-border/50 bg-muted/40 px-3 py-1.5 text-xs italic text-muted-foreground select-none">
         Click inside any editor to start formatting content
       </div>
     );
   }
 
   return (
-    <div className='editor-toolbar w-full border-0! border-b! border-gray-200/50! dark:border-gray-800/50!'>
-      <Tooltip title='Style' mouseEnterDelay={0.3} placement='bottom' arrow={false}>
-        <Select
-          size='small'
-          onChange={formatBlockType}
-          value={activeFormats.blockType}
-          style={{ width: 110 }}
-          disabled={disabled}
-          options={Object.entries(BlockTypeToBlockName).map(([value, title]) => ({ value, label: title }))}
-        />
-      </Tooltip>
+    <div className='editor-toolbar w-full border-0! border-b! border-border/50!'>
+      <select
+        aria-label='Block style'
+        title='Style'
+        onChange={(e) => formatBlockType(e.target.value as BlockTypeKey)}
+        value={activeFormats.blockType}
+        disabled={disabled}
+        className='h-7 w-28 rounded-md border border-border bg-background px-2 text-xs font-medium text-foreground outline-none transition-colors hover:border-ring/60 focus-visible:border-ring disabled:opacity-50'
+      >
+        {Object.entries(BlockTypeToBlockName).map(([value, title]) => (
+          <option key={value} value={value}>
+            {title}
+          </option>
+        ))}
+      </select>
 
       <ToolbarButtonGroup>
         <ToolbarButton
@@ -734,55 +733,48 @@ export const ToolbarPlugin = ({ editor: propEditor, disabled }: Props) => {
           </ToolbarButton>
           {showCalloutMenu && (
             <>
-              <div className='fixed inset-0' style={{ zIndex: 9998 }} onClick={() => setShowCalloutMenu(false)} />
-              <div
-                className='absolute left-0 mt-1 rounded-xl shadow-2xl p-1.5 flex flex-col gap-0.5 min-w-[150px]'
-                style={{
-                  top: '100%',
-                  zIndex: 9999,
-                  background: 'var(--card)',
-                  border: '1px solid var(--border)',
-                }}
-              >
+              <div className='fixed inset-0 z-40' onClick={() => setShowCalloutMenu(false)} />
+              <div className='absolute top-full left-0 z-50 mt-1 flex min-w-40 flex-col gap-0.5 rounded-xl border border-border bg-card p-1.5 shadow-2xl'>
                 {(
                   [
-                    { type: 'info', label: 'Info', color: '#0ea5e9' },
-                    { type: 'success', label: 'Success', color: '#10b981' },
-                    { type: 'warning', label: 'Warning', color: '#f59e0b' },
-                    { type: 'error', label: 'Error', color: '#ef4444' },
+                    { type: 'info', label: 'Info', dotClass: 'bg-[var(--callout-info)]' },
+                    { type: 'success', label: 'Success', dotClass: 'bg-[var(--callout-success)]' },
+                    { type: 'warning', label: 'Warning', dotClass: 'bg-[var(--callout-warning)]' },
+                    { type: 'error', label: 'Error', dotClass: 'bg-[var(--callout-error)]' },
                   ] as const
-                ).map(({ type, label, color }) => {
+                ).map(({ type, label, dotClass }) => {
                   const isActive = activeFormats.calloutType === type;
                   return (
-                    <button
+                    <Button
                       key={type}
                       type='button'
+                      variant='ghost'
+                      size='sm'
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => insertCallout(type)}
                       className={cn(
-                        'flex items-center justify-between px-3 py-2 text-xs font-medium rounded-lg transition-colors text-left cursor-pointer',
+                        'flex h-8 w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-medium transition-colors cursor-pointer',
                         isActive
                           ? 'bg-muted text-foreground'
                           : 'text-foreground/80 hover:bg-muted/70 hover:text-foreground',
                       )}
                     >
                       <div className='flex items-center gap-2.5'>
-                        <span
-                          className='w-2.5 h-2.5 rounded-full shrink-0'
-                          style={{ background: color }}
-                        />
+                        <span className={cn('size-2.5 shrink-0 rounded-full', dotClass)} />
                         <span>{label}</span>
                       </div>
-                      {isActive && <Check size={14} className='text-primary shrink-0 ml-2' />}
-                    </button>
+                      {isActive && <Check size={14} className='ml-2 shrink-0 text-primary' />}
+                    </Button>
                   );
                 })}
 
                 {activeFormats.calloutType && (
                   <>
                     <div className='my-1 border-t border-border/50' />
-                    <button
+                    <Button
                       type='button'
+                      variant='ghost'
+                      size='sm'
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => {
                         if (!editor) return;
@@ -794,10 +786,10 @@ export const ToolbarPlugin = ({ editor: propEditor, disabled }: Props) => {
                         });
                         setShowCalloutMenu(false);
                       }}
-                      className='flex items-center gap-2 px-3 py-1.5 text-xs text-rose-500 hover:bg-rose-500/10 rounded-lg transition-colors cursor-pointer w-full text-left font-medium'
+                      className='flex h-8 w-full items-center justify-start gap-2 rounded-lg px-3 py-1.5 text-left text-xs font-medium text-destructive transition-colors hover:bg-destructive/10 hover:text-destructive cursor-pointer'
                     >
                       Remove Callout
-                    </button>
+                    </Button>
                   </>
                 )}
               </div>
@@ -858,59 +850,54 @@ export const ToolbarPlugin = ({ editor: propEditor, disabled }: Props) => {
         </ToolbarButton>
       </ToolbarButtonGroup>
 
-      <Modal
+      <Dialog
         open={isLinkModalOpen}
-        onCancel={() => setIsLinkModalOpen(false)}
-        footer={null}
-        title={
-          <div className='flex items-center gap-2 text-base font-semibold'>
-            <Link size={18} className='text-primary' />
-            <span>{isEditingLink ? 'Edit Link' : 'Insert Link'}</span>
-          </div>
-        }
-        width={420}
-        centered
-        destroyOnHidden
+        onClose={() => setIsLinkModalOpen(false)}
+        icon={<Link size={18} />}
+        title={isEditingLink ? 'Edit Link' : 'Insert Link'}
       >
         <form
           onSubmit={(e) => {
             e.preventDefault();
             handleConfirmLink();
           }}
-          className='flex flex-col gap-4 mt-4'
+          className='flex flex-col gap-4'
         >
           <div>
-            <label className='block text-xs font-medium text-foreground/80 mb-1.5'>
+            <label className='mb-1.5 block text-xs font-medium text-foreground/80'>
               Text to display
             </label>
-            <Input
+            <input
+              type='text'
               value={linkText}
               onChange={(e) => setLinkText(e.target.value)}
               placeholder='Text to display'
               autoFocus={!linkText}
+              className='h-9 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground outline-none transition-colors focus-visible:border-ring'
             />
           </div>
 
           <div>
-            <label className='block text-xs font-medium text-foreground/80 mb-1.5'>
-              Link URL <span className='text-rose-500'>*</span>
+            <label className='mb-1.5 block text-xs font-medium text-foreground/80'>
+              Link URL <span className='text-destructive'>*</span>
             </label>
-            <Input
+            <input
+              type='text'
               value={linkUrl}
               onChange={(e) => setLinkUrl(e.target.value)}
               placeholder='https://example.com'
               autoFocus={!!linkText}
+              className='h-9 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground outline-none transition-colors focus-visible:border-ring'
             />
           </div>
 
-          <div className='flex items-center justify-between pt-3 border-t border-border/50'>
+          <div className='flex items-center justify-between border-t border-border/50 pt-3'>
             {isEditingLink ? (
               <Button
-                danger
-                type='text'
-                size='small'
+                type='button'
+                variant='destructive'
+                size='sm'
                 onClick={handleRemoveLink}
-                className='text-xs'
               >
                 Remove link
               </Button>
@@ -919,40 +906,25 @@ export const ToolbarPlugin = ({ editor: propEditor, disabled }: Props) => {
             )}
 
             <div className='flex items-center gap-2'>
-              <Button size='small' onClick={() => setIsLinkModalOpen(false)}>
+              <Button type='button' variant='outline' size='sm' onClick={() => setIsLinkModalOpen(false)}>
                 Cancel
               </Button>
-              <Button
-                type='primary'
-                size='small'
-                htmlType='submit'
-                disabled={!linkUrl.trim()}
-              >
+              <Button type='submit' size='sm' disabled={!linkUrl.trim()}>
                 {isEditingLink ? 'Save' : 'Insert'}
               </Button>
             </div>
           </div>
         </form>
-      </Modal>
+      </Dialog>
 
-      {/* Insert Image Modal */}
-      <Modal
+      <Dialog
         open={isImageModalOpen}
-        onCancel={() => setIsImageModalOpen(false)}
-        footer={null}
-        title={
-          <div className='flex items-center gap-2 text-base font-semibold'>
-            <ImageIcon size={18} className='text-primary' />
-            <span>Insert Image</span>
-          </div>
-        }
-        width={440}
-        centered
-        destroyOnHidden
+        onClose={() => setIsImageModalOpen(false)}
+        icon={<ImageIcon size={18} />}
+        title='Insert Image'
       >
-        <div className='flex flex-col gap-4 mt-4'>
-          {/* Upload Local File Box */}
-          <div className='p-4 border-2 border-dashed border-border/80 hover:border-primary/60 rounded-2xl bg-muted/20 flex flex-col items-center justify-center text-center transition-colors'>
+        <div className='flex flex-col gap-4'>
+          <div className='flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-border/80 bg-muted/20 p-4 text-center transition-colors hover:border-primary/60'>
             <input
               type='file'
               ref={fileInputRef}
@@ -960,65 +932,78 @@ export const ToolbarPlugin = ({ editor: propEditor, disabled }: Props) => {
               className='hidden'
               onChange={handleFileUpload}
             />
-            <div className='w-10 h-10 rounded-full bg-primary/10 text-primary flex items-center justify-center mb-2'>
+            <div className='mb-2 flex size-10 items-center justify-center rounded-full bg-primary/10 text-primary'>
               <ImageIcon size={20} />
             </div>
-            <p className='text-xs font-semibold text-foreground mb-0.5'>
+            <p className='mb-0.5 text-xs font-semibold text-foreground'>
               Upload image from your device
             </p>
-            <p className='text-[11px] text-muted-foreground mb-3'>
+            <p className='mb-3 text-xs text-muted-foreground'>
               Supports PNG, JPG, WebP, GIF (up to 5MB)
             </p>
             <Button
-              size='small'
-              type='primary'
-              loading={isUploadingImage}
+              type='button'
+              size='sm'
+              disabled={isUploadingImage}
               onClick={() => fileInputRef.current?.click()}
-              className='text-xs font-medium'
             >
               {isUploadingImage ? 'Uploading...' : 'Choose File'}
             </Button>
           </div>
 
           <div className='relative flex items-center justify-center'>
-            <div className='border-t border-border/60 w-full' />
-            <span className='bg-background px-2 text-[10px] uppercase font-bold text-muted-foreground/60 absolute'>
+            <div className='w-full border-t border-border/60' />
+            <span className='absolute bg-card px-2 text-xs font-semibold uppercase text-muted-foreground'>
               Or via URL
             </span>
           </div>
 
           <div className='flex flex-col gap-2.5'>
             <div>
-              <label className='block text-xs font-medium text-foreground/80 mb-1'>
+              <label className='mb-1 block text-xs font-medium text-foreground/80'>
                 Image URL
               </label>
-              <Input
+              <input
+                type='text'
                 value={imageUrl}
                 onChange={(e) => setImageUrl(e.target.value)}
                 placeholder='https://example.com/image.png'
-                onPressEnter={handleInsertImageUrl}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleInsertImageUrl();
+                  }
+                }}
+                className='h-9 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground outline-none transition-colors focus-visible:border-ring'
               />
             </div>
             <div>
-              <label className='block text-xs font-medium text-foreground/80 mb-1'>
+              <label className='mb-1 block text-xs font-medium text-foreground/80'>
                 Alt Text (Optional)
               </label>
-              <Input
+              <input
+                type='text'
                 value={imageAlt}
                 onChange={(e) => setImageAlt(e.target.value)}
                 placeholder='Description of the image'
-                onPressEnter={handleInsertImageUrl}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleInsertImageUrl();
+                  }
+                }}
+                className='h-9 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground outline-none transition-colors focus-visible:border-ring'
               />
             </div>
           </div>
 
-          <div className='flex items-center justify-end gap-2 pt-3 border-t border-border/50'>
-            <Button size='small' onClick={() => setIsImageModalOpen(false)}>
+          <div className='flex items-center justify-end gap-2 border-t border-border/50 pt-3'>
+            <Button type='button' variant='outline' size='sm' onClick={() => setIsImageModalOpen(false)}>
               Cancel
             </Button>
             <Button
-              type='primary'
-              size='small'
+              type='button'
+              size='sm'
               disabled={!imageUrl.trim()}
               onClick={handleInsertImageUrl}
             >
@@ -1026,7 +1011,7 @@ export const ToolbarPlugin = ({ editor: propEditor, disabled }: Props) => {
             </Button>
           </div>
         </div>
-      </Modal>
+      </Dialog>
     </div>
   );
 };
@@ -1058,41 +1043,30 @@ export function ToolbarButton({
     return shortcut;
   }, [shortcut]);
 
+  const fullTitle = displayShortcut ? `${title} (${displayShortcut})` : title;
+
   return (
-    <Tooltip
-      title={
-        <span className='flex items-center gap-1.5 text-xs py-0.5 select-none'>
-          <span>{title}</span>
-          {displayShortcut && (
-            <kbd className='px-1 py-0.2 rounded bg-white/20 dark:bg-black/40 text-[10px] font-mono leading-none border border-white/10'>
-              {displayShortcut}
-            </kbd>
-          )}
-        </span>
-      }
-      mouseEnterDelay={0.2}
-      placement='bottom'
-      arrow={false}
+    <Button
+      variant='ghost'
+      size='icon-sm'
+      onMouseDown={(e) => {
+        // Prevent losing selection inside the editor
+        e.preventDefault();
+      }}
+      onClick={onClick}
+      className={cn(
+        'editor-toolbar-button',
+        active && 'editor-toolbar-button-active',
+        disabled && 'editor-toolbar-button-disabled',
+        className,
+      )}
+      type='button'
+      disabled={disabled}
+      title={fullTitle}
+      aria-label={title}
     >
-      <button
-        onMouseDown={(e) => {
-          // Prevent losing selection inside the editor
-          e.preventDefault();
-        }}
-        onClick={onClick}
-        className={cn(
-          'editor-toolbar-button',
-          active && 'editor-toolbar-button-active',
-          disabled && 'editor-toolbar-button-disabled',
-          className,
-        )}
-        type='button'
-        disabled={disabled}
-        aria-label={title}
-      >
-        {children}
-      </button>
-    </Tooltip>
+      {children}
+    </Button>
   );
 }
 
