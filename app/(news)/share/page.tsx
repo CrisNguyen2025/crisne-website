@@ -15,8 +15,8 @@ export const viewport: Viewport = {
   viewportFit: "cover",
   interactiveWidget: "resizes-content",
   themeColor: [
-    { media: "(prefers-color-scheme: dark)", color: "#08080a" },
-    { media: "(prefers-color-scheme: light)", color: "#08080a" },
+    { media: "(prefers-color-scheme: dark)", color: "#07080C" },
+    { media: "(prefers-color-scheme: light)", color: "#07080C" },
   ],
 };
 
@@ -93,7 +93,7 @@ export default async function SharePage({ searchParams }: SharePageProps) {
   const resolvedUrl = extractUrl(sp.url) ?? extractUrl(sp.text);
 
   if (!resolvedUrl) {
-    // No URL found — show clean Crisne Brand fallback matching ShareTargetClient
+    // No URL found — show clean CGent Brand fallback matching ShareTargetClient
     return (
       <div className="share-brand-surface flex min-h-dvh flex-col justify-between bg-background text-foreground">
         <div className="relative flex flex-1 flex-col items-center justify-center overflow-hidden px-5 pt-[max(1.5rem,env(safe-area-inset-top))] pb-5">

@@ -29,6 +29,10 @@ export const DEFAULT_ALLOWED_DOMAINS: readonly string[] = [
   "vm.tiktok.com",
   "vt.tiktok.com",
   "m.tiktok.com",
+  "facebook.com",
+  "m.facebook.com",
+  "web.facebook.com",
+  "fb.watch",
   "github.com",
   "arxiv.org",
   "dev.to",
@@ -53,6 +57,7 @@ export const SHORT_LINK_DOMAINS: readonly string[] = [
   "youtu.be",
   "vt.tiktok.com",
   "vm.tiktok.com",
+  "fb.watch",
   "t.co",
   "bit.ly",
 ];
@@ -60,6 +65,10 @@ export const SHORT_LINK_DOMAINS: readonly string[] = [
 const TRACKING_QUERY_PARAMS = new Set([
   "si",
   "fbclid",
+  "mibextid",
+  "rdid",
+  "share_url",
+  "__tn__",
   "gclid",
   "ref",
   "ref_src",
@@ -329,6 +338,9 @@ function detectPlatform(domain: string): NewsPlatform {
   if (domain === "tiktok.com" || domain.endsWith(".tiktok.com")) {
     return "tiktok";
   }
+  if (domain === "facebook.com" || domain.endsWith(".facebook.com") || domain === "fb.watch") {
+    return "facebook";
+  }
   return "article";
 }
 
@@ -351,13 +363,23 @@ function extractYoutubeVideoId(url: URL, domain: string): string | null {
 function stripTrackingQueryParams(cleanUrl: URL): void {
   for (const key of Array.from(cleanUrl.searchParams.keys())) {
     const lower = key.toLowerCase();
-    if (lower.startsWith("utm_") || TRACKING_QUERY_PARAMS.has(lower)) {
+    if (
+      lower.startsWith("utm_") ||
+      lower.startsWith("__cft__") ||
+      TRACKING_QUERY_PARAMS.has(lower)
+    ) {
       cleanUrl.searchParams.delete(key);
     }
   }
   cleanUrl.searchParams.sort();
 }
 
+function normalizeCanonicalDomain(rawDomain: string): string {
+  if (rawDomain === "web.facebook.com" || rawDomain === "m.facebook.com") {
+    return "facebook.com";
+  }
+  return rawDomain.startsWith("m.") ? rawDomain.slice(2) : rawDomain;
+}
 function stripTrailingPathSlashes(pathname: string): string {
   if (pathname.length <= 1 || !pathname.endsWith("/")) return pathname;
   let end = pathname.length;
@@ -383,7 +405,7 @@ export function normalizeCanonicalUrl(rawUrl: string): {
   assertNoUrlCredentials(parsed);
 
   const rawDomain = normalizeHost(parsed.hostname);
-  const domain = rawDomain.startsWith("m.") ? rawDomain.slice(2) : rawDomain;
+  const domain = normalizeCanonicalDomain(rawDomain);
   const platform = detectPlatform(domain);
 
   if (platform === "youtube") {
@@ -428,6 +450,13 @@ export function normalizeCanonicalUrl(rawUrl: string): {
 function isShortLinkHostname(hostname: string): boolean {
   const clean = normalizeHost(hostname);
   return SHORT_LINK_DOMAINS.some((d) => clean === d || clean.endsWith(`.${d}`));
+}
+
+function requiresShareRedirectResolution(parsed: URL): boolean {
+  const clean = normalizeHost(parsed.hostname);
+  const isFacebookHost = clean === "facebook.com" || clean.endsWith(".facebook.com");
+  if (!isFacebookHost) return false;
+  return parsed.pathname === "/share" || parsed.pathname.startsWith("/share/");
 }
 
 async function probeRedirectResponse(currentUrl: URL, fetchFn: typeof fetch): Promise<Response | null> {
@@ -564,7 +593,8 @@ export async function resolveAndValidateUrl(
 
   await assertPublicHostname(parsed.hostname, lookupFn);
 
-  const shouldResolve = options.resolveRedirects ?? isShortLink;
+  const shouldResolve =
+    options.resolveRedirects ?? (isShortLink || requiresShareRedirectResolution(parsed));
   const finalUrl = shouldResolve
     ? await followRedirectsSafely(parsed, allowedDomains, lookupFn, fetchFn, allowAnyPublicDomain)
     : parsed;

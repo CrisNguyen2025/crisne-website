@@ -238,7 +238,7 @@ describe("ProcessNewsSheet (Flow 2+) & NewsCompactCard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Process tuần" }));
     expect(await screen.findByRole("dialog", { name: "Process tuần" })).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "Abot gợi ý nhóm" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cbot gợi ý nhóm" }));
     await waitFor(() => expect(matchSpy).toHaveBeenCalledWith(["sv-1", "sv-2"]));
 
     const clusterPick = await screen.findByRole("button", { name: "+ AI Architecture (2)" });
@@ -337,7 +337,7 @@ describe("ProcessNewsSheet (Flow 2+) & NewsCompactCard", () => {
     );
     vi.stubGlobal("fetch", errFetch);
     await expect(newsService.matchNewsBatchLessons(["a"])).rejects.toThrow(
-      /Tối đa 50 bài mỗi lần đối chiếu Abot/
+      /Tối đa 50 bài mỗi lần đối chiếu Cbot/
     );
   });
 
@@ -440,7 +440,7 @@ describe("ProcessNewsSheet (Flow 2+) & NewsCompactCard", () => {
       />
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Abot gợi ý nhóm" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cbot gợi ý nhóm" }));
     await waitFor(() =>
       expect(
         (screen.getByRole("button", { name: /Vào Lesson \(2\)/ }) as HTMLButtonElement).disabled
@@ -524,7 +524,7 @@ describe("ProcessNewsSheet (Flow 2+) & NewsCompactCard", () => {
       />
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Abot gợi ý nhóm" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cbot gợi ý nhóm" }));
     const newGroupPill = await screen.findByRole("button", { name: "+ Mới: Mobile UX (1)" });
     expect(screen.getByText(/Topic mới: Mobile UX/)).toBeTruthy();
     // New groups are not auto-checked; Owner explicitly clicks the pill
@@ -650,7 +650,7 @@ describe("ProcessNewsSheet (Flow 2+) & NewsCompactCard", () => {
       />
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Abot gợi ý nhóm" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cbot gợi ý nhóm" }));
     const refPill = await screen.findByRole("button", { name: "+ Tham khảo / Ngoài K-Hub (1)" });
     expect(refPill).toBeTruthy();
 
@@ -959,7 +959,7 @@ describe("ProcessNewsSheet (Flow 2+) & NewsCompactCard", () => {
       />
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Abot gợi ý nhóm" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cbot gợi ý nhóm" }));
     expect(await screen.findByRole("button", { name: /Lưu trữ tất cả \(1\)/ })).toBeTruthy();
 
     // Selecting across two Topics warns the Owner ("RAG Chunking Study" is already auto-checked)
@@ -1090,7 +1090,7 @@ describe("ProcessNewsSheet (Flow 2+) & NewsCompactCard", () => {
 
     render(<ControlledSheetWrapper />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Abot gợi ý nhóm" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cbot gợi ý nhóm" }));
     await waitFor(() => expect(matchSpy).toHaveBeenCalledTimes(1));
 
     const processClusterBtns = screen.getAllByRole("button", { name: /Xử lý cụm này/ });
@@ -1121,7 +1121,7 @@ describe("ProcessNewsSheet (Flow 2+) & NewsCompactCard", () => {
     await waitFor(() =>
       expect(screen.getByText(/K-Hub vừa cập nhật Lesson mới/)).toBeTruthy()
     );
-    fireEvent.click(screen.getByRole("button", { name: "Abot gợi ý nhóm" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cbot gợi ý nhóm" }));
     await waitFor(() => expect(matchSpy).toHaveBeenCalledTimes(2));
     expect(matchSpy.mock.calls[1][0]).toEqual(["sv-z-3"]);
   });

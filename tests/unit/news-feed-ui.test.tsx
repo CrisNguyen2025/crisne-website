@@ -1498,7 +1498,7 @@ describe("news feed UI components", () => {
     expect(await screen.findByRole("button", { name: "Đang xem: Chờ xử lý (1/4)" })).toBeTruthy();
   });
 
-  it("renders the NewsLogo circular CrisNe emblem and News wordmark in place of CrisLogo in the feed header", () => {
+  it("renders the NewsLogo circular CGent emblem and News wordmark in the feed header", () => {
     vi.stubGlobal("matchMedia", (query: string) => ({
       matches: true,
       media: query,
@@ -1522,10 +1522,10 @@ describe("news feed UI components", () => {
       </NuqsTestingAdapter>
     );
 
-    const brandLink = screen.getByRole("link", { name: "Về Crisne" });
+    const brandLink = screen.getByRole("link", { name: "Về CGent" });
     const markImg = brandLink.querySelector("img[data-splash-target]");
     expect(markImg).toBeTruthy();
-    expect(markImg?.getAttribute("src")).toBe("/pwa-icon-192.png?v=5");
+    expect(markImg?.getAttribute("src")).toBe("/pwa-icon-192.png?v=6");
     const wordmark = within(brandLink).getByText("News");
     expect(wordmark.className).toContain("font-news-brand");
     expect(wordmark.textContent).not.toContain("md");
@@ -2022,6 +2022,7 @@ describe("news feed UI components", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: /Đào sâu kỹ thuật/i }));
     expect(onResummarize).toHaveBeenCalledWith(richItem, "deep_technical");
   });
+
   it("collapses header search to an icon by default, blurs keyboard on close/Escape/outside tap, and renders combined worker + active job pill next to search", () => {
     const onSearchChange = vi.fn();
     const onSelectView = vi.fn();
@@ -2112,4 +2113,3 @@ describe("news feed UI components", () => {
     expect(document.activeElement).not.toBe(searchInput);
   });
 });
-

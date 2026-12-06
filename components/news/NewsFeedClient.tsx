@@ -1889,6 +1889,53 @@ export function NewsFeedClient({
     [refreshFeed, toast]
   );
 
+  const handleAnalyzePass = useCallback(
+    async (
+      item: NewsItemDto,
+      passType: Parameters<typeof newsService.runNewsAnalysisPass>[1]["passType"],
+      preset?: Parameters<typeof newsService.runNewsAnalysisPass>[1]["preset"]
+    ) => {
+      setRetryingId(item.id);
+      try {
+        const res = await newsService.runNewsAnalysisPass(item.id, { passType, preset });
+        await refreshFeed({ invalidateCache: true });
+        toast(
+          res.mode === "summarize"
+            ? "Đã xếp hàng tạo phiên bản tóm tắt mới (giữ nguyên bản cũ)"
+            : "Đã xếp hàng bóc tách bổ sung & tóm tắt (giữ nguyên bản cũ)",
+          "success"
+        );
+      } catch (error) {
+        toast(
+          error instanceof Error ? error.message : "Không thể chạy lượt phân tích tiếp theo.",
+          "error"
+        );
+      } finally {
+        setRetryingId(null);
+      }
+    },
+    [refreshFeed, toast]
+  );
+
+  const handleActivateAnalysis = useCallback(
+    async (item: NewsItemDto, analysisId: string) => {
+      setBusyItemId(item.id);
+      try {
+        await newsService.activateNewsAnalysis(item.id, analysisId);
+        await refreshFeed({ invalidateCache: true });
+        toast("Đã đặt phiên bản này làm bản hiển thị chính.", "success");
+      } catch (error) {
+        toast(
+          error instanceof Error ? error.message : "Không thể đổi phiên bản hiển thị chính.",
+          "error"
+        );
+      } finally {
+        setBusyItemId(null);
+      }
+    },
+    [refreshFeed, toast]
+  );
+
   const handleOpenPaste = useCallback(() => setIsPasteOpen(true), []);
   const handleFocusSearch = useCallback(() => {
     searchInputRef.current?.focus();
@@ -2350,6 +2397,12 @@ export function NewsFeedClient({
         onOpenItem={handleOpenItem}
         onRetry={handleRetry}
         onResummarize={(target, preset) => void handleResummarize(target, preset)}
+        onAnalyzePass={(target, passType, preset) =>
+          void handleAnalyzePass(target, passType, preset)
+        }
+        onActivateAnalysis={(target, analysisId) =>
+          void handleActivateAnalysis(target, analysisId)
+        }
       />
     ),
     [
@@ -2358,6 +2411,8 @@ export function NewsFeedClient({
       dismissAction,
       displayData.duplicateTitles,
       enteredItem,
+      handleActivateAnalysis,
+      handleAnalyzePass,
       handleDelete,
       handleDismiss,
       handleOpenExternal,
@@ -2420,7 +2475,7 @@ export function NewsFeedClient({
       <SwipeBackNavigator
         href="/"
         enabled={!isOverlayOpen}
-        label="Về Crisne"
+        label="Về CGent"
       />
       <NewsActionsBubble
         visible={!isOverlayOpen}

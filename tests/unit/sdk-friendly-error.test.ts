@@ -22,7 +22,7 @@ describe("friendlyError", () => {
   it("uses the timeout message for an idle stream", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     expect(friendlyError(new StreamTimeoutError())).toEqual({
-      text: "Abot trả lời quá lâu. Bạn thử lại nhé.",
+      text: "Cbot trả lời quá lâu. Bạn thử lại nhé.",
       retryable: true,
     });
   });

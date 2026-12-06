@@ -73,8 +73,8 @@ _GIUP = r"(?:g(?:iú|íu|iu)p|giùm|gium)"
 
 PREFIX_FILLER_REGEX = re.compile(
     r"^(?:(?:"
-    r"bạn\s+ơi|anh\s+ơi|chị\s+ơi|em\s+ơi|admin\s+ơi|bot\s+ơi"
-    r"|làm\s+ơn|vui\s+lòng|hãy|nhờ\s+bạn|nhờ\s+bot"
+    r"bạn\s+ơi|anh\s+ơi|chị\s+ơi|em\s+ơi|admin\s+ơi|(?:cbot|abot|bot)\s+ơi"
+    r"|làm\s+ơn|vui\s+lòng|hãy|nhờ\s+(?:bạn|cbot|abot|bot)"
     r"|(?:" + _GIUP + r"|hộ|cho)\s+(?:tôi|mình|em|anh|chị)"
     r"|please|kindly|(?:can|could|would)\s+you"
     r")[\s,]+)+",

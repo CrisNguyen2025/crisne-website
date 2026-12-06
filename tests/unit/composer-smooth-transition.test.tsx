@@ -43,7 +43,7 @@ describe("ChatComposer - 2-Column Row Layout & Auto-Grow UX", () => {
 
     const card = screen.getByTestId("composer-card");
     const toolbar = screen.getByTestId("composer-toolbar");
-    const textarea = screen.getByPlaceholderText("Hỏi Abot…");
+    const textarea = screen.getByPlaceholderText("Hỏi Cbot…");
 
     // Card contains textarea (left) and toolbar (right) as direct siblings
     expect(card.children[0]).toBe(textarea);
@@ -61,7 +61,7 @@ describe("ChatComposer - 2-Column Row Layout & Auto-Grow UX", () => {
   it("textarea maintains constant className across focus, blur, single-line, and multi-line input", () => {
     render(<ComposerTestHarness initialInput="" isKeyboardOpen={false} />);
 
-    const textarea = screen.getByPlaceholderText("Hỏi Abot…");
+    const textarea = screen.getByPlaceholderText("Hỏi Cbot…");
     const initialClassName = textarea.className;
 
     // Focus / blur
@@ -123,7 +123,7 @@ describe("ChatComposer - 2-Column Row Layout & Auto-Grow UX", () => {
   it("blurs textarea on mobile when keyboard closes while input is empty", () => {
     const { rerender } = render(<ComposerTestHarness initialInput="" isKeyboardOpen={true} />);
 
-    const textarea = screen.getByPlaceholderText("Hỏi Abot…") as HTMLTextAreaElement;
+    const textarea = screen.getByPlaceholderText("Hỏi Cbot…") as HTMLTextAreaElement;
     const blurSpy = vi.spyOn(textarea, "blur");
 
     rerender(<ComposerTestHarness initialInput="" isKeyboardOpen={false} />);
@@ -146,13 +146,13 @@ describe("ChatComposer - 2-Column Row Layout & Auto-Grow UX", () => {
     const sendBtn = screen.getByRole("button", { name: "Gửi tin nhắn" }) as HTMLButtonElement;
     expect(sendBtn.disabled).toBe(true);
 
-    fireEvent.change(screen.getByPlaceholderText("Hỏi Abot…"), { target: { value: "Test question" } });
+    fireEvent.change(screen.getByPlaceholderText("Hỏi Cbot…"), { target: { value: "Test question" } });
     expect(sendBtn.disabled).toBe(false);
     fireEvent.click(sendBtn);
     expect(handleSend).toHaveBeenCalledTimes(1);
 
     // Switch to streaming state (real handleSend clears input upon sending)
-    fireEvent.change(screen.getByPlaceholderText("Hỏi Abot…"), { target: { value: "" } });
+    fireEvent.change(screen.getByPlaceholderText("Hỏi Cbot…"), { target: { value: "" } });
     rerender(
       <ComposerTestHarness
         initialInput=""
@@ -163,13 +163,13 @@ describe("ChatComposer - 2-Column Row Layout & Auto-Grow UX", () => {
       />
     );
 
-    expect(screen.getByPlaceholderText("Abot đang trả lời…")).toBeDefined();
+    expect(screen.getByPlaceholderText("Cbot đang trả lời…")).toBeDefined();
     const indicator = screen.getByTestId("composer-answering-indicator");
-    expect(indicator.textContent).toContain("Abot đang trả lời");
+    expect(indicator.textContent).toContain("Cbot đang trả lời");
     expect(indicator.querySelectorAll(".animate-dot-wave")).toHaveLength(3);
 
     // Typing a follow-up draft hides the answering overlay immediately
-    fireEvent.change(screen.getByPlaceholderText("Abot đang trả lời…"), {
+    fireEvent.change(screen.getByPlaceholderText("Cbot đang trả lời…"), {
       target: { value: "Hỏi tiếp" },
     });
     expect(screen.queryByTestId("composer-answering-indicator")).toBeNull();
@@ -209,7 +209,7 @@ describe("ChatComposer - 2-Column Row Layout & Auto-Grow UX", () => {
     const toolbar = screen.getByTestId("composer-toolbar");
     const chip = screen.getByTestId("composer-context-ref");
     const sendBtn = screen.getByRole("button", { name: "Gửi tin nhắn" });
-    const textarea = screen.getByPlaceholderText("Hỏi Abot…");
+    const textarea = screen.getByPlaceholderText("Hỏi Cbot…");
 
     // Card is always unified 2-row (`flex-col`): textarea above, toolbar (with `+` and Send) below
     expect(card.className).toContain("flex-col");

@@ -326,6 +326,7 @@
         "lib/news/url-guard.ts",
         "lib/news/dedupe.ts",
         "lib/news/ingest.ts",
+        "lib/news/source-discovery.ts",
         "lib/news/worker-trigger.ts",
         "lib/news/opml.ts",
         "lib/r2-private.ts",
@@ -335,6 +336,7 @@
         "app/api/news/[id]/route.ts",
         "app/api/news/[id]/reingest/route.ts",
         "app/api/news/[id]/resummarize/route.ts",
+        "app/api/news/[id]/analyze/route.ts",
         "app/api/news/[id]/ask-abot/route.ts",
         "app/api/news/reingest-blocked/route.ts",
         "app/api/news/mark-read/route.ts",
@@ -342,6 +344,8 @@
         "app/api/news/sources/route.ts",
         "app/api/news/sources/[id]/route.ts",
         "app/api/news/sources/opml/route.ts",
+        "app/api/news/sources/jobs/claim/route.ts",
+        "app/api/news/sources/jobs/[id]/complete/route.ts",
         "app/api/news/cron/route.ts",
         "app/api/news/jobs/claim/route.ts",
         "app/api/news/jobs/[id]/stage/route.ts",
@@ -358,6 +362,8 @@
         "news-ingest-worker/news_worker/extractors/x_twitter.py",
         "news-ingest-worker/news_worker/extractors/cleaner.py",
         "news-ingest-worker/news_worker/extractors/tiktok.py",
+        "news-ingest-worker/news_worker/extractors/facebook.py",
+        "news-ingest-worker/news_worker/extractors/discovery.py",
         "news-ingest-worker/news_worker/summarizer.py",
         "components/news/AskAbotNewsSheet.tsx",
         "app/(news)/share/page.tsx",
@@ -388,7 +394,9 @@
       ],
       "dataModels": [
         "NewsItem",
+        "NewsItemAnalysis",
         "NewsSource",
+        "SourceDiscoveryJob",
         "IngestJob",
         "NewsDismissedTombstone"
       ]
@@ -880,6 +888,28 @@
       "triggersFlow": "FLOW_NEWS_INGEST_PIPELINE"
     },
     {
+      "id": "EP_API_NEWS_ANALYZE_POST",
+      "type": "api_route",
+      "path": "/api/news/[id]/analyze",
+      "method": "POST",
+      "authRequirement": "owner_only",
+      "domainId": "private-news",
+      "summary": "Xếp hàng lượt phân tích lũy tiến mới (whisper | vision | hybrid | preset) giữ nguyên các bản tóm tắt cũ trong NewsItemAnalysis",
+      "handler": "app/api/news/[id]/analyze/route.ts#POST",
+      "triggersFlow": "FLOW_NEWS_INGEST_PIPELINE"
+    },
+    {
+      "id": "EP_API_NEWS_ANALYZE_PATCH",
+      "type": "api_route",
+      "path": "/api/news/[id]/analyze",
+      "method": "PATCH",
+      "authRequirement": "owner_only",
+      "domainId": "private-news",
+      "summary": "Đặt một phiên bản trong NewsItemAnalysis làm bản hiển thị chính trên NewsItem",
+      "handler": "app/api/news/[id]/analyze/route.ts#PATCH",
+      "triggersFlow": "FLOW_NEWS_FEED_BROWSE_AND_STATE"
+    },
+    {
       "id": "EP_API_NEWS_ASK_ABOT",
       "type": "api_route",
       "path": "/api/news/[id]/ask-abot",
@@ -1142,6 +1172,28 @@
       "summary": "Nhận kết quả từ worker, validate bằng Zod, kiểm tra trùng tiêu đề 72h và lưu kết quả",
       "handler": "app/api/news/jobs/[id]/complete/route.ts#POST",
       "triggersFlow": "FLOW_NEWS_INGEST_PIPELINE"
+    },
+    {
+      "id": "EP_API_NEWS_SOURCE_JOBS_CLAIM",
+      "type": "api_route",
+      "path": "/api/news/sources/jobs/claim",
+      "method": "POST",
+      "authRequirement": "owner_only",
+      "domainId": "private-news",
+      "summary": "Endpoint nội bộ để Python worker nhận SourceDiscoveryJob dò danh sách URL mới của NewsSource (ADR-0023)",
+      "handler": "app/api/news/sources/jobs/claim/route.ts#POST",
+      "triggersFlow": "FLOW_NEWS_RSS_CRON_SYNC"
+    },
+    {
+      "id": "EP_API_NEWS_SOURCE_JOBS_COMPLETE",
+      "type": "api_route",
+      "path": "/api/news/sources/jobs/[id]/complete",
+      "method": "POST",
+      "authRequirement": "owner_only",
+      "domainId": "private-news",
+      "summary": "Nhận danh sách URL mới từ worker, khử trùng theo canonicalUrl & tombstone và xếp hàng IngestJob ở chế độ Default nhẹ",
+      "handler": "app/api/news/sources/jobs/[id]/complete/route.ts#POST",
+      "triggersFlow": "FLOW_NEWS_RSS_CRON_SYNC"
     },
     {
       "id": "EP_UI_SHARE",
@@ -3071,6 +3123,7 @@
         "status",
         "stage",
         "preset",
+        "analysisPass",
         "forceDeep",
         "attempts",
         "maxAttempts",
@@ -3085,6 +3138,59 @@
       ],
       "invariants": [
         "Claim nguyên tử bằng status='pending' + lease lockedUntil chống chạy trùng"
+      ]
+    },
+    {
+      "id": "MODEL_NEWS_ITEM_ANALYSIS",
+      "name": "NewsItemAnalysis",
+      "source": "prisma",
+      "table": "NewsItemAnalysis",
+      "domainId": "private-news",
+      "fields": [
+        "id",
+        "newsItemId",
+        "passType",
+        "extractionMethod",
+        "preset",
+        "label",
+        "title",
+        "tldr",
+        "takeaways",
+        "summaryMeta",
+        "isActive",
+        "createdAt"
+      ],
+      "relations": [
+        "newsItem -> NewsItem (onDelete Cascade)"
+      ],
+      "invariants": [
+        "Append-only mỗi lần phân tích thành công; không lộ qua Publication /p/<token> (chỉ bản chính trên NewsItem được phép xuất)"
+      ]
+    },
+    {
+      "id": "MODEL_SOURCE_DISCOVERY_JOB",
+      "name": "SourceDiscoveryJob",
+      "source": "prisma",
+      "table": "SourceDiscoveryJob",
+      "domainId": "private-news",
+      "fields": [
+        "id",
+        "sourceId",
+        "trigger",
+        "maxItems",
+        "status",
+        "attempts",
+        "maxAttempts",
+        "lockedUntil",
+        "lastError",
+        "createdAt",
+        "updatedAt"
+      ],
+      "relations": [
+        "source -> NewsSource (onDelete Cascade)"
+      ],
+      "invariants": [
+        "Dò danh sách URL mới cho NewsSource không có RSS (ADR-0023); worker không chạm thẳng DB"
       ]
     },
     {

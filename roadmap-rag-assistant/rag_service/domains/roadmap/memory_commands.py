@@ -32,17 +32,17 @@ _QUOTES = "\"'`“”‘’«»"
 # View/list memories: must NOT match short-term recall like "tôi tên gì?" or "hồi nãy mình hỏi gì?"
 _VIEW_MEMORY_RE = re.compile(
     r"^\s*(?:"
-    r"(?:bạn|abot|bot)\s+(?:đang\s+)?nhớ\s+(?:những\s+)?gì\s+về\s+(?:mình|tôi|tao|em|anh)"
+    r"(?:bạn|cbot|abot|bot)\s+(?:đang\s+)?nhớ\s+(?:những\s+)?gì\s+về\s+(?:mình|tôi|tao|em|anh)"
     r"|(?:xem|liệt\s+kê|hiển\s+thị|cho\s+(?:mình|tôi)\s+xem)\s+(?:lại\s+)?(?:bộ\s+nhớ|các\s+ghi\s+nhớ|ghi\s+nhớ|owner\s+memory|memory)"
-    r"|(?:bộ\s+nhớ|ghi\s+nhớ)\s+(?:của\s+(?:bạn|abot|mình|tôi)\s+)?(?:đang\s+)?có\s+(?:những\s+)?gì"
-    r"|những\s+gì\s+(?:bạn|abot)\s+(?:đang\s+)?nhớ\s+(?:về\s+(?:mình|tôi))?"
+    r"|(?:bộ\s+nhớ|ghi\s+nhớ)\s+(?:của\s+(?:bạn|cbot|abot|mình|tôi)\s+)?(?:đang\s+)?có\s+(?:những\s+)?gì"
+    r"|những\s+gì\s+(?:bạn|cbot|abot)\s+(?:đang\s+)?nhớ\s+(?:về\s+(?:mình|tôi))?"
     r")\s*[?!.\s]*$",
     re.IGNORECASE,
 )
 
 # Explicit remember command: anchored at start to avoid matching questions ("bạn có nhớ ... không?")
 _REMEMBER_PREFIX_RE = re.compile(
-    r"^\s*(?:(?:bạn|abot|bot)\s+)?"
+    r"^\s*(?:(?:bạn|cbot|abot|bot)\s+)?"
     r"(?:(?:hãy|vui\s+lòng|làm\s+ơn)\s+)?"
     r"(?:"
     r"ghi\s+nhớ(?:\s+lại)?(?:\s+giúp\s+(?:mình|tôi|em|anh)|\s+giùm\s+(?:mình|tôi|em|anh)|\s+cho\s+(?:mình|tôi|em|anh))?"
@@ -61,7 +61,7 @@ _REMEMBER_PREFIX_RE = re.compile(
 
 # Explicit forget / archive command: requires "quên ..." or "xóa/xoá ghi nhớ|bộ nhớ|memory ..."
 _FORGET_RE = re.compile(
-    r"^\s*(?:(?:hãy|vui\s+lòng|làm\s+ơn)\s+)?"
+    r"^\s*(?:(?:(?:bạn|cbot|abot|bot)\s+)?(?:hãy|vui\s+lòng|làm\s+ơn)\s+|(?:bạn|cbot|abot|bot)\s+)?"
     r"(?:"
     r"quên(?:\s+(?:giúp|giùm|cho)\s+(?:mình|tôi|em|anh))?\s+(?:ghi\s+nhớ\s+|bộ\s+nhớ\s+|mục\s+nhớ\s+|việc\s+|thông\s+tin\s+|rằng\s+|là\s+)?"
     r"|(?:xoá|xóa|bỏ|gỡ)(?:\s+(?:giúp|giùm|cho)\s+(?:mình|tôi|em|anh))?\s+(?:ghi\s+nhớ|bộ\s+nhớ|mục\s+nhớ|memory)(?:\s+(?:về|là|:))?\s+"

@@ -2,8 +2,8 @@ import { SHARE_PATH } from "@/lib/news/paths";
 
 export const WELCOME_SEEN_KEY = "crisne:welcome-seen";
 
-/** Matches manifest `background_color`, so the status bar keeps the OS splash color while the Welcome plays. */
-export const WELCOME_THEME_COLOR = "#ffffff";
+/** Matches manifest `background_color` (#07080C), so OS splash -> pre-paint -> Welcome has zero flash. */
+export const WELCOME_THEME_COLOR = "#07080C";
 
 /** Marks the temporary `<meta name="theme-color">` the init script inserts, so the splash can remove it on dismiss. */
 export const WELCOME_THEME_META_ATTR = "data-pwa-welcome-theme";
@@ -13,7 +13,7 @@ export const WELCOME_THEME_META_ATTR = "data-pwa-welcome-theme";
  * (`next/script` `beforeInteractive` waits for the Next.js bootstrap in the App Router, which lets `/news` paint first.)
  *
  * On a standalone cold start (once per session) or `?welcome=1`, it sets `html[data-pwa-welcome="pending"]`
- * and inserts a theme-color meta first in `<head>`: the first matching theme-color in tree order wins.
+ * and inserts a dark obsidian `#07080C` theme-color meta first in `<head>`: the first matching theme-color in tree order wins.
  * Share target launches skip it so saving stays instant.
  */
 const SHARE_PREFIX = SHARE_PATH + "/";

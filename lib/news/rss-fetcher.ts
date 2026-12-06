@@ -1134,7 +1134,9 @@ export async function syncNewsSourcesCron(
     fetchFn: options.fetchFn,
   };
 
+  let discoveryScheduled = false;
   const results: Array<CronSyncSourceResult | undefined> = new Array(sources.length);
+  const scanMode = resolveCronScanMode(options);
   const processOneSource = async (source: (typeof sources)[number], index: number): Promise<void> => {
     if (index > 0 && Date.now() - startedAt >= timeBudgetMs) {
       results[index] = {
@@ -1144,6 +1146,20 @@ export async function syncNewsSourcesCron(
         duplicates: 0,
         skippedErrors: 0,
         error: "[TIMEOUT] Tạm hoãn nguồn này vì gần chạm giới hạn thời gian cron.",
+      };
+      return;
+    }
+    if (source.sourceType === "tiktok_profile") {
+      const { enqueueSourceDiscoveryJob } = await import("./source-discovery");
+      await enqueueSourceDiscoveryJob(source, scanMode, options.maxItemsPerSource);
+      discoveryScheduled = true;
+      results[index] = {
+        sourceId: source.id,
+        sourceName: source.name,
+        queued: 0,
+        duplicates: 0,
+        skippedErrors: 0,
+        error: null,
       };
       return;
     }
@@ -1159,12 +1175,18 @@ export async function syncNewsSourcesCron(
   const totalQueued = finalResults.reduce((acc, r) => acc + r.queued, 0);
   const totalDuplicates = finalResults.reduce((acc, r) => acc + r.duplicates, 0);
 
-  if (totalQueued > 0) {
+  if (totalQueued > 0 || discoveryScheduled) {
     notifyNewsWorker();
   }
 
+  const rssResultsForHistory = finalResults.filter((item) => {
+    const matchedSource = sources.find((s) => s.id === item.sourceId);
+    return matchedSource?.sourceType !== "tiktok_profile";
+  });
   try {
-    await recordNewsSourceScans(finalResults, resolveCronScanMode(options));
+    if (rssResultsForHistory.length > 0) {
+      await recordNewsSourceScans(rssResultsForHistory, scanMode);
+    }
   } catch (error) {
     // History is best-effort: a failed write must not fail a sync that already queued items
     console.error("[news] Failed to record source scan history:", error);

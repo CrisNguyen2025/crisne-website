@@ -17,7 +17,7 @@ from rag_service.domains.roadmap.router.vietnamese import normalize_vietnamese
 
 # Matched on the folded text, so "bạn có biết" and "ban co biet" are one frame
 _LEAD = (
-    r"(?:e|ê|ơi|oi|alo|hi|hello|hey|bot|ad|admin|ban|bạn|anh|chi|em|minh|toi|tui|cho|hoi|chut|nhe|nha|voi|ah|a"
+    r"(?:e|ê|ơi|oi|alo|hi|hello|hey|cbot|abot|bot|ad|admin|ban|bạn|anh|chi|em|minh|toi|tui|cho|hoi|chut|nhe|nha|voi|ah|a"
     r"|the|ok|oke|vay|con|thi|u|ua"
     # spoken fillers, folded: ờ ơ ừ ừm ờm uh hmm
     r"|o|om|um|uhm|uh|hmm+)"

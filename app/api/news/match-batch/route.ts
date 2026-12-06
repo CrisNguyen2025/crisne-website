@@ -134,7 +134,7 @@ export async function POST(req: NextRequest) {
       failedIds = legacy.failedIds;
       if (Object.keys(results).length === 0 && failedIds.length > 0) {
         return NextResponse.json(
-          { error: "Không thể đối chiếu Lesson từ Abot." },
+          { error: "Không thể đối chiếu Lesson từ Cbot." },
           { status: 502 }
         );
       }
@@ -143,7 +143,7 @@ export async function POST(req: NextRequest) {
 
     if (Object.keys(results).length === 0 && failedIds.length > 0) {
       return NextResponse.json(
-        { error: "Không thể đối chiếu Lesson từ Abot." },
+        { error: "Không thể đối chiếu Lesson từ Cbot." },
         { status: 502 }
       );
     }

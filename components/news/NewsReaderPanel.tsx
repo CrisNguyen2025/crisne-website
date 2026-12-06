@@ -24,7 +24,9 @@ import { useTinderSwipe } from "@/hooks/use-tinder-swipe";
 import { formatNewsContentType } from "@/lib/news/content-type";
 import {
   MAX_TAKEAWAY_LENGTH,
+  type AnalysisPassType,
   type ExtractionMethod,
+  type NewsItemAnalysisDto,
   type NewsItemDto,
   type SignalLevel,
   type SummarizePreset,
@@ -69,6 +71,14 @@ interface NewsReaderPanelProps {
   onRetry?: (item: NewsItemDto) => void;
   /** Re-summarizes an extracted item using stored raw text or RSS fallback. */
   onResummarize?: (item: NewsItemDto, preset?: SummarizePreset) => void;
+  /** Runs an additive extraction or preset analysis pass without overwriting saved runs. */
+  onAnalyzePass?: (
+    item: NewsItemDto,
+    passType: AnalysisPassType,
+    preset?: SummarizePreset
+  ) => void;
+  /** Pins one stored analysis run as the primary display summary on the item. */
+  onActivateAnalysis?: (item: NewsItemDto, analysisId: string) => void;
   /** Opens another item by id in the reader, e.g. the possible duplicate */
   onOpenItem?: (itemId: string) => void;
   /** Skip the mount fade-in when hosted inside MobileNewsDrawer so the slide transition stays crisp */
@@ -87,6 +97,7 @@ const METHOD_LABELS: Record<ExtractionMethod, string> = {
   article: "Article",
   whisper: "Whisper",
   vision: "Vision Slides",
+  hybrid: "Hybrid (Voice + Slides)",
   metadata_only: "Metadata only",
 };
 
@@ -309,6 +320,28 @@ const PRESET_OPTIONS: Array<{
   },
 ];
 
+const EXTRACTION_PASS_OPTIONS: Array<{
+  value: Exclude<AnalysisPassType, "default" | "preset">;
+  label: string;
+  description: string;
+}> = [
+  {
+    value: "whisper",
+    label: "+ Bóc lời nói (Whisper)",
+    description: "Chuyển giọng nói video thành chữ & tóm tắt",
+  },
+  {
+    value: "vision",
+    label: "+ Đọc Slide / Hình (Vision)",
+    description: "Đọc chữ, code, số liệu trên ảnh slide hoặc frame",
+  },
+  {
+    value: "hybrid",
+    label: "+ Kết hợp Lời nói & Slide",
+    description: "Gộp cả giọng nói và nội dung hiển thị trên màn hình",
+  },
+];
+
 const PRESET_LABELS: Record<SummarizePreset, string> = {
   balanced: "Cân bằng",
   deep_technical: "Đào sâu kỹ thuật",
@@ -457,6 +490,7 @@ function ReaderActionToolbar({
   isRetrying,
   onToggleEditSummary,
   onResummarize,
+  onAnalyzePass,
   onOpenAskAbot,
   onOpenExternal,
 }: {
@@ -466,6 +500,11 @@ function ReaderActionToolbar({
   isRetrying?: boolean;
   onToggleEditSummary: () => void;
   onResummarize?: (item: NewsItemDto, preset?: SummarizePreset) => void;
+  onAnalyzePass?: (
+    item: NewsItemDto,
+    passType: AnalysisPassType,
+    preset?: SummarizePreset
+  ) => void;
   onOpenAskAbot: () => void;
   onOpenExternal: (item: NewsItemDto) => void;
 }) {
@@ -521,46 +560,108 @@ function ReaderActionToolbar({
           <span>Sửa tóm tắt</span>
         </Button>
       )}
-      {onResummarize && (item.ingestStatus === "ready" || item.ingestStatus === "partial") && (
+      {(onAnalyzePass || onResummarize) &&
+        (item.ingestStatus === "ready" || item.ingestStatus === "partial") && (
         <div ref={presetWrapRef} className="relative">
           <Button
             type="button"
             variant="ghost"
             size="sm"
             disabled={isRetrying}
+            aria-label={onAnalyzePass ? "Phân tích tiếp (Tóm tắt lại)" : "Tóm tắt lại"}
             aria-haspopup="menu"
             aria-expanded={presetMenuOpen}
             onClick={() => setPresetMenuOpen((prev) => !prev)}
             className="h-9 gap-1.5 rounded-full px-3 text-xs sm:h-8 sm:text-sm cursor-pointer"
           >
             <RotateCw className={`size-3.5${isRetrying ? " animate-spin" : ""}`} aria-hidden="true" />
-            <span>Tóm tắt lại</span>
+            <span>{onAnalyzePass ? "Phân tích tiếp" : "Tóm tắt lại"}</span>
             <ChevronDown className="size-3.5 text-muted-foreground" aria-hidden="true" />
           </Button>
           {presetMenuOpen && (
             <div
               role="menu"
-              aria-label="Chọn kiểu tóm tắt lại"
-              className="absolute left-0 top-full z-30 mt-1.5 w-64 rounded-xl border border-border bg-card p-1.5 shadow-lg"
+              aria-label="Chọn kiểu phân tích tiếp"
+              className="absolute left-0 top-full z-30 mt-1.5 w-72 rounded-xl border border-border bg-card p-1.5 shadow-lg"
             >
-              {PRESET_OPTIONS.map((opt) => (
-                <Button
-                  key={opt.value}
-                  type="button"
-                  role="menuitem"
-                  variant="ghost"
-                  onClick={() => {
-                    setPresetMenuOpen(false);
-                    onResummarize(item, opt.value);
-                  }}
-                  className="h-auto w-full flex-col items-start gap-0.5 rounded-lg px-2.5 py-2 text-left cursor-pointer"
-                >
-                  <span className="text-xs font-semibold text-foreground">{opt.label}</span>
-                  <span className="text-xs font-normal text-muted-foreground whitespace-normal">
-                    {opt.description}
-                  </span>
-                </Button>
-              ))}
+              {onAnalyzePass &&
+                (item.platform === "tiktok" ||
+                  item.platform === "youtube" ||
+                  item.platform === "facebook") && (
+                  <div className="mb-1 border-b border-border/70 pb-1">
+                    <p className="px-2.5 py-1 text-xs font-medium text-muted-foreground">
+                      Bóc thêm từ nguồn
+                    </p>
+                    {EXTRACTION_PASS_OPTIONS.map((opt) => {
+                      const alreadyDone = Boolean(
+                        item.analyses?.some(
+                          (run) =>
+                            run.passType === opt.value || run.extractionMethod === opt.value
+                        )
+                      );
+                      return (
+                        <Button
+                          key={opt.value}
+                          type="button"
+                          role="menuitem"
+                          variant="ghost"
+                          onClick={() => {
+                            setPresetMenuOpen(false);
+                            onAnalyzePass(item, opt.value);
+                          }}
+                          className="h-auto w-full flex-col items-start gap-0.5 rounded-lg px-2.5 py-2 text-left cursor-pointer"
+                        >
+                          <span className="flex w-full items-center justify-between gap-2 text-xs font-semibold text-foreground">
+                            <span>{opt.label}</span>
+                            {alreadyDone && (
+                              <Check className="size-3.5 shrink-0 text-[var(--status-known)]" aria-hidden="true" />
+                            )}
+                          </span>
+                          <span className="text-xs font-normal text-muted-foreground whitespace-normal">
+                            {opt.description}
+                          </span>
+                        </Button>
+                      );
+                    })}
+                  </div>
+                )}
+              {onAnalyzePass && (
+                <p className="px-2.5 py-1 text-xs font-medium text-muted-foreground">
+                  Góc nhìn tóm tắt (giữ bản cũ)
+                </p>
+              )}
+              {PRESET_OPTIONS.map((opt) => {
+                const alreadyDone = Boolean(
+                  item.analyses?.some((run) => run.preset === opt.value)
+                );
+                return (
+                  <Button
+                    key={opt.value}
+                    type="button"
+                    role="menuitem"
+                    variant="ghost"
+                    onClick={() => {
+                      setPresetMenuOpen(false);
+                      if (onAnalyzePass) {
+                        onAnalyzePass(item, "preset", opt.value);
+                      } else {
+                        onResummarize?.(item, opt.value);
+                      }
+                    }}
+                    className="h-auto w-full flex-col items-start gap-0.5 rounded-lg px-2.5 py-2 text-left cursor-pointer"
+                  >
+                    <span className="flex w-full items-center justify-between gap-2 text-xs font-semibold text-foreground">
+                      <span>{opt.label}</span>
+                      {alreadyDone && (
+                        <Check className="size-3.5 shrink-0 text-[var(--status-known)]" aria-hidden="true" />
+                      )}
+                    </span>
+                    <span className="text-xs font-normal text-muted-foreground whitespace-normal">
+                      {opt.description}
+                    </span>
+                  </Button>
+                );
+              })}
             </div>
           )}
         </div>
@@ -574,7 +675,7 @@ function ReaderActionToolbar({
           className="h-9 gap-1.5 rounded-full px-3 text-xs text-[var(--editorial-accent)] sm:h-8 sm:text-sm cursor-pointer"
         >
           <Sparkles className="size-3.5" aria-hidden="true" />
-          <span>Hỏi Abot</span>
+          <span>Hỏi Cbot</span>
         </Button>
       )}
       {linkedLesson && (
@@ -647,6 +748,70 @@ function ReaderCodeSnippetCard({
   );
 }
 
+function ReaderAnalysisTabs({
+  analyses,
+  selectedId,
+  isBusy,
+  onSelect,
+  onActivate,
+}: {
+  analyses: NewsItemAnalysisDto[];
+  selectedId: string;
+  isBusy: boolean;
+  onSelect: (id: string) => void;
+  onActivate?: (id: string) => void;
+}) {
+  if (analyses.length <= 1) return null;
+  const selected = analyses.find((a) => a.id === selectedId) ?? analyses[0];
+  const canPinActive =
+    Boolean(onActivate) && !selected.isActive && !selected.id.startsWith("legacy:");
+
+  return (
+    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-muted/30 p-1.5">
+      <div
+        role="tablist"
+        aria-label="Các phiên bản tóm tắt"
+        className="flex flex-wrap items-center gap-1"
+      >
+        {analyses.map((run) => {
+          const isSelected = run.id === selected.id;
+          return (
+            <Button
+              key={run.id}
+              type="button"
+              role="tab"
+              size="xs"
+              variant={isSelected ? "secondary" : "ghost"}
+              aria-selected={isSelected}
+              onClick={() => onSelect(run.id)}
+              className="h-7 gap-1.5 rounded-lg px-2.5 text-xs cursor-pointer"
+            >
+              <span>{run.label}</span>
+              {run.isActive && (
+                <span className="rounded bg-[var(--status-known-bg)] px-1 py-0.5 text-xs font-medium text-[var(--status-known)]">
+                  Chính
+                </span>
+              )}
+            </Button>
+          );
+        })}
+      </div>
+      {canPinActive && (
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          disabled={isBusy}
+          onClick={() => onActivate?.(selected.id)}
+          className="h-7 px-2.5 text-xs cursor-pointer"
+        >
+          Đặt làm bản chính
+        </Button>
+      )}
+    </div>
+  );
+}
+
 function ReaderArticleBody({
   item,
   safeThumbnailUrl,
@@ -666,6 +831,7 @@ function ReaderArticleBody({
   onOpenItem,
   onDismiss,
   onRetry,
+  onAnalyzePass,
 }: {
   item: NewsItemDto;
   safeThumbnailUrl?: string;
@@ -685,6 +851,7 @@ function ReaderArticleBody({
   onOpenItem?: (itemId: string) => void;
   onDismiss: (item: NewsItemDto) => void;
   onRetry?: (item: NewsItemDto) => void;
+  onAnalyzePass?: (item: NewsItemDto, passType: AnalysisPassType) => void;
 }) {
   const summaryMeta = item.summaryMeta;
   return (
@@ -719,23 +886,48 @@ function ReaderArticleBody({
         />
       )}
 
-      {item.extractionError && (
-        <div className="mt-5 [overflow-wrap:anywhere] rounded-lg bg-destructive/10 px-3 py-2.5 text-sm text-destructive">
-          {item.extractionError}
-          {canRetry && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="mt-2 flex"
-              disabled={isRetrying || isDeleting}
-              onClick={() => onRetry?.(item)}
-            >
-              <RotateCw className={isRetrying ? "animate-spin" : undefined} />
-              {isRetrying ? "Đang gửi lại" : "Thử lại"}
-            </Button>
+      {item.extractionError && item.extractionError.includes("[AWAITING_ANALYSIS]") ? (
+        <div className="mt-5 space-y-2.5 rounded-xl border border-border bg-muted/40 px-3.5 py-3 text-sm text-foreground">
+          <p className="font-medium">
+            Video từ nguồn tự động đang ở chế độ tiết kiệm AI token (chưa bóc âm thanh/hình ảnh).
+          </p>
+          {onAnalyzePass && (
+            <div className="flex flex-wrap gap-1.5">
+              {EXTRACTION_PASS_OPTIONS.map((opt) => (
+                <Button
+                  key={opt.value}
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={isRetrying || isDeleting}
+                  onClick={() => onAnalyzePass(item, opt.value)}
+                  className="h-8 text-xs cursor-pointer"
+                >
+                  {opt.label}
+                </Button>
+              ))}
+            </div>
           )}
         </div>
+      ) : (
+        item.extractionError && (
+          <div className="mt-5 [overflow-wrap:anywhere] rounded-lg bg-destructive/10 px-3 py-2.5 text-sm text-destructive">
+            {item.extractionError}
+            {canRetry && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="mt-2 flex"
+                disabled={isRetrying || isDeleting}
+                onClick={() => onRetry?.(item)}
+              >
+                <RotateCw className={isRetrying ? "animate-spin" : undefined} />
+                {isRetrying ? "Đang gửi lại" : "Thử lại"}
+              </Button>
+            )}
+          </div>
+        )
       )}
 
       {isWorking && (
@@ -1182,6 +1374,8 @@ export function NewsReaderPanel({
   onOpenItem,
   onRetry,
   onResummarize,
+  onAnalyzePass,
+  onActivateAnalysis,
   animateMount = true,
   onCloseDrawer,
   onDoubleTapSave,
@@ -1192,6 +1386,25 @@ export function NewsReaderPanel({
   const [hasSavedTransition, setHasSavedTransition] = useState(false);
   const [isEditingSummary, setIsEditingSummary] = useState(false);
   const [isAskAbotOpen, setIsAskAbotOpen] = useState(false);
+  const activeRunId =
+    item.analyses?.find((a) => a.isActive)?.id ?? item.analyses?.[0]?.id ?? "";
+  const [selectedAnalysisId, setSelectedAnalysisId] = useState<string>(activeRunId);
+  const [prevActiveRunId, setPrevActiveRunId] = useState<string>(activeRunId);
+  if (activeRunId !== prevActiveRunId) {
+    setPrevActiveRunId(activeRunId);
+    setSelectedAnalysisId(activeRunId);
+  }
+  const viewedAnalysis = item.analyses?.find((a) => a.id === selectedAnalysisId) ?? null;
+  const displayedItem: NewsItemDto = viewedAnalysis
+    ? {
+        ...item,
+        title: viewedAnalysis.title,
+        tldr: viewedAnalysis.tldr,
+        takeaways: viewedAnalysis.takeaways,
+        summaryMeta: viewedAnalysis.summaryMeta,
+        extractionMethod: viewedAnalysis.extractionMethod,
+      }
+    : item;
   // Lock fade-on-mount at initial mount so clearing animateSaveEnter/animateDismissEnter later never re-triggers animate-in
   const [shouldFadeMount] = useState(
     () => animateMount && !animateSaveEnter && !animateDismissEnter
@@ -1288,7 +1501,7 @@ export function NewsReaderPanel({
         >
           <div className="news-reader-content-stack mx-auto w-full min-w-0 max-w-2xl px-4 pt-[max(1.5rem,env(safe-area-inset-top))] pb-6 sm:px-7 sm:py-5">
             <ReaderMetaBar
-              item={item}
+              item={displayedItem}
               contentTypeLabel={contentTypeLabel}
               onCloseDrawer={onCloseDrawer}
             />
@@ -1300,7 +1513,7 @@ export function NewsReaderPanel({
                   : "font-sans text-2xl font-semibold leading-snug tracking-tight text-foreground text-balance"
               }`}
             >
-              {formatNewsTitle(item)}
+              {formatNewsTitle(displayedItem)}
             </h1>
 
             <ReaderActionToolbar
@@ -1313,13 +1526,28 @@ export function NewsReaderPanel({
               isRetrying={isRetrying}
               onToggleEditSummary={() => setIsEditingSummary((open) => !open)}
               onResummarize={onResummarize}
+              onAnalyzePass={onAnalyzePass}
               onOpenAskAbot={() => setIsAskAbotOpen(true)}
               onOpenExternal={onOpenExternal}
             />
 
+            {item.analyses && item.analyses.length > 1 && (
+              <ReaderAnalysisTabs
+                analyses={item.analyses}
+                selectedId={selectedAnalysisId}
+                isBusy={flags.isActionBusy || Boolean(isRetrying)}
+                onSelect={setSelectedAnalysisId}
+                onActivate={
+                  onActivateAnalysis
+                    ? (analysisId) => onActivateAnalysis(item, analysisId)
+                    : undefined
+                }
+              />
+            )}
+
             {isEditingSummary && onUpdateSummary ? (
               <ReaderSummaryEditor
-                item={item}
+                item={displayedItem}
                 isBusy={flags.isActionBusy}
                 onCancel={() => setIsEditingSummary(false)}
                 onSave={async (patch) => {
@@ -1329,7 +1557,7 @@ export function NewsReaderPanel({
               />
             ) : (
               <ReaderArticleBody
-                item={item}
+                item={displayedItem}
                 safeThumbnailUrl={safeThumbnailUrl}
                 thumbFailed={thumbFailed}
                 thumbLoaded={thumbLoaded}
@@ -1347,6 +1575,9 @@ export function NewsReaderPanel({
                 onOpenItem={onOpenItem}
                 onDismiss={onDismiss}
                 onRetry={onRetry}
+                onAnalyzePass={
+                  onAnalyzePass ? (target, pass) => onAnalyzePass(target, pass) : undefined
+                }
               />
             )}
 

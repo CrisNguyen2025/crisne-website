@@ -137,13 +137,16 @@ describe("public/sw.js quick share", () => {
     expect(res!.headers.get("Content-Type")).toContain("text/html");
     const { boot, html } = await sw.bootOf(res);
     expect(boot.link).toBe("https://www.tiktok.com/@a/video/1");
+    expect(html).toContain("<title>Lưu vào CGent</title>");
     expect(html).toContain("Đang lưu");
-    expect(html).toContain('<meta name="theme-color" content="#ffffff">');
-    expect(html).toContain('/pwa-icon-192.png?v=5');
+    expect(html).toContain('<meta name="theme-color" content="#07080C">');
+    expect(html).toContain('/pwa-icon-192.png?v=6');
     expect(html).toContain("orbit-beam");
     expect(html).toContain("Quay lại TikTok được ngay");
     expect(html).not.toContain("@media (prefers-color-scheme: dark)");
     expect(html).not.toContain("_next");
+    expect(SW_SOURCE).toContain('const QUEUE_DB_NAME = "crisne-share"');
+    expect(SW_SOURCE).toContain('const RETRY_SYNC_TAG = "crisne-share-retry"');
 
     expect(sw.fetchMock).toHaveBeenCalledWith(
       "/api/ingest",

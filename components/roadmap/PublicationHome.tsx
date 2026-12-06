@@ -17,7 +17,7 @@ import { lessonPath, topicPath } from "@/lib/roadmap/paths";
 import { ENABLE_SEARCH_FEATURES } from "@/lib/search/feature-flag";
 import { openGlobalSearch } from "@/lib/search/search-controller";
 import { Button } from "@/components/ui/button";
-import { CrisLogo } from "@/components/ui/cris-logo";
+import { CGentLogo } from "@/components/ui/cgent-logo";
 import { CountUpNumber } from "@/components/ui/count-up-number";
 import { DesignMenu } from "@/components/design-menu";
 import { cn } from "@/lib/utils";
@@ -194,7 +194,7 @@ export function PublicationHome({
       <header className="shrink-0 border-b border-border/80 bg-background">
         <div className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between gap-2.5 px-4 sm:h-15 sm:px-8">
           <div className="flex min-w-0 items-center gap-2.5">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
+            {/* eslint-disable-next-line @next/next/no-img-element -- static small PWA icon rendered as splash target */}
             <img
               data-splash-target=""
               src={NEWS_BRAND_ICON_SRC}
@@ -207,7 +207,7 @@ export function PublicationHome({
             />
             <div className="min-w-0">
               <h1 className="leading-none">
-                <CrisLogo />
+                <CGentLogo />
               </h1>
             </div>
           </div>

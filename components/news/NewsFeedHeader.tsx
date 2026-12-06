@@ -349,8 +349,8 @@ export function NewsFeedHeader({
           href="/"
           prefetch={true}
           transitionTypes={NAV_BACK}
-          aria-label="Về Crisne"
-          title="Về trang chủ Crisne"
+          aria-label="Về CGent"
+          title="Về trang chủ CGent"
           className="inline-flex shrink-0 touch-manipulation items-center rounded-lg py-0.5 transition-opacity duration-150 hover:opacity-85 active:scale-95"
         >
           <NewsLogo />

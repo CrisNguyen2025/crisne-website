@@ -203,7 +203,7 @@ def test_fallback_answers_are_not_cached(tmp_path, monkeypatch):
     async def rate_limited(text, thread_id):
         return [
             {"type": "step", "id": "answer", "status": "done", "mode": "template", "fallback_reason": "rate_limited"},
-            {"type": "token", "delta": "Xin chào! Tôi là Abot"},
+            {"type": "token", "delta": "Xin chào! Tôi là Cbot"},
         ]
 
     monkeypatch.setattr(target, "_collect", rate_limited)

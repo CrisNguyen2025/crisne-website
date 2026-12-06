@@ -1,6 +1,7 @@
 import { signIn } from "@/auth";
 import { ShieldAlert } from "lucide-react";
 import { NEWS_BRAND_ICON_SRC } from "@/components/news/NewsLogo";
+import { Button } from "@/components/ui/button";
 
 interface LoginPageProps {
   searchParams: Promise<{
@@ -48,8 +49,8 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
 
   return (
     <main className="min-h-screen flex items-center justify-center p-4 bg-background">
-      <div className="w-full max-w-[26rem] rounded-2xl border border-border/60 bg-card p-8 shadow-xl text-center">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
+      <div className="w-full max-w-md rounded-2xl border border-border/60 bg-card p-8 shadow-xl text-center">
+        {/* eslint-disable-next-line @next/next/no-img-element -- static small PWA icon rendered inside login card */}
         <img
           src={NEWS_BRAND_ICON_SRC}
           alt=""
@@ -60,8 +61,8 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
           className="mx-auto mb-5 size-14 rounded-full object-contain shadow-sm"
         />
 
-        <h1 className="font-news-brand text-2xl font-semibold italic tracking-tight text-foreground">
-          Crisne News
+        <h1 className="font-sans text-2xl font-bold tracking-tight text-foreground">
+          CGent
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">
           Workspace cá nhân riêng tư. Vui lòng đăng nhập bằng tài khoản Google của Owner để tiếp tục.
@@ -78,11 +79,12 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
         )}
 
         <form action={handleSignIn} className="mt-8">
-          <button
+          <Button
             type="submit"
-            className="w-full flex items-center justify-center gap-3 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground shadow-sm transition-all hover:bg-primary/90 active:scale-[0.98]"
+            size="lg"
+            className="h-11 w-full cursor-pointer gap-3 rounded-xl px-4 text-sm font-semibold shadow-sm hover:bg-primary/90"
           >
-            <svg className="h-5 w-5" viewBox="0 0 24 24">
+            <svg className="size-5" viewBox="0 0 24 24" aria-hidden="true">
               <path
                 d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
                 fill="#4285F4"
@@ -101,7 +103,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
               />
             </svg>
             Đăng nhập với Google
-          </button>
+          </Button>
         </form>
       </div>
     </main>

@@ -424,13 +424,13 @@ export function ChatComposer({
             rows={1}
             value={input}
             maxLength={MAX_INPUT_LENGTH}
-            aria-label={isLoading ? "Nhập câu hỏi tiếp theo cho Abot" : "Hỏi Abot"}
+            aria-label={isLoading ? "Nhập câu hỏi tiếp theo cho Cbot" : "Hỏi Cbot"}
             onChange={(e) => {
               setManualSlashMode("none");
               setInput(e.target.value);
             }}
             onKeyDown={handleTextareaKeyDown}
-            placeholder={isLoading ? "Abot đang trả lời…" : "Hỏi Abot…"}
+            placeholder={isLoading ? "Cbot đang trả lời…" : "Hỏi Cbot…"}
             className={`w-full flex-none min-w-0 resize-none overflow-y-auto bg-transparent py-1.5 pl-2 pr-1 text-base leading-6 text-[#1F1E1C] outline-none [scrollbar-width:thin] disabled:opacity-50 md:text-sm md:leading-6 ${
               showAnsweringOverlay ? "placeholder:text-transparent" : "placeholder:text-[#75716A]"
             }`}
@@ -594,7 +594,7 @@ export function ChatComposer({
               </span>
               <span className="inline-flex min-w-0 items-baseline gap-1">
                 <span className={`truncate font-medium ${ANSWERING_SHIMMER_CLASS}`}>
-                  Abot đang trả lời
+                  Cbot đang trả lời
                 </span>
                 <span className="inline-flex items-center gap-[3px] pt-1">
                   {ANSWERING_DOT_DELAYS.map((delay) => (

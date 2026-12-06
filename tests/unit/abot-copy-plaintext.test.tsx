@@ -263,7 +263,7 @@ describe("Message copy behavior", () => {
     );
 
     render(<RoadmapChatbotWidget baseUrl="/api/roadmap-assistant" initialOpen />);
-    fireEvent.change(screen.getByPlaceholderText(/Hỏi Abot/), { target: { value: "hỏi lộ trình" } });
+    fireEvent.change(screen.getByPlaceholderText(/Hỏi Cbot/), { target: { value: "hỏi lộ trình" } });
     fireEvent.click(screen.getByRole("button", { name: "Gửi tin nhắn" }));
 
     await screen.findByText(/01\. Tầng Dữ liệu & Tri thức/);

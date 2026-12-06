@@ -465,13 +465,13 @@ export function ProcessNewsSheet({
         const matchedCount = Object.keys(res.results).length;
         setErrorMessage(
           matchedCount > 0
-            ? `Đã gợi ý ${matchedCount} bài; ${res.failedIds.length} bài chưa đối chiếu được từ Abot.`
-            : "Abot chưa đối chiếu được bài nào. Thử lại sau vài giây."
+            ? `Đã gợi ý ${matchedCount} bài; ${res.failedIds.length} bài chưa đối chiếu được từ Cbot.`
+            : "Cbot chưa đối chiếu được bài nào. Thử lại sau vài giây."
         );
       }
     } catch (error) {
       setErrorMessage(
-        error instanceof Error ? error.message : "Không thể lấy gợi ý nhóm từ Abot."
+        error instanceof Error ? error.message : "Không thể lấy gợi ý nhóm từ Cbot."
       );
     } finally {
       setIsMatching(false);

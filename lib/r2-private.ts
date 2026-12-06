@@ -39,6 +39,37 @@ function getPrivateR2Client(): S3Client | null {
 }
 
 const MAX_RAW_SNAPSHOT_CHARS = 120_000;
+const MAX_SIGNAL_CHANNEL_CHARS = 60_000;
+
+export interface RawSignalBundle {
+  caption?: string;
+  articleOrCaptions?: string;
+  whisperTranscript?: string;
+  visionSlides?: string;
+  updatedAt: string;
+}
+
+function cleanChannelText(value: string | null | undefined): string | undefined {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed.slice(0, MAX_SIGNAL_CHANNEL_CHARS) : undefined;
+}
+
+export function composeRawTextFromSignals(bundle: Partial<RawSignalBundle>): string {
+  const sections: string[] = [];
+  if (bundle.caption?.trim()) {
+    sections.push(`[CAPTION]:\n${bundle.caption.trim()}`);
+  }
+  if (bundle.articleOrCaptions?.trim()) {
+    sections.push(`[CONTENT / SUBTITLES]:\n${bundle.articleOrCaptions.trim()}`);
+  }
+  if (bundle.whisperTranscript?.trim()) {
+    sections.push(`[AUDIO TRANSCRIPT]:\n${bundle.whisperTranscript.trim()}`);
+  }
+  if (bundle.visionSlides?.trim()) {
+    sections.push(`[VISUAL SLIDES / SCREEN]:\n${bundle.visionSlides.trim()}`);
+  }
+  return sections.join("\n\n").slice(0, MAX_RAW_SNAPSHOT_CHARS);
+}
 
 export async function putNewsRawText(newsItemId: string, rawText: string): Promise<string | null> {
   const client = getPrivateR2Client();
@@ -82,4 +113,75 @@ export async function getNewsRawText(key: string | null | undefined): Promise<st
     if (errName === "NoSuchKey") return null;
     throw error;
   }
+}
+
+export async function getNewsSignalBundle(newsItemId: string): Promise<RawSignalBundle | null> {
+  const raw = await getNewsRawText(`news-raw/${newsItemId}.signals.json`);
+  if (!raw) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return null;
+    const obj = parsed as Record<string, unknown>;
+    return {
+      ...(typeof obj.caption === "string" && obj.caption.trim() ? { caption: obj.caption.trim() } : {}),
+      ...(typeof obj.articleOrCaptions === "string" && obj.articleOrCaptions.trim()
+        ? { articleOrCaptions: obj.articleOrCaptions.trim() }
+        : {}),
+      ...(typeof obj.whisperTranscript === "string" && obj.whisperTranscript.trim()
+        ? { whisperTranscript: obj.whisperTranscript.trim() }
+        : {}),
+      ...(typeof obj.visionSlides === "string" && obj.visionSlides.trim()
+        ? { visionSlides: obj.visionSlides.trim() }
+        : {}),
+      updatedAt: typeof obj.updatedAt === "string" ? obj.updatedAt : new Date().toISOString(),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function mergeNewsSignalBundle(
+  newsItemId: string,
+  incoming: {
+    caption?: string | null;
+    articleOrCaptions?: string | null;
+    whisperTranscript?: string | null;
+    visionSlides?: string | null;
+  }
+): Promise<{ bundleKey: string | null; textKey: string | null; bundle: RawSignalBundle }> {
+  const existing = await getNewsSignalBundle(newsItemId);
+  const merged: RawSignalBundle = {
+    ...(existing ?? {}),
+    ...(cleanChannelText(incoming.caption) ? { caption: cleanChannelText(incoming.caption) } : {}),
+    ...(cleanChannelText(incoming.articleOrCaptions)
+      ? { articleOrCaptions: cleanChannelText(incoming.articleOrCaptions) }
+      : {}),
+    ...(cleanChannelText(incoming.whisperTranscript)
+      ? { whisperTranscript: cleanChannelText(incoming.whisperTranscript) }
+      : {}),
+    ...(cleanChannelText(incoming.visionSlides)
+      ? { visionSlides: cleanChannelText(incoming.visionSlides) }
+      : {}),
+    updatedAt: new Date().toISOString(),
+  };
+
+  const client = getPrivateR2Client();
+  const bucket = resolvePrivateBucketName();
+  if (!client || !bucket) {
+    return { bundleKey: null, textKey: null, bundle: merged };
+  }
+
+  const bundleKey = `news-raw/${newsItemId}.signals.json`;
+  await client.send(
+    new PutObjectCommand({
+      Bucket: bucket,
+      Key: bundleKey,
+      Body: JSON.stringify(merged),
+      ContentType: "application/json; charset=utf-8",
+    })
+  );
+
+  const composed = composeRawTextFromSignals(merged);
+  const textKey = composed ? await putNewsRawText(newsItemId, composed) : null;
+  return { bundleKey, textKey, bundle: merged };
 }

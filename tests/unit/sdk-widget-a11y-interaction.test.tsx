@@ -54,12 +54,12 @@ describe("RoadmapChatbotWidget interactions, MSW streaming, and a11y", () => {
     const user = userEvent.setup();
     render(<RoadmapChatbotWidget baseUrl={BASE} canWrite={false} />);
 
-    const launcher = screen.getByRole("button", { name: "Mở Abot" });
+    const launcher = screen.getByRole("button", { name: "Mở Cbot" });
     expect(launcher).toBeInTheDocument();
 
     await user.click(launcher);
 
-    const input = screen.getByPlaceholderText(/Hỏi Abot/);
+    const input = screen.getByPlaceholderText(/Hỏi Cbot/);
     const sendButton = screen.getByRole("button", { name: "Gửi tin nhắn" });
     expect(input).toBeInTheDocument();
     expect(sendButton).toBeDisabled();
@@ -77,7 +77,7 @@ describe("RoadmapChatbotWidget interactions, MSW streaming, and a11y", () => {
     );
     await expectNoA11yViolations(container);
 
-    await user.click(screen.getByRole("button", { name: "Mở Abot" }));
+    await user.click(screen.getByRole("button", { name: "Mở Cbot" }));
     const optionsButton = screen.getByRole("button", { name: "Tùy chọn" });
     expect(optionsButton).toHaveAttribute("aria-expanded", "false");
     expect(
@@ -121,7 +121,7 @@ describe("RoadmapChatbotWidget interactions, MSW streaming, and a11y", () => {
       <RoadmapChatbotWidget baseUrl={BASE} initialOpen canWrite={false} />
     );
     await user.type(
-      screen.getByPlaceholderText(/Hỏi Abot/),
+      screen.getByPlaceholderText(/Hỏi Cbot/),
       "thử retry{Enter}"
     );
 

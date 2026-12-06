@@ -13,6 +13,7 @@ import {
   type ProcessBatchResponse,
 } from "@/lib/provenance/schemas";
 import type {
+  AnalyzeNewsItemRequest,
   BulkNewsActionType,
   CreateNewsSourceRequest,
   CronSyncSummary,
@@ -46,7 +47,7 @@ interface ValidationIssueLike {
 const VALIDATION_KEY_LABELS: Record<string, (issue: ValidationIssueLike) => string> = {
   newsItemIds: (issue) =>
     issue.code === "too_big"
-      ? `Tối đa ${issue.maximum ?? MAX_MATCH_BATCH_IDS} bài mỗi lần đối chiếu Abot.`
+      ? `Tối đa ${issue.maximum ?? MAX_MATCH_BATCH_IDS} bài mỗi lần đối chiếu Cbot.`
       : "Danh sách bài đối chiếu chưa hợp lệ.",
   sources: (issue) => {
     if (issue.message?.includes("statements")) {
@@ -199,7 +200,7 @@ export async function matchNewsBatchLessons(
       body: JSON.stringify({ newsItemIds: chunk }),
     });
     if (!res.ok) {
-      const err = await parseErrorMessage(res, "Không thể lấy gợi ý nhóm từ Abot.");
+      const err = await parseErrorMessage(res, "Không thể lấy gợi ý nhóm từ Cbot.");
       lastErrorMessage = err.error;
       failedIds.push(...chunk);
       continue;
@@ -527,6 +528,38 @@ export async function resummarizeNewsItem(
   return (await res.json()) as { mode: "summarize" | "reingest"; item: NewsItemDto; jobId: string };
 }
 
+export async function runNewsAnalysisPass(
+  id: string,
+  payload: AnalyzeNewsItemRequest
+): Promise<{ mode: "summarize" | "reingest"; item: NewsItemDto; jobId: string }> {
+  const res = await fetch(`/api/news/${encodeURIComponent(id)}/analyze`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const err = await parseErrorMessage(res, "Không thể xếp hàng lượt phân tích tiếp theo.");
+    throw new Error(err.error);
+  }
+  return (await res.json()) as { mode: "summarize" | "reingest"; item: NewsItemDto; jobId: string };
+}
+
+export async function activateNewsAnalysis(
+  id: string,
+  activeAnalysisId: string
+): Promise<{ item: NewsItemDto }> {
+  const res = await fetch(`/api/news/${encodeURIComponent(id)}/analyze`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ activeAnalysisId }),
+  });
+  if (!res.ok) {
+    const err = await parseErrorMessage(res, "Không thể chọn phiên bản tóm tắt này làm bản chính.");
+    throw new Error(err.error);
+  }
+  return (await res.json()) as { item: NewsItemDto };
+}
+
 export async function exportNewsSourcesOpml(): Promise<string> {
   const res = await fetch("/api/news/sources/opml", { cache: "no-store" });
   if (!res.ok) {
@@ -580,7 +613,7 @@ export async function askAbotAboutNewsItem(
     body: JSON.stringify({ question }),
   });
   if (!res.ok) {
-    const err = await parseErrorMessage(res, "Abot không thể trả lời lúc này.");
+    const err = await parseErrorMessage(res, "Cbot không thể trả lời lúc này.");
     throw new Error(err.error);
   }
   return (await res.json()) as {

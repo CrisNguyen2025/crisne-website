@@ -28,7 +28,7 @@ export async function generateMetadata({ params }: LessonPageProps): Promise<Met
   const description =
     item.description?.trim() ||
     plainTextExcerpt(item.content) ||
-    `${item.title} — bài học thuộc topic ${topic.title} trên Crisne.`;
+    `${item.title} — bài học thuộc topic ${topic.title} trên CGent.`;
 
   return {
     title: `${item.title} — ${topic.title}`,

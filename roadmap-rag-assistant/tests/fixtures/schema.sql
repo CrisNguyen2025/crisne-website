@@ -104,6 +104,8 @@ CREATE TABLE "NewsSource" (
     "name" TEXT NOT NULL,
     "feedUrl" TEXT NOT NULL,
     "domain" TEXT NOT NULL,
+    "sourceType" TEXT NOT NULL DEFAULT 'rss',
+    "configJson" TEXT NOT NULL DEFAULT '{}',
     "enabled" BOOLEAN NOT NULL DEFAULT true,
     "fetchIntervalDays" INTEGER NOT NULL DEFAULT 1,
     "fetchHour" INTEGER NOT NULL DEFAULT 7,
@@ -234,6 +236,7 @@ CREATE TABLE "IngestJob" (
     "newsItemId" TEXT NOT NULL,
     "kind" TEXT NOT NULL DEFAULT 'full',
     "preset" TEXT,
+    "analysisPass" TEXT,
     "status" TEXT NOT NULL DEFAULT 'pending',
     "stage" TEXT,
     "forceDeep" BOOLEAN NOT NULL DEFAULT false,
@@ -245,6 +248,39 @@ CREATE TABLE "IngestJob" (
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" DATETIME NOT NULL,
     CONSTRAINT "IngestJob_newsItemId_fkey" FOREIGN KEY ("newsItemId") REFERENCES "NewsItem" ("id") ON DELETE CASCADE ON UPDATE CASCADE
+);
+
+-- CreateTable
+CREATE TABLE "NewsItemAnalysis" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "newsItemId" TEXT NOT NULL,
+    "passType" TEXT NOT NULL,
+    "extractionMethod" TEXT NOT NULL,
+    "preset" TEXT,
+    "label" TEXT NOT NULL,
+    "title" TEXT NOT NULL,
+    "tldr" TEXT,
+    "takeaways" TEXT NOT NULL DEFAULT '[]',
+    "summaryMeta" TEXT,
+    "isActive" BOOLEAN NOT NULL DEFAULT false,
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "NewsItemAnalysis_newsItemId_fkey" FOREIGN KEY ("newsItemId") REFERENCES "NewsItem" ("id") ON DELETE CASCADE ON UPDATE CASCADE
+);
+
+-- CreateTable
+CREATE TABLE "SourceDiscoveryJob" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "sourceId" TEXT NOT NULL,
+    "trigger" TEXT NOT NULL DEFAULT 'manual',
+    "maxItems" INTEGER NOT NULL DEFAULT 5,
+    "status" TEXT NOT NULL DEFAULT 'pending',
+    "attempts" INTEGER NOT NULL DEFAULT 0,
+    "maxAttempts" INTEGER NOT NULL DEFAULT 2,
+    "lockedUntil" DATETIME,
+    "lastError" TEXT,
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" DATETIME NOT NULL,
+    CONSTRAINT "SourceDiscoveryJob_sourceId_fkey" FOREIGN KEY ("sourceId") REFERENCES "NewsSource" ("id") ON DELETE CASCADE ON UPDATE CASCADE
 );
 
 -- CreateTable
@@ -395,6 +431,18 @@ CREATE INDEX "IngestJob_status_lockedUntil_idx" ON "IngestJob"("status", "locked
 
 -- CreateIndex
 CREATE INDEX "IngestJob_newsItemId_idx" ON "IngestJob"("newsItemId");
+
+-- CreateIndex
+CREATE INDEX "NewsItemAnalysis_newsItemId_createdAt_idx" ON "NewsItemAnalysis"("newsItemId", "createdAt");
+
+-- CreateIndex
+CREATE INDEX "NewsItemAnalysis_newsItemId_isActive_idx" ON "NewsItemAnalysis"("newsItemId", "isActive");
+
+-- CreateIndex
+CREATE INDEX "SourceDiscoveryJob_status_createdAt_idx" ON "SourceDiscoveryJob"("status", "createdAt");
+
+-- CreateIndex
+CREATE INDEX "SourceDiscoveryJob_sourceId_status_idx" ON "SourceDiscoveryJob"("sourceId", "status");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "OwnerConnector_provider_key" ON "OwnerConnector"("provider");

@@ -4,10 +4,10 @@ interface NewsLogoProps {
   className?: string;
 }
 
-export const NEWS_BRAND_ICON_SRC = "/pwa-icon-192.png?v=5";
+export const NEWS_BRAND_ICON_SRC = "/pwa-icon-192.png?v=6";
 
 /**
- * News brand mark (CrisNe circular #0866FF character emblem paired with Fraunces italic News wordmark).
+ * News brand mark (CGent circular #07080C geometric emblem paired with Fraunces italic News wordmark).
  */
 export function NewsLogo({ className }: NewsLogoProps) {
   return (

@@ -266,7 +266,7 @@ describe("LectureShell & editorial pages", () => {
     expect(screen.queryByRole("link", { name: "Tổng quan" })).toBeNull();
     expect(screen.getByText(ITEMS[0].title)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Nền tảng/ })).toBeNull();
-    expect(screen.getByRole("link", { name: /Crisne/ }).getAttribute("href")).toBe("/");
+    expect(screen.getByRole("link", { name: /CGent/ }).getAttribute("href")).toBe("/");
     expect(screen.queryByRole("list", { name: "Trên trang này" })).toBeNull();
 
     const sectionedGroups = groupBySection(ITEMS, ["Nền tảng", "Thực hành"]);
@@ -405,12 +405,12 @@ describe("LectureShell & editorial pages", () => {
       />
     );
 
-    const heading = screen.getByRole("heading", { level: 1, name: "Cris" });
+    const heading = screen.getByRole("heading", { level: 1, name: "CGent" });
     expect(heading).toBeTruthy();
     const header = container.querySelector("header");
     const brandEmblem = header?.querySelector("img[aria-hidden='true']");
     expect(brandEmblem).toBeTruthy();
-    expect(brandEmblem?.getAttribute("src")).toBe("/pwa-icon-192.png?v=5");
+    expect(brandEmblem?.getAttribute("src")).toBe("/pwa-icon-192.png?v=6");
     expect(
       Boolean(
         brandEmblem &&
@@ -445,7 +445,7 @@ describe("LectureShell & editorial pages", () => {
     expect(sidebar.querySelector('a[href="/"]')).toBeNull();
 
     const topBar = container.querySelector("header");
-    expect(topBar?.querySelector('a[href="/"]')?.textContent).toContain("Crisne");
+    expect(topBar?.querySelector('a[href="/"]')?.textContent).toContain("CGent");
     expect(topBar?.querySelector(`a[href="/${TOPIC.slug}"]`)?.textContent).toContain(TOPIC.title);
     expect(screen.queryByRole("button", { name: "Tìm kiếm nhanh (Cmd+K)" })).toBeNull();
 

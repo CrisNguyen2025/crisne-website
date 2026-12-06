@@ -569,7 +569,7 @@ async def plan(req: PlanRequest, request: Request) -> PlanResponse:
         reply = (
             OWNER_ONLY_MESSAGE
             if not is_owner()
-            else "Thao tác ghi cần chạy qua khung chat Abot để xem Preview và xác nhận trước."
+            else "Thao tác ghi cần chạy qua khung chat Cbot để xem Preview và xác nhận trước."
         )
         return PlanResponse(tool=None, args={}, reply=reply)
     return PlanResponse(**result)
@@ -690,7 +690,7 @@ async def draft_news_lesson_internal(
     except asyncio.TimeoutError as exc:
         raise HTTPException(
             status_code=504,
-            detail="Abot xử lý bản nháp quá thời gian.",
+            detail="Cbot xử lý bản nháp quá thời gian.",
         ) from exc
 
 
@@ -707,7 +707,7 @@ async def ask_news_context_internal(
     except asyncio.TimeoutError as exc:
         raise HTTPException(
             status_code=504,
-            detail="Abot trả lời quá thời gian.",
+            detail="Cbot trả lời quá thời gian.",
         ) from exc
 
 

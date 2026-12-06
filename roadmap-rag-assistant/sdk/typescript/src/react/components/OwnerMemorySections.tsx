@@ -365,7 +365,7 @@ export function MemorySettingsDrawer({
       <div className="flex items-center justify-between gap-2">
         <div>
           <p className="font-medium text-[#1F1E1C]">Kích hoạt Bộ nhớ Owner</p>
-          <p className="text-[0.6875rem] text-[#5E5B55]">Khi tắt, Abot không chèn bộ nhớ vào câu trả lời.</p>
+          <p className="text-[0.6875rem] text-[#5E5B55]">Khi tắt, Cbot không chèn bộ nhớ vào câu trả lời.</p>
         </div>
         <button
           type="button"

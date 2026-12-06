@@ -30,18 +30,18 @@ async function canReadOwnerMetrics(): Promise<boolean> {
 }
 
 export const metadata: Metadata = {
-  title: 'Crisne — Knowledge Based',
+  title: 'CGent — Knowledge Based',
   description:
-    'Tổng hợp các Topic và bài học kỹ thuật tại Crisne.',
+    'Tổng hợp các Topic và bài học kỹ thuật tại CGent.',
   alternates: {
     canonical: SITE_URL,
   },
   openGraph: {
     type: 'website',
     url: SITE_URL,
-    title: 'Crisne — Knowledge Based',
+    title: 'CGent — Knowledge Based',
     description:
-      'Tổng hợp các Topic và bài học kỹ thuật tại Crisne.',
+      'Tổng hợp các Topic và bài học kỹ thuật tại CGent.',
   },
 };
 
@@ -100,9 +100,9 @@ export default async function Home({ searchParams }: PageProps) {
   const jsonLd = {
     '@context': 'https://schema.org',
     '@type': 'CollectionPage',
-    name: 'Crisne — Knowledge Based',
+    name: 'CGent — Knowledge Based',
     url: SITE_URL,
-    description: 'Tổng hợp các Topic và bài học kỹ thuật tại Crisne.',
+    description: 'Tổng hợp các Topic và bài học kỹ thuật tại CGent.',
     mainEntity: {
       '@type': 'ItemList',
       itemListElement: data.topics.map((t, index) => ({

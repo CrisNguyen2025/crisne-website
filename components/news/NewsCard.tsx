@@ -7,10 +7,12 @@ import {
   ChevronRight,
   CircleAlert,
   Clapperboard,
+  Clock,
   EyeOff,
   Globe,
   Loader2,
   Rss,
+  Share2,
   Youtube,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -31,6 +33,14 @@ interface NewsCardProps {
 }
 
 const ERROR_HINT_RULES: { match: (text: string) => boolean; message: string }[] = [
+  {
+    match: (text) => /\[AWAITING_ANALYSIS\]/i.test(text),
+    message: "Video chờ phân tích · Mở tin và chọn Phân tích tiếp để đọc sâu",
+  },
+  {
+    match: (text) => /\[LOGIN_WALL\]/i.test(text),
+    message: "Facebook yêu cầu đăng nhập · Mở nguồn gốc hoặc chia sẻ kèm nội dung qua /share",
+  },
   {
     match: (text) => /unsupported url/i.test(text) && /\/photo\//i.test(text),
     message: "Chưa hỗ trợ link ảnh TikTok (/photo) · Mở nguồn gốc để xem",
@@ -62,6 +72,7 @@ function formatNewsExtractionHint(rawError: string): string {
 export function PlatformIcon({ platform }: { platform: NewsPlatform }) {
   if (platform === "youtube") return <Youtube className="size-3.5 shrink-0" aria-hidden="true" />;
   if (platform === "tiktok") return <Clapperboard className="size-3.5 shrink-0" aria-hidden="true" />;
+  if (platform === "facebook") return <Share2 className="size-3.5 shrink-0" aria-hidden="true" />;
   return <Globe className="size-3.5 shrink-0" aria-hidden="true" />;
 }
 
@@ -116,6 +127,17 @@ function resolveCardStatusMeta(item: NewsItemDto): CardStatusMeta {
     };
   }
   if (item.ingestStatus === "partial") {
+    if (item.extractionError?.includes("[AWAITING_ANALYSIS]")) {
+      return {
+        dotClass: "bg-muted-foreground/60",
+        pill: {
+          label: "Chờ phân tích",
+          ariaLabel: "Chờ phân tích video",
+          className: "bg-muted text-muted-foreground",
+          icon: Clock,
+        },
+      };
+    }
     return {
       dotClass: "bg-[var(--status-learning)]",
       pill: {

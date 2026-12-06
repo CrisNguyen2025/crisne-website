@@ -8,12 +8,13 @@ import {
   useSyncExternalStore,
   type CSSProperties,
 } from "react";
-import { NEWS_BRAND_ICON_SRC } from "@/components/news/NewsLogo";
 import {
   WELCOME_SEEN_KEY,
+  WELCOME_THEME_COLOR,
   WELCOME_THEME_META_ATTR,
 } from "@/components/pwa/pwa-welcome-init";
 import { Button } from "@/components/ui/button";
+import { CGentMark } from "@/components/ui/cgent-logo";
 import { useReducedMotion } from "@/hooks/use-reduced-motion";
 import { SHARE_PATH } from "@/lib/news/paths";
 
@@ -114,6 +115,23 @@ function clearWelcomePrePaintState(): void {
 }
 
 /**
+ * Ensures the dark `#07080C` welcome theme-color meta sits first in `<head>` while the splash plays.
+ */
+function ensureWelcomeThemeColor(): void {
+  if (typeof document === "undefined" || !document.head) return;
+  const existing = document.head.querySelector(`meta[${WELCOME_THEME_META_ATTR}]`);
+  if (existing) {
+    existing.setAttribute("content", WELCOME_THEME_COLOR);
+    return;
+  }
+  const meta = document.createElement("meta");
+  meta.name = "theme-color";
+  meta.content = WELCOME_THEME_COLOR;
+  meta.setAttribute(WELCOME_THEME_META_ATTR, "");
+  document.head.insertBefore(meta, document.head.firstChild);
+}
+
+/**
  * Hands the status bar back to the page theme-color. Only on dismiss: the hydration pass renders
  * with the server snapshot (hidden), and removing the meta there would recolor the bar mid-splash.
  */
@@ -158,14 +176,11 @@ function isElementInViewport(rect: DOMRect, vp: ViewportDimensions): boolean {
   );
 }
 
-function computeFlightStyles(
-  target: Element,
-  bouncer: Element | null,
+function computeFlightStylesFromRects(
+  targetRect: DOMRect,
+  bouncerRect: DOMRect | null,
   vp: ViewportDimensions,
 ): CSSProperties {
-  const targetRect = target.getBoundingClientRect();
-  const bouncerRect = bouncer?.getBoundingClientRect();
-
   const bHeight =
     bouncerRect && bouncerRect.height > 0
       ? bouncerRect.height
@@ -192,19 +207,27 @@ function computeFlightStyles(
   } as CSSProperties;
 }
 
+/**
+ * Batches all DOM/layout measurements in a single read pass before any state/style writes
+ * (FLIP pattern — zero interleaved reads/writes, zero layout thrashing).
+ */
 function resolveExitTransition(splash: HTMLElement | null): ExitInfo {
   try {
     const target = document.querySelector("[data-splash-target]");
     if (!target) return FADE_EXIT;
 
+    const bouncer = splash?.querySelector(".welcome-splash-bouncer") ?? null;
+
+    // Single contiguous measurement block (reads only)
     const vp = getViewportDimensions();
     const targetRect = target.getBoundingClientRect();
+    const bouncerRect = bouncer ? bouncer.getBoundingClientRect() : null;
+
     if (!isElementInViewport(targetRect, vp)) {
       return FADE_EXIT;
     }
 
-    const bouncer = splash?.querySelector(".welcome-splash-bouncer") ?? null;
-    const style = computeFlightStyles(target, bouncer, vp);
+    const style = computeFlightStylesFromRects(targetRect, bouncerRect, vp);
     return { mode: "flight", style };
   } catch {
     return FADE_EXIT;
@@ -212,10 +235,10 @@ function resolveExitTransition(splash: HTMLElement | null): ExitInfo {
 }
 
 /**
- * Full-screen Facebook-style launch splash shown on installed standalone PWA cold start
+ * Full-screen dark obsidian (#07080C) launch splash shown on installed standalone PWA cold start
  * (once per session) or when previewed via `?welcome=1`.
- * Clean white surface with centered circular CrisNe badge + subtle bottom signature,
- * flying seamlessly into the News header logo on exit.
+ * Renders an inline geometric CGent vector emblem on frame 1 (zero network/decode frame drop)
+ * over a compositor-only ambient radial aura, flying smoothly into `[data-splash-target]` via `translate3d` + `scale`.
  */
 export function PwaWelcomeSplash() {
   const prefersReducedMotion = useReducedMotion();
@@ -250,12 +273,15 @@ export function PwaWelcomeSplash() {
 
   useEffect(() => {
     if (!isVisible) {
-      clearWelcomePrePaintState();
-      removeWelcomeThemeColor();
+      if (dismissed) {
+        clearWelcomePrePaintState();
+        removeWelcomeThemeColor();
+      }
       return;
     }
 
     document.documentElement.dataset.pwaWelcome = "playing";
+    ensureWelcomeThemeColor();
     if (isStandaloneDisplayMode() && !hasWelcomeQueryParam()) {
       markWelcomeSeenInSession();
     }
@@ -273,7 +299,7 @@ export function PwaWelcomeSplash() {
     }, delayMs);
 
     return () => window.clearTimeout(timer);
-  }, [isVisible, stage, prefersReducedMotion, startExit]);
+  }, [isVisible, dismissed, stage, prefersReducedMotion, startExit]);
 
   useEffect(() => {
     if (!isVisible || stage === "exiting") return;
@@ -300,14 +326,16 @@ export function PwaWelcomeSplash() {
   return (
     <section
       ref={splashRef}
-      aria-label="Crisne welcome splash"
+      aria-label="CGent welcome splash"
       className="welcome-splash"
       data-stage={stage}
       data-exit={exitInfo?.mode}
       style={exitInfo?.style}
       data-testid="pwa-welcome-splash"
     >
-      <div className="welcome-splash-backdrop" aria-hidden="true" />
+      <div className="welcome-splash-backdrop" aria-hidden="true">
+        <div className="welcome-splash-aura" />
+      </div>
 
       <Button
         type="button"
@@ -318,20 +346,15 @@ export function PwaWelcomeSplash() {
       />
 
       <div className="welcome-splash-bouncer" aria-hidden="true">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={NEWS_BRAND_ICON_SRC}
-          alt=""
-          width={DEFAULT_EMBLEM_SIZE}
-          height={DEFAULT_EMBLEM_SIZE}
-          decoding="sync"
+        <CGentMark
+          size={DEFAULT_EMBLEM_SIZE}
           className="welcome-splash-emblem"
         />
       </div>
 
       <footer className="welcome-splash-footer">
         <span className="welcome-splash-from">from</span>
-        <span className="welcome-splash-brand">CrisNe</span>
+        <span className="welcome-splash-brand">CGent</span>
       </footer>
     </section>
   );

@@ -151,6 +151,8 @@ model NewsSource {
   name          String
   feedUrl       String     @unique
   domain        String
+  sourceType    String     @default("rss") // "rss" | "tiktok_profile"
+  configJson    String     @default("{}")
   enabled             Boolean    @default(true)
   fetchIntervalDays   Int        @default(1) // cron pulls a source only when this many days passed since lastFetchedAt
   fetchHour           Int        @default(7) // Vietnam hour (0-23) at which the hourly cron pulls this source
@@ -169,6 +171,7 @@ model NewsSource {
 
   items               NewsItem[]
   scans               NewsSourceScan[]
+  discoveryJobs       SourceDiscoveryJob[]
 
   @@index([enabled, nextFetchAt])
 }
@@ -239,6 +242,7 @@ model NewsItem {
   updatedAt             DateTime    @updatedAt
 
   jobs                  IngestJob[]
+  analyses              NewsItemAnalysis[]
   provenances           KnowledgeProvenance[]
   publication           Publication?
 
@@ -320,8 +324,9 @@ model IngestJob {
   id          String    @id @default(uuid(7))
   newsItemId  String
   newsItem    NewsItem  @relation(fields: [newsItemId], references: [id], onDelete: Cascade)
-  kind        String    @default("full") // "full" | "ingest" | "process"
+  kind        String    @default("full") // "full" | "ingest" | "process" | "summarize"
   preset      String?
+  analysisPass String?  // "default" | "whisper" | "vision" | "hybrid" | "preset"
   status      String    @default("pending") // "pending" | "running" | "done" | "failed"
   stage       String?
   forceDeep   Boolean   @default(false)
@@ -336,6 +341,43 @@ model IngestJob {
   @@index([status, nextRunAt])
   @@index([status, lockedUntil])
   @@index([newsItemId])
+}
+
+model NewsItemAnalysis {
+  id               String   @id @default(uuid(7))
+  newsItemId       String
+  newsItem         NewsItem @relation(fields: [newsItemId], references: [id], onDelete: Cascade)
+  passType         String   // "default" | "whisper" | "vision" | "hybrid" | "preset"
+  extractionMethod String   // "description" | "article" | "captions" | "whisper" | "vision" | "hybrid" | "metadata_only"
+  preset           String?  // "balanced" | "deep_technical" | "actionable"
+  label            String
+  title            String
+  tldr             String?
+  takeaways        String   @default("[]")
+  summaryMeta      String?
+  isActive         Boolean  @default(false)
+  createdAt        DateTime @default(now())
+
+  @@index([newsItemId, createdAt])
+  @@index([newsItemId, isActive])
+}
+
+model SourceDiscoveryJob {
+  id          String     @id @default(uuid(7))
+  sourceId    String
+  source      NewsSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  trigger     String     @default("manual") // "cron" | "manual" | "manual_all"
+  maxItems    Int        @default(5)
+  status      String     @default("pending") // "pending" | "running" | "done" | "failed"
+  attempts    Int        @default(0)
+  maxAttempts Int        @default(2)
+  lockedUntil DateTime?
+  lastError   String?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  @@index([status, createdAt])
+  @@index([sourceId, status])
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

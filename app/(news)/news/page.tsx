@@ -20,8 +20,8 @@ import { PageViewTransition } from "@/components/ui/page-view-transition";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: { absolute: "Crisne News" },
-  description: "Kho tin tức kỹ thuật, RSS và tóm tắt chọn lọc tại Crisne News.",
+  title: "News",
+  description: "Kho tin tức kỹ thuật, RSS và tóm tắt chọn lọc tại CGent.",
 };
 
 function isDevOwnerBypass(): boolean {

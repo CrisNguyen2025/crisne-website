@@ -427,7 +427,7 @@ function OwnerMemoryContent({
       <div className="flex shrink-0 items-center justify-between border-b border-[#E6E4DF]/60 px-4 py-3">
         <div className="flex items-center gap-2">
           <MemoryIcon className="h-4 w-4 text-[#1F1E1C]" />
-          <span className="text-xs font-semibold text-[#1F1E1C] sm:text-[13px]">Bộ nhớ Abot</span>
+          <span className="text-xs font-semibold text-[#1F1E1C] sm:text-[13px]">Bộ nhớ Cbot</span>
           {!settings.memoryEnabled && (
             <span className="rounded-full bg-[#FBEDE5] px-2 py-0.5 text-[0.625rem] font-medium text-[#B42318]">
               Đang tắt
@@ -509,14 +509,14 @@ function OwnerMemoryContent({
           <div className="mb-3 flex flex-col items-start gap-2 rounded-xl border border-[#E6E4DF] bg-[#FAF9F7] px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
               <p className="text-xs font-semibold text-[#1F1E1C]">
-                {tab === "observations" ? "Tổng hợp tự động của Abot" : "Thông tin bạn khai báo trực tiếp"}
+                {tab === "observations" ? "Tổng hợp tự động của Cbot" : "Thông tin bạn khai báo trực tiếp"}
               </p>
               <p className="mt-0.5 text-[0.6875rem] leading-4 text-[#5E5B55]">
                 {tab === "observations"
                   ? `Cập nhật mỗi tuần từ hội thoại, Topic, Quiz & News.${
                       lastSynthLabel ? ` Lần cuối: ${lastSynthLabel}.` : ""
                     }`
-                  : "Các quy tắc cứng và bối cảnh bạn chủ động dặn Abot luôn ghi nhớ."}
+                  : "Các quy tắc cứng và bối cảnh bạn chủ động dặn Cbot luôn ghi nhớ."}
               </p>
             </div>
             {tab === "observations" && (
@@ -551,7 +551,7 @@ function OwnerMemoryContent({
                   : "border-transparent text-[#5E5B55] hover:text-[#1F1E1C]"
               }`}
             >
-              Abot quan sát{observationTotal > 0 ? ` (${observationTotal})` : ""}
+              Cbot quan sát{observationTotal > 0 ? ` (${observationTotal})` : ""}
               {pendingItems.length > 0 && (
                 <span className="ml-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#D97706] px-1 text-[0.625rem] font-semibold text-white">
                   {pendingItems.length}
@@ -595,9 +595,9 @@ function OwnerMemoryContent({
                   <div className="mx-auto mb-2.5 flex h-10 w-10 items-center justify-center rounded-xl bg-[#EFECE6] text-[#1F1E1C]">
                     <MemoryIcon className="h-5 w-5" />
                   </div>
-                  <p className="text-xs font-semibold text-[#1F1E1C]">Cùng xây dựng bộ nhớ với Abot</p>
+                  <p className="text-xs font-semibold text-[#1F1E1C]">Cùng xây dựng bộ nhớ với Cbot</p>
                   <p className="mx-auto mt-1 max-w-68 text-[0.6875rem] leading-4 text-[#5E5B55]">
-                    Chia sẻ vài thông tin về vai trò hoặc techstack trong chat, hoặc đọc News & làm Quiz để Abot tự quan sát thói quen học tập.
+                    Chia sẻ vài thông tin về vai trò hoặc techstack trong chat, hoặc đọc News & làm Quiz để Cbot tự quan sát thói quen học tập.
                   </p>
                   <button
                     type="button"
@@ -605,7 +605,7 @@ function OwnerMemoryContent({
                     className="mt-3 inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#E6E4DF] bg-[#FFFFFF] px-3 py-1.5 text-xs font-medium text-[#1F1E1C] hover:bg-[#F4F3F0]"
                   >
                     <PlusIcon className="h-3.5 w-3.5" />
-                    <span>Chia sẻ ngay với Abot</span>
+                    <span>Chia sẻ ngay với Cbot</span>
                   </button>
                 </div>
               ) : (
@@ -821,7 +821,7 @@ function OwnerMemoryContent({
                     </div>
                     <p className="text-xs font-semibold text-[#1F1E1C]">Sẵn sàng ghi nhớ!</p>
                     <p className="mx-auto mt-1 max-w-68 text-[0.6875rem] leading-4 text-[#5E5B55]">
-                      Lưu lại stack, vai trò và cách bạn muốn Abot trả lời, hoặc dặn thẳng trong lúc chat.
+                      Lưu lại stack, vai trò và cách bạn muốn Cbot trả lời, hoặc dặn thẳng trong lúc chat.
                     </p>
                     <div className="mt-3 flex flex-wrap justify-center gap-1.5">
                       {ONBOARDING_TEMPLATES.map((tpl) => (
@@ -910,7 +910,7 @@ export function OwnerMemorySheet({
 }: OwnerMemorySheetProps) {
   return (
     <AbotDialog
-      label="Bộ nhớ Abot"
+      label="Bộ nhớ Cbot"
       size="lg"
       variant="sheet"
       zIndex={zIndex}

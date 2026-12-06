@@ -1,9 +1,11 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { resolveFeedUrl } from "./feed-discovery";
+import { parseTikTokProfileUrl } from "./platform-feeds";
 import {
   type CreateNewsSourceRequest,
   type NewsSourceDto,
+  type NewsSourceType,
   type UpdateNewsSourceRequest,
   NEWS_SOURCE_DEFAULT_FETCH_HOUR,
   serializeNewsSource,
@@ -103,6 +105,14 @@ export async function createNewsSource(
   const feedUrl = resolved.feedUrl;
   const domain = resolveCreatedSourceDomain(feedUrl, input.domain, resolved);
   await assertPublicHostname(domain, options.lookupFn);
+  const sourceType: NewsSourceType =
+    input.sourceType ??
+    resolved.sourceType ??
+    (parseTikTokProfileUrl(feedUrl) ? "tiktok_profile" : "rss");
+  const configJson =
+    input.maxItemsPerScan !== undefined
+      ? JSON.stringify({ maxItemsPerScan: input.maxItemsPerScan })
+      : "{}";
 
   try {
     const created = await prisma.newsSource.create({
@@ -110,6 +120,8 @@ export async function createNewsSource(
         name: input.name.trim(),
         feedUrl,
         domain,
+        sourceType,
+        configJson,
         enabled: input.enabled ?? true,
         ...(input.fetchIntervalDays !== undefined
           ? { fetchIntervalDays: input.fetchIntervalDays }
@@ -133,15 +145,44 @@ export async function createNewsSource(
   }
 }
 
+function resolveUpdatedSourceType(
+  input: UpdateNewsSourceRequest,
+  resolvedSourceType: NewsSourceType | undefined,
+  nextFeedUrl: string
+): NewsSourceType | undefined {
+  if (input.sourceType) return input.sourceType;
+  if (!input.feedUrl) return undefined;
+  if (resolvedSourceType) return resolvedSourceType;
+  return parseTikTokProfileUrl(nextFeedUrl) ? "tiktok_profile" : "rss";
+}
+function mergeSourceConfigJson(existingRaw: string, maxItemsPerScan?: number): string | undefined {
+  if (maxItemsPerScan === undefined) return undefined;
+  let base: Record<string, unknown> = {};
+  try {
+    const parsed: unknown = JSON.parse(existingRaw);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      base = { ...(parsed as Record<string, unknown>) };
+    }
+  } catch {
+    base = {};
+  }
+  base.maxItemsPerScan = maxItemsPerScan;
+  return JSON.stringify(base);
+}
+
 function buildSourceUpdateData(
   input: UpdateNewsSourceRequest,
   nextFeedUrl: string,
   feedUrlChanged: boolean,
-  nextDomain: string
+  nextDomain: string,
+  nextSourceType?: NewsSourceType,
+  nextConfigJson?: string
 ): Prisma.NewsSourceUpdateInput {
   return {
     ...(input.name !== undefined ? { name: input.name.trim() } : {}),
     ...(input.feedUrl !== undefined ? { feedUrl: nextFeedUrl } : {}),
+    ...(nextSourceType !== undefined ? { sourceType: nextSourceType } : {}),
+    ...(nextConfigJson !== undefined ? { configJson: nextConfigJson } : {}),
     ...(feedUrlChanged
       ? { etag: null, lastModified: null, lastError: null, consecutiveFailures: 0, nextFetchAt: null }
       : {}),
@@ -167,6 +208,7 @@ export async function updateNewsSource(
   let nextFeedUrl = existing.feedUrl;
   let feedDiscovered = false;
   let resolvedSiteHost: string | undefined;
+  let resolvedSourceType: NewsSourceType | undefined;
   if (input.feedUrl) {
     const validatedFeed = parseAndValidateFeedUrl(input.feedUrl);
     await assertPublicHostname(validatedFeed.hostname, options.lookupFn);
@@ -174,6 +216,7 @@ export async function updateNewsSource(
     nextFeedUrl = resolved.feedUrl;
     feedDiscovered = resolved.discovered;
     resolvedSiteHost = resolved.siteHost;
+    resolvedSourceType = resolved.sourceType;
   }
 
   let nextDomain = existing.domain;
@@ -185,8 +228,17 @@ export async function updateNewsSource(
     await assertPublicHostname(nextDomain, options.lookupFn);
   }
 
+  const nextSourceType = resolveUpdatedSourceType(input, resolvedSourceType, nextFeedUrl);
+  const nextConfigJson = mergeSourceConfigJson(existing.configJson, input.maxItemsPerScan);
   const feedUrlChanged = input.feedUrl !== undefined && nextFeedUrl !== existing.feedUrl;
-  const data = buildSourceUpdateData(input, nextFeedUrl, feedUrlChanged, nextDomain);
+  const data = buildSourceUpdateData(
+    input,
+    nextFeedUrl,
+    feedUrlChanged,
+    nextDomain,
+    nextSourceType,
+    nextConfigJson
+  );
 
   try {
     const updated = await prisma.newsSource.update({

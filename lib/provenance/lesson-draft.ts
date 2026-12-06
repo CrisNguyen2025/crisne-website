@@ -85,30 +85,30 @@ export async function fetchNewsLessonDraftFromAbot(
       err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
     throw new AbotDraftError(
       isTimeout ? "timeout" : "unavailable",
-      isTimeout ? "Abot draft timed out" : "Abot draft unavailable"
+      isTimeout ? "Cbot draft timed out" : "Cbot draft unavailable"
     );
   }
 
   if (!upstream.ok) {
     if (upstream.status === 422) {
-      throw new AbotDraftError("invalid_draft", "Abot returned invalid draft");
+      throw new AbotDraftError("invalid_draft", "Cbot returned invalid draft");
     }
     if (upstream.status === 504) {
-      throw new AbotDraftError("timeout", "Abot draft timed out");
+      throw new AbotDraftError("timeout", "Cbot draft timed out");
     }
-    throw new AbotDraftError("unavailable", `Abot draft HTTP ${upstream.status}`);
+    throw new AbotDraftError("unavailable", `Cbot draft HTTP ${upstream.status}`);
   }
 
   let rawJson: unknown;
   try {
     rawJson = await upstream.json();
   } catch {
-    throw new AbotDraftError("invalid_draft", "Abot returned non-JSON response");
+    throw new AbotDraftError("invalid_draft", "Cbot returned non-JSON response");
   }
 
   const parsedRaw = UpstreamDraftResponseSchema.safeParse(rawJson);
   if (!parsedRaw.success) {
-    throw new AbotDraftError("invalid_draft", "Abot draft schema mismatch");
+    throw new AbotDraftError("invalid_draft", "Cbot draft schema mismatch");
   }
 
   const mapped: DraftResult = {

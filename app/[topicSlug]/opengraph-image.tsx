@@ -2,7 +2,7 @@ import { ImageResponse } from 'next/og';
 import { prisma } from '@/lib/prisma';
 import { sectionsInOrder } from '@/lib/roadmap/sections';
 
-export const alt = 'Topic — Crisne Knowledge Based';
+export const alt = 'Topic — CGent';
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
 
@@ -37,25 +37,35 @@ export default async function TopicOpenGraphImage({
           display: 'flex',
           flexDirection: 'column',
           justifyContent: 'space-between',
-          backgroundColor: '#FAFAFA',
-          color: '#18181B',
+          backgroundColor: '#07080C',
+          color: '#F8FAFC',
           padding: '64px 72px',
-          border: '1px solid #E4E4E7',
+          border: '1px solid #1E293B',
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <span style={{ fontSize: '22px', fontWeight: 600, color: '#18181B' }}>
-            Crisne · Knowledge Based
-          </span>
-          <span style={{ fontSize: '20px', color: '#71717A' }}>crisne.blog</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+            <div
+              style={{
+                width: '12px',
+                height: '12px',
+                borderRadius: '9999px',
+                backgroundColor: '#38BDF8',
+              }}
+            />
+            <span style={{ fontSize: '22px', fontWeight: 700, color: '#F8FAFC' }}>
+              CGent · Knowledge Based
+            </span>
+          </div>
+          <span style={{ fontSize: '20px', color: '#94A3B8' }}>crisne.blog</span>
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-          <div style={{ fontSize: '60px', fontWeight: 700, lineHeight: 1.12, letterSpacing: '-0.02em' }}>
+          <div style={{ fontSize: '60px', fontWeight: 700, lineHeight: 1.12, letterSpacing: '-0.02em', color: '#F8FAFC' }}>
             {title}
           </div>
           {description ? (
-            <div style={{ fontSize: '26px', lineHeight: 1.45, color: '#52525B', maxWidth: '960px' }}>
+            <div style={{ fontSize: '26px', lineHeight: 1.45, color: '#94A3B8', maxWidth: '960px' }}>
               {description.slice(0, 140)}
             </div>
           ) : null}
@@ -66,10 +76,10 @@ export default async function TopicOpenGraphImage({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            borderTop: '1px solid #E4E4E7',
+            borderTop: '1px solid #1E293B',
             paddingTop: '24px',
             fontSize: '22px',
-            color: '#71717A',
+            color: '#94A3B8',
           }}
         >
           <span style={{ display: 'flex' }}>{lessonCount} bài học</span>

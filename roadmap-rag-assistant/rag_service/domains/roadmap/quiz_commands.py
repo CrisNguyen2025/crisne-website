@@ -53,7 +53,7 @@ _QUIZ_EXIT_WORDS = frozenset({
 
 # Matches explicit Active Recall / Quiz start commands while never matching "bài nào cần ôn lại" or "đổi..."
 _QUIZ_START_RE = re.compile(
-    r"^\s*(?:(?:hay|giup\s+(?:minh|toi|em)|vui\s+long)\s+)?"
+    r"^\s*(?:(?:(?:ban|cbot|abot|bot)\s+)?(?:hay|giup\s+(?:minh|toi|em)|vui\s+long)\s+|(?:ban|cbot|abot|bot)\s+)?"
     r"(?:"
     r"(?:tao\s+|lam\s+|cho\s+(?:minh|toi)\s+)?(?:bai\s+)?quiz\b(?:\s+(?P<n1>[1-5])\s+cau\b)?"
     r"|(?:kiem\s+tra|test|hoi\s+dap)\b(?:\s+(?:kien\s+thuc|nhanh|lai))?(?:\s+(?:minh|toi|em)\b)?(?:\s+(?P<n2>[1-5])\s+cau\b)?"

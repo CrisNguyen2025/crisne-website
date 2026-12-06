@@ -290,7 +290,7 @@ _THIRD_PERSON_SUBJECT = re.compile(
     r"^\s*(?:no|cai\s+(?:do|nay|kia)|bai\s+(?:do|nay|tren)|thang\s+(?:do|nay)"
     r"|(?:cong\s+cu|ky\s+thuat|mo\s+hinh|framework|cach)\s+(?:do|nay))\b"
 )
-_ASSISTANT_MENTION = re.compile(r"\b(?:ban|abot|bot|tro\s+ly|he\s+thong|app|web|website)\b")
+_ASSISTANT_MENTION = re.compile(r"\b(?:ban|cbot|abot|bot|tro\s+ly|he\s+thong|app|web|website)\b")
 
 
 def understand(text: str, known_place: Optional[Callable[[str], bool]] = None) -> Understanding:

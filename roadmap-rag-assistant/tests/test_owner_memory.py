@@ -192,6 +192,17 @@ def test_parse_memory_command_ignores_normal_questions_and_recall():
     assert parse_memory_command("hồi nãy mình hỏi gì nhỉ") is None
     assert parse_memory_command("xóa bài RAG khỏi topic AI") is None
     assert parse_memory_command("bài nào cần ôn lại") is None
+    assert parse_memory_command("bộ nhớ Abot hoạt động như thế nào?") is None
+    assert parse_memory_command("bộ nhớ Cbot hoạt động như thế nào?") is None
+
+    for view_phrasing in (
+        "Cbot đang nhớ gì về mình?",
+        "Abot đang nhớ gì về mình?",
+        "bộ nhớ của Cbot đang có những gì?",
+        "những gì Cbot đang nhớ về mình?",
+    ):
+        listed = parse_memory_command(view_phrasing)
+        assert listed is not None and listed.action == "list", view_phrasing
 
     req = parse_memory_command("ghi nhớ: khi viết bài luôn có mục Lỗi hay gặp trong topic này")
     assert req is not None
@@ -202,11 +213,15 @@ def test_parse_memory_command_ignores_normal_questions_and_recall():
     for phrasing in (
         "nhớ là mình dùng Next.js 15",
         "bạn nhớ giúp mình là luôn kết thúc bằng Tóm tắt",
+        "cbot ghi nhớ lại: ưu tiên ví dụ ngắn",
         "abot ghi nhớ lại: ưu tiên ví dụ ngắn",
         "lưu lại giúp mình mục tiêu Q4 học RAG",
     ):
         parsed = parse_memory_command(phrasing)
         assert parsed is not None and parsed.action == "create", phrasing
+
+    forgotten = parse_memory_command("Cbot quên ghi nhớ Next.js 14")
+    assert forgotten is not None and forgotten.action == "archive"
 
 
 @pytest.mark.asyncio

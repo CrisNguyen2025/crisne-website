@@ -28,7 +28,7 @@ interface ShareTargetClientProps {
 
 function ShareBrandMark() {
   return (
-    /* eslint-disable-next-line @next/next/no-img-element */
+    /* eslint-disable-next-line @next/next/no-img-element -- static small PWA icon rendered inside share medallion */
     <img
       src={NEWS_BRAND_ICON_SRC}
       alt=""

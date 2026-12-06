@@ -77,7 +77,7 @@ def _append_meta_parts(user_parts: list[str], req: AskNewsContextRequest) -> Non
 
 def _build_qa_prompt(req: AskNewsContextRequest, related_lessons: list[dict[str, Any]]) -> PromptParts:
     system_text = (
-        "Bạn là Abot, trợ lý học tập kỹ thuật cá nhân trên hệ thống Crisne.\n"
+        "Bạn là Cbot, trợ lý học tập kỹ thuật cá nhân trên hệ thống CGent.\n"
         "Trả lời câu hỏi của người dùng dựa trên bài tin trong thẻ <news_item> và đối chiếu với các bài học K-Hub có sẵn trong <related_lessons>.\n"
         "Quy tắc:\n"
         "- Trả lời bằng tiếng Việt súc tích, thực tế, thẳng vào vấn đề.\n"
@@ -128,7 +128,7 @@ async def answer_news_question(
     engine: Any = None,
 ) -> AskNewsContextResponse:
     if llm is None:
-        raise RuntimeError("Abot LLM is not initialized.")
+        raise RuntimeError("Cbot LLM is not initialized.")
 
     active_engine = engine if engine is not None else rag_engine
     query = " ".join([req.title, req.tldr, req.why_it_matters, req.question]).strip()[:800]
@@ -164,7 +164,7 @@ async def answer_news_question(
             else str(getattr(raw_response, "content", None) or "").strip()
         )
         usage_details = usage_from_langchain(raw_response)
-        answer_output = answer.strip() or "Chưa tổng hợp được câu trả lời từ Abot."
+        answer_output = answer.strip() or "Chưa tổng hợp được câu trả lời từ Cbot."
         return AskNewsContextResponse(
             answer=answer_output,
             related_lessons=[

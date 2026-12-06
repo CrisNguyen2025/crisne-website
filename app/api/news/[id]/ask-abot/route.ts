@@ -52,7 +52,7 @@ export async function POST(
   const internalKey = process.env.RAG_INTERNAL_KEY?.trim();
   if (!baseUrl || !internalKey) {
     return NextResponse.json(
-      { error: "Abot service is not configured" },
+      { error: "Cbot service is not configured" },
       { status: 503 }
     );
   }
@@ -102,7 +102,7 @@ export async function POST(
     if (!upstreamRes.ok) {
       const detail = await upstreamRes.text().catch(() => "");
       return NextResponse.json(
-        { error: detail || "Abot không thể trả lời lúc này." },
+        { error: detail || "Cbot không thể trả lời lúc này." },
         { status: upstreamRes.status === 504 ? 504 : 502 }
       );
     }
@@ -121,7 +121,7 @@ export async function POST(
     };
 
     const payload: AskAbotNewsResponse = {
-      answer: raw.answer?.trim() || "Chưa có câu trả lời từ Abot.",
+      answer: raw.answer?.trim() || "Chưa có câu trả lời từ Cbot.",
       relatedLessons: (raw.related_lessons ?? [])
         .filter((r) => r.lesson_id && r.lesson_slug && r.topic_slug && r.title)
         .map((r) => ({
@@ -140,6 +140,6 @@ export async function POST(
     });
   } catch (error) {
     console.error("[API POST /api/news/[id]/ask-abot] Error:", error);
-    return NextResponse.json({ error: "Failed to query Abot" }, { status: 500 });
+    return NextResponse.json({ error: "Failed to query Cbot" }, { status: 500 });
   }
 }

@@ -724,6 +724,25 @@ input[type="search"]::-webkit-search-cancel-button {
   will-change: transform, opacity;
 }
 
+/* CGent geometric wordmark — crisp foreground ink flowing into electric cobalt/cyan */
+.cgent-wordmark {
+  background: linear-gradient(
+    108deg,
+    var(--foreground) 0%,
+    var(--foreground) 52%,
+    #0ea5e9 78%,
+    #38bdf8 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.cgent-spark {
+  transform-origin: center;
+  animation: cris-spark-twinkle 3.2s ease-in-out infinite;
+}
+
 .news-loader-halo {
   background: radial-gradient(
     circle,
@@ -1542,7 +1561,8 @@ html:has(.share-brand-surface) body,
   .news-loader-orbit,
   .news-loader-flow-bar,
   .cris-wordmark-kinetic,
-  .cris-spark-twinkle {
+  .cris-spark-twinkle,
+  .cgent-spark {
     animation: none;
   }
   .news-loader-flow-bar {

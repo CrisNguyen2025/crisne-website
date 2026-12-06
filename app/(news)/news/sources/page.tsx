@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Nguồn RSS",
-  description: "Quản lý nguồn RSS & Atom tại Crisne News.",
+  description: "Quản lý nguồn RSS & Atom tại CGent.",
 };
 
 function isDevOwnerBypass(): boolean {

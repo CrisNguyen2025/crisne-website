@@ -296,7 +296,7 @@ export function ChatHeader({
             setIsOpen(false);
           }}
           title="Thu gọn"
-          aria-label="Đóng Abot"
+          aria-label="Đóng Cbot"
           className="flex h-8 w-8 items-center justify-center rounded-lg text-[#4D4B46] transition-colors hover:bg-[#F4F3F0] hover:text-[#1F1E1C] active:scale-95 cursor-pointer"
         >
           <CloseIcon className="h-[18px] w-[18px]" />

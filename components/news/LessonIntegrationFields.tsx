@@ -100,9 +100,15 @@ export function StatementDraftCard({
           {(isEdited ||
             isEmpty ||
             draft.kind === "caveat" ||
+            Boolean(draft.analysisLabel) ||
             (!draft.isSelected && (draft.duplicateOfTitle || draft.isLowSignal))) && (
             <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-xs">
               <div className="flex flex-wrap items-center gap-1.5">
+                {draft.analysisLabel && (
+                  <span className="rounded-md bg-muted px-1.5 py-0.5 font-medium text-muted-foreground">
+                    {draft.analysisLabel}
+                  </span>
+                )}
                 {draft.kind === "caveat" && (
                   <span className="rounded-md bg-[var(--status-learning-bg)] px-1.5 py-0.5 font-medium text-[var(--status-learning)]">
                     Lưu ý / Hạn chế

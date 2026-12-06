@@ -16,7 +16,7 @@ export function friendlyError(err: unknown): FriendlyError {
   if (typeof console !== 'undefined') console.error('[Abot]', raw);
 
   if (err instanceof StreamTimeoutError) {
-    return { text: 'Abot trả lời quá lâu. Bạn thử lại nhé.', retryable: true };
+    return { text: 'Cbot trả lời quá lâu. Bạn thử lại nhé.', retryable: true };
   }
   if (/\(429\)/.test(raw)) {
     return { text: 'Bạn gửi hơi nhanh, đợi một chút rồi thử lại nhé.', retryable: true };
@@ -25,7 +25,7 @@ export function friendlyError(err: unknown): FriendlyError {
     return { text: 'Câu hỏi quá dài. Bạn rút gọn giúp mình nhé.', retryable: false };
   }
   if (err instanceof TypeError || /failed to fetch|network|connect|timeout/i.test(raw)) {
-    return { text: 'Abot đang gặp sự cố kết nối. Bạn thử lại sau ít phút nhé.', retryable: true };
+    return { text: 'Cbot đang gặp sự cố kết nối. Bạn thử lại sau ít phút nhé.', retryable: true };
   }
   return { text: 'Có lỗi xảy ra khi trả lời. Bạn thử lại nhé.', retryable: true };
 }

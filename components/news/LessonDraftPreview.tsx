@@ -71,8 +71,8 @@ const SKIP_REASON_LABELS: Record<DraftSkippedItem["reason"], string> = {
 };
 
 const RAW_REASON_LABELS: Record<"unavailable" | "invalid_draft" | "timeout", string> = {
-  unavailable: "Abot chưa sẵn sàng — đang dùng bản thô",
-  timeout: "Abot phản hồi chậm — đang dùng bản thô",
+  unavailable: "Cbot chưa sẵn sàng — đang dùng bản thô",
+  timeout: "Cbot phản hồi chậm — đang dùng bản thô",
   invalid_draft: "Bản nháp không hợp lệ — đang dùng bản thô",
 };
 
@@ -607,7 +607,7 @@ export function LessonDraftPreview({
       <div className="space-y-4 p-4 sm:p-5" aria-busy="true">
         <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-muted/40 px-3 py-2.5">
           <span className="text-xs font-medium text-muted-foreground">
-            Abot đang biên tập bản nháp...
+            Cbot đang biên tập bản nháp...
           </span>
           <Button
             type="button"

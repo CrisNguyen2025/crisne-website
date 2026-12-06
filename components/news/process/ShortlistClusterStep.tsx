@@ -191,7 +191,7 @@ export function ShortlistToolbar({
           ) : (
             <Sparkles className="size-3.5" aria-hidden="true" />
           )}
-          <span>{isMatching ? "Abot đang gom..." : "Abot gợi ý nhóm"}</span>
+          <span>{isMatching ? "Cbot đang gom..." : "Cbot gợi ý nhóm"}</span>
         </Button>
 
         <div className="flex items-center gap-1">
@@ -227,7 +227,7 @@ export function ShortlistToolbar({
 
       {hasStaleMatches && !isMatching && (
         <p className="text-xs text-[var(--status-learning)]">
-          K-Hub vừa cập nhật Lesson mới — bấm &quot;Abot gợi ý nhóm&quot; để làm mới cụm.
+          K-Hub vừa cập nhật Lesson mới — bấm &quot;Cbot gợi ý nhóm&quot; để làm mới cụm.
         </p>
       )}
 

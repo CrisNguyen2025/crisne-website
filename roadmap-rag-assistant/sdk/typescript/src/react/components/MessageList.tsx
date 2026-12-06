@@ -705,7 +705,7 @@ function findAssistantPageContexts(
 
 export function MessageList({
   activityState = "idle",
-  title = "Abot",
+  title = "Cbot",
   viewMode = "floating",
   heroMascotRef,
   heroTextRef,

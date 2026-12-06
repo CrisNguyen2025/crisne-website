@@ -26,7 +26,7 @@ export async function GET(req: NextRequest) {
       status: 200,
       headers: {
         "Content-Type": "text/x-opml+xml; charset=utf-8",
-        "Content-Disposition": 'attachment; filename="crisne-news-sources.opml"',
+        "Content-Disposition": 'attachment; filename="cgent-news-sources.opml"',
         "Cache-Control": "no-store, max-age=0",
       },
     });

@@ -34,7 +34,9 @@ function isCurrentClient(client: PrismaClient) {
     slugRedirect?: unknown;
     newsSource?: unknown;
     newsItem?: unknown;
+    newsItemAnalysis?: unknown;
     ingestJob?: unknown;
+    publication?: unknown;
   };
 
   return Boolean(
@@ -43,7 +45,9 @@ function isCurrentClient(client: PrismaClient) {
       delegates.slugRedirect &&
       delegates.newsSource &&
       delegates.newsItem &&
-      delegates.ingestJob
+      delegates.newsItemAnalysis &&
+      delegates.ingestJob &&
+      delegates.publication
   );
 }
 

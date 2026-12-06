@@ -649,7 +649,7 @@ export function LectureShell({
       <SwipeBackNavigator
         href={activeView === "lesson" ? topicPath(topic.slug) : "/"}
         enabled={!isDrawerOpen}
-        label={activeView === "lesson" ? `Về ${topic.title}` : "Về Crisne"}
+        label={activeView === "lesson" ? `Về ${topic.title}` : "Về CGent"}
       />
       <FloatingMenuBubble
         visible={!isDrawerOpen}
@@ -683,7 +683,7 @@ export function LectureShell({
             transitionTypes={NAV_BACK}
             className="inline-flex shrink-0 items-center gap-2 text-sm font-semibold tracking-tight text-foreground transition-colors hover:text-[var(--editorial-accent)]"
           >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
+            {/* eslint-disable-next-line @next/next/no-img-element -- static PWA icon */}
             <img
               src={NEWS_BRAND_ICON_SRC}
               alt=""
@@ -693,7 +693,7 @@ export function LectureShell({
               decoding="async"
               className="size-6 shrink-0 rounded-full object-contain"
             />
-            <span className="hidden sm:inline">Crisne</span>
+            <span className="hidden sm:inline">CGent</span>
           </Link>
 
           <span

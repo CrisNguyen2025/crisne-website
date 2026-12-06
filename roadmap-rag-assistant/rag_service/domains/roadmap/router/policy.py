@@ -149,9 +149,9 @@ HOW_TO = re.compile(
 SHOW_REQUEST = re.compile(r"^(?:cho\s+(?:tôi|mình|em|anh|chị)\s+(?:xem|coi)|show\s+me|hiển\s+thị)\b")
 
 ABOUT_ASSISTANT = re.compile(
-    r"^\s*(?:bạn\s+là\s+(?:ai|gì)|bạn\s+tên\s+gì|bạn\s+là\s+bot|who\s+are\s+you"
-    r"|bạn\s+có\s+phải\s+(?:là\s+)?(?:ai|bot|người|chatgpt)|bạn\s+do\s+ai\s+(?:tạo|làm|phát\s+triển)"
-    r"|ai\s+(?:tạo|làm)\s+ra\s+bạn|bạn\s+có\s+khỏe\s+không|are\s+you\s+(?:an?\s+)?(?:ai|bot|human|chatgpt))\b"
+    r"^\s*(?:(?:bạn|cbot|abot)\s+là\s+(?:ai|gì)|(?:bạn|cbot|abot)\s+tên\s+gì|bạn\s+là\s+bot|who\s+are\s+you"
+    r"|(?:bạn|cbot|abot)\s+có\s+phải\s+(?:là\s+)?(?:ai|bot|người|chatgpt)|(?:bạn|cbot|abot)\s+do\s+ai\s+(?:tạo|làm|phát\s+triển)"
+    r"|ai\s+(?:tạo|làm)\s+ra\s+(?:bạn|cbot|abot)|(?:bạn|cbot|abot)\s+có\s+khỏe\s+không|are\s+you\s+(?:an?\s+)?(?:ai|bot|human|chatgpt))\b"
 )
 
 # Thanks, alone or with praise: "dạ em cảm ơn anh bot nhiều ạ", "cảm ơn bạn, giải thích nhiệt tình ghê".
@@ -181,9 +181,9 @@ LEARNING_PLAN_NOUN = re.compile(
     r"\b(?:lo\s+trinh|roadmap|ke\s+hoach\s+hoc|khung\s+chuong\s+trinh|study\s+plan|learning\s+(?:path|plan)|plan)\b"
 )
 
-# Leading greeting, stripped before checking what follows it ("xin chào bạn, ...", "hi Abot!")
+# Leading greeting, stripped before checking what follows it ("xin chào bạn, ...", "hi Cbot!", "hi Abot!")
 GREETING_PREFIX = re.compile(
-    r"^\s*(?:xin\s+)?(?:chào|hi|hello|hey|alo)(?:\s+(?:bạn|abot|bot|em|anh|chị))?\b[\s,!.]*"
+    r"^\s*(?:xin\s+)?(?:chào|hi|hello|hey|alo)(?:\s+(?:bạn|cbot|abot|bot|em|anh|chị))?\b[\s,!.]*"
 )
 
 # A message opening with a greeting or thanks; chitchat only when nothing else in it was understood
@@ -421,7 +421,9 @@ REQUEST_CUE_FOLDED = re.compile(r"\b(?:co\s+the|giup|nho|lam\s+on|duoc)\b")
 
 # Normalization: removed before the message is read. A greeting or thanks still counts (read on the original),
 # and a message made only of these is kept as it is.
-LEADING_GREETING = re.compile(r"^\s*(?:hi|hello|hey|alo|xin\s+chào|xin\s+chao|chào(?:\s+bạn)?|chao(?:\s+ban)?)\b[\s,!.]*")
+LEADING_GREETING = re.compile(
+    r"^\s*(?:(?:hi|hello|hey|alo|xin\s+chào|xin\s+chao)(?:\s+(?:cbot|abot))?|chào(?:\s+(?:bạn|cbot|abot))?|chao(?:\s+(?:ban|cbot|abot))?)\b[\s,!.]*"
+)
 LEADING_FILLER = re.compile(r"^\s*(?:ê\s+bạn\s+ơi|e\s+ban\s+oi|pls|please|plz)\b[\s,]*")
 # Trailing particles, thanks and emoji. "a" is left out of the unaccented list: it is also a name ("topic A").
 # Only emoji are stripped as symbols, so names like "C++" or "C#" keep their ending.

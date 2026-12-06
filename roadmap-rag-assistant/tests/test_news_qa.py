@@ -34,6 +34,8 @@ async def test_answer_news_question_grounds_answer_and_returns_related_lessons(
     captured = {}
 
     async def fake_ainvoke(llm, prompt):
+        captured["system"] = prompt.system_text
+        captured["prompt_id"] = prompt.prompt_id
         captured["user"] = prompt.user_text
         return SimpleNamespace(content="Bài tin bổ sung cơ chế prompt caching mới cho Next.js RAG.", usage_metadata={})
 
@@ -54,6 +56,8 @@ async def test_answer_news_question_grounds_answer_and_returns_related_lessons(
     )
     res = await news_qa.answer_news_question(req, llm=object(), engine=engine)
 
+    assert "Bạn là Cbot, trợ lý học tập kỹ thuật cá nhân trên hệ thống CGent." in captured["system"]
+    assert captured["prompt_id"] == "abot-news-qa"
     assert "Prompt Caching Basics" in captured["user"]
     assert "prompt caching" in res.answer.lower()
     assert len(res.related_lessons) == 1
@@ -76,3 +80,16 @@ async def test_answer_news_question_handles_empty_store(
 
     assert res.related_lessons == []
     assert "Chưa có bài học" in res.answer
+
+
+async def test_answer_news_question_empty_llm_fallback_names_cbot(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def fake_ainvoke(llm, prompt):
+        return SimpleNamespace(content="   ", usage_metadata={})
+
+    monkeypatch.setattr(news_qa, "ainvoke_prompt", fake_ainvoke)
+    req = AskNewsContextRequest(title="New SDK", question="Tóm gọn ý nghĩa?")
+    res = await news_qa.answer_news_question(req, llm=object(), engine=_FakeEngine([]))
+
+    assert res.answer == "Chưa tổng hợp được câu trả lời từ Cbot."

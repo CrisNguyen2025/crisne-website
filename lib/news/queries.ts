@@ -10,14 +10,17 @@ import {
   type NewsFeedQueryParams,
   type NewsFeedResponseDto,
   type NewsFeedView,
+  type NewsItemAnalysisDto,
   type NewsItemDto,
   type NewsLinkedLessonDto,
   type NewsTagCountDto,
   type UpdateNewsItemRequest,
+  formatAnalysisRunLabel,
   normalizeTagList,
   parseJsonStringArray,
   parseNewsSummaryMeta,
   serializeNewsItem,
+  serializeNewsItemAnalysis,
 } from "./schemas";
 
 const SEARCH_BATCH_SIZE = 500;
@@ -341,6 +344,63 @@ async function attachJobStages(items: NewsItemDto[]): Promise<NewsItemDto[]> {
   );
 }
 
+function buildSynthesizedFallbackAnalysis(item: NewsItemDto): NewsItemAnalysisDto | null {
+  if (!item.tldr?.trim() && item.takeaways.length === 0) return null;
+  const method = item.extractionMethod ?? "article";
+  const preset = item.summaryMeta?.preset ?? null;
+  const passType = preset && preset !== "balanced" ? "preset" : "default";
+  return {
+    id: `legacy:${item.id}`,
+    newsItemId: item.id,
+    passType,
+    extractionMethod: method,
+    preset,
+    label: formatAnalysisRunLabel(passType, method, preset),
+    title: item.title,
+    tldr: item.tldr,
+    takeaways: item.takeaways,
+    summaryMeta: item.summaryMeta ?? null,
+    isActive: true,
+    createdAt: item.updatedAt,
+  };
+}
+
+async function attachAnalyses(items: NewsItemDto[]): Promise<NewsItemDto[]> {
+  if (items.length === 0) return items;
+  const delegate = (
+    prisma as typeof prisma & { newsItemAnalysis?: typeof prisma.newsItemAnalysis }
+  ).newsItemAnalysis;
+
+  let rows: Awaited<ReturnType<typeof prisma.newsItemAnalysis.findMany>> = [];
+  if (delegate) {
+    try {
+      rows = await delegate.findMany({
+        where: { newsItemId: { in: items.map((item) => item.id) } },
+        orderBy: { createdAt: "asc" },
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (!/no such table:\s*["`]?NewsItemAnalysis/i.test(msg)) {
+        throw err;
+      }
+    }
+  }
+  const byItemId = new Map<string, NewsItemAnalysisDto[]>();
+  for (const row of rows) {
+    const list = byItemId.get(row.newsItemId) ?? [];
+    list.push(serializeNewsItemAnalysis(row));
+    byItemId.set(row.newsItemId, list);
+  }
+  return items.map((item) => {
+    const stored = byItemId.get(item.id);
+    if (stored && stored.length > 0) {
+      return { ...item, analyses: stored };
+    }
+    const fallback = item.ingestStatus === "ready" ? buildSynthesizedFallbackAnalysis(item) : null;
+    return fallback ? { ...item, analyses: [fallback] } : item;
+  });
+}
+
 function resolveFeedOrderBy(
   view: NewsFeedView | undefined,
   sortMode: NonNullable<NewsFeedQueryParams["sort"]>
@@ -396,8 +456,10 @@ export async function queryNewsFeed(
   const hasMore = items.length > safeLimit;
   const pageItems = items.slice(0, safeLimit);
   const nextCursor = hasMore ? (pageItems.at(-1)?.id ?? null) : null;
-  const sliced = await attachJobStages(
-    await attachPublicationTokens(await attachLinkedLessons(pageItems))
+  const sliced = await attachAnalyses(
+    await attachJobStages(
+      await attachPublicationTokens(await attachLinkedLessons(pageItems))
+    )
   );
 
   const duplicateIds = Array.from(
@@ -430,7 +492,69 @@ export async function queryNewsFeed(
 
 export async function getNewsItemById(id: string): Promise<NewsItemDto | null> {
   const row = await prisma.newsItem.findUnique({ where: { id } });
-  return row ? serializeNewsItem(row) : null;
+  if (!row) return null;
+  const [enriched] = await attachAnalyses([serializeNewsItem(row)]);
+  return enriched;
+}
+
+export async function activateNewsItemAnalysis(
+  newsItemId: string,
+  analysisId: string
+): Promise<NewsItemDto | null> {
+  const target = await prisma.newsItemAnalysis.findFirst({
+    where: { id: analysisId, newsItemId },
+  });
+  if (!target) return null;
+
+  const existing = await prisma.newsItem.findUnique({
+    where: { id: newsItemId },
+    select: {
+      id: true,
+      domain: true,
+      author: true,
+      personalNote: true,
+      tags: true,
+    },
+  });
+  if (!existing) return null;
+
+  const targetMeta = parseNewsSummaryMeta(target.summaryMeta);
+  const nextTags = parseJsonStringArray(existing.tags);
+  const nextSearchText = buildNewsSearchText({
+    title: target.title,
+    tldr: target.tldr,
+    whyItMatters: targetMeta?.whyItMatters,
+    caveats: targetMeta?.caveats,
+    domain: existing.domain,
+    author: existing.author,
+    personalNote: existing.personalNote,
+    tags: nextTags,
+  });
+
+  await prisma.$transaction([
+    prisma.newsItemAnalysis.updateMany({
+      where: { newsItemId, isActive: true },
+      data: { isActive: false },
+    }),
+    prisma.newsItemAnalysis.update({
+      where: { id: target.id },
+      data: { isActive: true },
+    }),
+    prisma.newsItem.update({
+      where: { id: newsItemId },
+      data: {
+        title: target.title,
+        normalizedTitle: normalizeTitleForCompare(target.title),
+        tldr: target.tldr,
+        takeaways: target.takeaways,
+        summaryMeta: target.summaryMeta,
+        extractionMethod: target.extractionMethod,
+        searchText: nextSearchText,
+      },
+    }),
+  ]);
+
+  return getNewsItemById(newsItemId);
 }
 
 interface ExistingNewsLifecycle {

@@ -77,7 +77,7 @@ export class AbotMatchError extends Error {
 
 export class AbotBatchEndpointUnsupportedError extends Error {
   constructor() {
-    super("Batch match endpoint unavailable on Abot");
+    super("Batch match endpoint unavailable on Cbot");
     this.name = "AbotBatchEndpointUnsupportedError";
   }
 }
@@ -176,12 +176,12 @@ export async function fetchMatchLessonsFromAbot(
   });
 
   if (!upstream.ok) {
-    throw new AbotMatchError(`Không thể lấy gợi ý từ Abot (HTTP ${upstream.status}).`, 502);
+    throw new AbotMatchError(`Không thể lấy gợi ý từ Cbot (HTTP ${upstream.status}).`, 502);
   }
 
   const parsedRaw = UpstreamMatchResponseSchema.safeParse(await upstream.json());
   if (!parsedRaw.success) {
-    throw new AbotMatchError("Phản hồi từ Abot không đúng định dạng.", 502);
+    throw new AbotMatchError("Phản hồi từ Cbot không đúng định dạng.", 502);
   }
 
   return mapMatchResponse(parsedRaw.data);
@@ -220,12 +220,12 @@ export async function fetchMatchLessonsBatchFromAbot(
     throw new AbotBatchEndpointUnsupportedError();
   }
   if (!upstream.ok) {
-    throw new AbotMatchError(`Không thể đối chiếu Lesson từ Abot (HTTP ${upstream.status}).`, 502);
+    throw new AbotMatchError(`Không thể đối chiếu Lesson từ Cbot (HTTP ${upstream.status}).`, 502);
   }
 
   const parsedRaw = UpstreamMatchBatchResponseSchema.safeParse(await upstream.json());
   if (!parsedRaw.success) {
-    throw new AbotMatchError("Phản hồi batch từ Abot không đúng định dạng.", 502);
+    throw new AbotMatchError("Phản hồi batch từ Cbot không đúng định dạng.", 502);
   }
 
   const results: Record<string, MatchLessonsResponseDto> = {};

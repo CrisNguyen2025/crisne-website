@@ -32,7 +32,7 @@ describe("RoadmapChatbotWidget", () => {
       const newChatBtn = screen.getByRole("button", { name: "Cuộc trò chuyện mới" }) as HTMLButtonElement;
       expect(newChatBtn.disabled).toBe(true);
       expect(screen.queryByRole("button", { name: "Lịch sử chat" })).toBeNull();
-      expect(screen.getByRole("button", { name: "Đóng Abot" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Đóng Cbot" })).toBeTruthy();
 
       await openMenu();
       expect(screen.getByRole("button", { name: "Context" })).toBeTruthy();
@@ -104,11 +104,11 @@ describe("RoadmapChatbotWidget", () => {
 
       // Clicking inside or on modal backdrop closes only the sheet, keeping Abot open
       fireEvent.mouseDown(contextDialog);
-      expect(screen.getByRole("button", { name: "Đóng Abot" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Đóng Cbot" })).toBeTruthy();
       fireEvent.mouseDown(contextDialog.parentElement!);
       fireEvent.click(contextDialog.parentElement!);
       await waitFor(() => expect(screen.queryByRole("dialog", { name: "Context" })).toBeNull());
-      expect(screen.getByRole("button", { name: "Đóng Abot" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Đóng Cbot" })).toBeTruthy();
 
       // 2. Lịch sử chat -> medium Bottom Sheet ("md")
       await openMenu();
@@ -120,19 +120,19 @@ describe("RoadmapChatbotWidget", () => {
       expect(historyDialog.querySelector("[data-abot-sheet-handle]")).toBeTruthy();
       fireEvent.keyDown(document, { key: "Escape" });
       await waitFor(() => expect(screen.queryByRole("dialog", { name: "Lịch sử chat" })).toBeNull());
-      expect(screen.getByRole("button", { name: "Đóng Abot" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Đóng Cbot" })).toBeTruthy();
 
       // 3. Bộ nhớ -> large Bottom Sheet ("lg")
       await openMenu();
       fireEvent.click(screen.getByRole("button", { name: /Bộ nhớ/ }));
-      const memoryDialog = screen.getByRole("dialog", { name: "Bộ nhớ Abot" });
+      const memoryDialog = screen.getByRole("dialog", { name: "Bộ nhớ Cbot" });
       expect(memoryDialog.parentElement?.className).toContain("items-end");
       expect(memoryDialog.className).toContain("rounded-t-2xl");
       expect(memoryDialog.className).toContain("lg:max-w-[46rem]");
       expect(memoryDialog.querySelector("[data-abot-sheet-handle]")).toBeTruthy();
       fireEvent.click(screen.getByRole("button", { name: "Đóng bảng bộ nhớ" }));
-      await waitFor(() => expect(screen.queryByRole("dialog", { name: "Bộ nhớ Abot" })).toBeNull());
-      expect(screen.getByRole("button", { name: "Đóng Abot" })).toBeTruthy();
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "Bộ nhớ Cbot" })).toBeNull());
+      expect(screen.getByRole("button", { name: "Đóng Cbot" })).toBeTruthy();
 
       // Swiping down >= 88px on the Bottom Sheet dismisses it smoothly
       await openMenu();
@@ -143,7 +143,7 @@ describe("RoadmapChatbotWidget", () => {
       fireEvent.touchMove(sheetHeader, { touches: [{ clientX: 0, clientY: 220 }] });
       fireEvent.touchEnd(sheetHeader);
       await waitFor(() => expect(screen.queryByRole("dialog", { name: "Context" })).toBeNull());
-      expect(screen.getByRole("button", { name: "Đóng Abot" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Đóng Cbot" })).toBeTruthy();
     });
 
     it("enables New Chat after a message is sent and resets to disabled init stage on click", async () => {
@@ -170,7 +170,7 @@ describe("RoadmapChatbotWidget", () => {
       expect(newChatBtn.disabled).toBe(false);
 
       fireEvent.click(newChatBtn);
-      expect(screen.getByText(/Xin chào, mình là Abot/)).toBeTruthy();
+      expect(screen.getByText(/Xin chào, mình là Cbot/)).toBeTruthy();
       expect(newChatBtn.disabled).toBe(true);
     });
   });
@@ -191,7 +191,7 @@ describe("RoadmapChatbotWidget", () => {
       const { container, unmount } = openWidget(false);
       const panel = container.querySelector("[data-abot-overlay-root]") as HTMLElement;
       expect(panel.getAttribute("data-abot-view-mode")).toBe("floating");
-      expect(screen.getByRole("separator", { name: "Kéo để thay đổi chiều cao Abot" })).toBeTruthy();
+      expect(screen.getByRole("separator", { name: "Kéo để thay đổi chiều cao Cbot" })).toBeTruthy();
       expect(document.documentElement.dataset.abotSidebar).toBeUndefined();
 
       fireEvent.click(screen.getByRole("button", { name: "Switch to" }));
@@ -206,8 +206,8 @@ describe("RoadmapChatbotWidget", () => {
       expect(panel.className).toContain("md:h-dvh");
       expect(panel.className).toContain("md:border-l");
       expect(panel.style.height).toBe("");
-      expect(screen.queryByRole("separator", { name: "Kéo để thay đổi chiều cao Abot" })).toBeNull();
-      const widthHandle = screen.getByRole("separator", { name: "Kéo để thay đổi chiều rộng Abot" });
+      expect(screen.queryByRole("separator", { name: "Kéo để thay đổi chiều cao Cbot" })).toBeNull();
+      const widthHandle = screen.getByRole("separator", { name: "Kéo để thay đổi chiều rộng Cbot" });
       expect(widthHandle).toBeTruthy();
       expect(widthHandle.getAttribute("aria-orientation")).toBe("vertical");
       expect(document.documentElement.dataset.abotSidebar).toBe("true");
@@ -245,7 +245,7 @@ describe("RoadmapChatbotWidget", () => {
       expect(document.documentElement.style.getPropertyValue("--abot-sidebar-width")).toBe("30rem");
 
       // Resizing again after Floating -> Sidebar stays smooth and keeps syncing
-      const nextWidthHandle = screen.getByRole("separator", { name: "Kéo để thay đổi chiều rộng Abot" });
+      const nextWidthHandle = screen.getByRole("separator", { name: "Kéo để thay đổi chiều rộng Cbot" });
       fireEvent.mouseDown(nextWidthHandle, { button: 0, clientX: 960 });
       fireEvent.mouseMove(window, { clientX: 928 });
       fireEvent.mouseUp(window);
@@ -267,20 +267,20 @@ describe("RoadmapChatbotWidget", () => {
       fireEvent.click(screen.getByRole("button", { name: "Floating" }));
       expect(panel.getAttribute("data-abot-view-mode")).toBe("floating");
       expect(document.documentElement.dataset.abotSidebar).toBeUndefined();
-      expect(screen.getByRole("separator", { name: "Kéo để thay đổi chiều cao Abot" })).toBeTruthy();
+      expect(screen.getByRole("separator", { name: "Kéo để thay đổi chiều cao Cbot" })).toBeTruthy();
 
       // Switch to Sidebar again, then close with top-right X button
       fireEvent.click(screen.getByRole("button", { name: "Switch to" }));
       fireEvent.click(screen.getByRole("button", { name: "Sidebar" }));
       expect(document.documentElement.dataset.abotSidebar).toBe("true");
 
-      fireEvent.click(screen.getByRole("button", { name: "Đóng Abot" }));
+      fireEvent.click(screen.getByRole("button", { name: "Đóng Cbot" }));
       expect(container.querySelector("[data-abot-overlay-root]")).toBeNull();
       expect(document.documentElement.dataset.abotSidebar).toBeUndefined();
-      expect(screen.getByRole("button", { name: "Mở Abot" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Mở Cbot" })).toBeTruthy();
 
       // Re-opening remembers Sidebar mode in sessionStorage
-      fireEvent.click(screen.getByRole("button", { name: "Mở Abot" }));
+      fireEvent.click(screen.getByRole("button", { name: "Mở Cbot" }));
       const reopened = container.querySelector("[data-abot-overlay-root]") as HTMLElement;
       expect(reopened.getAttribute("data-abot-view-mode")).toBe("sidebar");
       expect(document.documentElement.dataset.abotSidebar).toBe("true");
@@ -293,13 +293,13 @@ describe("RoadmapChatbotWidget", () => {
   describe("input limit (P1-6)", () => {
     it("caps the input at 2000 characters", () => {
       openWidget(false);
-      const input = screen.getByPlaceholderText(/Hỏi Abot/) as HTMLInputElement;
+      const input = screen.getByPlaceholderText(/Hỏi Cbot/) as HTMLInputElement;
       expect(input.maxLength).toBe(2000);
     });
 
     it("hides the counter below 1800 and shows it from 1800", () => {
       openWidget(false);
-      const input = screen.getByPlaceholderText(/Hỏi Abot/) as HTMLInputElement;
+      const input = screen.getByPlaceholderText(/Hỏi Cbot/) as HTMLInputElement;
 
       fireEvent.change(input, { target: { value: "x".repeat(1799) } });
       expect(screen.queryByText(/\/2\.000$/)).toBeNull();
@@ -328,7 +328,7 @@ describe("RoadmapChatbotWidget", () => {
       vi.stubGlobal("fetch", fetchMock);
       openWidget(false);
 
-      const input = screen.getByPlaceholderText(/Hỏi Abot/) as HTMLInputElement;
+      const input = screen.getByPlaceholderText(/Hỏi Cbot/) as HTMLInputElement;
       fireEvent.change(input, { target: { value: "hỏi thử" } });
       fireEvent.click(screen.getByRole("button", { name: "Gửi tin nhắn" }));
 
@@ -368,7 +368,7 @@ describe("RoadmapChatbotWidget", () => {
 
     async function askAndWait(onFeedback = vi.fn()) {
       render(<RoadmapChatbotWidget baseUrl={BASE} initialOpen onFeedback={onFeedback} />);
-      fireEvent.change(screen.getByPlaceholderText(/Hỏi Abot/), { target: { value: "hỏi thử" } });
+      fireEvent.change(screen.getByPlaceholderText(/Hỏi Cbot/), { target: { value: "hỏi thử" } });
       fireEvent.click(screen.getByRole("button", { name: "Gửi tin nhắn" }));
       await screen.findByText("đã trả lời");
       return onFeedback;
@@ -418,7 +418,7 @@ describe("RoadmapChatbotWidget", () => {
         vi.fn().mockImplementation(async () => replyStream({ message: "đã trả lời", trace_id: traceId })())
       );
       const onFeedback = await askAndWait();
-      fireEvent.change(screen.getByPlaceholderText(/Hỏi Abot/), { target: { value: "hỏi lần hai" } });
+      fireEvent.change(screen.getByPlaceholderText(/Hỏi Cbot/), { target: { value: "hỏi lần hai" } });
       // The widget ignores a second send within 400ms of the first
       await new Promise((resolve) => setTimeout(resolve, 450));
       fireEvent.click(screen.getByRole("button", { name: "Gửi tin nhắn" }));
@@ -452,7 +452,7 @@ describe("RoadmapChatbotWidget", () => {
     it("keeps 👍/👎 hidden when onFeedback is omitted while keeping trace ID copy button for Owner", async () => {
       vi.stubGlobal("fetch", replyStream({ message: "đã trả lời", trace_id: traceId }));
       render(<RoadmapChatbotWidget baseUrl={BASE} initialOpen canWrite />);
-      fireEvent.change(screen.getByPlaceholderText(/Hỏi Abot/), { target: { value: "hỏi thử" } });
+      fireEvent.change(screen.getByPlaceholderText(/Hỏi Cbot/), { target: { value: "hỏi thử" } });
       fireEvent.click(screen.getByRole("button", { name: "Gửi tin nhắn" }));
       await screen.findByText("đã trả lời");
 
@@ -465,7 +465,7 @@ describe("RoadmapChatbotWidget", () => {
   describe("mascot", () => {
     it("renders circular mascot on launcher button, switches to happy eyes on hover, and opens chat", () => {
       render(<RoadmapChatbotWidget baseUrl={BASE} />);
-      const launcher = screen.getByRole("button", { name: "Mở Abot" });
+      const launcher = screen.getByRole("button", { name: "Mở Cbot" });
       expect(launcher.querySelectorAll("clipPath")).toHaveLength(2);
       expect(launcher.querySelectorAll("ellipse")).toHaveLength(1);
 
@@ -473,8 +473,8 @@ describe("RoadmapChatbotWidget", () => {
       expect(launcher.querySelectorAll("ellipse").length).toBeGreaterThanOrEqual(3);
 
       fireEvent.click(launcher);
-      expect(screen.getByPlaceholderText(/Hỏi Abot/)).toBeTruthy();
-      expect(screen.getByText(/Xin chào, mình là Abot/)).toBeTruthy();
+      expect(screen.getByPlaceholderText(/Hỏi Cbot/)).toBeTruthy();
+      expect(screen.getByText(/Xin chào, mình là Cbot/)).toBeTruthy();
       expect(screen.queryByRole("button", { name: "Sao chép câu trả lời" })).toBeNull();
     });
 
@@ -494,11 +494,11 @@ describe("RoadmapChatbotWidget", () => {
         )
       );
       openWidget(false);
-      expect(screen.getByText(/Xin chào, mình là Abot/)).toBeTruthy();
+      expect(screen.getByText(/Xin chào, mình là Cbot/)).toBeTruthy();
 
       fireEvent.click(screen.getByRole("button", { name: "Xem lộ trình" }));
       await screen.findByText("đã trả lời");
-      expect(screen.queryByText(/Xin chào, mình là Abot/)).toBeNull();
+      expect(screen.queryByText(/Xin chào, mình là Cbot/)).toBeNull();
     });
 
     it("cycles through cool brow-raise, joy, and AI insight moods on click", () => {
@@ -534,23 +534,23 @@ describe("RoadmapChatbotWidget", () => {
       );
 
       const first = render(<RoadmapChatbotWidget baseUrl={BASE} />);
-      expect(screen.queryByRole("button", { name: "Đóng Abot" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Đóng Cbot" })).toBeNull();
 
-      fireEvent.click(screen.getByRole("button", { name: "Mở Abot" }));
-      expect(screen.getByRole("button", { name: "Đóng Abot" })).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Mở Cbot" }));
+      expect(screen.getByRole("button", { name: "Đóng Cbot" })).toBeTruthy();
 
       // Simulate full reload / unmount-remount with default initialOpen=false
       first.unmount();
       const reloaded = render(<RoadmapChatbotWidget baseUrl={BASE} />);
-      expect(screen.getByRole("button", { name: "Đóng Abot" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Đóng Cbot" })).toBeTruthy();
 
       // Explicit close persists false so next reload stays closed
-      fireEvent.click(screen.getByRole("button", { name: "Đóng Abot" }));
-      expect(screen.getByRole("button", { name: "Mở Abot" })).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Đóng Cbot" }));
+      expect(screen.getByRole("button", { name: "Mở Cbot" })).toBeTruthy();
 
       reloaded.unmount();
       render(<RoadmapChatbotWidget baseUrl={BASE} />);
-      expect(screen.queryByRole("button", { name: "Đóng Abot" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Đóng Cbot" })).toBeNull();
     });
 
     it("navigates internal markdown, citation, and step source links via onNavigate without closing Abot", async () => {
@@ -588,7 +588,7 @@ describe("RoadmapChatbotWidget", () => {
       const internalLink = screen.getByRole("link", { name: "Bài React" });
       fireEvent.click(internalLink);
       expect(onNavigate).toHaveBeenCalledWith("/react/hooks");
-      expect(screen.getByRole("button", { name: "Đóng Abot" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Đóng Cbot" })).toBeTruthy();
 
       // 2. Modified click (Ctrl/Meta) does not intercept SPA navigation
       onNavigate.mockClear();
@@ -607,7 +607,7 @@ describe("RoadmapChatbotWidget", () => {
       fireEvent.mouseEnter(chip);
       fireEvent.click(chip);
       expect(onNavigate).toHaveBeenCalledWith("/react/hooks");
-      expect(screen.getByRole("button", { name: "Đóng Abot" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Đóng Cbot" })).toBeTruthy();
 
       // 5. Expanded step source link also navigates via onNavigate
       onNavigate.mockClear();
@@ -615,7 +615,7 @@ describe("RoadmapChatbotWidget", () => {
       fireEvent.click(screen.getByRole("button", { name: /Tra cứu cơ sở tri thức/ }));
       fireEvent.click(screen.getByRole("link", { name: "Hook cơ bản" }));
       expect(onNavigate).toHaveBeenCalledWith("/react/hooks#basic");
-      expect(screen.getByRole("button", { name: "Đóng Abot" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Đóng Cbot" })).toBeTruthy();
     });
 
     it("updates composer Context Reference across Topic/Lesson navigation, attaches it to sent messages, and navigates on click", async () => {
@@ -666,7 +666,7 @@ describe("RoadmapChatbotWidget", () => {
       expect(composerChip.textContent).toContain("Bản phát hành bảo mật Next.js tháng 11/2026");
 
       // 2. Sending keeps the user message bubble clean and shows a collapsible reference on the assistant turn
-      fireEvent.change(screen.getByPlaceholderText(/Hỏi Abot/), {
+      fireEvent.change(screen.getByPlaceholderText(/Hỏi Cbot/), {
         target: { value: "Tóm tắt bài này" },
       });
       fireEvent.click(screen.getByRole("button", { name: "Gửi tin nhắn" }));

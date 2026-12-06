@@ -187,7 +187,7 @@ describe("ThreadHistorySheet inside RoadmapChatbotWidget", () => {
     // Escape closes sheet smoothly
     fireEvent.keyDown(document, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Lịch sử chat" })).toBeNull());
-    expect(screen.getByText(/Xin chào, mình là Abot/)).toBeTruthy();
+    expect(screen.getByText(/Xin chào, mình là Cbot/)).toBeTruthy();
   });
 
   it("handles list error retry, empty/no-match states, clear search, and backdrop click", async () => {

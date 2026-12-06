@@ -161,7 +161,7 @@ function ContextBody({ data, deltaTokens }: { data: ConversationContext; deltaTo
                   {p.breakdown.observation.count > 0 && (
                     <Row
                       color="bg-[#D97706]/70"
-                      label={`↳ Abot quan sát · ${p.breakdown.observation.count} mục`}
+                      label={`↳ Cbot quan sát · ${p.breakdown.observation.count} mục`}
                       value={formatTokenCount(p.breakdown.observation.tokens)}
                       share={formatPercent(p.breakdown.observation.tokens, budget)}
                       muted
@@ -199,7 +199,7 @@ function ContextBody({ data, deltaTokens }: { data: ConversationContext; deltaTo
         {isWindowFull
           ? "Cửa sổ tin nhắn đã đầy: mỗi lượt mới đẩy tin cũ nhất ra khỏi context."
           : "Khi cửa sổ tin nhắn đầy, tin cũ nhất sẽ rơi ra khỏi context."}{" "}
-        Ngân sách là giới hạn của Abot; model {data.model} có window {formatTokenCount(data.window)}. Số liệu ước lượng
+        Ngân sách là giới hạn của Cbot; model {data.model} có window {formatTokenCount(data.window)}. Số liệu ước lượng
         theo ký tự, chưa tính bước định tuyến.
       </p>
     </div>

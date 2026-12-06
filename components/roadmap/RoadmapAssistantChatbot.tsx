@@ -80,7 +80,7 @@ export function RoadmapAssistantChatbot({
   offsetY = 24,
   zIndex = 9999,
   className = "",
-  title = "Abot",
+  title = "Cbot",
   routeKey,
   onToolExecuted,
 }: RoadmapAssistantChatbotProps) {

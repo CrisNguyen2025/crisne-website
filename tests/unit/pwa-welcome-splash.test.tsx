@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import React from "react";
+import { renderToString } from "react-dom/server";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PwaWelcomeSplash } from "@/components/pwa/PwaWelcomeSplash";
@@ -90,7 +91,8 @@ describe("PwaWelcomeSplash", () => {
       expect(document.documentElement.dataset.pwaWelcome).toBe("pending");
       const first = document.head.querySelector('meta[name="theme-color"]');
       expect(first?.hasAttribute(WELCOME_THEME_META_ATTR)).toBe(true);
-      expect(first?.getAttribute("content")).toBe(WELCOME_THEME_COLOR);
+      expect(first?.getAttribute("content")).toBe("#07080C");
+      expect(WELCOME_THEME_COLOR).toBe("#07080C");
       pageMeta.remove();
     });
 
@@ -127,7 +129,7 @@ describe("PwaWelcomeSplash", () => {
     expect(window.sessionStorage.getItem(WELCOME_SEEN_KEY)).toBeNull();
   });
 
-  it("plays once on standalone PWA cold start with circular emblem, Facebook-style footer, and removes welcome theme-color on dismiss", () => {
+  it("plays once on standalone PWA cold start with crisp vector CGent emblem, dark footer signature, and removes welcome theme-color on dismiss", () => {
     mockMedia({ standalone: true });
     runInitScript();
     expect(document.documentElement.dataset.pwaWelcome).toBe("pending");
@@ -136,14 +138,16 @@ describe("PwaWelcomeSplash", () => {
     render(<PwaWelcomeSplash />);
 
     const splash = screen.getByTestId("pwa-welcome-splash");
+    expect(splash.getAttribute("aria-label")).toBe("CGent welcome splash");
     expect(splash.getAttribute("data-stage")).toBe("playing");
     expect(document.documentElement.dataset.pwaWelcome).toBe("playing");
     expect(window.sessionStorage.getItem(WELCOME_SEEN_KEY)).toBe("1");
 
-    const emblem = splash.querySelector("img.welcome-splash-emblem");
-    expect(emblem?.getAttribute("src")).toBe("/pwa-icon-192.png?v=5");
+    const emblem = splash.querySelector("svg.welcome-splash-emblem");
+    expect(emblem).toBeTruthy();
+    expect(splash.querySelector(".welcome-splash-aura")).toBeTruthy();
     expect(screen.getByText("from")).toBeTruthy();
-    expect(screen.getByText("CrisNe")).toBeTruthy();
+    expect(screen.getByText("CGent")).toBeTruthy();
 
     act(() => {
       vi.advanceTimersByTime(HOLD_MS);
@@ -166,7 +170,7 @@ describe("PwaWelcomeSplash", () => {
     targetImg.setAttribute("data-splash-target", "");
     document.body.appendChild(targetImg);
 
-    vi.spyOn(targetImg, "getBoundingClientRect").mockReturnValue({
+    const rectSpy = vi.spyOn(targetImg, "getBoundingClientRect").mockReturnValue({
       top: 14,
       left: 16,
       width: 28,
@@ -186,6 +190,7 @@ describe("PwaWelcomeSplash", () => {
       vi.advanceTimersByTime(HOLD_MS);
     });
 
+    expect(rectSpy).toHaveBeenCalledTimes(1);
     expect(splash.getAttribute("data-stage")).toBe("exiting");
     expect(splash.getAttribute("data-exit")).toBe("flight");
 
@@ -287,6 +292,56 @@ describe("PwaWelcomeSplash", () => {
     expect(screen.getByTestId("pwa-welcome-splash").getAttribute("data-stage")).toBe(
       "exiting",
     );
+  });
+
+  it("preserves meta[data-pwa-welcome-theme] (#07080C) across React 19 hydration and removes it after exit", () => {
+    const pageMeta = document.createElement("meta");
+    pageMeta.name = "theme-color";
+    pageMeta.content = "#ffffff";
+    document.head.appendChild(pageMeta);
+
+    window.history.replaceState({}, "", "/?welcome=1");
+    runInitScript();
+    expect(document.documentElement.dataset.pwaWelcome).toBe("pending");
+    expect(welcomeThemeMetas()).toHaveLength(1);
+
+    const container = document.createElement("div");
+    container.innerHTML = renderToString(<PwaWelcomeSplash />);
+    document.body.appendChild(container);
+
+    render(<PwaWelcomeSplash />, { container, hydrate: true });
+
+    const splash = screen.getByTestId("pwa-welcome-splash");
+    expect(splash.getAttribute("data-stage")).toBe("playing");
+    expect(document.documentElement.dataset.pwaWelcome).toBe("playing");
+
+    const firstMeta = document.head.querySelector('meta[name="theme-color"]');
+    expect(firstMeta?.hasAttribute(WELCOME_THEME_META_ATTR)).toBe(true);
+    expect(firstMeta?.getAttribute("content")).toBe("#07080C");
+    expect(welcomeThemeMetas()).toHaveLength(1);
+
+    act(() => {
+      vi.advanceTimersByTime(HOLD_MS);
+    });
+    expect(screen.getByTestId("pwa-welcome-splash").getAttribute("data-stage")).toBe(
+      "exiting",
+    );
+    expect(welcomeThemeMetas()).toHaveLength(1);
+
+    act(() => {
+      vi.advanceTimersByTime(EXIT_MS);
+    });
+
+    expect(screen.queryByTestId("pwa-welcome-splash")).toBeNull();
+    expect(document.documentElement.dataset.pwaWelcome).toBeUndefined();
+    expect(welcomeThemeMetas()).toHaveLength(0);
+    expect(
+      document.head.querySelector('meta[name="theme-color"]')?.getAttribute("content"),
+    ).toBe("#ffffff");
+
+    cleanup();
+    pageMeta.remove();
+    container.remove();
   });
 
   it("honors prefers-reduced-motion with accelerated hold and 80ms fade exit", () => {

@@ -172,7 +172,17 @@ def resolve_source_profile(
             "arxiv_pdf",
             "Profile Paper/PDF: tập trung giả thuyết/phương pháp cốt lõi, số liệu thực nghiệm và giới hạn/điều kiện áp dụng.",
         )
-    if job.platform in {"youtube", "tiktok"} or extraction_method in {"captions", "whisper", "vision"}:
+    if extraction_method == "hybrid":
+        return (
+            "hybrid_video",
+            "Profile Video đa kênh (Hybrid Lời nói + Slide): đối chiếu chéo lập luận trong [AUDIO TRANSCRIPT] với tên API, lệnh CLI, code và số liệu hiển thị trên [VISUAL SLIDES / SCREEN]; không bỏ sót chi tiết kỹ thuật nằm trên hình.",
+        )
+    if job.platform == "facebook" and extraction_method == "article":
+        return (
+            "facebook_post",
+            "Profile Bài đăng kỹ thuật Facebook: lọc bỏ câu kêu gọi tương tác/bình luận/inbox; chỉ giữ kinh nghiệm thực tế, công cụ, số liệu và nhận định chuyên môn.",
+        )
+    if job.platform in {"youtube", "tiktok", "facebook"} or extraction_method in {"captions", "whisper", "vision"}:
         return (
             "short_video",
             "Profile Video/Short: bỏ intro, CTA, tài trợ; giữ đúng quy trình, mẹo thực hành hoặc nhận định kỹ thuật cốt lõi.",
@@ -201,7 +211,7 @@ def _clip_content(raw_text: str) -> str:
 
 
 def _platform_filtering_hint(platform: str) -> str | None:
-    if platform in {"youtube", "tiktok"}:
+    if platform in {"youtube", "tiktok", "facebook"}:
         return (
             "Lưu ý nguồn video/short: bỏ qua lời chào mở đầu, đoạn tài trợ, "
             "lời kêu gọi subscribe/follow/comment/link bio và câu nói đệm."

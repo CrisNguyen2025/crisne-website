@@ -72,8 +72,11 @@ export const viewport: Viewport = {
   // scrolling the focused field into view, so full-height panels (Abot) don't bounce on focus.
   interactiveWidget: "resizes-content",
   // Locked to #ffffff so mobile status bar & safe-area match the active light Apple surface
-  // even when the device OS is in Dark Mode (PwaWelcomeSplash temporarily prepends its own theme-color on launch).
-  themeColor: "#ffffff",
+  // even when the device OS is in Dark Mode (PwaWelcomeSplash temporarily prepends #07080C on launch).
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: dark)", color: "#ffffff" },
+  ],
 };
 
 export const metadata: Metadata = {
@@ -83,14 +86,13 @@ export const metadata: Metadata = {
   },
   metadataBase: new URL(SITE_URL),
   title: {
-    default: "Crisne News",
-    template: "%s | Crisne News",
+    default: "CGent",
+    template: "%s | CGent",
   },
   description:
-    "Tin tức kỹ thuật, tổng hợp tri thức và ghi chú học tập chọn lọc tại Crisne News.",
+    "Không gian tri thức kỹ thuật, tổng hợp tin tức và ghi chú học tập chọn lọc tại CGent.",
   keywords: [
-    "Crisne News",
-    "Crisne",
+    "CGent",
     "Tech News",
     "Tin tức công nghệ",
     "Knowledge Base",
@@ -103,7 +105,7 @@ export const metadata: Metadata = {
   ],
   authors: [{ name: "Cris Nguyen", url: SITE_URL }],
   creator: "Cris Nguyen",
-  publisher: "Crisne News",
+  publisher: "CGent",
   robots: {
     index: true,
     follow: true,
@@ -117,36 +119,36 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: [
-      { url: "/pwa-icon-192.png?v=5", sizes: "192x192", type: "image/png" },
-      { url: "/pwa-icon-512.png?v=5", sizes: "512x512", type: "image/png" },
+      { url: "/pwa-icon-192.png?v=6", sizes: "192x192", type: "image/png" },
+      { url: "/pwa-icon-512.png?v=6", sizes: "512x512", type: "image/png" },
     ],
-    shortcut: [{ url: "/pwa-icon-192.png?v=5", type: "image/png" }],
-    apple: [{ url: "/apple-icon.png?v=5", type: "image/png" }],
+    shortcut: [{ url: "/pwa-icon-192.png?v=6", type: "image/png" }],
+    apple: [{ url: "/apple-icon.png?v=6", type: "image/png" }],
   },
   openGraph: {
     type: "website",
     locale: "vi_VN",
     url: SITE_URL,
-    siteName: "Crisne News",
-    title: "Crisne News",
+    siteName: "CGent",
+    title: "CGent",
     description:
-      "Tin tức kỹ thuật, tổng hợp tri thức và ghi chú học tập chọn lọc tại Crisne News.",
+      "Không gian tri thức kỹ thuật, tổng hợp tin tức và ghi chú học tập chọn lọc tại CGent.",
     images: [
       {
-        url: "/og-image.png?v=5",
+        url: "/og-image.png?v=6",
         width: 1200,
         height: 630,
-        alt: "Crisne News",
+        alt: "CGent",
         type: "image/png",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Crisne News",
+    title: "CGent",
     description:
-      "Tin tức kỹ thuật, tổng hợp tri thức và ghi chú học tập chọn lọc tại Crisne News.",
-    images: ["/og-image.png?v=5"],
+      "Không gian tri thức kỹ thuật, tổng hợp tin tức và ghi chú học tập chọn lọc tại CGent.",
+    images: ["/og-image.png?v=6"],
     creator: "@crisne",
   },
   alternates: {

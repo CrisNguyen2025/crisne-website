@@ -37,6 +37,7 @@ GENERIC_NOISE_TAGS = frozenset(
         "video",
         "youtube",
         "tiktok",
+        "facebook",
         "tech",
         "technology",
         "update",
@@ -133,8 +134,23 @@ ExtractionMethod = Literal[
     "captions",
     "whisper",
     "vision",
+    "hybrid",
     "metadata_only",
 ]
+
+AnalysisPass = Literal["default", "whisper", "vision", "hybrid", "preset"]
+
+
+class SignalChannels(BaseModel):
+    caption: str | None = None
+    articleOrCaptions: str | None = None
+    whisperTranscript: str | None = None
+    visionSlides: str | None = None
+
+    @field_validator("caption", "articleOrCaptions", "whisperTranscript", "visionSlides", mode="before")
+    @classmethod
+    def clip_channel(cls, value: object) -> object:
+        return _clip_optional(value, 60_000)
 
 
 class ClaimedJob(BaseModel):
@@ -142,16 +158,18 @@ class ClaimedJob(BaseModel):
     newsItemId: str
     kind: Literal["process", "summarize"] = "process"
     preset: SummarizePreset | None = None
+    analysisPass: AnalysisPass | None = None
     extractionMethod: ExtractionMethod | None = None
     sourceUrl: str
     canonicalUrl: str
     domain: str
-    platform: Literal["youtube", "tiktok", "article", "rss"]
+    platform: Literal["youtube", "tiktok", "facebook", "article", "rss"]
     origin: Literal["cron", "share", "manual"]
     forceDeep: bool = False
     skipHeavyMedia: bool = False
     feedFallbackText: str | None = None
     rawText: str | None = None
+    existingSignals: SignalChannels | None = None
     attempts: int = 1
 
 
@@ -303,6 +321,7 @@ class JobCompleteReadyPayload(BaseModel):
     thumbnailUrl: str | None = None
     publishedAt: str | None = None
     rawText: str | None = None
+    signals: SignalChannels | None = None
 
     @field_validator("rawText", mode="before")
     @classmethod
@@ -330,6 +349,7 @@ class JobCompletePartialPayload(BaseModel):
     publishedAt: str | None = None
     extractionMethod: ExtractionMethod = "metadata_only"
     rawText: str | None = None
+    signals: SignalChannels | None = None
 
     @field_validator("rawText", mode="before")
     @classmethod
@@ -370,3 +390,51 @@ class JobCompleteFailedPayload(BaseModel):
 
 
 JobCompletePayload = JobCompleteReadyPayload | JobCompletePartialPayload | JobCompleteFailedPayload
+
+
+class ClaimedDiscoveryJob(BaseModel):
+    jobId: str
+    sourceId: str
+    sourceName: str
+    sourceType: Literal["tiktok_profile"]
+    targetUrl: str
+    maxItems: int = Field(default=5, ge=1, le=20)
+    attempts: int = 1
+
+
+class DiscoveredItemPayload(BaseModel):
+    url: str = Field(min_length=1, max_length=2048)
+    title: str | None = None
+    publishedAt: str | None = None
+    description: str | None = None
+
+    @field_validator("title", mode="before")
+    @classmethod
+    def clip_disc_title(cls, value: object) -> object:
+        return _clip_optional(value, MAX_TITLE_CHARS)
+
+    @field_validator("description", mode="before")
+    @classmethod
+    def clip_disc_desc(cls, value: object) -> object:
+        return _clip_optional(value, 4000)
+
+
+class DiscoveryCompleteReadyPayload(BaseModel):
+    outcome: Literal["ready"] = "ready"
+    attempt: int | None = None
+    items: list[DiscoveredItemPayload] = Field(default_factory=list, max_length=20)
+
+
+class DiscoveryCompleteFailedPayload(BaseModel):
+    outcome: Literal["failed"] = "failed"
+    attempt: int | None = None
+    error: str = Field(min_length=1, max_length=MAX_ERROR_CHARS)
+    retryable: bool = True
+
+    @field_validator("error", mode="before")
+    @classmethod
+    def clip_disc_error(cls, value: object) -> object:
+        return _clip(value, MAX_ERROR_CHARS)
+
+
+DiscoveryCompletePayload = DiscoveryCompleteReadyPayload | DiscoveryCompleteFailedPayload

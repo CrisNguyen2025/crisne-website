@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 
 from news_worker.client import NextJsJobClient
 from news_worker.config import Settings, settings
+from news_worker.extractors.discovery import process_discovery_job
 from news_worker.processor import process_single_job
 
 
@@ -42,6 +43,12 @@ async def _drain_claim_queue(
     claimed_any = False
     try:
         while not getattr(app.state, "stopping", False) and active_settings.admin_api_key:
+            discovery_job = await client.claim_next_discovery_job()
+            if discovery_job:
+                claimed_any = True
+                await process_discovery_job(discovery_job, client, active_settings)
+                continue
+
             await semaphore.acquire()
             try:
                 job = await client.claim_next_job()

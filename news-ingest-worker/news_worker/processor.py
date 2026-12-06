@@ -8,6 +8,7 @@ log = logging.getLogger(__name__)
 
 from news_worker.client import NextJsJobClient
 from news_worker.config import Settings
+from news_worker.extractors.base import compose_multimodal_text
 from news_worker.extractors.pipeline import extract_content
 from news_worker.schemas import (
     ClaimedJob,
@@ -30,10 +31,20 @@ async def process_single_job(
 ) -> str:
     try:
         if job.kind == "summarize":
-            snapshot_text = (job.rawText or job.feedFallbackText or "").strip()
+            bundled = (
+                compose_multimodal_text(
+                    caption=job.existingSignals.caption,
+                    article_or_captions=job.existingSignals.articleOrCaptions,
+                    whisper_transcript=job.existingSignals.whisperTranscript,
+                    vision_slides=job.existingSignals.visionSlides,
+                )
+                if job.existingSignals
+                else ""
+            )
+            snapshot_text = (bundled or job.rawText or job.feedFallbackText or "").strip()
             if snapshot_text:
                 await client.report_stage(job.jobId, "summarizing")
-                method = job.extractionMethod or ("article" if job.rawText else "description")
+                method = job.extractionMethod or ("article" if (bundled or job.rawText) else "description")
                 summary = await summarize_content(
                     job=job,
                     extracted_text=snapshot_text,
@@ -53,6 +64,21 @@ async def process_single_job(
         await client.report_stage(job.jobId, "extracting")
         extraction = await extract_content(job, settings)
         if not extraction.text.strip() or extraction.method == "metadata_only":
+            if extraction.error and not extraction.retryable and "[LOGIN_WALL]" in extraction.error:
+                await client.complete_job(
+                    job.jobId,
+                    JobCompletePartialPayload(
+                        attempt=job.attempts,
+                        extractionError=extraction.error,
+                        title=extraction.title,
+                        author=extraction.author,
+                        thumbnailUrl=extraction.thumbnail_url,
+                        publishedAt=extraction.published_at,
+                        extractionMethod="metadata_only",
+                        signals=extraction.signals,
+                    ),
+                )
+                return "partial"
             await client.complete_job(
                 job.jobId,
                 JobCompletePartialPayload(
@@ -63,6 +89,7 @@ async def process_single_job(
                     thumbnailUrl=extraction.thumbnail_url,
                     publishedAt=extraction.published_at,
                     extractionMethod="metadata_only",
+                    signals=extraction.signals,
                 ),
             )
             return "partial"
@@ -85,6 +112,7 @@ async def process_single_job(
                 thumbnailUrl=extraction.thumbnail_url,
                 publishedAt=extraction.published_at,
                 rawText=extraction.text,
+                signals=extraction.signals,
             ),
         )
         return "ready"

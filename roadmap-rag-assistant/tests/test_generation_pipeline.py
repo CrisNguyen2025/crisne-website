@@ -289,7 +289,7 @@ def test_core_never_names_a_business_domain():
 
     root = pathlib.Path(__file__).resolve().parents[1] / "rag_service" / "core"
     scope = [root]
-    banned = re.compile(r"lộ trình|topic|layer|abot|roadmap|bài học", re.IGNORECASE)
+    banned = re.compile(r"lộ trình|topic|layer|abot|cbot|roadmap|bài học", re.IGNORECASE)
     hits = [
         f"{p.relative_to(root)}: {m.group(0)}"
         for folder in scope for p in folder.rglob("*.py")

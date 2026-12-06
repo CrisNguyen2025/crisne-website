@@ -328,20 +328,56 @@ export function FetchScheduleFields({
 export interface SourceTier2Options {
   allowExternalLinks: boolean;
   defaultTopicSlug: string;
+  maxItemsPerScan?: number;
 }
+
+const TIKTOK_SCAN_CAPS = [3, 5, 10] as const;
 
 export function SourceTier2OptionFields({
   value,
   onChange,
+  isTikTokProfile = false,
   disabled = false,
 }: {
   value: SourceTier2Options;
   onChange: (next: SourceTier2Options) => void;
+  isTikTokProfile?: boolean;
   disabled?: boolean;
 }) {
   const topicInputId = useId();
+  const activeCap = value.maxItemsPerScan ?? 5;
   return (
     <div className="space-y-2.5 rounded-xl border border-border/80 bg-card/60 p-3">
+      {isTikTokProfile && (
+        <div className="space-y-1.5 border-b border-border/60 pb-2.5">
+          <p className="text-xs font-medium text-foreground">
+            Số video tối đa mỗi lần quét (chế độ Default nhẹ)
+          </p>
+          <div className="grid grid-cols-3 gap-1 rounded-xl border border-input bg-muted/60 p-1">
+            {TIKTOK_SCAN_CAPS.map((cap) => {
+              const isSelected = activeCap === cap;
+              return (
+                <Button
+                  key={cap}
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={disabled}
+                  onClick={() => onChange({ ...value, maxItemsPerScan: cap })}
+                  className={cn(
+                    "h-7 w-full justify-center rounded-lg px-2 text-xs cursor-pointer",
+                    isSelected
+                      ? "bg-card font-medium text-foreground shadow-xs hover:bg-card"
+                      : "font-normal text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  {cap} video
+                </Button>
+              );
+            })}
+          </div>
+        </div>
+      )}
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
           <p className="text-xs font-medium text-foreground">Cho phép link ngoài domain</p>

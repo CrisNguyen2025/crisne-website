@@ -237,8 +237,8 @@ function GmailDialogContent({
           <div className="space-y-3 rounded-xl border border-[#E6E4DF] p-3">
             <p className="text-xs leading-relaxed text-[#1F1E1C]">
               {isExpired
-                ? `Kết nối trước đó (${status?.accountEmail ?? "Gmail"}) đã hết hạn hoặc bị thu hồi. Kết nối lại để Abot tiếp tục đọc Gmail khi bạn bật ngữ cảnh.`
-                : "Kết nối 1 tài khoản Gmail để Abot tham chiếu email học tập, bản tin kỹ thuật hoặc lịch học khi bạn gắn chip Gmail."}
+                ? `Kết nối trước đó (${status?.accountEmail ?? "Gmail"}) đã hết hạn hoặc bị thu hồi. Kết nối lại để Cbot tiếp tục đọc Gmail khi bạn bật ngữ cảnh.`
+                : "Kết nối 1 tài khoản Gmail để Cbot tham chiếu email học tập, bản tin kỹ thuật hoặc lịch học khi bạn gắn chip Gmail."}
             </p>
             <div className="flex flex-wrap items-center gap-2">
               <button

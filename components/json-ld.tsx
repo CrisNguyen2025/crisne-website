@@ -6,10 +6,10 @@ const SITE_URL = "https://crisne.blog";
 const websiteSchema = {
   "@context": "https://schema.org",
   "@type": "WebSite",
-  name: "Crisne News",
+  name: "CGent",
   url: SITE_URL,
   description:
-    "Tin tức kỹ thuật, tổng hợp tri thức và ghi chú học tập chọn lọc tại Crisne News.",
+    "Tin tức kỹ thuật, tổng hợp tri thức và ghi chú học tập chọn lọc tại CGent.",
   potentialAction: {
     "@type": "SearchAction",
     target: {

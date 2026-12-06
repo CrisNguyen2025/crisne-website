@@ -162,7 +162,7 @@ describe("LessonDraftPreview", () => {
       />
     );
 
-    expect(screen.getByText("Abot phản hồi chậm — đang dùng bản thô")).toBeTruthy();
+    expect(screen.getByText("Cbot phản hồi chậm — đang dùng bản thô")).toBeTruthy();
     expect(screen.getByText("Ý 1")).toBeTruthy();
   });
 

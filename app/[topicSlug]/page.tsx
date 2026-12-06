@@ -27,7 +27,7 @@ export async function generateMetadata({ params }: TopicPageProps): Promise<Meta
   const url = `${SITE_URL}${topicPath(topic.slug)}`;
   const description =
     topic.description ||
-    `Lộ trình ${topic.title} tại Crisne.`;
+    `Lộ trình ${topic.title} tại CGent.`;
 
   return {
     title: topic.title,
@@ -36,12 +36,12 @@ export async function generateMetadata({ params }: TopicPageProps): Promise<Meta
     openGraph: {
       type: 'website',
       url,
-      title: `${topic.title} | Crisne`,
+      title: `${topic.title} | CGent`,
       description,
     },
     twitter: {
       card: 'summary_large_image',
-      title: `${topic.title} | Crisne`,
+      title: `${topic.title} | CGent`,
       description,
     },
   };

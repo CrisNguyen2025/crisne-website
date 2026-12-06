@@ -45,7 +45,7 @@ export function RoadmapChatbotWidget({
   offsetX = 24,
   offsetY = 24,
   zIndex = 9999,
-  title = "Abot",
+  title = "Cbot",
   subtitle = "Trợ lý kiến thức cá nhân",
   baseUrl = "http://localhost:8000",
   initialOpen = false,
@@ -605,7 +605,7 @@ export function RoadmapChatbotWidget({
               className="mx-3 mb-1.5 flex items-center justify-between gap-2 rounded-lg border border-[#E6E4DF] bg-[#FAF9F7] px-2.5 py-1.5 text-[0.6875rem] text-[#1F1E1C]"
             >
               <span className="truncate">
-                Abot vừa rút ra gợi ý bộ nhớ mới ({memorySuggestionBanner} đang chờ duyệt)
+                Cbot vừa rút ra gợi ý bộ nhớ mới ({memorySuggestionBanner} đang chờ duyệt)
               </span>
               <div className="flex shrink-0 items-center gap-1.5">
                 <button
@@ -709,11 +709,11 @@ export function RoadmapChatbotWidget({
           }}
           onMouseEnter={() => setIsHovered(true)}
           onMouseLeave={() => setIsHovered(false)}
-          aria-label="Mở Abot"
+          aria-label="Mở Cbot"
           className="pointer-events-auto group flex h-11 items-center gap-2 rounded-full border border-white/25 bg-[#181A20] pl-2.5 pr-4 text-[14px] font-medium tracking-normal text-white shadow-[0_10px_25px_-5px_rgba(0,0,0,0.35),0_0_0_1px_rgba(255,255,255,0.08),inset_0_1px_0_0_rgba(255,255,255,0.2)] transition-all duration-200 hover:bg-[#22252D] hover:border-white/40 hover:scale-[1.03] active:scale-[0.97] select-none cursor-pointer"
         >
           <AbotMascot size={30} state={isHovered ? "happy" : activityState} />
-          <span className="text-white/95 transition-colors group-hover:text-white">Abot</span>
+          <span className="text-white/95 transition-colors group-hover:text-white">Cbot</span>
           <SparklesIcon className="h-3.5 w-3.5 text-[#8BB5D9]/80 transition-transform duration-300 group-hover:rotate-12 group-hover:text-[#C4E4FF]" />
         </button>
       )}

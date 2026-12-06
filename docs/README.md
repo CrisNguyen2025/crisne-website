@@ -40,6 +40,7 @@ Core docs được ghi trong buổi `/grill-with-docs` hoặc khi Owner yêu c�
 | [0020](adr/0020-rovo-owner-memory-and-observations.md)        | Rovo-style Owner Memory (Explicit + Observation), Kill-switch & Activity Event | accepted               |
 | [0021](adr/0021-abot-add-context-slash-actions-and-gmail-connector.md) | Nút thêm ngữ cảnh, lệnh Slash trước định tuyến và Gmail Connector một tài khoản | accepted               |
 | [0022](adr/0022-owner-only-site-except-publication-link.md)   | Site chỉ dành cho Owner, trừ Publication link `/p/<token>`   | accepted               |
+| [0023](adr/0023-worker-source-discovery-jobs.md)              | Mở rộng News Ingest Worker nhận job dò danh sách URL mới của News Source | accepted               |
 
 ## Sơ đồ Mermaid
 

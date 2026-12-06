@@ -213,6 +213,34 @@ function collectSocialFeedCandidates(host: string, parsed: URL, segments: string
   return [];
 }
 
+export function parseTikTokProfileUrl(
+  rawUrl: string
+): { handle: string; profileUrl: string } | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl.trim());
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    return null;
+  }
+  const host = normalizeHost(parsed.hostname);
+  if (host !== "tiktok.com" && host !== "m.tiktok.com") {
+    return null;
+  }
+  const segments = parsed.pathname.split("/").filter(Boolean);
+  if (segments.length !== 1) return null;
+  const handle = segments[0];
+  if (!/^@[a-zA-Z0-9._-]{2,32}$/.test(handle) || handle === "@_") {
+    return null;
+  }
+  return {
+    handle,
+    profileUrl: `https://www.tiktok.com/${handle}`,
+  };
+}
+
 export function resolvePlatformFeedCandidates(rawUrl: string): PlatformFeedCandidate[] {
   let parsed: URL;
   try {

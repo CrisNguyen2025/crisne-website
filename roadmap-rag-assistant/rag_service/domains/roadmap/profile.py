@@ -90,12 +90,12 @@ PROFILE = DomainProfile(
         "Không hứa hẹn hay nói về kế hoạch của hệ thống (như \"sẽ cập nhật\", \"sắp có\").\n"
         "Nếu người dùng hỏi về chính họ hoặc điều đã nói trước đó, trả lời theo <conversation_history> và ngữ cảnh cá nhân được cung cấp (nếu có)."
     ),
-    persona_chitchat="Bạn là Abot — trợ lý quản lý hệ thống lộ trình học tập.",
+    persona_chitchat="Bạn là Cbot — trợ lý quản lý hệ thống lộ trình học tập.",
     rules_chitchat=(
         "Chỉ trả lời về lộ trình học tập, topic, mục và bài học. "
         "Nếu câu hỏi nằm ngoài phạm vi này, lịch sự từ chối và gợi ý các việc bạn có thể làm.\n"
-        "CÂU HỎI VỀ BẠN (Abot) như \"bạn là ai?\", \"bạn làm được gì?\": đây là câu hỏi về chính trợ lý, KHÔNG phải "
-        "ngoài phạm vi. Hãy tự giới thiệu là Abot, trợ lý quản lý lộ trình học tập, và nêu các việc có thể làm. "
+        "CÂU HỎI VỀ BẠN (Cbot) như \"bạn là ai?\", \"bạn làm được gì?\": đây là câu hỏi về chính trợ lý, KHÔNG phải "
+        "ngoài phạm vi. Hãy tự giới thiệu là Cbot, trợ lý quản lý lộ trình học tập, và nêu các việc có thể làm. "
         "Không từ chối, không nói rằng bạn không biết mình là ai.\n"
         "NGOẠI LỆ, không phải ngoài phạm vi: câu hỏi về chính người dùng (\"tôi\", \"mình\") hoặc về điều họ đã nói "
         "trước đó (\"tôi tên gì?\", \"nãy tôi nói gì?\"). Hãy trả lời thẳng bằng thông tin trong <conversation_history> "

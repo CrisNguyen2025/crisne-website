@@ -1,6 +1,6 @@
-# crisne
+# CGent
 
-Website cá nhân của Cris: portfolio, learning roadmap có trợ lý AI, ghi chú và workflow builder. Glossary chỉ chứa thuật ngữ; quyết định kiến trúc nằm trong `docs/adr/`.
+Workspace tri thức cá nhân của Cris: learning roadmap có trợ lý AI (Cbot), hộp tin kỹ thuật (News), ghi chú, workflow builder và portfolio. Glossary chỉ chứa thuật ngữ; quyết định kiến trúc nằm trong `docs/adr/`.
 
 `_Also_` là tên đồng nghĩa hợp lệ, dùng tên nào cũng được; code mới theo tên đang có trong code. `_Avoid_` là tên nên tránh. Xem ADR-0007.
 
@@ -30,6 +30,7 @@ _Avoid_: level, progress, mastery
 
 **Roadmap Assistant**:
 Chatbot trên các trang Topic, trả lời từ nội dung các Topic và cho Owner thay đổi chúng bằng lời.
+_Also_: Cbot, Abot
 _Avoid_: RAG bot, roadmap chatbot
 
 **Actor**:
@@ -49,12 +50,12 @@ Một cuộc hội thoại với Roadmap Assistant, luôn thuộc về đúng m�
 _Avoid_: session, conversation
 
 **Owner Memory**:
-Mục ghi nhớ ngắn và bền vững về Owner xuyên qua nhiều Thread (nền tảng, techstack, mục tiêu, quy ước trả lời hoặc ghi chú học tập), gồm phần Owner chia sẻ trực tiếp (`explicit`) và phần Abot quan sát (`suggested` / `observed`), chỉ Owner thấy và dùng.
+Mục ghi nhớ ngắn và bền vững về Owner xuyên qua nhiều Thread (nền tảng, techstack, mục tiêu, quy ước trả lời hoặc ghi chú học tập), gồm phần Owner chia sẻ trực tiếp (`explicit`) và phần Cbot quan sát (`suggested` / `observed`), chỉ Owner thấy và dùng.
 _Avoid_: user profile, global context, long-term prompt
 
 **Owner Observation**:
 Quan sát dài hạn được Roadmap Assistant tự rút ra từ hội thoại hoặc tổng hợp định kỳ từ hoạt động học tập của Owner; luôn có nguồn gốc minh bạch và quyền tắt/sửa/từ chối tức thì.
-_Also_: Abot quan sát
+_Also_: Cbot quan sát, Abot quan sát
 _Avoid_: user profile, behavior analytics, Provenance
 
 **Owner Activity Event**:

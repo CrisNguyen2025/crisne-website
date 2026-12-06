@@ -103,7 +103,7 @@ describe("Desktop 400x650 default size & manual vertical resize", () => {
     expect(panel.style.maxHeight).toBe(toRem(852));
 
     const handle = screen.getByRole("separator", {
-      name: "Kéo để thay đổi chiều cao Abot",
+      name: "Kéo để thay đổi chiều cao Cbot",
     });
     expect(handle.getAttribute("aria-valuenow")).toBe("650");
 
@@ -124,7 +124,7 @@ describe("Desktop 400x650 default size & manual vertical resize", () => {
 
     const panel = screen.getByTestId("panel");
     const handle = screen.getByRole("separator", {
-      name: "Kéo để thay đổi chiều cao Abot",
+      name: "Kéo để thay đổi chiều cao Cbot",
     });
 
     expect(panel.style.height).toBe(toRem(650));
@@ -156,7 +156,7 @@ describe("Desktop 400x650 default size & manual vertical resize", () => {
 
     const panel = screen.getByTestId("panel");
     const handle = screen.getByRole("separator", {
-      name: "Kéo để thay đổi chiều cao Abot",
+      name: "Kéo để thay đổi chiều cao Cbot",
     });
 
     fireEvent.keyDown(handle, { key: "ArrowUp" });

@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 import { SHARE_QUICK_PATH } from "@/lib/news/paths";
 
-const PWA_ICON_VERSION = "5";
+const PWA_ICON_VERSION = "6";
 const pwaIcon192 = `/pwa-icon-192.png?v=${PWA_ICON_VERSION}`;
 const pwaIcon512 = `/pwa-icon-512.png?v=${PWA_ICON_VERSION}`;
 const pwaIconMaskable512 = `/pwa-icon-maskable-512.png?v=${PWA_ICON_VERSION}`;
@@ -11,21 +11,20 @@ const shortcutIcons = [
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Crisne News",
-    short_name: "Crisne News",
+    name: "CGent",
+    short_name: "CGent",
     description:
-      "Tin tức kỹ thuật, RSS Reader và tổng hợp tri thức chọn lọc tại Crisne News.",
+      "Không gian tri thức kỹ thuật, Topics, Lessons và RSS Reader tại CGent.",
     id: "/",
     start_url: "/news",
     display: "standalone",
-    // Pure white splash & chrome to match the Facebook-style blue-on-white circular emblem
-    background_color: "#ffffff",
+    // Deep obsidian dark OS launch splash (#07080C) paired with #ffffff app status-bar chrome once loaded
+    background_color: "#07080C",
     theme_color: "#ffffff",
     orientation: "portrait",
     scope: "/",
     lang: "en",
-    // Transparent circular #0866FF emblem PNGs for `any` (prevents Android/HyperOS gray squircle border)
-    // paired with a full-bleed #0866FF safe-zoned maskable asset
+    // Transparent circular #07080C CGent emblem PNGs for `any` paired with full-bleed #07080C safe-zoned maskable asset
     icons: [
       {
         src: pwaIcon192,
@@ -46,17 +45,24 @@ export default function manifest(): MetadataRoute.Manifest {
         purpose: "maskable",
       },
     ],
-    categories: ["news", "productivity", "technology"],
+    categories: ["news", "productivity", "education", "technology"],
     screenshots: [
       {
-        src: "/og-image.png",
+        src: `/og-image.png?v=${PWA_ICON_VERSION}`,
         sizes: "1200x630",
         type: "image/png",
         form_factor: "wide",
-        label: "Crisne News Homepage",
+        label: "CGent Workspace",
       },
     ],
     shortcuts: [
+      {
+        name: "Topics",
+        short_name: "Topics",
+        description: "Explore learning topics and lessons",
+        url: "/",
+        icons: shortcutIcons,
+      },
       {
         name: "News",
         short_name: "News",
@@ -69,27 +75,6 @@ export default function manifest(): MetadataRoute.Manifest {
         short_name: "Sources",
         description: "Manage RSS & Atom news sources",
         url: "/news/sources",
-        icons: shortcutIcons,
-      },
-      {
-        name: "View Projects",
-        short_name: "Projects",
-        description: "View my portfolio projects",
-        url: "/#projects",
-        icons: shortcutIcons,
-      },
-      {
-        name: "Contact Me",
-        short_name: "Contact",
-        description: "Get in touch with me",
-        url: "/#contact",
-        icons: shortcutIcons,
-      },
-      {
-        name: "Download CV",
-        short_name: "CV",
-        description: "Download my resume",
-        url: "/cris-nguyen-cv.pdf",
         icons: shortcutIcons,
       },
     ],

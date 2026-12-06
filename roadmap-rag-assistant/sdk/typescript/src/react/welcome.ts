@@ -23,7 +23,7 @@ export function getWelcomeSuggestions(context?: PageContext, _canWrite = false):
       label: 'Xem lộ trình',
       prompt: hasTopic ? 'Topic này có những mục nào?' : 'Có những lộ trình nào trên website?',
     },
-    { label: 'Abot làm được gì?', prompt: 'Bạn làm được gì?' },
+    { label: 'Cbot làm được gì?', prompt: 'Bạn làm được gì?' },
   ];
 }
 
@@ -32,7 +32,7 @@ export function buildWelcomeMessage(context?: PageContext, canWrite = false): Ch
     id: WELCOME_MESSAGE_ID,
     role: 'assistant',
     content:
-      'Xin chào! Tôi là **Abot** ⚡\n' +
+      'Xin chào! Tôi là **Cbot** ⚡\n' +
       'Trợ lý hỗ trợ quản trị lộ trình học tập và tra cứu kiến thức.\n\n' +
       '_Bạn có thể hỏi bằng tiếng Việt hoặc tiếng Anh, hoặc chọn một gợi ý bên dưới._',
     suggestions: getWelcomeSuggestions(context, canWrite),

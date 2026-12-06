@@ -129,6 +129,7 @@ def _transcribe_audio_sync(
     settings: Settings,
     duration: float | None = None,
     media_url: str | None = None,
+    local_media_path: Path | None = None,
 ) -> str:
     groq_keys = settings.get_groq_keys()
     if not groq_keys:
@@ -142,7 +143,9 @@ def _transcribe_audio_sync(
         raise RuntimeError("Không tìm thấy ffmpeg trên máy để tách audio.")
 
     tmp_path = Path(tmp_dir)
-    if media_url:
+    if local_media_path is not None and local_media_path.exists():
+        src_file = local_media_path
+    elif media_url:
         src_file = _download_direct_media_sync(
             media_url, tmp_path / "audio_src.bin", settings=settings
         )
@@ -210,9 +213,25 @@ async def transcribe_audio_with_whisper(
     settings: Settings,
     duration: float | None = None,
     media_url: str | None = None,
+    local_media_path: Path | None = None,
 ) -> str:
+    if local_media_path is None:
+        return await asyncio.to_thread(
+            _transcribe_audio_sync, url, tmp_dir, settings, duration, media_url
+        )
     return await asyncio.to_thread(
-        _transcribe_audio_sync, url, tmp_dir, settings, duration, media_url
+        _transcribe_audio_sync, url, tmp_dir, settings, duration, media_url, local_media_path
+    )
+
+
+async def acquire_shared_video_file(
+    url: str,
+    tmp_dir: str,
+    settings: Settings,
+    media_url: str | None = None,
+) -> Path:
+    return await asyncio.to_thread(
+        _acquire_video_file_sync, url, Path(tmp_dir), settings, media_url
     )
 
 
@@ -299,12 +318,70 @@ def _extract_video_frames_sync(
     return sorted(tmp_path.glob("slide_*.jpg"))
 
 
+def _compute_frame_dhash_sync(ffmpeg_bin: str, frame_path: Path) -> int | None:
+    try:
+        proc = subprocess.run(  # noqa: S603 -- fixed ffmpeg arguments on validated local frame
+            [
+                ffmpeg_bin,
+                "-nostdin",
+                "-v",
+                "error",
+                "-i",
+                str(frame_path),
+                "-vf",
+                "scale=9:8",
+                "-frames:v",
+                "1",
+                "-f",
+                "rawvideo",
+                "-pix_fmt",
+                "gray",
+                "-",
+            ],
+            capture_output=True,
+            timeout=10,
+        )
+    except Exception:
+        return None
+    if proc.returncode != 0 or len(proc.stdout) < 72:
+        return None
+    pixels = proc.stdout[:72]
+    bits = 0
+    for row in range(8):
+        offset = row * 9
+        for col in range(8):
+            bits = (bits << 1) | (1 if pixels[offset + col] > pixels[offset + col + 1] else 0)
+    return bits
+
+
+def dedupe_frames_by_dhash(
+    ffmpeg_bin: str,
+    frame_paths: list[Path],
+    hamming_threshold: int = 8,
+) -> list[Path]:
+    if len(frame_paths) <= 1:
+        return frame_paths
+    kept: list[Path] = []
+    hashes: list[int] = []
+    for path in frame_paths:
+        dhash = _compute_frame_dhash_sync(ffmpeg_bin, path)
+        if dhash is None:
+            kept.append(path)
+            continue
+        if any((dhash ^ prev).bit_count() < hamming_threshold for prev in hashes):
+            continue
+        hashes.append(dhash)
+        kept.append(path)
+    return kept or frame_paths[:1]
+
+
 def _extract_slides_vision_sync(
     url: str,
     tmp_dir: str,
     settings: Settings,
     duration: float | None = None,
     media_url: str | None = None,
+    local_media_path: Path | None = None,
 ) -> str:
     gemini_keys = settings.get_gemini_keys()
     if not gemini_keys:
@@ -318,8 +395,13 @@ def _extract_slides_vision_sync(
         raise RuntimeError("Không tìm thấy ffmpeg trên máy để trích xuất frame.")
 
     tmp_path = Path(tmp_dir)
-    video_file = _acquire_video_file_sync(url, tmp_path, settings, media_url)
-    frame_paths = _extract_video_frames_sync(ffmpeg_bin, video_file, tmp_path, duration, settings)
+    video_file = (
+        local_media_path
+        if local_media_path is not None and local_media_path.exists()
+        else _acquire_video_file_sync(url, tmp_path, settings, media_url)
+    )
+    raw_frames = _extract_video_frames_sync(ffmpeg_bin, video_file, tmp_path, duration, settings)
+    frame_paths = dedupe_frames_by_dhash(ffmpeg_bin, raw_frames)
     if not frame_paths:
         raise RuntimeError("Không cắt được frame nào từ video.")
 
@@ -368,9 +450,14 @@ async def extract_slides_with_vision(
     settings: Settings,
     duration: float | None = None,
     media_url: str | None = None,
+    local_media_path: Path | None = None,
 ) -> str:
+    if local_media_path is None:
+        return await asyncio.to_thread(
+            _extract_slides_vision_sync, url, tmp_dir, settings, duration, media_url
+        )
     return await asyncio.to_thread(
-        _extract_slides_vision_sync, url, tmp_dir, settings, duration, media_url
+        _extract_slides_vision_sync, url, tmp_dir, settings, duration, media_url, local_media_path
     )
 
 

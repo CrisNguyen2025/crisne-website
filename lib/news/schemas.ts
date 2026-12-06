@@ -1,11 +1,14 @@
-import type { NewsItem, NewsSource, NewsSourceScan } from "@prisma/client";
+import type { NewsItem, NewsItemAnalysis, NewsSource, NewsSourceScan } from "@prisma/client";
 import { z } from "zod";
 
 export const NewsOriginSchema = z.enum(["cron", "share", "manual"]);
 export type NewsOrigin = z.infer<typeof NewsOriginSchema>;
 
-export const NewsPlatformSchema = z.enum(["youtube", "tiktok", "article", "rss"]);
+export const NewsPlatformSchema = z.enum(["youtube", "tiktok", "facebook", "article", "rss"]);
 export type NewsPlatform = z.infer<typeof NewsPlatformSchema>;
+
+export const NewsSourceTypeSchema = z.enum(["rss", "tiktok_profile"]);
+export type NewsSourceType = z.infer<typeof NewsSourceTypeSchema>;
 
 export const IngestStatusSchema = z.enum(["queued", "processing", "ready", "partial", "failed"]);
 export type IngestStatus = z.infer<typeof IngestStatusSchema>;
@@ -41,9 +44,27 @@ export const ExtractionMethodSchema = z.enum([
   "captions",
   "whisper",
   "vision",
+  "hybrid",
   "metadata_only",
 ]);
 export type ExtractionMethod = z.infer<typeof ExtractionMethodSchema>;
+
+export const AnalysisPassTypeSchema = z.enum([
+  "default",
+  "whisper",
+  "vision",
+  "hybrid",
+  "preset",
+]);
+export type AnalysisPassType = z.infer<typeof AnalysisPassTypeSchema>;
+
+export const RawSignalChannelsSchema = z.object({
+  caption: z.string().max(60_000).nullable().optional(),
+  articleOrCaptions: z.string().max(60_000).nullable().optional(),
+  whisperTranscript: z.string().max(60_000).nullable().optional(),
+  visionSlides: z.string().max(60_000).nullable().optional(),
+});
+export type RawSignalChannels = z.infer<typeof RawSignalChannelsSchema>;
 
 const MAX_URL_LENGTH = 2048;
 
@@ -99,6 +120,16 @@ export type NewsSummaryMeta = z.infer<typeof NewsSummaryMetaSchema>;
 
 export const ResummarizeRequestSchema = z.object({
   preset: SummarizePresetSchema.optional(),
+});
+
+export const AnalyzeNewsItemRequestSchema = z.object({
+  passType: AnalysisPassTypeSchema,
+  preset: SummarizePresetSchema.optional(),
+});
+export type AnalyzeNewsItemRequest = z.infer<typeof AnalyzeNewsItemRequestSchema>;
+
+export const ActivateNewsAnalysisRequestSchema = z.object({
+  activeAnalysisId: z.string().trim().min(1),
 });
 
 export const NewsSummaryOutputSchema = z.object({
@@ -159,6 +190,8 @@ export const CreateNewsSourceSchema = z.object({
   name: z.string().trim().min(1).max(120),
   feedUrl: HttpUrlSchema,
   domain: z.string().trim().min(1).max(120).optional(),
+  sourceType: NewsSourceTypeSchema.optional(),
+  maxItemsPerScan: z.number().int().min(1).max(10).optional(),
   enabled: z.boolean().optional().default(true),
   fetchIntervalDays: FetchIntervalDaysSchema.optional(),
   fetchHour: FetchHourSchema.optional(),
@@ -176,6 +209,8 @@ export const UpdateNewsSourceSchema = z
     name: z.string().trim().min(1).max(120).optional(),
     feedUrl: HttpUrlSchema.optional(),
     domain: z.string().trim().min(1).max(120).optional(),
+    sourceType: NewsSourceTypeSchema.optional(),
+    maxItemsPerScan: z.number().int().min(1).max(10).optional(),
     enabled: z.boolean().optional(),
     fetchIntervalDays: FetchIntervalDaysSchema.optional(),
     fetchHour: FetchHourSchema.optional(),
@@ -257,6 +292,7 @@ export const JobCompleteRequestSchema = z.discriminatedUnion("outcome", [
     thumbnailUrl: HttpUrlSchema.nullable().optional(),
     publishedAt: OptionalDateStringSchema,
     rawText: z.string().max(120_000).optional(),
+    signals: RawSignalChannelsSchema.optional(),
   }),
   z.object({
     outcome: z.literal("partial"),
@@ -268,6 +304,7 @@ export const JobCompleteRequestSchema = z.discriminatedUnion("outcome", [
     publishedAt: OptionalDateStringSchema,
     extractionMethod: ExtractionMethodSchema.optional().default("metadata_only"),
     rawText: z.string().max(120_000).optional(),
+    signals: RawSignalChannelsSchema.optional(),
   }),
   z.object({
     outcome: z.literal("failed"),
@@ -283,6 +320,21 @@ export interface NewsLinkedLessonDto {
   lessonSlug: string;
   roadmapSlug: string;
   title: string;
+}
+
+export interface NewsItemAnalysisDto {
+  id: string;
+  newsItemId: string;
+  passType: AnalysisPassType;
+  extractionMethod: ExtractionMethod;
+  preset: SummarizePreset | null;
+  label: string;
+  title: string;
+  tldr: string | null;
+  takeaways: string[];
+  summaryMeta: NewsSummaryMeta | null;
+  isActive: boolean;
+  createdAt: string;
 }
 
 export interface NewsItemDto {
@@ -313,6 +365,7 @@ export interface NewsItemDto {
   dismissedAt: string | null;
   archivedAt: string | null;
   compactSummary: string | null;
+  analyses?: NewsItemAnalysisDto[];
   linkedLessons?: NewsLinkedLessonDto[];
   /** Publication token (ADR-0022); set by the feed query only, undefined elsewhere. */
   publicationToken?: string | null;
@@ -377,6 +430,8 @@ export interface NewsSourceDto {
   name: string;
   feedUrl: string;
   domain: string;
+  sourceType?: NewsSourceType;
+  maxItemsPerScan?: number;
   enabled: boolean;
   fetchIntervalDays: number;
   fetchHour: number;
@@ -409,7 +464,8 @@ export interface NewsSourcePreviewDto {
   resolvedFeedUrl: string;
   siteHost: string;
   feedTitle?: string;
-  format: "rss" | "atom" | "json";
+  format: "rss" | "atom" | "json" | "tiktok_profile";
+  sourceType?: NewsSourceType;
   candidates: NewsSourcePreviewCandidateDto[];
   itemCount: number;
   sampleItems: NewsSourcePreviewSampleItemDto[];
@@ -573,6 +629,61 @@ export function serializeNewsSummaryMeta(meta: Partial<NewsSummaryMeta>): string
   });
 }
 
+export function formatAnalysisRunLabel(
+  passType: AnalysisPassType,
+  extractionMethod: ExtractionMethod,
+  preset?: SummarizePreset | null
+): string {
+  if (passType === "preset" || (preset && preset !== "balanced" && passType === "default")) {
+    if (preset === "deep_technical") return "Đào sâu kỹ thuật";
+    if (preset === "actionable") return "Thực chiến / Code";
+    return "Cân bằng";
+  }
+  if (passType === "whisper" || extractionMethod === "whisper") return "Lời nói (Whisper)";
+  if (passType === "vision" || extractionMethod === "vision") return "Đọc Slide (Vision)";
+  if (passType === "hybrid" || extractionMethod === "hybrid") return "Tổng hợp (Hybrid)";
+  if (extractionMethod === "captions") return "Mặc định (Captions)";
+  if (extractionMethod === "description") return "Mặc định (Mô tả)";
+  if (extractionMethod === "article") return "Mặc định (Bài viết)";
+  return "Mặc định";
+}
+
+export function serializeNewsItemAnalysis(row: NewsItemAnalysis): NewsItemAnalysisDto {
+  const passType = AnalysisPassTypeSchema.safeParse(row.passType).data ?? "default";
+  const extractionMethod =
+    ExtractionMethodSchema.safeParse(row.extractionMethod).data ?? "article";
+  const preset = SummarizePresetSchema.safeParse(row.preset).data ?? null;
+  return {
+    id: row.id,
+    newsItemId: row.newsItemId,
+    passType,
+    extractionMethod,
+    preset,
+    label: row.label?.trim() || formatAnalysisRunLabel(passType, extractionMethod, preset),
+    title: row.title,
+    tldr: row.tldr,
+    takeaways: parseJsonStringArray(row.takeaways),
+    summaryMeta: parseNewsSummaryMeta(row.summaryMeta),
+    isActive: row.isActive,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+export function parseNewsSourceMaxItems(configJson: string | null | undefined, fallback = 5): number {
+  if (!configJson) return fallback;
+  try {
+    const parsed: unknown = JSON.parse(configJson);
+    if (!parsed || typeof parsed !== "object") return fallback;
+    const raw = (parsed as Record<string, unknown>).maxItemsPerScan;
+    if (typeof raw === "number" && Number.isInteger(raw) && raw >= 1 && raw <= 10) {
+      return raw;
+    }
+    return fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 export function serializeNewsItem(
   row: NewsItem,
   linkedLessons?: NewsLinkedLessonDto[]
@@ -614,11 +725,14 @@ export function serializeNewsItem(
 export function serializeNewsSource(
   row: NewsSource & { _count?: { items: number } }
 ): NewsSourceDto {
+  const sourceType = NewsSourceTypeSchema.safeParse(row.sourceType).data ?? "rss";
   return {
     id: row.id,
     name: row.name,
     feedUrl: row.feedUrl,
     domain: row.domain,
+    sourceType,
+    maxItemsPerScan: parseNewsSourceMaxItems(row.configJson, 5),
     enabled: row.enabled,
     fetchIntervalDays: row.fetchIntervalDays,
     fetchHour: row.fetchHour,

@@ -10,6 +10,7 @@ export interface StatementDraft {
   text: string;
   isSelected: boolean;
   kind?: "takeaway" | "caveat";
+  analysisLabel?: string;
   isLowSignal?: boolean;
   duplicateOfTitle?: string | null;
 }
@@ -153,7 +154,7 @@ interface DraftRef {
   tokens: Set<string>;
 }
 
-function initDraftsForItem(item: NewsItemDto): { drafts: StatementDraft[]; filtered: number } {
+function collectSingleItemDrafts(item: NewsItemDto): StatementDraft[] {
   const baseDrafts: StatementDraft[] = buildRawDrafts(item.takeaways, item.tldr).map((draft) => ({
     ...draft,
     kind: "takeaway" as const,
@@ -172,6 +173,71 @@ function initDraftsForItem(item: NewsItemDto): { drafts: StatementDraft[]; filte
       kind: "caveat",
     });
   }
+  return baseDrafts;
+}
+
+function resolveAnalysisRunPoints(run: { takeaways: string[]; tldr: string | null }): string[] {
+  if (run.takeaways.length > 0) return run.takeaways;
+  return run.tldr ? [run.tldr] : [];
+}
+
+function upsertMergedDraftCandidate(
+  merged: StatementDraft[],
+  mergedTokens: Set<string>[],
+  rawText: string,
+  kind: "takeaway" | "caveat",
+  label: string
+): void {
+  const clean = stripEmphasisMarkers(rawText);
+  if (!clean) return;
+  const tokens = tokenizeStatement(clean);
+  const dupIdx = mergedTokens.findIndex((prev) => areStatementsOverlapping(tokens, prev));
+  if (dupIdx !== -1) {
+    if (clean.length > merged[dupIdx].text.length) {
+      merged[dupIdx] = {
+        ...merged[dupIdx],
+        original: clean,
+        text: clean,
+        analysisLabel: label,
+      };
+      mergedTokens[dupIdx] = tokens;
+    }
+    return;
+  }
+  merged.push({
+    original: clean,
+    text: clean,
+    isSelected: true,
+    kind,
+    analysisLabel: label,
+  });
+  mergedTokens.push(tokens);
+}
+
+function collectMergedAnalysesDrafts(item: NewsItemDto): StatementDraft[] {
+  const runs = item.analyses ?? [];
+  if (runs.length <= 1) {
+    return collectSingleItemDrafts(item);
+  }
+
+  const orderedRuns = [...runs].sort((a, b) => Number(b.isActive) - Number(a.isActive));
+  const merged: StatementDraft[] = [];
+  const mergedTokens: Set<string>[] = [];
+
+  for (const run of orderedRuns) {
+    for (const point of resolveAnalysisRunPoints(run)) {
+      upsertMergedDraftCandidate(merged, mergedTokens, point, "takeaway", run.label);
+    }
+    for (const caveat of run.summaryMeta?.caveats ?? []) {
+      upsertMergedDraftCandidate(merged, mergedTokens, caveat, "caveat", run.label);
+    }
+  }
+
+  return merged;
+}
+
+function initDraftsForItem(item: NewsItemDto): { drafts: StatementDraft[]; filtered: number } {
+  const baseDrafts = collectMergedAnalysesDrafts(item);
   const hasMultiple = baseDrafts.length > 1;
   let filtered = 0;
   let selectedSoFar = 0;

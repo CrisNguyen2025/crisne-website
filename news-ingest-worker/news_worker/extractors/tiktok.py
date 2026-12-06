@@ -235,3 +235,15 @@ async def fetch_tiktok_photo_image_urls(video_url: str, settings: Settings) -> l
     except Exception:
         return []
     return await _filter_public_urls(parse_photo_image_urls(html, settings.max_photo_images))
+
+
+async def detect_tiktok_slide_urls(
+    url: str,
+    lookup_url: str,
+    settings: Settings,
+) -> list[str]:
+    """Detects TikTok image-slide posts even when shared via /video/<id> or short redirects."""
+    html_urls = await fetch_tiktok_photo_image_urls(lookup_url, settings)
+    if html_urls:
+        return html_urls
+    return await resolve_tiktok_photos_via_fallback_api(url, settings)

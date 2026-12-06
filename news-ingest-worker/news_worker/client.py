@@ -4,7 +4,12 @@ from typing import Any
 
 import httpx
 
-from news_worker.schemas import ClaimedJob, JobCompletePayload
+from news_worker.schemas import (
+    ClaimedDiscoveryJob,
+    ClaimedJob,
+    DiscoveryCompletePayload,
+    JobCompletePayload,
+)
 
 
 class NextJsJobClient:
@@ -60,6 +65,36 @@ class NextJsJobClient:
         client = self._get_client()
         res = await client.post(
             f"{self.base_url}/api/news/jobs/{job_id}/complete",
+            headers=self._headers(),
+            json=payload.model_dump(exclude_none=True),
+        )
+        res.raise_for_status()
+        return dict(res.json())
+
+    async def claim_next_discovery_job(self) -> ClaimedDiscoveryJob | None:
+        client = self._get_client()
+        res = await client.post(
+            f"{self.base_url}/api/news/sources/jobs/claim",
+            headers=self._headers(),
+            json={},
+        )
+        if res.status_code == 404:
+            return None
+        res.raise_for_status()
+        data = res.json()
+        raw_job = data.get("job")
+        if not raw_job:
+            return None
+        return ClaimedDiscoveryJob.model_validate(raw_job)
+
+    async def complete_discovery_job(
+        self,
+        job_id: str,
+        payload: DiscoveryCompletePayload,
+    ) -> dict[str, Any]:
+        client = self._get_client()
+        res = await client.post(
+            f"{self.base_url}/api/news/sources/jobs/{job_id}/complete",
             headers=self._headers(),
             json=payload.model_dump(exclude_none=True),
         )

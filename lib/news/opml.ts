@@ -46,7 +46,7 @@ export function exportSourcesToOpml(sources: NewsSourceDto[]): string {
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<opml version="2.0">',
     "  <head>",
-    "    <title>Crisne News Sources</title>",
+    "    <title>CGent News Sources</title>",
     "  </head>",
     "  <body>",
     outlines,

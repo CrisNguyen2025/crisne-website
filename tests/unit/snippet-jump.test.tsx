@@ -55,7 +55,7 @@ describe("Suggest block executed jump & busy conflict handling", () => {
       <RoadmapChatbotWidget baseUrl={BASE} initialOpen canWrite />
     );
 
-    const input = screen.getByPlaceholderText(/Hỏi Abot/) as HTMLTextAreaElement;
+    const input = screen.getByPlaceholderText(/Hỏi Cbot/) as HTMLTextAreaElement;
     fireEvent.change(input, { target: { value: "gợi ý vài prompt" } });
     fireEvent.click(screen.getByRole("button", { name: "Gửi tin nhắn" }));
 
@@ -117,7 +117,7 @@ describe("Suggest block executed jump & busy conflict handling", () => {
 
     render(<RoadmapChatbotWidget baseUrl={BASE} initialOpen canWrite />);
 
-    const input = screen.getByPlaceholderText(/Hỏi Abot/) as HTMLTextAreaElement;
+    const input = screen.getByPlaceholderText(/Hỏi Cbot/) as HTMLTextAreaElement;
     fireEvent.change(input, { target: { value: "cho ví dụ" } });
     fireEvent.click(screen.getByRole("button", { name: "Gửi tin nhắn" }));
 

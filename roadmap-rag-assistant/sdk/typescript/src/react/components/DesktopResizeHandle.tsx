@@ -38,8 +38,8 @@ export function DesktopResizeHandle({
         aria-orientation={isHorizontal ? "vertical" : "horizontal"}
         aria-label={
           isHorizontal
-            ? "Kéo để thay đổi chiều rộng Abot"
-            : "Kéo để thay đổi chiều cao Abot"
+            ? "Kéo để thay đổi chiều rộng Cbot"
+            : "Kéo để thay đổi chiều cao Cbot"
         }
         title={
           isHorizontal

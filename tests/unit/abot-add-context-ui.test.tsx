@@ -119,7 +119,7 @@ describe("Abot + Add Context, Slash Actions (/quiz -> Topic), & Gmail Dialog", (
     expect(screen.getByTestId("composer-add-context-btn")).toBeTruthy();
 
     // 5. Typing `/quiz F` filters to Frontend -> selecting sends `/quiz Frontend` and renders returned suggestion chip
-    const textarea = screen.getByPlaceholderText("Hỏi Abot…") as HTMLTextAreaElement;
+    const textarea = screen.getByPlaceholderText("Hỏi Cbot…") as HTMLTextAreaElement;
     fireEvent.change(textarea, { target: { value: "/quiz F" } });
     const frontendBtn = await screen.findByRole("option", { name: /Frontend/ });
     fireEvent.click(frontendBtn);
@@ -179,7 +179,7 @@ describe("Abot + Add Context, Slash Actions (/quiz -> Topic), & Gmail Dialog", (
     fireEvent.click(screen.getByRole("button", { name: "Dùng ngay" }));
 
     // Sending message attaches `connectors: ["gmail"]`
-    const textarea = screen.getByPlaceholderText("Hỏi Abot…");
+    const textarea = screen.getByPlaceholderText("Hỏi Cbot…");
     fireEvent.change(textarea, { target: { value: "Trong Gmail có gì mới?" } });
     fireEvent.click(screen.getByRole("button", { name: "Gửi tin nhắn" }));
 

@@ -40,7 +40,7 @@ export function AskAbotNewsSheet({ open, item, onClose }: AskAbotNewsSheetProps)
       const response = await newsService.askAbotAboutNewsItem(item.id, clean);
       setResult(response);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Abot chưa thể trả lời lúc này.");
+      setError(err instanceof Error ? err.message : "Cbot chưa thể trả lời lúc này.");
     } finally {
       setIsLoading(false);
     }
@@ -51,7 +51,7 @@ export function AskAbotNewsSheet({ open, item, onClose }: AskAbotNewsSheetProps)
       open={open}
       onClose={onClose}
       side="right"
-      label="Hỏi Abot về bài tin"
+      label="Hỏi Cbot về bài tin"
       className="roadmap-theme sm:max-w-lg"
     >
       <div className="flex shrink-0 items-start justify-between gap-2 border-b border-border bg-card px-4 py-3.5 sm:px-5">
@@ -60,7 +60,7 @@ export function AskAbotNewsSheet({ open, item, onClose }: AskAbotNewsSheetProps)
             <Sparkles className="size-4" aria-hidden="true" />
           </span>
           <div className="min-w-0">
-            <h2 className={ROADMAP_MODAL_TITLE_CLASS}>Hỏi Abot về tin này</h2>
+            <h2 className={ROADMAP_MODAL_TITLE_CLASS}>Hỏi Cbot về tin này</h2>
             <p className="mt-0.5 line-clamp-1 text-xs text-muted-foreground">{item.title}</p>
           </div>
         </div>
@@ -69,7 +69,7 @@ export function AskAbotNewsSheet({ open, item, onClose }: AskAbotNewsSheetProps)
           variant="ghost"
           size="icon-sm"
           onClick={onClose}
-          aria-label="Đóng hỏi Abot"
+          aria-label="Đóng hỏi Cbot"
           className="shrink-0 text-muted-foreground hover:text-foreground cursor-pointer"
         >
           <X className="size-4" aria-hidden="true" />
@@ -104,7 +104,7 @@ export function AskAbotNewsSheet({ open, item, onClose }: AskAbotNewsSheetProps)
           className="space-y-2"
         >
           <label htmlFor="ask-abot-question" className="text-xs font-medium text-muted-foreground">
-            Câu hỏi cho Abot
+            Câu hỏi cho Cbot
           </label>
           <div className="flex gap-2">
             <input
@@ -114,7 +114,7 @@ export function AskAbotNewsSheet({ open, item, onClose }: AskAbotNewsSheetProps)
               disabled={isLoading}
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
-              placeholder="Hỏi Abot cách kết nối với K-Hub..."
+              placeholder="Hỏi Cbot cách kết nối với K-Hub..."
               className="h-9 min-w-0 flex-1 rounded-xl border border-input bg-card px-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
             />
             <Button

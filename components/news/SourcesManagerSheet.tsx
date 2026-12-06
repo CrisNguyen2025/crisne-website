@@ -100,6 +100,7 @@ function NewsSourceEditForm({ source, isSaving, onSave, onCancel }: NewsSourceEd
   const initialTier2: SourceTier2Options = {
     allowExternalLinks: Boolean(source.allowExternalLinks),
     defaultTopicSlug: source.defaultTopicSlug ?? "",
+    maxItemsPerScan: source.maxItemsPerScan ?? 5,
   };
   const [name, setName] = useState(source.name);
   const [schedule, setSchedule] = useState<FetchSchedule>(initialSchedule);
@@ -132,6 +133,13 @@ function NewsSourceEditForm({ source, isSaving, onSave, onCancel }: NewsSourceEd
     if (nextTopic !== initialTier2.defaultTopicSlug) {
       patch.defaultTopicSlug = nextTopic || null;
     }
+    if (
+      (source.sourceType === "tiktok_profile" || link.preview?.sourceType === "tiktok_profile") &&
+      tier2.maxItemsPerScan !== undefined &&
+      tier2.maxItemsPerScan !== initialTier2.maxItemsPerScan
+    ) {
+      patch.maxItemsPerScan = tier2.maxItemsPerScan;
+    }
 
     if (Object.keys(patch).length === 0) {
       onCancel();
@@ -163,7 +171,14 @@ function NewsSourceEditForm({ source, isSaving, onSave, onCancel }: NewsSourceEd
 
       <FeedLinkField link={link} disabled={isSaving} />
       <FetchScheduleFields value={schedule} onChange={setSchedule} disabled={isSaving} />
-      <SourceTier2OptionFields value={tier2} onChange={setTier2} disabled={isSaving} />
+      <SourceTier2OptionFields
+        value={tier2}
+        onChange={setTier2}
+        isTikTokProfile={
+          source.sourceType === "tiktok_profile" || link.preview?.sourceType === "tiktok_profile"
+        }
+        disabled={isSaving}
+      />
 
       <div className="flex justify-end gap-2 pt-1">
         <Button
@@ -404,6 +419,11 @@ function SourceCard({
           <span className="rounded-md bg-muted/70 px-1.5 py-0.5 font-medium text-foreground/80">
             {formatFetchInterval(source.fetchIntervalDays)}
           </span>
+          {source.sourceType === "tiktok_profile" && (
+            <span className="rounded-md bg-[var(--editorial-accent-soft)] px-1.5 py-0.5 font-medium text-[var(--editorial-accent)]">
+              TikTok · tối đa {source.maxItemsPerScan ?? 5} video
+            </span>
+          )}
           {source.allowExternalLinks && (
             <span className="rounded-md bg-[var(--editorial-accent-soft)] px-1.5 py-0.5 font-medium text-[var(--editorial-accent)]">
               Link ngoài
@@ -488,7 +508,12 @@ function formatOpmlImportToast(summary: {
 
 function buildCreateSourcePayload(
   createName: string,
-  preview: { feedTitle?: string | null; resolvedFeedUrl: string; siteHost: string },
+  preview: {
+    feedTitle?: string | null;
+    resolvedFeedUrl: string;
+    siteHost: string;
+    sourceType?: NewsSourceDto["sourceType"];
+  },
   schedule: FetchSchedule,
   tier2: SourceTier2Options
 ) {
@@ -497,6 +522,10 @@ function buildCreateSourcePayload(
     name: (createName.trim() || preview.feedTitle?.trim() || preview.siteHost).slice(0, 120),
     feedUrl: preview.resolvedFeedUrl,
     domain: preview.siteHost || undefined,
+    ...(preview.sourceType ? { sourceType: preview.sourceType } : {}),
+    ...(preview.sourceType === "tiktok_profile" && tier2.maxItemsPerScan
+      ? { maxItemsPerScan: tier2.maxItemsPerScan }
+      : {}),
     enabled: true,
     ...schedule,
     ...(tier2.allowExternalLinks ? { allowExternalLinks: true } : {}),
@@ -914,8 +943,20 @@ export function SourcesManagerSheet({
       await reloadSources();
       onChanged();
       refreshOpenHistories(sourceId);
+      const isDiscoveryOnly =
+        summary.totalQueued === 0 &&
+        summary.results.length > 0 &&
+        summary.results.every((r) => !r.error) &&
+        sources.some(
+          (s) =>
+            (!sourceId || s.id === sourceId) &&
+            s.enabled &&
+            s.sourceType === "tiktok_profile"
+        );
       toast(
-        `Đã quét ${summary.sourcesProcessed} nguồn: +${summary.totalQueued} bài vào Chờ xử lý`,
+        isDiscoveryOnly
+          ? "Đã giao Worker dò danh sách video TikTok mới (tin mới sẽ hiện trong ít giây)"
+          : `Đã quét ${summary.sourcesProcessed} nguồn: +${summary.totalQueued} bài vào Chờ xử lý`,
         "success"
       );
     } catch (error) {
@@ -1154,6 +1195,7 @@ export function SourcesManagerSheet({
               <SourceTier2OptionFields
                 value={createTier2}
                 onChange={setCreateTier2}
+                isTikTokProfile={createLink.preview?.sourceType === "tiktok_profile"}
                 disabled={isCreating}
               />
 

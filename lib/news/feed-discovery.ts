@@ -2,6 +2,7 @@ import { trimTrailingChar } from "@/lib/utils";
 import {
   type FeedFormat,
   extractYouTubeChannelFeedFromHtml,
+  parseTikTokProfileUrl,
   resolvePlatformFeedCandidates,
 } from "./platform-feeds";
 import {
@@ -15,6 +16,7 @@ import {
 import type {
   NewsSourcePreviewCandidateDto,
   NewsSourcePreviewDto,
+  NewsSourceType,
 } from "./schemas";
 import {
   type HostLookupFn,
@@ -82,6 +84,7 @@ export interface ResolvedFeedResult {
   feedUrl: string;
   discovered: boolean;
   siteHost: string;
+  sourceType?: NewsSourceType;
 }
 
 function normalizeHost(rawUrl: string): string {
@@ -650,6 +653,17 @@ export async function resolveFeedUrl(
   const normalizedInput = rawUrl.trim();
   const canonicalInput = new URL(normalizedInput).toString();
   const inputHost = normalizeHost(normalizedInput);
+
+  const tiktokProfile = parseTikTokProfileUrl(normalizedInput);
+  if (tiktokProfile) {
+    return {
+      feedUrl: tiktokProfile.profileUrl,
+      discovered: tiktokProfile.profileUrl !== canonicalInput,
+      siteHost: "tiktok.com",
+      sourceType: "tiktok_profile",
+    };
+  }
+
   const deadlineSignal =
     options.signal ?? AbortSignal.timeout(options.deadlineMs ?? DEFAULT_DISCOVERY_DEADLINE_MS);
   const sharedOptions: ProbeSharedOptions = {
@@ -928,6 +942,23 @@ export async function previewFeedSource(
   const normalizedInput = rawUrl.trim();
   const parsedUrl = validatePreviewInputUrl(normalizedInput);
   await assertPublicHostname(parsedUrl.hostname, options.lookupFn);
+
+  const tiktokProfile = parseTikTokProfileUrl(normalizedInput);
+  if (tiktokProfile) {
+    return {
+      resolvedFeedUrl: tiktokProfile.profileUrl,
+      siteHost: "tiktok.com",
+      feedTitle: `TikTok ${tiktokProfile.handle}`,
+      format: "tiktok_profile",
+      sourceType: "tiktok_profile",
+      candidates: [{ url: tiktokProfile.profileUrl, title: `TikTok ${tiktokProfile.handle}` }],
+      itemCount: 0,
+      sampleItems: [],
+      warnings: [
+        "Nguồn hồ sơ TikTok không có RSS gốc: mỗi lần bấm Quét ngay hoặc hẹn giờ, Worker sẽ dò các video mới nhất và nạp ở chế độ Default nhẹ (0 tốn token Whisper/Vision).",
+      ],
+    };
+  }
 
   const sharedOptions: ProbeSharedOptions = {
     lookupFn: options.lookupFn,

@@ -99,7 +99,7 @@ def _(ctx):
 @check("assistant identifies itself (identity question)")
 def _(ctx):
     res = ask(ctx["client"], ctx["base"], ctx["key"], "bạn là ai?", ctx["thread"]())
-    return "Abot" in res["text"], res["text"][:80]
+    return "Cbot" in res["text"], res["text"][:80]
 
 
 @check("visitor question never claims a save or create")

@@ -86,7 +86,7 @@ class RoadmapAgentActions(AgentHostMixin):
         """Greeting whose examples name a topic and section that exist, so they work when copied."""
         topic_slug, section = await _example_names()
         sections = [
-            "Xin chào! Tôi là **Abot** — trợ lý quản lý hệ thống tài liệu & lộ trình học tập. Bạn có thể yêu cầu tôi:",
+            "Xin chào! Tôi là **Cbot** — trợ lý quản lý hệ thống tài liệu & lộ trình học tập. Bạn có thể yêu cầu tôi:",
             _labelled("🗺️ **Tạo topic**", CREATE_TOPIC_EXAMPLE),
             _labelled("📖 **Thêm bài học**", f"thêm bài <tên bài> vào topic {topic_slug} mục {section}"),
             "_Tên đã có sẵn sẽ không bị tạo trùng._",

@@ -78,7 +78,7 @@ def _build_draft_prompt(
     strict_retry_reason: Optional[str] = None,
 ) -> PromptParts:
     system_text = (
-        "Bạn là Abot, trợ lý biên tập nội dung kỹ thuật cho Roadmap.\n"
+        "Bạn là Cbot, trợ lý biên tập nội dung kỹ thuật cho Roadmap trên hệ thống CGent.\n"
         "Nhiệm vụ: từ các ý (statement) đã đánh số S1..Sn và nội dung Lesson hiện có, "
         "hãy tạo bản nháp JSON có cấu trúc để tích hợp vào Lesson sao cho đọc liền mạch.\n"
         "Quy tắc bắt buộc:\n"
