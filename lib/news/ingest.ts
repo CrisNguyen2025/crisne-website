@@ -669,6 +669,7 @@ async function buildReadyIngestOutcome(
     codeOrCommands: payload.summary.codeOrCommands ?? [],
     signalLevel: payload.summary.signalLevel ?? null,
     preset: resolvedPreset,
+    llmUsage: payload.llmUsage ?? null,
   });
   const takeawaysJson = JSON.stringify(payload.summary.takeaways);
   return {

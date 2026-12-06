@@ -24,7 +24,11 @@ class StreamResult:
 
 
 async def astream(
-    llm: Any, prompt: str | PromptParts, result: StreamResult, reasoning: bool = False
+    llm: Any,
+    prompt: str | PromptParts,
+    result: StreamResult,
+    reasoning: bool = False,
+    tags: list[str] | None = None,
 ) -> AsyncGenerator[tuple[str, str], None]:
     """Yield ("text", delta), plus ("reasoning", delta) when `reasoning` is asked for.
 
@@ -32,7 +36,7 @@ async def astream(
     Groq) stream their reasoning apart from the answer; LangChain puts it in
     `additional_kwargs["reasoning_content"]`. It is never part of the answer text.
     """
-    async for chunk in astream_prompt(llm, prompt):
+    async for chunk in astream_prompt(llm, prompt, tags=tags):
         result.merged = chunk if result.merged is None else result.merged + chunk
         thought = (getattr(chunk, "additional_kwargs", None) or {}).get("reasoning_content") if reasoning else None
         if isinstance(thought, str) and thought:

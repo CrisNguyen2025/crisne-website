@@ -25,7 +25,7 @@ from typing import Callable, Optional
 
 from rag_service.domains.roadmap.retrieval.relevance import fold
 
-CODE_SPAN = re.compile(r"`[^`]*`")
+CODE_SPAN = re.compile(r"```[\s\S]*?```|`[^`]*`")
 # A token holding - _ . / between letters or digits, or a call "(": not a word followed by punctuation ("Xóa.")
 IDENTIFIER = re.compile(r"\S*\w(?:[-_./]\w|\()\S*")
 

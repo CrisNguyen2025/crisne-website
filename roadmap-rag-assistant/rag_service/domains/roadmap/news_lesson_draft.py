@@ -19,7 +19,13 @@ from rag_service.domains.roadmap.lesson_content import (
     is_template_placeholder_only,
 )
 from rag_service.domains.roadmap.retrieval.relevance import fold
-from rag_service.observability import end_step, start_internal_trace, usage_from_langchain
+from rag_service.observability import (
+    USAGE_TRACED_TAG,
+    end_step,
+    real_model_name,
+    start_internal_trace,
+    usage_from_langchain,
+)
 from rag_service.pii import contains_secret
 
 PROMPT_NEWS_LESSON_DRAFT = register_prompt(
@@ -294,7 +300,7 @@ async def draft_news_lesson(
             gen_obs = _start_generation_obs(trace, parts.prompt_id, attempt)
             try:
                 message = await asyncio.wait_for(
-                    ainvoke_prompt(llm, parts),
+                    ainvoke_prompt(llm, parts, tags=[USAGE_TRACED_TAG]),
                     _attempt_timeout(req, existing_plain, remaining),
                 )
             except asyncio.TimeoutError:
@@ -307,7 +313,12 @@ async def draft_news_lesson(
             raw_text = str(getattr(message, "content", message) or "")
             attempt_usage = _record_usage(total_usage, message)
             if gen_obs is not None:
-                end_step(gen_obs, output=raw_text[:1000], usage_details=attempt_usage)
+                end_step(
+                    gen_obs,
+                    model=real_model_name(message, ""),
+                    output=raw_text[:1000],
+                    usage_details=attempt_usage,
+                )
             try:
                 resp = _validate_and_normalize_response(raw_text, req, h2_headings=h2_headings)
                 resp.trace_id = trace_id

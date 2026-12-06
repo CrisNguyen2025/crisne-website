@@ -108,12 +108,22 @@ export const NewsCodeSnippetSchema = z.object({
   code: z.string().trim().min(1).max(600),
 });
 
+export const WorkerLlmUsageSchema = z.object({
+  provider: z.string().trim().min(1).max(32),
+  model: z.string().trim().min(1).max(80),
+  inputTokens: z.number().int().min(0).default(0),
+  outputTokens: z.number().int().min(0).default(0),
+  chunkCalls: z.number().int().min(1).default(1),
+  latencyMs: z.number().int().min(0).default(0),
+});
+
 export const NewsSummaryMetaSchema = z.object({
   whyItMatters: z.string().trim().min(5).max(360).nullable().optional(),
   caveats: z.array(z.string().trim().min(5).max(280)).max(5).optional().default([]),
   codeOrCommands: z.array(NewsCodeSnippetSchema).max(4).optional().default([]),
   signalLevel: SignalLevelSchema.nullable().optional(),
   preset: SummarizePresetSchema.nullable().optional(),
+  llmUsage: WorkerLlmUsageSchema.nullable().optional(),
 });
 export type NewsSummaryMeta = z.infer<typeof NewsSummaryMetaSchema>;
 
@@ -292,6 +302,7 @@ export const JobCompleteRequestSchema = z.discriminatedUnion("outcome", [
     publishedAt: OptionalDateStringSchema,
     rawText: z.string().max(120_000).optional(),
     signals: RawSignalChannelsSchema.optional(),
+    llmUsage: WorkerLlmUsageSchema.optional(),
   }),
   z.object({
     outcome: z.literal("partial"),
@@ -601,7 +612,8 @@ export function parseNewsSummaryMeta(raw: string | null | undefined): NewsSummar
       data.caveats.length > 0 ||
       data.codeOrCommands.length > 0 ||
       Boolean(data.signalLevel) ||
-      Boolean(data.preset);
+      Boolean(data.preset) ||
+      Boolean(data.llmUsage);
     return hasContent ? data : null;
   } catch {
     return null;
@@ -617,7 +629,8 @@ export function serializeNewsSummaryMeta(meta: Partial<NewsSummaryMeta>): string
     data.caveats.length > 0 ||
     data.codeOrCommands.length > 0 ||
     Boolean(data.signalLevel) ||
-    Boolean(data.preset);
+    Boolean(data.preset) ||
+    Boolean(data.llmUsage);
   if (!hasContent) return null;
   return JSON.stringify({
     ...(data.whyItMatters ? { whyItMatters: data.whyItMatters } : {}),
@@ -625,6 +638,7 @@ export function serializeNewsSummaryMeta(meta: Partial<NewsSummaryMeta>): string
     ...(data.codeOrCommands.length > 0 ? { codeOrCommands: data.codeOrCommands } : {}),
     ...(data.signalLevel ? { signalLevel: data.signalLevel } : {}),
     ...(data.preset ? { preset: data.preset } : {}),
+    ...(data.llmUsage ? { llmUsage: data.llmUsage } : {}),
   });
 }
 

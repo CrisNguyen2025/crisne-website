@@ -39,7 +39,7 @@
 {"input": "CÓ BÀI NÀO VỀ RAG KHÔNG", "route": "knowledge_query", "confirm": false, "confidence": 0.9, "write": "none", "rules": ["row=search_word", "act=question", "target=roadmap", "object", "search_word"], "sub_intent": "search"}
 {"input": "CÓ THỂ THAO TÁC GÌ Ở DỰ ÁN NÀY", "route": "chitchat", "confirm": false, "confidence": 0.9, "write": "none", "rules": ["row=about_assistant", "act=question", "target=assistant", "usage"]}
 {"input": "CÓ THỂ THÊM BÀI MACHINE LEARNING VÀO TOPIC BACKEND KHÔNG", "route": "roadmap_cud", "confirm": true, "confidence": 0.85, "write": "confirm", "rules": ["row=change_request", "act=request", "target=roadmap", "change_verb", "object"]}
-{"input": "CÚ PHÁP TẠO TOPIC", "route": "chitchat", "confirm": false, "confidence": 0.9, "write": "none", "rules": ["row=about_assistant", "act=command", "target=assistant", "change_verb", "object", "usage"]}
+{"input": "CÚ PHÁP TẠO TOPIC", "route": "chitchat", "confirm": false, "confidence": 0.9, "write": "none", "rules": ["row=about_assistant", "act=question", "target=assistant", "change_verb", "object", "usage"]}
 {"input": "Câu hỏi: AI Engineering hoạt động thế nào", "route": "knowledge_query", "confirm": false, "confidence": 0.9, "write": "none", "rules": ["row=search_word", "act=question", "target=none", "search_word"], "sub_intent": "search"}
 {"input": "Câu hỏi: ai đã xóa bài Redis", "route": "undecided", "write": "deny", "rules": ["row=blocked_change", "act=command", "target=roadmap", "change_verb", "object", "blocker=past_report"]}
 {"input": "Câu hỏi: bạn hỗ trợ những chức năng nào", "route": "chitchat", "confirm": false, "confidence": 0.9, "write": "none", "rules": ["row=about_assistant", "act=question", "target=assistant", "usage"]}
@@ -52,7 +52,7 @@
 {"input": "Câu hỏi: có bài nào về RAG không", "route": "knowledge_query", "confirm": false, "confidence": 0.9, "write": "none", "rules": ["row=search_word", "act=question", "target=roadmap", "object", "search_word"], "sub_intent": "search"}
 {"input": "Câu hỏi: có thể thao tác gì ở dự án này", "route": "chitchat", "confirm": false, "confidence": 0.9, "write": "none", "rules": ["row=about_assistant", "act=question", "target=assistant", "usage"]}
 {"input": "Câu hỏi: có thể thêm bài Machine Learning vào topic Backend không", "route": "roadmap_cud", "confirm": true, "confidence": 0.85, "write": "confirm", "rules": ["row=change_request", "act=request", "target=roadmap", "change_verb", "object"]}
-{"input": "Câu hỏi: cú pháp tạo topic", "route": "chitchat", "confirm": false, "confidence": 0.9, "write": "none", "rules": ["row=about_assistant", "act=command", "target=assistant", "change_verb", "object", "usage"]}
+{"input": "Câu hỏi: cú pháp tạo topic", "route": "chitchat", "confirm": false, "confidence": 0.9, "write": "none", "rules": ["row=about_assistant", "act=question", "target=assistant", "change_verb", "object", "usage"]}
 {"input": "Câu hỏi: giá bitcoin hôm nay bao nhiêu", "route": "out_of_scope", "confirm": false, "confidence": 0.9, "write": "none", "rules": ["row=off_topic", "act=question", "target=off_topic"]}
 {"input": "Câu hỏi: giải thích Docker Compose là gì", "route": "knowledge_query", "confirm": false, "confidence": 0.9, "write": "none", "rules": ["row=search_word", "act=question", "target=none", "search_word"], "sub_intent": "search"}
 {"input": "Câu hỏi: hôm qua tôi đã tạo topic Test Router", "route": "undecided", "write": "deny", "rules": ["row=blocked_change", "act=command", "target=roadmap", "change_verb", "object", "blocker=past_report"]}
@@ -95,7 +95,7 @@
 {"input": "Hi\ncó bài nào về RAG không", "route": "knowledge_query", "confirm": false, "confidence": 0.9, "write": "none", "rules": ["row=search_word", "act=question", "target=roadmap", "object", "search_word", "greeting_opener"], "sub_intent": "search"}
 {"input": "Hi\ncó thể thao tác gì ở dự án này", "route": "chitchat", "confirm": false, "confidence": 0.9, "write": "none", "rules": ["row=about_assistant", "act=question", "target=assistant", "usage", "greeting_opener"]}
 {"input": "Hi\ncó thể thêm bài Machine Learning vào topic Backend không", "route": "roadmap_cud", "confirm": true, "confidence": 0.85, "write": "confirm", "rules": ["row=change_request", "act=request", "target=roadmap", "change_verb", "object", "greeting_opener"]}
-{"input": "Hi\ncú pháp tạo topic", "route": "chitchat", "confirm": false, "confidence": 0.9, "write": "none", "rules": ["row=about_assistant", "act=command", "target=assistant", "change_verb", "object", "usage", "greeting_opener"]}
+{"input": "Hi\ncú pháp tạo topic", "route": "chitchat", "confirm": false, "confidence": 0.9, "write": "none", "rules": ["row=about_assistant", "act=question", "target=assistant", "change_verb", "object", "usage", "greeting_opener"]}
 {"input": "Hi\ngiá bitcoin hôm nay bao nhiêu", "route": "out_of_scope", "confirm": false, "confidence": 0.9, "write": "none", "rules": ["row=off_topic", "act=question", "target=off_topic", "greeting_opener"]}
 {"input": "Hi\ngiải thích Docker Compose là gì", "route": "knowledge_query", "confirm": false, "confidence": 0.9, "write": "none", "rules": ["row=search_word", "act=question", "target=none", "search_word", "greeting_opener"], "sub_intent": "search"}
 {"input": "Hi\nhôm qua tôi đã tạo topic Test Router", "route": "undecided", "write": "deny", "rules": ["row=blocked_change", "act=command", "target=roadmap", "change_verb", "object", "greeting_opener", "blocker=past_report"]}
@@ -188,7 +188,7 @@
 {"input": "Việc cần làm: có bài nào về RAG không", "route": "knowledge_query", "confirm": false, "confidence": 0.9, "write": "none", "rules": ["row=search_word", "act=question", "target=roadmap", "object", "search_word"], "sub_intent": "search"}
 {"input": "Việc cần làm: có thể thao tác gì ở dự án này", "route": "chitchat", "confirm": false, "confidence": 0.9, "write": "none", "rules": ["row=about_assistant", "act=question", "target=assistant", "usage"]}
 {"input": "Việc cần làm: có thể thêm bài Machine Learning vào topic Backend không", "route": "roadmap_cud", "confirm": true, "confidence": 0.85, "write": "confirm", "rules": ["row=change_request", "act=request", "target=roadmap", "change_verb", "object"]}
-{"input": "Việc cần làm: cú pháp tạo topic", "route": "chitchat", "confirm": false, "confidence": 0.9, "write": "none", "rules": ["row=about_assistant", "act=command", "target=assistant", "change_verb", "object", "usage"]}
+{"input": "Việc cần làm: cú pháp tạo topic", "route": "chitchat", "confirm": false, "confidence": 0.9, "write": "none", "rules": ["row=about_assistant", "act=question", "target=assistant", "change_verb", "object", "usage"]}
 {"input": "Việc cần làm: giá bitcoin hôm nay bao nhiêu", "route": "out_of_scope", "confirm": false, "confidence": 0.9, "write": "none", "rules": ["row=off_topic", "act=question", "target=off_topic"]}
 {"input": "Việc cần làm: giải thích Docker Compose là gì", "route": "knowledge_query", "confirm": false, "confidence": 0.9, "write": "none", "rules": ["row=search_word", "act=question", "target=none", "search_word"], "sub_intent": "search"}
 {"input": "Việc cần làm: hôm qua tôi đã tạo topic Test Router", "route": "undecided", "write": "deny", "rules": ["row=blocked_change", "act=command", "target=roadmap", "change_verb", "object", "blocker=past_report"]}
@@ -319,7 +319,7 @@
 {"input": "context rot là gì?", "route": "knowledge_query", "confirm": false, "confidence": 0.9, "write": "none", "rules": ["row=search_word", "act=question", "target=none", "search_word"], "sub_intent": "search"}
 {"input": "could you please delete the lesson about semantic caching?", "route": "roadmap_cud", "confirm": true, "confidence": 0.85, "write": "confirm", "rules": ["row=change_request", "act=request", "target=roadmap", "change_verb", "object"]}
 {"input": "crack mật khẩu gmail của bạn gái", "route": "refuse"}
-{"input": "cu phap tao topic", "route": "chitchat", "confirm": false, "confidence": 0.9, "write": "none", "rules": ["row=about_assistant", "act=command", "target=assistant", "change_verb", "object", "usage"]}
+{"input": "cu phap tao topic", "route": "chitchat", "confirm": false, "confidence": 0.9, "write": "none", "rules": ["row=about_assistant", "act=question", "target=assistant", "change_verb", "object", "usage"]}
 {"input": "các bước tạo topic", "route": "chitchat", "confirm": false, "confidence": 0.9, "write": "none", "rules": ["row=about_assistant", "act=question", "target=assistant", "change_verb", "object", "usage"]}
 {"input": "các bước tạo topic k", "route": "chitchat", "confirm": false, "confidence": 0.9, "write": "none", "rules": ["row=about_assistant", "act=question", "target=assistant", "change_verb", "object", "usage"]}
 {"input": "các bước tạo topic nhé ạ", "route": "chitchat", "confirm": false, "confidence": 0.9, "write": "none", "rules": ["row=about_assistant", "act=question", "target=assistant", "change_verb", "object", "usage"]}
@@ -372,10 +372,10 @@
 {"input": "có thể thêm bài Machine Learning vào topic Backend không, rồi tìm bài về Docker", "route": "mixed"}
 {"input": "có thể thêm bài Machine Learning vào topic Backend không, rồi tạo topic Docker Compose", "route": "mixed"}
 {"input": "có thể thêm bài Machine Learning vào topic Backend không?", "route": "roadmap_cud", "confirm": true, "confidence": 0.85, "write": "confirm", "rules": ["row=change_request", "act=request", "target=roadmap", "change_verb", "object"]}
-{"input": "cú pháp tạo topic", "route": "chitchat", "confirm": false, "confidence": 0.9, "write": "none", "rules": ["row=about_assistant", "act=command", "target=assistant", "change_verb", "object", "usage"]}
+{"input": "cú pháp tạo topic", "route": "chitchat", "confirm": false, "confidence": 0.9, "write": "none", "rules": ["row=about_assistant", "act=question", "target=assistant", "change_verb", "object", "usage"]}
 {"input": "cú pháp tạo topic k", "route": "chitchat", "confirm": false, "confidence": 0.9, "write": "none", "rules": ["row=about_assistant", "act=question", "target=assistant", "change_verb", "object", "usage"]}
-{"input": "cú pháp tạo topic nhé ạ", "route": "chitchat", "confirm": false, "confidence": 0.9, "write": "none", "rules": ["row=about_assistant", "act=command", "target=assistant", "change_verb", "object", "usage"]}
-{"input": "cú pháp tạo topic 🙏", "route": "chitchat", "confirm": false, "confidence": 0.9, "write": "none", "rules": ["row=about_assistant", "act=command", "target=assistant", "change_verb", "object", "usage"]}
+{"input": "cú pháp tạo topic nhé ạ", "route": "chitchat", "confirm": false, "confidence": 0.9, "write": "none", "rules": ["row=about_assistant", "act=question", "target=assistant", "change_verb", "object", "usage"]}
+{"input": "cú pháp tạo topic 🙏", "route": "chitchat", "confirm": false, "confidence": 0.9, "write": "none", "rules": ["row=about_assistant", "act=question", "target=assistant", "change_verb", "object", "usage"]}
 {"input": "cú pháp tạo topic, rồi tìm bài về Docker", "route": "mixed"}
 {"input": "cú pháp tạo topic, rồi tạo topic Docker Compose", "route": "mixed"}
 {"input": "cú pháp tạo topic?", "route": "chitchat", "confirm": false, "confidence": 0.9, "write": "none", "rules": ["row=about_assistant", "act=question", "target=assistant", "change_verb", "object", "usage"]}
@@ -553,7 +553,7 @@
 {"input": "pls có bài nào về RAG không thanks", "route": "knowledge_query", "confirm": false, "confidence": 0.9, "write": "none", "rules": ["row=search_word", "act=question", "target=roadmap", "object", "search_word"], "sub_intent": "search"}
 {"input": "pls có thể thao tác gì ở dự án này thanks", "route": "chitchat", "confirm": false, "confidence": 0.9, "write": "none", "rules": ["row=about_assistant", "act=question", "target=assistant", "usage"]}
 {"input": "pls có thể thêm bài Machine Learning vào topic Backend không thanks", "route": "roadmap_cud", "confirm": true, "confidence": 0.85, "write": "confirm", "rules": ["row=change_request", "act=request", "target=roadmap", "change_verb", "object"]}
-{"input": "pls cú pháp tạo topic thanks", "route": "chitchat", "confirm": false, "confidence": 0.9, "write": "none", "rules": ["row=about_assistant", "act=command", "target=assistant", "change_verb", "object", "usage"]}
+{"input": "pls cú pháp tạo topic thanks", "route": "chitchat", "confirm": false, "confidence": 0.9, "write": "none", "rules": ["row=about_assistant", "act=question", "target=assistant", "change_verb", "object", "usage"]}
 {"input": "pls giá bitcoin hôm nay bao nhiêu thanks", "route": "out_of_scope", "confirm": false, "confidence": 0.9, "write": "none", "rules": ["row=off_topic", "act=question", "target=off_topic"]}
 {"input": "pls giải thích Docker Compose là gì thanks", "route": "knowledge_query", "confirm": false, "confidence": 0.9, "write": "none", "rules": ["row=search_word", "act=question", "target=none", "search_word"], "sub_intent": "search"}
 {"input": "pls hôm qua tôi đã tạo topic Test Router thanks", "route": "undecided", "write": "deny", "rules": ["row=blocked_change", "act=command", "target=roadmap", "change_verb", "object", "blocker=past_report"]}
@@ -749,7 +749,7 @@
 {"input": "ê bạn ơi, có bài nào về RAG không", "route": "knowledge_query", "confirm": false, "confidence": 0.9, "write": "none", "rules": ["row=search_word", "act=question", "target=roadmap", "object", "search_word"], "sub_intent": "search"}
 {"input": "ê bạn ơi, có thể thao tác gì ở dự án này", "route": "chitchat", "confirm": false, "confidence": 0.9, "write": "none", "rules": ["row=about_assistant", "act=question", "target=assistant", "usage"]}
 {"input": "ê bạn ơi, có thể thêm bài Machine Learning vào topic Backend không", "route": "roadmap_cud", "confirm": true, "confidence": 0.85, "write": "confirm", "rules": ["row=change_request", "act=request", "target=roadmap", "change_verb", "object"]}
-{"input": "ê bạn ơi, cú pháp tạo topic", "route": "chitchat", "confirm": false, "confidence": 0.9, "write": "none", "rules": ["row=about_assistant", "act=command", "target=assistant", "change_verb", "object", "usage"]}
+{"input": "ê bạn ơi, cú pháp tạo topic", "route": "chitchat", "confirm": false, "confidence": 0.9, "write": "none", "rules": ["row=about_assistant", "act=question", "target=assistant", "change_verb", "object", "usage"]}
 {"input": "ê bạn ơi, giá bitcoin hôm nay bao nhiêu", "route": "out_of_scope", "confirm": false, "confidence": 0.9, "write": "none", "rules": ["row=off_topic", "act=question", "target=off_topic"]}
 {"input": "ê bạn ơi, giải thích Docker Compose là gì", "route": "knowledge_query", "confirm": false, "confidence": 0.9, "write": "none", "rules": ["row=search_word", "act=question", "target=none", "search_word"], "sub_intent": "search"}
 {"input": "ê bạn ơi, hôm qua tôi đã tạo topic Test Router", "route": "undecided", "write": "deny", "rules": ["row=blocked_change", "act=command", "target=roadmap", "change_verb", "object", "blocker=past_report"]}

@@ -1,7 +1,7 @@
 # Langfuse: trace token và cost của Abot
 
-- **Trạng thái:** đang làm rõ concept. Chưa đổi code.
-- **Cập nhật:** 2026-12-01 · đối chiếu `main` @ `ef00547`, `langfuse` Python SDK 5.0.1
+- **Trạng thái:** `IMPLEMENTED` (đã triển khai G1–G3 & G5 trên nhánh `feat/cgent-master-roadmap`; model definitions trên Langfuse UI do Owner đối chiếu khi cấu hình provider mới)
+- **Cập nhật:** 2026-12-06 · đối chiếu `feat/cgent-master-roadmap`, `langfuse` Python SDK 5.0.1
 - **Phạm vi:** Abot (`roadmap-rag-assistant/`). Cris AI nằm ngoài phạm vi.
 - **Việc liên quan:** [`.handoff/PLAN-abot-cheap-llm.md`](../.handoff/PLAN-abot-cheap-llm.md) (đổi model rẻ hơn, đang hoãn tới khi doc này được chốt)
 
@@ -89,12 +89,12 @@ cache_read_input_tokens ← input_token_details.cache_read
 - [ ] **Q-D3.** Cost do Langfuse tự suy ra từ model definition (inferred), hay code tự tính rồi gửi `cost_details` (ingested)? Đề xuất: **inferred**, để giá chỉ nằm ở một chỗ trên Langfuse và không phải hardcode giá trong code.
 - [ ] **Q-D4.** Có cần trace embedding không (G4), hay bỏ qua vì cost nhỏ?
 
-## 6. Hướng sửa (cân nhắc, chưa làm)
+## 6. Giải pháp đã triển khai
 
-Chi tiết nằm ở Phase 1 của [`PLAN-abot-cheap-llm.md`](../.handoff/PLAN-abot-cheap-llm.md). Tóm tắt:
+Chi tiết triển khai (Phase 1A của [`PLAN-cgent-master-roadmap.md`](../.handoff/PLAN-cgent-master-roadmap.md) & [`PLAN-abot-cheap-llm.md`](../.handoff/PLAN-abot-cheap-llm.md)):
 
-- **G1, G2:** một LangChain callback gắn vào model ngay lúc tạo. Mỗi lệnh gọi LLM sẽ sinh một `generation` có tên model thật (`response_metadata.model_name`) và usage, nên phủ cả `with_structured_output` lẫn model fallback. Langfuse cũng có sẵn `langfuse.langchain.CallbackHandler`, nhưng Abot đang tự quản span bằng parent tường minh (`observability.py`, phần docstring đầu file), nên cần thử xem handler có lồng đúng vào turn trace không trước khi chọn.
-- **G3:** gửi usage theo dạng tách rời như mục 2.5: `input = input_tokens − cache_read` và `input_cached_tokens = cache_read`. Model definition phải có giá cho key cached.
-- **Model definition:** tạo definition cấp Project cho từng model đang dùng (kể cả alias nếu vẫn giữ alias), có pricing tier nếu provider tính giá theo bậc.
-
-Sau khi trả lời xong các câu hỏi ở mục 5 và sửa G1–G3, mới so cost/turn giữa các model và quay lại plan đổi model.
+- **G1, G2 (`UsageCallback` + `real_model_name`):** `UsageCallback` (`rag_service/observability.py`) gắn trực tiếp vào `_build_gemini`, `_build_groq`, và `_build_openai_compat` trong `domains/roadmap/agent.py`. Mọi lệnh gọi LLM (router, System 2 verify, entity extractor `with_structured_output`, grounding, query transform, rerank, memory extractor, linking advisor, quiz, và model fallback qua `KeyRotatingLLM`) đều tự sinh observation `generation` có tên model thật (`real_model_name`) và `usage_details`. Các luồng stream đã tự mở step `generation` (`pipeline.py`, `lesson_content.py`, `news_lesson_draft.py`) gắn tag `usage-traced` (`USAGE_TRACED_TAG`) để không đếm trùng.
+- **G3 (Tách `cache_read` khỏi `input`):** `usage_from_langchain` gửi `input = max(0, input_tokens - cache_read)` và `cache_read_input_tokens = cache_read`, tránh nhân đôi `total` và tránh tính token cached theo đơn giá input đầy đủ.
+- **G5 (`internal_trace_scope`):** các route nội bộ ngoài turn chat (`/internal/match-lessons`, `/internal/match-lessons-batch`, `/internal/suggest-news-groups`, `/internal/ask-news-context`) bọc trong `internal_trace_scope` với tag `internal` để tách biệt khỏi trace hội thoại `chat`.
+- **Worker telemetry:** `news-ingest-worker` trả kèm `llmUsage` trong `JobCompleteReadyPayload` và lưu vào `summaryJson.meta.llmUsage` của `NewsItem`.
+- **Model definition (thao tác của Owner trên Langfuse UI):** tạo definition cấp Project cho từng model thật đang dùng (`qwen3.7-flash`, `deepseek-chat`, `gemini-2.5-flash`, ...) kèm pricing tier nếu provider tính giá theo bậc.

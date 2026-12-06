@@ -312,6 +312,15 @@ class NewsSummaryOutput(BaseModel):
         return self
 
 
+class WorkerLlmUsage(BaseModel):
+    provider: str = Field(min_length=1, max_length=32)
+    model: str = Field(min_length=1, max_length=80)
+    inputTokens: int = Field(default=0, ge=0)
+    outputTokens: int = Field(default=0, ge=0)
+    chunkCalls: int = Field(default=1, ge=1)
+    latencyMs: int = Field(default=0, ge=0)
+
+
 class JobCompleteReadyPayload(BaseModel):
     outcome: Literal["ready"] = "ready"
     attempt: int | None = None
@@ -322,6 +331,7 @@ class JobCompleteReadyPayload(BaseModel):
     publishedAt: str | None = None
     rawText: str | None = None
     signals: SignalChannels | None = None
+    llmUsage: WorkerLlmUsage | None = None
 
     @field_validator("rawText", mode="before")
     @classmethod

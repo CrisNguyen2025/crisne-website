@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from contextvars import ContextVar
 import logging
 import re
 import time
@@ -17,7 +18,7 @@ from news_worker.extractors.cleaner import (
     clip_content_structured,
     split_content_chunks,
 )
-from news_worker.schemas import ClaimedJob, NewsSummaryOutput
+from news_worker.schemas import ClaimedJob, NewsSummaryOutput, WorkerLlmUsage
 
 log = logging.getLogger(__name__)
 
@@ -104,6 +105,31 @@ _TOKEN_RE = re.compile(r"[a-z0-9.+#-]{2,}")
 
 KEY_COOLDOWN_SECONDS = 60.0
 _KEY_COOLDOWN_UNTIL: dict[str, float] = {}
+_LAST_LLM_USAGE: ContextVar[WorkerLlmUsage | None] = ContextVar("worker_last_llm_usage", default=None)
+
+
+def consume_last_llm_usage() -> WorkerLlmUsage | None:
+    usage = _LAST_LLM_USAGE.get()
+    _LAST_LLM_USAGE.set(None)
+    return usage
+
+
+def _extract_gemini_tokens(response: Any) -> tuple[int, int]:
+    meta = getattr(response, "usage_metadata", None)
+    if meta is None:
+        return 0, 0
+    in_tok = int(getattr(meta, "prompt_token_count", 0) or 0)
+    out_tok = int(getattr(meta, "candidates_token_count", 0) or 0)
+    return max(0, in_tok), max(0, out_tok)
+
+
+def _extract_groq_tokens(completion: Any) -> tuple[int, int]:
+    usage = getattr(completion, "usage", None)
+    if usage is None:
+        return 0, 0
+    in_tok = int(getattr(usage, "prompt_tokens", 0) or 0)
+    out_tok = int(getattr(usage, "completion_tokens", 0) or 0)
+    return max(0, in_tok), max(0, out_tok)
 
 
 def clear_rate_limit_cooldowns() -> None:
@@ -300,15 +326,18 @@ def _summarize_with_gemini_sync(prompt: str, settings: Settings, api_key: str) -
     )
 
     parsed: Any = getattr(response, "parsed", None)
+    in_tok, out_tok = _extract_gemini_tokens(response)
     if isinstance(parsed, NewsSummaryOutput):
-        return parsed
-    if parsed is not None:
-        return NewsSummaryOutput.model_validate(parsed)
-
-    raw_text = _strip_json_fences(getattr(response, "text", None) or "")
-    if not raw_text:
-        raise ValueError("Gemini trả về nội dung rỗng.")
-    return NewsSummaryOutput.model_validate_json(raw_text)
+        out = parsed
+    elif parsed is not None:
+        out = NewsSummaryOutput.model_validate(parsed)
+    else:
+        raw_text = _strip_json_fences(getattr(response, "text", None) or "")
+        if not raw_text:
+            raise ValueError("Gemini trả về nội dung rỗng.")
+        out = NewsSummaryOutput.model_validate_json(raw_text)
+    object.__setattr__(out, "_tok_usage", ("gemini", settings.llm_model, in_tok, out_tok))
+    return out
 
 
 def _summarize_with_groq_sync(prompt: str, settings: Settings, api_key: str) -> NewsSummaryOutput:
@@ -325,7 +354,10 @@ def _summarize_with_groq_sync(prompt: str, settings: Settings, api_key: str) -> 
     raw_text = _strip_json_fences(completion.choices[0].message.content or "")
     if not raw_text:
         raise ValueError("Groq trả về nội dung rỗng.")
-    return NewsSummaryOutput.model_validate_json(raw_text)
+    out = NewsSummaryOutput.model_validate_json(raw_text)
+    in_tok, out_tok = _extract_groq_tokens(completion)
+    object.__setattr__(out, "_tok_usage", ("groq", settings.groq_llm_model, in_tok, out_tok))
+    return out
 
 
 def _extract_chunk_notes_gemini_sync(prompt: str, settings: Settings, api_key: str) -> str:
@@ -499,6 +531,19 @@ async def summarize_content(
 
     profile_name, _ = resolve_source_profile(job, extraction_method)
     elapsed_ms = int((time.monotonic() - started_at) * 1000)
+    tok_meta = getattr(summary, "_tok_usage", None)
+    if isinstance(tok_meta, tuple) and len(tok_meta) == 4:
+        prov, mdl, in_t, out_t = tok_meta
+        _LAST_LLM_USAGE.set(
+            WorkerLlmUsage(
+                provider=str(prov),
+                model=str(mdl),
+                inputTokens=int(in_t),
+                outputTokens=int(out_t),
+                chunkCalls=max(1, chunk_count + (1 if retried else 0)),
+                latencyMs=max(0, elapsed_ms),
+            )
+        )
     log.info(
         "Summarized newsItem=%s profile=%s preset=%s chunks=%d retried=%s elapsed_ms=%d",
         job.newsItemId,

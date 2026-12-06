@@ -53,6 +53,7 @@ lesson_provenance_store = LessonProvenanceStore(
     )
 )
 from rag_service.observability import (
+    UsageCallback,
     current_trace,
     end_step,
     end_step_on_error,
@@ -1303,6 +1304,7 @@ def _build_gemini(model: str = ""):
         max_retries=1,
         timeout=25.0,
         streaming=True,
+        callbacks=[UsageCallback()],
     )
 
 
@@ -1326,6 +1328,7 @@ def _build_groq(model: str = "", reasoning_effort: str = ""):
             max_retries=2 if len(keys) == 1 else 1,
             timeout=25.0,
             streaming=True,
+            callbacks=[UsageCallback()],
             # Only reasoning models take it (gpt-oss): a structured classification needs little reasoning
             **({"reasoning_effort": reasoning_effort} if reasoning_effort and "gpt-oss" in (model or settings.llm_model) else {}),
         )
@@ -1334,7 +1337,45 @@ def _build_groq(model: str = "", reasoning_effort: str = ""):
     return models[0] if len(models) == 1 else KeyRotatingLLM(models)
 
 
-_PROVIDERS = {"google_genai": _build_gemini, "groq": _build_groq}
+def _build_openai_compat(model: str = "", reasoning_effort: str = ""):
+    del reasoning_effort
+    base_url = (
+        settings.openai_compat_base_url or os.environ.get("OPENAI_COMPAT_BASE_URL", "")
+    ).strip()
+    keys = parse_keys(
+        settings.openai_compat_api_key or os.environ.get("OPENAI_COMPAT_API_KEY", ""),
+        settings.openai_compat_api_keys or os.environ.get("OPENAI_COMPAT_API_KEYS", ""),
+    )
+    if not base_url or not keys:
+        print("[Agent] LLM_PROVIDER=openai_compatible but OPENAI_COMPAT_BASE_URL or OPENAI_COMPAT_API_KEY is missing.")
+        return None
+    from langchain_openai import ChatOpenAI
+
+    resolved_model = model or settings.llm_model
+    extra_body = {"enable_thinking": False} if "qwen" in resolved_model.lower() else None
+    models = [
+        ChatOpenAI(
+            base_url=base_url,
+            api_key=key,
+            model=resolved_model,
+            temperature=PROFILE.temperature,
+            max_retries=2 if len(keys) == 1 else 1,
+            timeout=25.0,
+            streaming=True,
+            stream_usage=True,
+            callbacks=[UsageCallback()],
+            **({"extra_body": extra_body} if extra_body else {}),
+        )
+        for key in keys
+    ]
+    return models[0] if len(models) == 1 else KeyRotatingLLM(models)
+
+
+_PROVIDERS = {
+    "google_genai": _build_gemini,
+    "groq": _build_groq,
+    "openai_compatible": _build_openai_compat,
+}
 
 
 def build_agent():
@@ -1361,7 +1402,11 @@ def build_agent():
     effort = settings.llm_router_reasoning_effort.strip()
     if builder is not None and llm_model is not None and (settings.llm_model_router.strip() or effort):
         try:
-            build = (lambda m: builder(m, reasoning_effort=effort)) if builder is _build_groq else builder
+            build = (
+                (lambda m: builder(m, reasoning_effort=effort))
+                if builder in (_build_groq, _build_openai_compat)
+                else builder
+            )
             router_llm = with_fallback_provider(build(router_model), provider)
             print(f"🤖 Router / write verification model: {router_model} (reasoning_effort={effort or 'default'}).")
         except Exception as exc:

@@ -30,8 +30,21 @@ def missed_structure(exc: BaseException) -> bool:
     return any(mark in str(exc) for mark in MISSED_STRUCTURE_MARKS)
 
 
+JSON_SCHEMA_UNSUPPORTED_MARKS = (
+    "json_schema",
+    "response_format",
+    "structured_output",
+    "not supported for this model",
+)
+
+
+def _json_schema_unsupported(exc: BaseException) -> bool:
+    lowered = str(exc).lower()
+    return any(mark in lowered for mark in JSON_SCHEMA_UNSUPPORTED_MARKS)
+
+
 async def invoke_structured(llm: Any, schema: Any, prompt: Any, attempts: int = 2) -> Any:
-    """llm.with_structured_output(schema).ainvoke(prompt), tried again when the model skipped the structure."""
+    """llm.with_structured_output(schema).ainvoke(prompt), with function_calling fallback and retry."""
     from rag_service.core.prompting import llm_input
 
     structured = llm.with_structured_output(schema)
@@ -40,6 +53,12 @@ async def invoke_structured(llm: Any, schema: Any, prompt: Any, attempts: int = 
         try:
             return await structured.ainvoke(payload)
         except Exception as exc:
+            if _json_schema_unsupported(exc) and not is_rate_limited(exc):
+                try:
+                    fc_structured = llm.with_structured_output(schema, method="function_calling")
+                    return await fc_structured.ainvoke(llm_input(fc_structured, prompt))
+                except TypeError:
+                    raise exc from None
             if attempt + 1 < attempts and missed_structure(exc) and not is_rate_limited(exc):
                 continue
             raise

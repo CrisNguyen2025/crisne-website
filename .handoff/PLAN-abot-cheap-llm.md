@@ -1,7 +1,7 @@
 # PLAN: Abot — trace đủ token IO và chuyển sang LLM rẻ nhất
 
-- **Trạng thái:** `DRAFT` (⏸ hoãn: chờ chốt concept cost trong [`docs/LANGFUSE_COST_TRACING.md`](../docs/LANGFUSE_COST_TRACING.md) mục 5, rồi mới làm Phase 1. Phase 2–3 chỉ làm sau khi đo được cost/turn đúng)
-- **Ngày lập:** 2026-12-01 · **Cập nhật:** 2026-12-01
+- **Trạng thái:** `IN_PROGRESS` (Phase 1 `001` và Phase 2 `002` đã hoàn thành trên `feat/cgent-master-roadmap`; Phase 3 `003` sẵn sàng chạy live eval khi Owner cấp `OPENAI_COMPAT_API_KEY`)
+- **Ngày lập:** 2026-12-01 · **Cập nhật:** 2026-12-06
 - **Mốc codebase đối chiếu:** `main` @ `ef00547`
 - **Phạm vi liên quan:** `roadmap-assistant-abot`
 - **Tài liệu liên hệ:** [`GLOSSARY.md`](../GLOSSARY.md), [`docs/DEPLOY_ENV.md`](../docs/DEPLOY_ENV.md), [`ADR-0004`](../docs/adr/0004-embeddings-always-gemini.md), [`.handoff/BACKLOG.md`](./BACKLOG.md)
@@ -30,9 +30,9 @@
 
 | Spec | Nhánh | Nội dung | Phụ thuộc | Trạng thái |
 | :--- | :--- | :--- | :--- | :--- |
-| `TASK-abot-cheap-llm-001` | `feat/abot-cheap-llm` | Trace token IO cho mọi lệnh gọi LLM (callback) | — | `DRAFT` |
-| `TASK-abot-cheap-llm-002` | `feat/abot-cheap-llm` | Provider `openai_compatible` + env/docs | — (cần Q1) | `DRAFT` |
-| `TASK-abot-cheap-llm-003` | `feat/abot-cheap-llm` | Eval so sánh, đo cost/turn, chốt model | `001`, `002` | `DRAFT` |
+| `TASK-abot-cheap-llm-001` | `feat/cgent-master-roadmap` | Trace token IO cho mọi lệnh gọi LLM (`UsageCallback` + `real_model_name` + tách `cache_read` + `internal_trace_scope`) | — | `DONE` |
+| `TASK-abot-cheap-llm-002` | `feat/cgent-master-roadmap` | Provider `openai_compatible` (`langchain-openai`, fallback `function_calling`) + env/docs | — | `DONE` |
+| `TASK-abot-cheap-llm-003` | `feat/cgent-master-roadmap` | Eval so sánh live provider, đo cost/turn, chốt model trên Render | `001`, `002` | `READY_FOR_OWNER_KEY` |
 
 Cả 3 phase nằm trên một nhánh, chỉ commit sau khi xong hết.
 

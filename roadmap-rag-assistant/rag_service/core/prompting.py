@@ -128,14 +128,32 @@ def llm_input(llm: Any, prompt: str | PromptParts) -> Any:
     return prompt.to_messages() if supports_chat_messages(llm) else prompt.as_prompt()
 
 
-async def ainvoke_prompt(llm: Any, prompt: str | PromptParts) -> Any:
+def _accepts_run_config(llm: Any) -> bool:
+    if isinstance(llm, Runnable):
+        return True
+    models = getattr(llm, "models", None)
+    return isinstance(models, (list, tuple)) and bool(models) and _accepts_run_config(models[0])
+
+
+async def ainvoke_prompt(
+    llm: Any, prompt: str | PromptParts, *, tags: Optional[list[str]] = None
+) -> Any:
     """Invoke `llm` with proper role separation when supported."""
     payload = llm_input(llm, prompt)
+    if tags and _accepts_run_config(llm):
+        return await llm.ainvoke(payload, config={"tags": list(tags)})
     return await llm.ainvoke(payload)
 
 
-async def astream_prompt(llm: Any, prompt: str | PromptParts) -> AsyncIterator[Any]:
+async def astream_prompt(
+    llm: Any, prompt: str | PromptParts, *, tags: Optional[list[str]] = None
+) -> AsyncIterator[Any]:
     """Stream from `llm` with proper role separation when supported."""
     payload = llm_input(llm, prompt)
-    async for chunk in llm.astream(payload):
+    stream_it = (
+        llm.astream(payload, config={"tags": list(tags)})
+        if tags and _accepts_run_config(llm)
+        else llm.astream(payload)
+    )
+    async for chunk in stream_it:
         yield chunk

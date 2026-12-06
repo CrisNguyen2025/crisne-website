@@ -129,10 +129,10 @@ def test_usage_from_langchain_includes_cache_read_tokens():
             "input_token_details": {"cache_read": 80},
         }
     })()
+    # Uncached input is separated from cache_read so Langfuse does not double-count cached tokens
     assert observability.usage_from_langchain(msg_with_cache) == {
-        "input": 100,
+        "input": 20,
         "output": 20,
-        "total": 120,
         "cache_read_input_tokens": 80,
     }
 

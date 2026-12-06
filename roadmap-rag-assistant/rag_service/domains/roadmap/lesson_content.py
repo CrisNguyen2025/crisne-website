@@ -24,7 +24,14 @@ from rag_service.domains.roadmap import linking_advisor
 from rag_service.domains.roadmap.host import AgentHostMixin
 from rag_service.domains.roadmap.retrieval.relevance import fold
 from rag_service.domains.roadmap.router.grounding import example_blocks, format_concept_promotion_preview
-from rag_service.observability import end_step, end_step_on_error, start_step, usage_from_langchain
+from rag_service.observability import (
+    USAGE_TRACED_TAG,
+    end_step,
+    end_step_on_error,
+    real_model_name,
+    start_step,
+    usage_from_langchain,
+)
 from rag_service.state.session_store import build_action_preview_event
 from rag_service.tools import get_adapter
 from rag_service.tools.topic_resolver import resolve_topic, topic_named_in_message
@@ -664,9 +671,17 @@ class LessonContentCommands(AgentHostMixin):
                 metadata=step_meta,
             )
             try:
-                message = await asyncio.wait_for(ainvoke_prompt(self.llm, parts), DRAFT_TIMEOUT)
+                message = await asyncio.wait_for(
+                    ainvoke_prompt(self.llm, parts, tags=[USAGE_TRACED_TAG]), DRAFT_TIMEOUT
+                )
                 candidate = _text_of(message).strip()
-                end_step(draft_step, output=candidate, usage_details=usage_from_langchain(message), metadata=step_meta)
+                end_step(
+                    draft_step,
+                    model=real_model_name(message, settings.llm_model),
+                    output=candidate,
+                    usage_details=usage_from_langchain(message),
+                    metadata=step_meta,
+                )
             except BaseException as exc:
                 if isinstance(exc, (asyncio.CancelledError, GeneratorExit)):
                     end_step_on_error(draft_step, exc)

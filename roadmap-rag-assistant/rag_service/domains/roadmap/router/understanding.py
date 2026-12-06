@@ -44,6 +44,7 @@ from rag_service.domains.roadmap.router.policy import (  # cues and their vocabu
     PLAN_REQUEST,
     ABOUT_ASSISTANT,
     CAPABILITY_QUESTION,
+    COMPARISON_SEARCH,
     HELP_REQUEST,
     CONDITIONAL_REQUEST,
     CONVERSATION_RECALL,
@@ -171,13 +172,24 @@ def asks_mid_sentence(lower: str, flat: str, accented: bool) -> bool:
     return any(not NOT_A_QUESTION_BEFORE.search(text[:m.start()]) for m in words.finditer(text))
 
 
+_NON_SEARCH_KIEM = re.compile(r"\bkiem\s+(?:tra|thu|soat|chung|duyet|dinh)\b")
+_ACCENTED_KIEM = re.compile(r"\bkiểm\b")
+
+
+def _has_search_word(lower: str, flat: str) -> bool:
+    """Match SEARCH_WORDS while preventing 'kiểm' / 'kiểm tra' from colliding with 'kiếm'."""
+    masked_lower = _ACCENTED_KIEM.sub("    ", lower)
+    cleaned_flat = _NON_SEARCH_KIEM.sub(" ", fold(masked_lower))
+    return _has_phrase(SEARCH_WORDS, cleaned_flat)
+
+
 def is_question_text(lower: str, flat: str) -> bool:
     """A question anywhere in the text: "?", a search word, a question marker or a trailing "không / k / ko".
 
     Trailing "không / k / ko" counts only as a separate word ("có bài Docker k"), so "ok" or "check" do not.
     """
     return (
-        _has_phrase(SEARCH_WORDS, flat) or "?" in lower or bool(re.search(r"\s(?:không|k|ko)$", lower))
+        _has_search_word(lower, flat) or "?" in lower or bool(re.search(r"\s(?:không|k|ko)$", lower))
         or bool(QUESTION_MARKERS.search(lower) or QUESTION_MARKERS_FOLDED.search(flat))
     )
 
@@ -238,6 +250,7 @@ def _resolve_understanding_act(
     has_search: bool,
     imperative: bool,
     capability: bool,
+    asks_usage: bool,
     write_blocker: Optional[str],
 ) -> SpeechAct:
     if imperative and has_object:
@@ -249,13 +262,14 @@ def _resolve_understanding_act(
         asks = (
             is_question_text(lower, flat)
             or capability
+            or asks_usage
             or (not accented and bool(END_QUESTION_FOLDED.search(flat)))
             or asks_mid_sentence(lower, flat, accented)
         )
     if write_blocker == "negation" and "?" not in lower and not has_search and yes_no.search(lower) is None:
         asks = False
 
-    polite = has_verb and has_object and not has_search and (
+    polite = has_verb and has_object and not has_search and not asks_usage and (
         (yes_no.search(lower) is not None and request_cue.search(lower) is not None)
         or EN_POLITE_REQUEST.search(flat) is not None
     )
@@ -309,7 +323,8 @@ def understand(text: str, known_place: Optional[Callable[[str], bool]] = None) -
     code_free = fold(strip_code(lower))
     has_verb = any(re.search(rf"\b{re.escape(v)}\b", code_free) for v in CUD_VERBS)
     has_object = _has_any(ENTITY_PATTERNS, strip_code(FALSE_OBJECT.sub(" ", fold(lower)))) and not names_another_place(lower, known_place)
-    has_search = _has_phrase(SEARCH_WORDS, flat)
+    advice = ADVICE.search(flat) is not None
+    has_search = _has_search_word(lower, flat) or (not advice and COMPARISON_SEARCH.search(flat) is not None)
     imperative = bool(IMPERATIVE_START.search(flat))
     head = NAMED_PART.sub(" ", lower).strip()
     cue_head = head if accented else fold(head)
@@ -345,6 +360,7 @@ def understand(text: str, known_place: Optional[Callable[[str], bool]] = None) -
         has_search=has_search,
         imperative=imperative,
         capability=capability,
+        asks_usage=asks_usage,
         write_blocker=write_blocker,
     )
 
@@ -363,7 +379,7 @@ def understand(text: str, known_place: Optional[Callable[[str], bool]] = None) -
         asks_usage=asks_usage,
         write_blocker=write_blocker,
         polarity=polarity,
-        advice=ADVICE.search(flat) is not None,
+        advice=advice,
         vague_content=has_verb and (VAGUE_CONTENT if accented else VAGUE_CONTENT_FOLDED).search(lower if accented else flat) is not None,
         description_update=has_verb and (DESCRIPTION_UPDATE if accented else DESCRIPTION_UPDATE_FOLDED).search(lower if accented else flat) is not None,
     )

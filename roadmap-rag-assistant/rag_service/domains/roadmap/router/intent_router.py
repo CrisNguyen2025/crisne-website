@@ -13,6 +13,7 @@ Subsystems:
 from __future__ import annotations
 
 from dataclasses import dataclass
+import re
 from typing import Any, Callable, Optional, Sequence
 
 from rag_service.core.prompting import PromptParts, escape_prompt_data, register_prompt
@@ -141,6 +142,25 @@ def build_router_prompt(text: str, history: Sequence[Any] = (), page_hint: str =
     return build_router_prompt_parts(text, history, page_hint=page_hint).as_prompt()
 
 
+_QUOTED_SPAN = re.compile(r'```[\s\S]*?```|`[^`]*`|["“][^"”]*["”]' + r"|'[^']*'")
+
+
+def split_mixed_clauses(text: str) -> list[str]:
+    """Split top-level request clauses on MIXED_INTENT_SPLIT without breaking quoted titles or code spans."""
+    masked = _QUOTED_SPAN.sub(lambda m: "x" * len(m.group(0)), text)
+    parts: list[str] = []
+    start = 0
+    for match in MIXED_INTENT_SPLIT.finditer(masked):
+        chunk = text[start:match.start()].strip()
+        if chunk:
+            parts.append(chunk)
+        start = match.end()
+    tail = text[start:].strip()
+    if tail:
+        parts.append(tail)
+    return parts
+
+
 class IntentRouter:
     """Fast Intent Classifier with deterministic heuristics and LLM fallback."""
 
@@ -197,7 +217,7 @@ class IntentRouter:
             return decision
         # A change must come from one clause: "xóa layer X có ảnh hưởng gì không, rồi tìm bài Y" reads as a command
         # whole, but neither clause asks for a change. Then the first clause with an intent decides.
-        parts = [p.strip() for p in MIXED_INTENT_SPLIT.split(text) if p and p.strip()]
+        parts = split_mixed_clauses(text)
         if len(parts) < 2:
             return decision
         clauses = [self.decide(p) for p in parts]
@@ -219,7 +239,7 @@ class IntentRouter:
         ("tìm bài A rồi tạo topic B", "bạn làm được gì, rồi tạo topic C"). Greetings, thanks and blocked changes
         ("đừng xóa bài X, rồi tìm bài Y") are not requests; two searches are answered as one search.
         """
-        parts = [p.strip() for p in MIXED_INTENT_SPLIT.split(text) if p and p.strip()]
+        parts = split_mixed_clauses(text)
         if len(parts) < 2:
             return []
         requests = [

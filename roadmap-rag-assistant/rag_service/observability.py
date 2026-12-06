@@ -13,14 +13,19 @@ break OpenTelemetry context detach when the stream is cancelled.
 from __future__ import annotations
 
 import asyncio
-from contextlib import suppress
+from contextlib import asynccontextmanager, suppress
 import os
 from contextvars import ContextVar
 from typing import Any, AsyncGenerator, AsyncIterator, Optional
+from uuid import UUID
+
+from langchain_core.callbacks import BaseCallbackHandler
+from langchain_core.outputs import LLMResult
 
 TRACE_NAME = "roadmap-assistant"
 # Also a trace tag, so Langfuse can filter this assistant's traces
 TRACE_TAGS = [TRACE_NAME]
+USAGE_TRACED_TAG = "usage-traced"
 
 _client: Any = None
 _client_ready = False
@@ -50,6 +55,7 @@ class TurnTrace:
 
 # The trace of the turn being streamed. Set by `traced_turn`, read by the agent's steps.
 _current: ContextVar[Optional[TurnTrace]] = ContextVar("rag_turn_trace", default=None)
+_current_internal: ContextVar[Optional[Any]] = ContextVar("rag_internal_trace", default=None)
 
 
 def get_langfuse() -> Any:
@@ -86,6 +92,10 @@ def current_trace() -> Optional[TurnTrace]:
     return _current.get()
 
 
+def current_internal_trace() -> Optional[Any]:
+    return _current_internal.get()
+
+
 def start_step(name: str, as_type: str = "span", **kwargs: Any) -> Any:
     """Start a child step of the current turn; None when not tracing."""
     trace = _current.get()
@@ -115,20 +125,142 @@ def end_step_on_error(obs: Any, exc: BaseException, **update: Any) -> None:
         end_step(obs, level="ERROR", status_message=f"{type(exc).__name__}: {exc}", **update)
 
 
+def real_model_name(message: Any, fallback: str = "") -> str:
+    """Actual provider model name from LangChain response_metadata, falling back to `fallback`."""
+    resp_meta = getattr(message, "response_metadata", None)
+    if isinstance(resp_meta, dict):
+        for key in ("model_name", "model", "model_id"):
+            val = resp_meta.get(key)
+            if isinstance(val, str) and val.strip():
+                return val.strip()
+    return fallback
+
+
 def usage_from_langchain(message: Any) -> Optional[dict]:
-    """Map LangChain `usage_metadata` to Langfuse usage_details."""
+    """Map LangChain `usage_metadata` to Langfuse usage_details without double-counting cached input."""
     meta = getattr(message, "usage_metadata", None)
-    if not meta:
+    if not isinstance(meta, dict) or not meta:
         return None
-    usage = {
-        "input": meta.get("input_tokens"),
-        "output": meta.get("output_tokens"),
-        "total": meta.get("total_tokens"),
-    }
+    raw_input = meta.get("input_tokens")
+    raw_output = meta.get("output_tokens")
+    raw_total = meta.get("total_tokens")
     details = meta.get("input_token_details")
-    if isinstance(details, dict) and details.get("cache_read") is not None:
-        usage["cache_read_input_tokens"] = details.get("cache_read")
-    return {k: int(v) for k, v in usage.items() if v is not None} or None
+    cache_read = details.get("cache_read") if isinstance(details, dict) else None
+
+    if cache_read is not None and int(cache_read) > 0:
+        cached = int(cache_read)
+        uncached_in = max(0, int(raw_input) - cached) if raw_input is not None else None
+        usage: dict[str, Optional[int]] = {
+            "input": uncached_in,
+            "output": int(raw_output) if raw_output is not None else None,
+            "cache_read_input_tokens": cached,
+        }
+        return {k: v for k, v in usage.items() if v is not None} or None
+
+    plain_usage = {
+        "input": raw_input,
+        "output": raw_output,
+        "total": raw_total,
+    }
+    return {k: int(v) for k, v in plain_usage.items() if v is not None} or None
+
+
+class UsageCallback(BaseCallbackHandler):
+    """Records a child Langfuse `generation` with real model and token usage for every untraced LLM call."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._skip_runs: set[UUID] = set()
+        self._run_names: dict[UUID, str] = {}
+
+    def _track_start(
+        self,
+        serialized: dict[str, Any],
+        *,
+        run_id: UUID,
+        tags: Optional[list[str]] = None,
+        metadata: Optional[dict[str, Any]] = None,
+        name: Optional[str] = None,
+    ) -> None:
+        if tags and USAGE_TRACED_TAG in tags:
+            self._skip_runs.add(run_id)
+            return
+        resolved_name = (
+            name
+            or (metadata or {}).get("run_name")
+            or (serialized or {}).get("name")
+            or "llm-call"
+        )
+        self._run_names[run_id] = str(resolved_name)
+
+    def on_chat_model_start(
+        self,
+        serialized: dict[str, Any],
+        messages: list[list[Any]],
+        *,
+        run_id: UUID,
+        tags: Optional[list[str]] = None,
+        metadata: Optional[dict[str, Any]] = None,
+        name: Optional[str] = None,
+        **kwargs: Any,
+    ) -> None:
+        del messages, kwargs
+        self._track_start(serialized, run_id=run_id, tags=tags, metadata=metadata, name=name)
+
+    def on_llm_start(
+        self,
+        serialized: dict[str, Any],
+        prompts: list[str],
+        *,
+        run_id: UUID,
+        tags: Optional[list[str]] = None,
+        metadata: Optional[dict[str, Any]] = None,
+        name: Optional[str] = None,
+        **kwargs: Any,
+    ) -> None:
+        del prompts, kwargs
+        self._track_start(serialized, run_id=run_id, tags=tags, metadata=metadata, name=name)
+
+    def on_llm_error(self, error: BaseException, *, run_id: UUID, **kwargs: Any) -> None:
+        del error, kwargs
+        self._skip_runs.discard(run_id)
+        self._run_names.pop(run_id, None)
+
+    def on_llm_end(
+        self,
+        response: LLMResult,
+        *,
+        run_id: UUID,
+        tags: Optional[list[str]] = None,
+        **kwargs: Any,
+    ) -> None:
+        del kwargs
+        run_name = self._run_names.pop(run_id, "llm-call")
+        if run_id in self._skip_runs or (tags and USAGE_TRACED_TAG in tags):
+            self._skip_runs.discard(run_id)
+            return
+
+        turn = current_trace()
+        internal = current_internal_trace() if turn is None else None
+        if turn is None and internal is None:
+            return
+
+        try:
+            first_gen = response.generations[0][0] if response.generations and response.generations[0] else None
+            msg = getattr(first_gen, "message", None) or first_gen
+            usage = usage_from_langchain(msg)
+            llm_out = response.llm_output if isinstance(response.llm_output, dict) else {}
+            fallback_model = str(llm_out.get("model_name") or llm_out.get("model") or "")
+            model_name = real_model_name(msg, fallback_model) or None
+            if turn is not None:
+                obs = turn.child(run_name, as_type="generation", model=model_name)
+            elif internal is not None and hasattr(internal, "start_observation"):
+                obs = internal.start_observation(name=run_name, as_type="generation", model=model_name)
+            else:
+                obs = None
+            end_step(obs, usage_details=usage)
+        except Exception as exc:
+            print(f"[Langfuse] usage callback failed: {exc}")
 
 
 def _start_turn_trace(message: str, session_id: str, page_context: Optional[dict]) -> Optional[TurnTrace]:
@@ -167,6 +299,22 @@ def start_internal_trace(name: str, input: Optional[dict] = None) -> Optional[An
     except Exception as exc:
         print(f"[Langfuse] internal trace start failed: {exc}")
         return None
+
+
+@asynccontextmanager
+async def internal_trace_scope(name: str, input: Optional[dict] = None) -> AsyncIterator[Optional[Any]]:
+    """Run an internal endpoint inside a standalone Langfuse trace so `UsageCallback` records child LLM calls."""
+    span = start_internal_trace(name, input=input)
+    token = _current_internal.set(span)
+    try:
+        yield span
+    except BaseException as exc:
+        end_step_on_error(span, exc)
+        raise
+    else:
+        end_step(span)
+    finally:
+        _current_internal.reset(token)
 
 
 def _update_trace_on_event(

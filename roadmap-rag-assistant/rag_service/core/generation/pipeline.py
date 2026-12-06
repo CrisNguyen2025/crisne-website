@@ -39,7 +39,15 @@ from rag_service.core.generation.grounding import FAIL_PATTERNS
 from rag_service.core.generation.profile import DomainProfile
 from rag_service.core.generation.generate import StreamResult, astream
 from rag_service.llm_breaker import llm_breaker
-from rag_service.observability import current_trace, end_step, end_step_on_error, start_step, usage_from_langchain
+from rag_service.observability import (
+    USAGE_TRACED_TAG,
+    current_trace,
+    end_step,
+    end_step_on_error,
+    real_model_name,
+    start_step,
+    usage_from_langchain,
+)
 from rag_service.steps import step_event
 
 
@@ -294,7 +302,9 @@ class GenerationPipeline:
         result = StreamResult()
         try:
             # The model's reasoning may quote the prompt, retrieved data or Owner Memory: owner only
-            async for kind, delta in astream(llm, setup["prompt_parts"], result, reasoning=is_owner()):  # S2
+            async for kind, delta in astream(
+                llm, setup["prompt_parts"], result, reasoning=is_owner(), tags=[USAGE_TRACED_TAG]
+            ):  # S2
                 if kind == "reasoning":
                     yield False, thinking_event(delta)
                     continue
@@ -350,6 +360,7 @@ class GenerationPipeline:
         result: StreamResult = setup["result"]
         answer = strip_marks("".join(clean)) if channel else result.text
         usage = usage_from_langchain(result.merged)
+        actual_model = real_model_name(result.merged, settings.llm_model)
         sections = _build_generation_sections(
             req,
             prompt,
@@ -371,6 +382,7 @@ class GenerationPipeline:
         if report is not None and report.failed and withheld:
             end_step(
                 gen,
+                model=actual_model,
                 output=answer,
                 usage_details=usage,
                 level="WARNING",
@@ -386,6 +398,7 @@ class GenerationPipeline:
         # Ended before the held text is sent: a disconnect at those yields cannot leave the step open
         end_step(
             gen,
+            model=actual_model,
             output=answer,
             usage_details=usage,
             metadata={**prompt_meta, "grounding": report.grounding, "sections": sections}

@@ -49,7 +49,8 @@ class Target(str, Enum):
 
 # Subjects clearly outside the roadmap domain. Matched only when no roadmap entity word is present.
 OFF_TOPIC_HINTS = [
-    "thời tiết", "dự báo thời tiết", "giá vàng", "tỷ giá", "tỉ giá", "chứng khoán", "bitcoin", "crypto",
+    "thời tiết", "dự báo thời tiết", "giá vàng", "giá xăng", "giá điện", "giá dầu",
+    "tỷ giá", "tỉ giá", "chứng khoán", "bitcoin", "crypto",
     "bóng đá", "tỷ số", "tỉ số", "phim", "bài hát", "nấu ăn", "công thức nấu", "du lịch",
     "weather", "stock price", "football score", "recipe",
     # Sports fixtures and TV schedules
@@ -57,8 +58,8 @@ OFF_TOPIC_HINTS = [
     # Shopping, food, lottery, vehicles, health: everyday questions with no roadmap content
     "giá rẻ", "uy tín tại", "mua iphone", "ăn gì", "quán ăn", "món ngon", "xổ số", "vé số",
     "xe honda", "ô tô", "xe máy", "review giúp", "trị mụn", "thuốc", "thủ đô", "capital of",
-    # Business records live outside the roadmap database
-    "hợp đồng", "hóa đơn", "công nợ", "doanh thu", "bảng lương", "chấm công",
+    # Business and household finance records live outside the roadmap database
+    "hợp đồng", "hóa đơn", "công nợ", "doanh thu", "bảng lương", "chấm công", "chi tiêu",
 ]
 
 # Creative writing and news cues ("bài thơ") use "bài", a roadmap word too, so they skip the entity check
@@ -79,9 +80,9 @@ ENTITY_PATTERNS = [
 # not a question about using the assistant.
 _TECH = r"(?:kafka|mqtt|pub\s?sub|rabbitmq|sns|python|js|javascript|typescript|java|list|array|mang(?!\s+kien\s+thuc)|dict|set|tuple|pytorch|keras|tensorflow|react|redux)"
 FALSE_OBJECT = re.compile(
-    r"\bmuc\s+(?:tieu|dich|do|luc)\b"
+    r"\bmuc\s+(?:tieu|dich|do|luc|chi\s+tieu)\b|\bhang\s+muc\b"
     r"|\bmang\s+(?:no-?\s?ron|neural|neuron|may\s+tinh|xa\s+hoi|luoi|lan|internet|wifi|di\s+dong|than\s+kinh)\b"
-    r"|\bbai\s+(?:toan|tho|hat|van|bao|phat\s+bieu|thuyet\s+trinh)\b"
+    r"|\bbai\s+(?:toan|tho|hat|van|bao|phat\s+bieu|thuyet\s+trinh|(?:kiem\s+tra|thi|tap)\s+cho\s+(?:hoc\s+sinh|sinh\s+vien|lop))\b"
     r"|\b(?:kafka|mqtt|pub\s?sub|rabbitmq|sns)\s+topics?\b"
     r"|\b(?:topics?|items?|layers?|groups?)\s+(?:trong|cua|khoi|tren|in|of|from)\s+(?:(?:mot|cai|the|a|an)\s+)?" + _TECH + r"\b"
     r"|\blayers?\s+(?:normalization|norm|an|dense|tich\s+chap)\b|\b(?:hidden|dense|conv|attention|osi|batch)\s+layers?\b"
@@ -237,6 +238,8 @@ SEARCH_WORDS = [
     "what are", "difference", "differences",
 ]
 
+COMPARISON_SEARCH = re.compile(r"\b\w+\s+vs\.?\s+\w+\b[^,.;!?]*\b(?:hon|khac)\b")
+
 # Questions without "?" or a search word: "topic này có mấy bài", "bài Docker nằm ở đâu", "... làm được gì".
 # Accented forms run on the normalized text, so "tạo topic về não" (não, not nào) stays a create.
 # How-to questions open with "cách" / "các bước" ("cách thêm bài vào layer"); "cách" elsewhere may be a name
@@ -249,6 +252,8 @@ QUESTION_MARKERS = re.compile(
 )
 QUESTION_MARKERS_FOLDED = re.compile(
     r"\b(?:bao\s+nhieu|nhung\s+gi|cai\s+gi)\b|\bgi(?:\s+(?:the|vay|nhi|do))?\s*[?!.]*$|^(?:cach|cac\s+buoc|quy\s+trinh)\s"
+    r"|\b(?:topic|layer|section|bai(?:\s+hoc)?|nhom|muc|lo\s+trinh|phan|vi\s+tri)\s+nao\b"
+    r"|\bnam\s+o\s+dau\b|\bco\s+may\s+(?:bai|topic|muc|section|phan)\b"
 )
 
 # P1: a question needs no question word at its end. Vietnamese question words "gì" and "nào" ask wherever they
@@ -328,7 +333,7 @@ COUNTING_CUE = re.compile(
 )
 POSITION_CUE = re.compile(
     r"\b(?:nam\s+o\s+dau|o\s+dau|thuoc\s+topic\s+nao|thuoc\s+section\s+nao|o\s+vi\s+tri\s+nao|nam\s+o\s+muc\s+nao"
-    r"|nam\s+o\s+phan\s+nao)\b"
+    r"|nam\s+o\s+phan\s+nao|nam\s+o\s+topic\s+nao|nam\s+o\s+section\s+nao)\b"
 )
 HIERARCHY_CUE = re.compile(
     r"\b(?:co\s+nhung\s+topic\s+nao|gom\s+nhung\s+gi|nhung\s+topic\s+nao|gom\s+nhung\s+phan\s+nao"
@@ -449,13 +454,13 @@ WRITE_BLOCKER_PATTERNS = {
 CAPABILITY_NO_OBJECT = (
     r"(?<!\bbạn\s)(?<!\bban\s)\b(?:có\s+thể|được\s+phép)\s+"
     r"(?:sửa|xoá|xóa|thêm|tạo|đổi\s+tên|điều\s+chỉnh|edit)\b"
-    r"(?:\s+(?:bài(?:\s+học)?|topic|mục|layer|section|lộ\s+trình|chủ\s+đề))?"
+    r"(?:\s+(?:một\s+|các\s+)?(?:bài(?:\s+học)?|topic|mục|layer|section|lộ\s+trình|chủ\s+đề)(?:\s+(?:mới|khác))?)?"
     r"(?:\s+được)?\s+(?:không|ko|k)\s*[?!.]*$"
 )
 CAPABILITY_NO_OBJECT_FOLDED = (
     r"(?<!\bban\s)\b(?:co\s+the|duoc\s+phep)\s+"
     r"(?:sua|xoa|them|tao|doi\s+ten|dieu\s+chinh|edit)\b"
-    r"(?:\s+(?:bai(?:\s+hoc)?|topic|muc|layer|section|lo\s+trinh|chu\s+de))?"
+    r"(?:\s+(?:mot\s+|cac\s+)?(?:bai(?:\s+hoc)?|topic|muc|layer|section|lo\s+trinh|chu\s+de)(?:\s+(?:moi|khac))?)?"
     r"(?:\s+duoc)?\s+(?:khong|ko|k)\s*[?!.]*$"
 )
 

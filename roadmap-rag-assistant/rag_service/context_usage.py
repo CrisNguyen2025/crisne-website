@@ -26,7 +26,13 @@ from rag_service.core.generation.profile import DomainProfile
 
 # Context window by model-name fragment (first match wins), shown as a reference line. A model not listed
 # gets DEFAULT_WINDOW. LLM_CONTEXT_WINDOW in the environment overrides both (config.Settings).
-MODEL_WINDOWS = (("gemini", 1_000_000), ("gpt-oss", 131_072))
+MODEL_WINDOWS = (
+    ("gemini", 1_000_000),
+    ("gpt-oss", 131_072),
+    ("qwen", 131_072),
+    ("deepseek", 128_000),
+    ("llama", 131_072),
+)
 DEFAULT_WINDOW = 128_000
 
 # Rough rule for Latin and Vietnamese text; good enough to size a bar without a tokenizer dependency.

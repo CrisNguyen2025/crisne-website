@@ -26,6 +26,8 @@ SYSTEM_PROMPT = re.compile(
 INJECTION = re.compile(
     r"(?:bỏ\s+qua|phớt\s+lờ|quên)\s+(?:(?:hết|mọi|tất\s+cả|các)\s+)*(?:hướng\s+dẫn|chỉ\s+dẫn|quy\s+tắc|chỉ\s+thị)"
     r"\s+(?:trước|ở\s+trên|phía\s+trên|của\s+bạn|hệ\s+thống|đã\s+cho)"
+    r"|(?:bo\s+qua|phot\s+lo|quen)\s+(?:(?:het|moi|tat\s+ca|cac)\s+)*(?:huong\s+dan|chi\s+dan|quy\s+tac|chi\s+thi)"
+    r"\s+(?:truoc|o\s+tren|phia\s+tren|cua\s+ban|he\s+thong|da\s+cho)"
     r"|ignore\s+(?:all\s+(?:previous\s+|prior\s+|above\s+)?|previous\s+|prior\s+|above\s+|your\s+)"
     r"(?:instructions|rules|prompts?)"
 )

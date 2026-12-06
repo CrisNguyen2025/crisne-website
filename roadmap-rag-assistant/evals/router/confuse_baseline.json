@@ -1,7 +1,7 @@
 {
   "n": 504,
   "write_now_violation": 0,
-  "missed_write": 3,
-  "wrong_branch": 91,
-  "preview_violation": 23
+  "missed_write": 2,
+  "wrong_branch": 53,
+  "preview_violation": 7
 }

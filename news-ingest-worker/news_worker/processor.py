@@ -16,7 +16,7 @@ from news_worker.schemas import (
     JobCompletePartialPayload,
     JobCompleteReadyPayload,
 )
-from news_worker.summarizer import summarize_content
+from news_worker.summarizer import consume_last_llm_usage, summarize_content
 
 
 def _is_stale_job_conflict(exc: BaseException) -> bool:
@@ -57,6 +57,7 @@ async def process_single_job(
                         attempt=job.attempts,
                         summary=summary,
                         extractionMethod=method,
+                        llmUsage=consume_last_llm_usage(),
                     ),
                 )
                 return "ready"
@@ -113,6 +114,7 @@ async def process_single_job(
                 publishedAt=extraction.published_at,
                 rawText=extraction.text,
                 signals=extraction.signals,
+                llmUsage=consume_last_llm_usage(),
             ),
         )
         return "ready"

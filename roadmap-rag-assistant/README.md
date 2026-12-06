@@ -158,9 +158,11 @@ PYTHONPATH=. pytest tests/ -v
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `GEMINI_API_KEY` | (required) | Google Gemini API key |
-| `LLM_MODEL` | `gemini-2.0-flash` | LLM model name |
-| `LLM_PROVIDER` | `google_genai` | LangChain model provider |
+| `GEMINI_API_KEY` | (required) | Google Gemini API key (embeddings + fallback) |
+| `LLM_MODEL` | `gemini-flash-latest` | LLM model name |
+| `LLM_PROVIDER` | `google_genai` | `google_genai` \| `groq` \| `openai_compatible` |
+| `OPENAI_COMPAT_BASE_URL` | (trống) | Base URL khi `LLM_PROVIDER=openai_compatible` |
+| `OPENAI_COMPAT_API_KEY` / `OPENAI_COMPAT_API_KEYS` | (trống) | API key(s) khi `LLM_PROVIDER=openai_compatible` |
 | `RAG_ADAPTER_MODE` | `http` | `http` or `sqlite` |
 | `NEXTJS_API_BASE_URL` | `http://localhost:3000` | Next.js API URL |
 | `SQLITE_DB_PATH` | `../prisma/dev.db` | SQLite database path |

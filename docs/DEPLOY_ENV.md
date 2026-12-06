@@ -113,9 +113,11 @@ Không set `PORT` (Render tự cấp). Lưu ENV → Render tự redeploy.
 |---|---|---|
 | `GEMINI_API_KEY` | 🔴 | Embeddings + fallback; luôn giữ kể cả khi dùng Groq (`GOOGLE_API_KEY` cũng được đọc làm fallback) |
 | `GEMINI_API_KEYS` | 🟡 | `k1,k2` — xoay vòng khi bị rate limit |
-| `LLM_PROVIDER` | 🟡 | `google_genai` (mặc định) \| `groq` |
-| `LLM_MODEL` | 🟡 | Mặc định `gemini-flash-latest`. **Phải đổi sang model Groq** khi `LLM_PROVIDER=groq` |
+| `LLM_PROVIDER` | 🟡 | `google_genai` (mặc định) \| `groq` \| `openai_compatible` |
+| `LLM_MODEL` | 🟡 | Mặc định `gemini-flash-latest`. **Phải đổi sang model của provider đang chọn** khi dùng `groq` hoặc `openai_compatible` |
 | `GROQ_API_KEY` / `GROQ_API_KEYS` | 🟡 | `GROQ_API_KEYS=k1,k2` — xoay vòng key |
+| `OPENAI_COMPAT_BASE_URL` | 🟡 | Base URL cho `LLM_PROVIDER=openai_compatible` (vd Model Studio, DeepSeek, OpenRouter) |
+| `OPENAI_COMPAT_API_KEY` / `OPENAI_COMPAT_API_KEYS` | 🟡 | Một hoặc nhiều API key phân tách dấu phẩy cho `openai_compatible` |
 | `LLM_FALLBACK_PROVIDER` | 🟡 | Provider khi mọi key chính bị rate limit. Trống = không fallback |
 | `LLM_FALLBACK_MODEL` | 🟡 | Mặc định `gemini-flash-latest`. **Phải đổi** nếu fallback là `groq` |
 | `LLM_MODEL_ROUTER` | 🟡 | Model nhỏ cho routing/verify (vd `llama-3.1-8b-instant`) |
@@ -127,7 +129,7 @@ Không set `PORT` (Render tự cấp). Lưu ENV → Render tự redeploy.
 **Preset Groq chính, Gemini fallback:**
 ```
 LLM_PROVIDER=groq
-LLM_MODEL=llama-3.3-70b-versatile
+LLM_MODEL=openai/gpt-oss-120b
 GROQ_API_KEYS=k1,k2
 LLM_FALLBACK_PROVIDER=google_genai
 LLM_FALLBACK_MODEL=gemini-flash-latest

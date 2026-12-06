@@ -16,6 +16,10 @@ class Settings(BaseSettings):
     groq_api_key: str = ""
     # More Groq keys, comma-separated; a rate-limited key hands the call to the next (rag_service/llm_keys.py)
     groq_api_keys: str = ""
+    # OpenAI-compatible provider (Qwen Model Studio, DeepSeek, OpenRouter, etc.)
+    openai_compat_base_url: str = ""
+    openai_compat_api_key: str = ""
+    openai_compat_api_keys: str = ""
     # Another provider for when every key of LLM_PROVIDER is rate limited; empty = none
     llm_fallback_provider: str = ""
     llm_fallback_model: str = "gemini-flash-latest"

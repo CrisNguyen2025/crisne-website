@@ -12,9 +12,10 @@
     "database": "SQLite (dev) / Turso libSQL (prod) via Prisma ORM; Cloudflare R2 / AWS S3 for object storage",
     "ai_providers": [
       "Google Gemini (gemini-2.5-flash / gemini-embedding-001 3072d Abot & 768d Cris AI)",
-      "Groq Llama 3 (fallback)"
+      "Groq Llama / GPT-OSS (chat & fallback)",
+      "OpenAI-compatible providers via langchain-openai (Qwen Model Studio, DeepSeek, OpenRouter)"
     ],
-    "observability": "Langfuse v5 OTEL SDK for spans, generations, and user feedback",
+    "observability": "Langfuse v5 OTEL SDK for spans, UsageCallback per-call generations with real model name & split cache_read usage, internal route traces, and user feedback",
     "layers": [
       {
         "id": "Presentation_UI",
@@ -1451,7 +1452,7 @@
           "layer": "AI_Orchestration",
           "component": "roadmap-rag-assistant/rag_service/domains/roadmap/agent.py",
           "functionOrMethod": "NextGenRoadmapAgent.astream_events",
-          "action": "Khởi tạo traced_turn trên Langfuse; chuyển tin nhắn vào Intent Router để phân loại",
+          "action": "Khởi tạo traced_turn trên Langfuse (mọi lệnh gọi LLM bên trong turn tự ghi generation kèm model thật và usage qua UsageCallback); chuyển tin nhắn vào Intent Router để phân loại",
           "callsNext": "roadmap-rag-assistant/rag_service/domains/roadmap/router/intent_router.py#IntentRouter.aroute",
           "dataPassed": "User message, actor, thread history"
         },

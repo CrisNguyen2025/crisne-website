@@ -25,8 +25,8 @@
 
 | Phase | Phạm vi chính | ADRs liên quan | Phụ thuộc | Trạng thái |
 | :--- | :--- | :--- | :--- | :--- |
-| **Phase 0** | Ổn định Vitest/Node 22, bịt rò rỉ `/sitemap.xml` & `/robots.txt` & `llms.txt`, dọn snapshot R2 mồ côi khi purge, xoá `BE-QUERY-IN-LOOP` + `DEAD-KNIP`, đồng bộ `BACKLOG.md` | `ADR-0019`, `ADR-0022` | — | `IN_PROGRESS` |
-| **Phase 1** | `UsageCallback` toàn cục + sửa đếm trùng `cache_read` + internal/worker telemetry, thêm provider `openai_compatible`, đại tu `IntentRouter` hạ mạnh `wrong_branch` & `preview_violation` | `ADR-0001`, `ADR-0004`, `ADR-0011` | Phase 0 | `PENDING` |
+| **Phase 0** | Ổn định Vitest/Node 22, bịt rò rỉ `/sitemap.xml` & `/robots.txt` & `llms.txt`, dọn snapshot R2 mồ côi khi purge, xoá `BE-QUERY-IN-LOOP` + `DEAD-KNIP`, đồng bộ `BACKLOG.md` | `ADR-0019`, `ADR-0022` | — | `DONE` (`e05d275`) |
+| **Phase 1** | `UsageCallback` toàn cục + sửa đếm trùng `cache_read` + internal/worker telemetry, thêm provider `openai_compatible`, đại tu `IntentRouter` hạ mạnh `wrong_branch` (`91 → 53`) & `preview_violation` (`23 → 7`) | `ADR-0001`, `ADR-0004`, `ADR-0011` | Phase 0 | `DONE` |
 | **Phase 2** | Hợp nhất token `:root`/`.dark`, gỡ `antd`/`react-toastify` (→ `sonner`)/`motion`, namespace `--abot-*` hỗ trợ dark mode cho SDK, nâng cấp `RoadmapSection` có thứ tự | `ADR-0007`, `ADR-0010`, `ADR-0024` | Phase 0, Phase 3.1 | `PENDING` |
 | **Phase 3** | Sổ cái `_MigrationHistory` (`scripts/db-migrate.ts`), sửa SHA-1 cache `hybrid.py` + đồng bộ cache embedding lên R2 private + incremental sync, hourly cron + live stats cho worker | `ADR-0005`, `ADR-0006`, `ADR-0023` | Phase 0 | `PENDING` |
 | **Phase 4** | Mở rộng `SourceDiscoveryJob` (`github_release`, `youtube_channel`, `web_changelog`), `snapshotR2Key` trên `KnowledgeProvenance` + `lazySummarize`, phát hiện `contradicts` & bài cũ | `ADR-0016`, `ADR-0017`, `ADR-0023` | Phase 1, Phase 3 | `PENDING` |

@@ -632,16 +632,18 @@ async def refresh_owner_observations(request: Request):
 @router.post("/internal/match-lessons", response_model=MatchLessonsResponse)
 async def match_lessons_internal(req: MatchLessonsRequest) -> MatchLessonsResponse:
     from rag_service.domains.roadmap.linking_advisor import match_news_to_lessons
+    from rag_service.observability import internal_trace_scope
 
-    result = await match_news_to_lessons(
-        title=req.title,
-        tldr=req.tldr,
-        takeaways=req.takeaways,
-        why_it_matters=req.why_it_matters,
-        caveats=req.caveats,
-        tags=req.tags,
-        limit=req.limit,
-    )
+    async with internal_trace_scope("match-lessons", input={"title": req.title, "limit": req.limit}):
+        result = await match_news_to_lessons(
+            title=req.title,
+            tldr=req.tldr,
+            takeaways=req.takeaways,
+            why_it_matters=req.why_it_matters,
+            caveats=req.caveats,
+            tags=req.tags,
+            limit=req.limit,
+        )
     return MatchLessonsResponse(**result)
 
 
@@ -650,10 +652,12 @@ async def suggest_news_groups_internal(
     req: SuggestNewsGroupsRequest,
 ) -> SuggestNewsGroupsResponse:
     from rag_service.domains.roadmap.linking_advisor import suggest_news_groups
+    from rag_service.observability import internal_trace_scope
 
     agent = _get_agent()
     llm = getattr(agent, "router_llm", None) or getattr(agent, "llm", None)
-    groups = await suggest_news_groups(req.items, llm=llm)
+    async with internal_trace_scope("suggest-news-groups", input={"item_count": len(req.items)}):
+        groups = await suggest_news_groups(req.items, llm=llm)
     return SuggestNewsGroupsResponse(groups_by_item_id=groups)
 
 
@@ -662,10 +666,12 @@ async def match_lessons_batch_internal(
     req: MatchLessonsBatchRequest,
 ) -> MatchLessonsBatchResponse:
     from rag_service.domains.roadmap.linking_advisor import match_news_batch
+    from rag_service.observability import internal_trace_scope
 
     agent = _get_agent()
     llm = getattr(agent, "router_llm", None) or getattr(agent, "llm", None)
-    payload = await match_news_batch(req.items, limit=req.limit, llm=llm)
+    async with internal_trace_scope("match-lessons-batch", input={"item_count": len(req.items), "limit": req.limit}):
+        payload = await match_news_batch(req.items, limit=req.limit, llm=llm)
     return MatchLessonsBatchResponse(**payload)
 
 
@@ -699,11 +705,13 @@ async def ask_news_context_internal(
     req: AskNewsContextRequest,
 ) -> AskNewsContextResponse:
     from rag_service.domains.roadmap.news_qa import answer_news_question
+    from rag_service.observability import internal_trace_scope
 
     agent = _get_agent()
     llm = getattr(agent, "router_llm", None) or getattr(agent, "llm", None)
     try:
-        return await answer_news_question(req, llm=llm)
+        async with internal_trace_scope("ask-news-context", input={"title": req.title}):
+            return await answer_news_question(req, llm=llm)
     except asyncio.TimeoutError as exc:
         raise HTTPException(
             status_code=504,
