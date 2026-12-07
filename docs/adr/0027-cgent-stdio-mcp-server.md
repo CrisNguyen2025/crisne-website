@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded by ADR-0028
 ---
 
 # Cầu nối MCP cục bộ (`stdio`) cho phép Coding Agent của Owner tra cứu và cập nhật CGent qua Gateway

@@ -12,7 +12,11 @@ import {
   findPossibleTitleDuplicate,
   normalizeTitleForCompare,
 } from "./dedupe";
-import { allocateUniqueNewsSlug, buildBaseNewsSlug, isEligibleNewsTitleForSlug } from "./slug";
+import {
+  allocateUniqueNewsSlug,
+  buildBaseNewsSlug,
+  isEligibleNewsTitleForSlug,
+} from "./slug";
 import {
   type AnalysisPassType,
   AnalysisPassTypeSchema,
@@ -88,7 +92,9 @@ async function isSkippedByPurgeTombstone(
   return Boolean(tombstone && tombstone.expiresAt > new Date());
 }
 
-async function loadActiveSourceDomains(preloadedSourceDomains?: string[]): Promise<string[]> {
+async function loadActiveSourceDomains(
+  preloadedSourceDomains?: string[]
+): Promise<string[]> {
   if (preloadedSourceDomains) return preloadedSourceDomains;
   const rows = await prisma.newsSource.findMany({
     where: { enabled: true },
@@ -129,15 +135,23 @@ export async function enqueueNewsUrl(
   input: IngestRequest,
   urlOptions: EnqueueNewsOptions = {}
 ): Promise<EnqueueNewsResult> {
-  const sourceDomains = await loadActiveSourceDomains(urlOptions.preloadedSourceDomains);
+  const sourceDomains = await loadActiveSourceDomains(
+    urlOptions.preloadedSourceDomains
+  );
 
   const validated = await resolveAndValidateUrl(input.url, {
     ...urlOptions,
-    extraAllowedDomains: [...sourceDomains, ...(urlOptions.extraAllowedDomains ?? [])],
+    extraAllowedDomains: [
+      ...sourceDomains,
+      ...(urlOptions.extraAllowedDomains ?? []),
+    ],
   });
 
   const canonicalEntityKey = extractCanonicalEntityKey(validated.canonicalUrl);
-  const duplicateItem = await findExistingNewsDuplicate(validated.canonicalUrl, canonicalEntityKey);
+  const duplicateItem = await findExistingNewsDuplicate(
+    validated.canonicalUrl,
+    canonicalEntityKey
+  );
   if (duplicateItem) {
     return { status: "duplicate", item: duplicateItem };
   }
@@ -147,8 +161,12 @@ export async function enqueueNewsUrl(
   }
 
   const saveImmediately = Boolean(input.saveImmediately);
-  const reviewStatus = resolveInitialReviewStatus(input.origin, saveImmediately);
+  const reviewStatus = resolveInitialReviewStatus(
+    input.origin,
+    saveImmediately
+  );
   const initialTags = normalizeTagList(input.tags ?? [], 5);
+  const initialPersonalNote = input.personalNote?.trim() || null;
   const publishedAt = parseOptionalPublishedAt(input.publishedAt);
 
   try {
@@ -159,7 +177,9 @@ export async function enqueueNewsUrl(
         });
       }
       const initialTitle = input.title ?? validated.canonicalUrl;
-      const isLazyCron = Boolean(urlOptions.lazySummarize && input.origin === "cron" && !saveImmediately);
+      const isLazyCron = Boolean(
+        urlOptions.lazySummarize && input.origin === "cron" && !saveImmediately
+      );
       const fallbackSnippet = input.feedFallbackText?.trim() || null;
       const item = await tx.newsItem.create({
         data: {
@@ -171,11 +191,16 @@ export async function enqueueNewsUrl(
           origin: input.origin,
           sourceId: input.sourceId ?? null,
           title: initialTitle,
-          tldr: isLazyCron && fallbackSnippet ? fallbackSnippet.slice(0, 360) : null,
+          tldr:
+            isLazyCron && fallbackSnippet
+              ? fallbackSnippet.slice(0, 360)
+              : null,
           tags: JSON.stringify(initialTags),
+          personalNote: initialPersonalNote,
           searchText: buildNewsSearchText({
             title: initialTitle,
             domain: validated.domain,
+            personalNote: initialPersonalNote,
             tags: initialTags,
           }),
           feedFallbackText: fallbackSnippet,
@@ -211,7 +236,10 @@ export async function enqueueNewsUrl(
       ...(created.job ? { jobId: created.job.id } : {}),
     };
   } catch (error) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2002"
+    ) {
       const raced = await prisma.newsItem.findUnique({
         where: { canonicalUrl: validated.canonicalUrl },
       });
@@ -290,7 +318,11 @@ export async function reingestNewsItem(
 export async function triggerNewsAnalysisPass(
   newsItemId: string,
   input: AnalyzeNewsItemRequest
-): Promise<{ mode: "summarize" | "reingest"; item: NewsItemDto; jobId: string } | null> {
+): Promise<{
+  mode: "summarize" | "reingest";
+  item: NewsItemDto;
+  jobId: string;
+} | null> {
   const existing = await prisma.newsItem.findUnique({
     where: { id: newsItemId },
     select: { id: true, extractedTextR2Key: true, feedFallbackText: true },
@@ -300,18 +332,26 @@ export async function triggerNewsAnalysisPass(
   if (input.passType === "preset") {
     const bundle = await getNewsSignalBundle(newsItemId).catch(() => null);
     const hasBundleSignal = Boolean(
-      bundle?.articleOrCaptions || bundle?.whisperTranscript || bundle?.visionSlides || bundle?.caption
+      bundle?.articleOrCaptions ||
+      bundle?.whisperTranscript ||
+      bundle?.visionSlides ||
+      bundle?.caption
     );
     const hasSnapshotOrFallback =
       hasBundleSignal ||
-      Boolean(existing.extractedTextR2Key?.trim() || existing.feedFallbackText?.trim());
+      Boolean(
+        existing.extractedTextR2Key?.trim() || existing.feedFallbackText?.trim()
+      );
     const result = await reingestNewsItem(newsItemId, true, {
       kind: hasSnapshotOrFallback ? "summarize" : "process",
       preset: input.preset ?? "balanced",
       analysisPass: "preset",
     });
     if (!result) return null;
-    return { mode: hasSnapshotOrFallback ? "summarize" : "reingest", ...result };
+    return {
+      mode: hasSnapshotOrFallback ? "summarize" : "reingest",
+      ...result,
+    };
   }
 
   const forceDeep = input.passType !== "default";
@@ -327,7 +367,11 @@ export async function triggerNewsAnalysisPass(
 export async function resummarizeNewsItem(
   newsItemId: string,
   preset?: SummarizePreset
-): Promise<{ mode: "summarize" | "reingest"; item: NewsItemDto; jobId: string } | null> {
+): Promise<{
+  mode: "summarize" | "reingest";
+  item: NewsItemDto;
+  jobId: string;
+} | null> {
   return triggerNewsAnalysisPass(newsItemId, {
     passType: "preset",
     preset: preset ?? "balanced",
@@ -397,7 +441,10 @@ async function reclaimLeaseBucket(
   exhausted: boolean
 ): Promise<void> {
   if (bucket.length === 0) return;
-  const attemptGuards = bucket.map((job) => ({ id: job.id, attempts: job.attempts }));
+  const attemptGuards = bucket.map((job) => ({
+    id: job.id,
+    attempts: job.attempts,
+  }));
   const jobData = exhausted
     ? {
         status: "failed",
@@ -479,20 +526,30 @@ async function loadClaimedJobInputs(
   newsItemId: string,
   jobKind: IngestJobKind,
   r2Key: string | null
-): Promise<{ rawText: string | null; existingSignals: RawSignalChannels | null }> {
+): Promise<{
+  rawText: string | null;
+  existingSignals: RawSignalChannels | null;
+}> {
   let existingSignals: RawSignalChannels | null = null;
   try {
     const bundle = await getNewsSignalBundle(newsItemId);
     if (bundle) {
       existingSignals = {
         ...(bundle.caption ? { caption: bundle.caption } : {}),
-        ...(bundle.articleOrCaptions ? { articleOrCaptions: bundle.articleOrCaptions } : {}),
-        ...(bundle.whisperTranscript ? { whisperTranscript: bundle.whisperTranscript } : {}),
+        ...(bundle.articleOrCaptions
+          ? { articleOrCaptions: bundle.articleOrCaptions }
+          : {}),
+        ...(bundle.whisperTranscript
+          ? { whisperTranscript: bundle.whisperTranscript }
+          : {}),
         ...(bundle.visionSlides ? { visionSlides: bundle.visionSlides } : {}),
       };
     }
   } catch (error) {
-    console.error("[news] Failed to load signal bundle from private R2:", error);
+    console.error(
+      "[news] Failed to load signal bundle from private R2:",
+      error
+    );
   }
 
   let rawText: string | null = null;
@@ -500,7 +557,10 @@ async function loadClaimedJobInputs(
     try {
       rawText = await getNewsRawText(r2Key);
     } catch (error) {
-      console.error("[news] Failed to load raw snapshot from private R2:", error);
+      console.error(
+        "[news] Failed to load raw snapshot from private R2:",
+        error
+      );
     }
   }
   return { rawText, existingSignals };
@@ -521,7 +581,10 @@ export async function claimNextIngestJob(
   const now = new Date();
   await reclaimExpiredJobLeases(now);
 
-  const kinds = supportedKinds.length > 0 ? supportedKinds : (["process"] as IngestJobKind[]);
+  const kinds =
+    supportedKinds.length > 0
+      ? supportedKinds
+      : (["process"] as IngestJobKind[]);
   const candidate = await prisma.ingestJob.findFirst({
     where: {
       status: "pending",
@@ -536,7 +599,8 @@ export async function claimNextIngestJob(
 
   if (!candidate) return null;
 
-  const jobKind: IngestJobKind = candidate.kind === "summarize" ? "summarize" : "process";
+  const jobKind: IngestJobKind =
+    candidate.kind === "summarize" ? "summarize" : "process";
   const initialStage = jobKind === "summarize" ? "summarizing" : "extracting";
   const leaseUntil = new Date(now.getTime() + JOB_LEASE_DURATION_MS);
   const didClaim = await prisma.$transaction(async (tx) => {
@@ -568,7 +632,8 @@ export async function claimNextIngestJob(
     jobKind,
     candidate.newsItem.extractedTextR2Key
   );
-  const parsedPass = AnalysisPassTypeSchema.safeParse(candidate.analysisPass).data ?? null;
+  const parsedPass =
+    AnalysisPassTypeSchema.safeParse(candidate.analysisPass).data ?? null;
   const skipHeavyMedia = shouldSkipHeavyMediaForClaim(
     candidate.newsItem.origin,
     candidate.forceDeep,
@@ -581,7 +646,9 @@ export async function claimNextIngestJob(
     kind: jobKind,
     preset: SummarizePresetSchema.safeParse(candidate.preset).data ?? null,
     analysisPass: parsedPass,
-    extractionMethod: ExtractionMethodSchema.safeParse(candidate.newsItem.extractionMethod).data ?? null,
+    extractionMethod:
+      ExtractionMethodSchema.safeParse(candidate.newsItem.extractionMethod)
+        .data ?? null,
     sourceUrl: candidate.newsItem.sourceUrl,
     canonicalUrl: candidate.newsItem.canonicalUrl,
     domain: candidate.newsItem.domain,
@@ -599,7 +666,9 @@ export async function claimNextIngestJob(
 export class IngestJobConflictError extends Error {
   readonly status = 409;
 
-  constructor(message = "Ingest job is no longer running for this worker attempt") {
+  constructor(
+    message = "Ingest job is no longer running for this worker attempt"
+  ) {
     super(message);
     this.name = "IngestJobConflictError";
   }
@@ -621,8 +690,13 @@ interface IngestOutcomeBuild {
   };
 }
 
-function hasExistingSummaryContent(newsItem: { tldr: string | null; takeaways: string }): boolean {
-  return Boolean(newsItem.tldr?.trim() || parseJsonStringArray(newsItem.takeaways).length > 0);
+function hasExistingSummaryContent(newsItem: {
+  tldr: string | null;
+  takeaways: string;
+}): boolean {
+  return Boolean(
+    newsItem.tldr?.trim() || parseJsonStringArray(newsItem.takeaways).length > 0
+  );
 }
 
 type IngestJobContext = {
@@ -654,20 +728,26 @@ async function buildReadyIngestOutcome(
   payload: Extract<JobCompleteRequest, { outcome: "ready" }>
 ): Promise<IngestOutcomeBuild> {
   const existingTags = parseJsonStringArray(job.newsItem.tags);
-  const normalizedTags = normalizeTagList([...payload.summary.tags, ...existingTags], 8);
+  const normalizedTags = normalizeTagList(
+    [...payload.summary.tags, ...existingTags],
+    8
+  );
   const normalizedTitle = normalizeTitleForCompare(payload.summary.title);
   const possibleDuplicateOfId = await findPossibleTitleDuplicate({
     excludeId: job.newsItemId,
     title: payload.summary.title,
   });
-  const publishedAt = payload.publishedAt ? new Date(payload.publishedAt) : null;
+  const publishedAt = payload.publishedAt
+    ? new Date(payload.publishedAt)
+    : null;
   const slugTitleForAllocation =
     !job.newsItem.slug && isEligibleNewsTitleForSlug(payload.summary.title)
       ? payload.summary.title
       : null;
 
   const resolvedAuthor = payload.author ?? job.newsItem.author;
-  const resolvedPreset = SummarizePresetSchema.safeParse(job.preset).data ?? null;
+  const resolvedPreset =
+    SummarizePresetSchema.safeParse(job.preset).data ?? null;
   const resolvedPassType =
     AnalysisPassTypeSchema.safeParse(job.analysisPass).data ??
     (resolvedPreset ? "preset" : "default");
@@ -686,7 +766,11 @@ async function buildReadyIngestOutcome(
       passType: resolvedPassType,
       extractionMethod: payload.extractionMethod,
       preset: resolvedPreset,
-      label: formatAnalysisRunLabel(resolvedPassType, payload.extractionMethod, resolvedPreset),
+      label: formatAnalysisRunLabel(
+        resolvedPassType,
+        payload.extractionMethod,
+        resolvedPreset
+      ),
       title: payload.summary.title,
       tldr: payload.summary.tldr,
       takeaways: takeawaysJson,
@@ -718,7 +802,12 @@ async function buildReadyIngestOutcome(
       possibleDuplicateOfId,
       publishedAt: publishedAt ?? job.newsItem.publishedAt,
     },
-    jobData: { status: "done", stage: "done", lockedUntil: null, lastError: null },
+    jobData: {
+      status: "done",
+      stage: "done",
+      lockedUntil: null,
+      lastError: null,
+    },
   };
 }
 
@@ -731,9 +820,13 @@ function buildPartialIngestOutcome(
     ? job.newsItem.title
     : payload.title?.trim() || job.newsItem.title;
   const normalizedTitle = normalizeTitleForCompare(resolvedTitle);
-  const publishedAt = payload.publishedAt ? new Date(payload.publishedAt) : null;
+  const publishedAt = payload.publishedAt
+    ? new Date(payload.publishedAt)
+    : null;
   const slugTitleForAllocation =
-    !job.newsItem.slug && isEligibleNewsTitleForSlug(resolvedTitle) ? resolvedTitle : null;
+    !job.newsItem.slug && isEligibleNewsTitleForSlug(resolvedTitle)
+      ? resolvedTitle
+      : null;
 
   return {
     slugTitleForAllocation,
@@ -748,7 +841,12 @@ function buildPartialIngestOutcome(
       normalizedTitle: normalizedTitle || job.newsItem.normalizedTitle,
       publishedAt: publishedAt ?? job.newsItem.publishedAt,
     },
-    jobData: { status: "done", stage: "partial", lockedUntil: null, lastError: payload.extractionError },
+    jobData: {
+      status: "done",
+      stage: "partial",
+      lockedUntil: null,
+      lastError: payload.extractionError,
+    },
   };
 }
 
@@ -786,7 +884,12 @@ async function buildIngestOutcomeUpdate(
       ingestStatus: preserveReady ? "ready" : "failed",
       extractionError: payload.error,
     },
-    jobData: { status: "failed", stage: "failed", lockedUntil: null, lastError: payload.error },
+    jobData: {
+      status: "failed",
+      stage: "failed",
+      lockedUntil: null,
+      lastError: payload.error,
+    },
   };
 }
 
@@ -834,7 +937,8 @@ async function commitIngestOutcomeAttempt(
       });
       if (existingCount === 0 && hasExistingSummaryContent(job.newsItem)) {
         const legacyMethod =
-          ExtractionMethodSchema.safeParse(job.newsItem.extractionMethod).data ?? "article";
+          ExtractionMethodSchema.safeParse(job.newsItem.extractionMethod)
+            .data ?? "article";
         await tx.newsItemAnalysis.create({
           data: {
             newsItemId: job.newsItemId,
@@ -872,7 +976,9 @@ async function commitIngestOutcomeAttempt(
 
     return tx.newsItem.update({
       where: { id: job.newsItemId },
-      data: nextSlug ? { ...outcome.itemData, slug: nextSlug } : outcome.itemData,
+      data: nextSlug
+        ? { ...outcome.itemData, slug: nextSlug }
+        : outcome.itemData,
       include: { analyses: { orderBy: { createdAt: "asc" } } },
     });
   });
@@ -888,7 +994,8 @@ async function maybeStoreRawSnapshotKey(
   newsItemId: string,
   payload: JobCompleteRequest
 ): Promise<string | undefined> {
-  const isSuccess = payload.outcome === "ready" || payload.outcome === "partial";
+  const isSuccess =
+    payload.outcome === "ready" || payload.outcome === "partial";
   if (!isSuccess) return undefined;
   try {
     if (payload.signals) {
@@ -937,7 +1044,12 @@ export async function completeIngestJob(
 
   for (let attemptIdx = 0; attemptIdx < maxAttempts; attemptIdx++) {
     try {
-      return await commitIngestOutcomeAttempt(job, outcome, attemptIdx, maxAttempts);
+      return await commitIngestOutcomeAttempt(
+        job,
+        outcome,
+        attemptIdx,
+        maxAttempts
+      );
     } catch (error) {
       const canRetrySlugCollision =
         Boolean(outcome.slugTitleForAllocation) &&

@@ -20,7 +20,11 @@ export function resolveCgentConfig(
   env: Record<string, string | undefined> = process.env
 ): CgentMcpConfig {
   const rawUrl = (env.CGENT_BASE_URL ?? "").trim();
-  const adminApiKey = (env.CGENT_ADMIN_API_KEY ?? env.ADMIN_API_KEY ?? "").trim();
+  const adminApiKey = (
+    env.CGENT_ADMIN_API_KEY ??
+    env.ADMIN_API_KEY ??
+    ""
+  ).trim();
 
   if (!rawUrl) {
     throw new Error(

@@ -11,7 +11,10 @@ async function main(): Promise<void> {
 }
 
 const entryArg = process.argv[1];
-if (entryArg && import.meta.url === pathToFileURL(path.resolve(entryArg)).href) {
+if (
+  entryArg &&
+  import.meta.url === pathToFileURL(path.resolve(entryArg)).href
+) {
   main().catch((error: unknown) => {
     console.error("[cgent-mcp] Fatal startup error:", error);
     process.exit(1);
@@ -21,4 +24,9 @@ if (entryArg && import.meta.url === pathToFileURL(path.resolve(entryArg)).href) 
 export { createCgentMcpServer } from "./server.js";
 export { CgentGatewayClient, CgentApiError } from "./client.js";
 export { resolveCgentConfig } from "./config.js";
-export { htmlToMarkdown, markdownToLessonHtml, extractProvenanceMarkerKeys } from "./markdown.js";
+export {
+  appendOrMergeLessonHtml,
+  extractProvenanceMarkerKeys,
+  htmlToMarkdown,
+  markdownToLessonHtml,
+} from "./markdown.js";

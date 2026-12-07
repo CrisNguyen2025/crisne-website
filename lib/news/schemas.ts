@@ -1,10 +1,21 @@
-import type { NewsItem, NewsItemAnalysis, NewsSource, NewsSourceScan } from "@prisma/client";
+import type {
+  NewsItem,
+  NewsItemAnalysis,
+  NewsSource,
+  NewsSourceScan,
+} from "@prisma/client";
 import { z } from "zod";
 
 export const NewsOriginSchema = z.enum(["cron", "share", "manual"]);
 export type NewsOrigin = z.infer<typeof NewsOriginSchema>;
 
-export const NewsPlatformSchema = z.enum(["youtube", "tiktok", "facebook", "article", "rss"]);
+export const NewsPlatformSchema = z.enum([
+  "youtube",
+  "tiktok",
+  "facebook",
+  "article",
+  "rss",
+]);
 export type NewsPlatform = z.infer<typeof NewsPlatformSchema>;
 
 export const NewsSourceTypeSchema = z.enum([
@@ -23,11 +34,19 @@ export const DISCOVERY_SOURCE_TYPES = new Set<NewsSourceType>([
   "web_changelog",
 ]);
 
-export function isDiscoverySourceType(value: string | null | undefined): value is Exclude<NewsSourceType, "rss"> {
+export function isDiscoverySourceType(
+  value: string | null | undefined
+): value is Exclude<NewsSourceType, "rss"> {
   return Boolean(value && DISCOVERY_SOURCE_TYPES.has(value as NewsSourceType));
 }
 
-export const IngestStatusSchema = z.enum(["queued", "processing", "ready", "partial", "failed"]);
+export const IngestStatusSchema = z.enum([
+  "queued",
+  "processing",
+  "ready",
+  "partial",
+  "failed",
+]);
 export type IngestStatus = z.infer<typeof IngestStatusSchema>;
 
 export const ReviewStatusSchema = z.enum(["draft", "published", "dismissed"]);
@@ -36,7 +55,12 @@ export type ReviewStatus = z.infer<typeof ReviewStatusSchema>;
 export const ReadStateSchema = z.enum(["unread", "read"]);
 export type ReadState = z.infer<typeof ReadStateSchema>;
 
-export const NewsContentTypeTagSchema = z.enum(["tip", "tutorial", "tin-moi", "quan-diem"]);
+export const NewsContentTypeTagSchema = z.enum([
+  "tip",
+  "tutorial",
+  "tin-moi",
+  "quan-diem",
+]);
 export type NewsContentTypeTag = z.infer<typeof NewsContentTypeTagSchema>;
 
 export const NewsFeedViewSchema = z.enum([
@@ -52,7 +76,11 @@ export const NewsFeedViewSchema = z.enum([
 ]);
 export type NewsFeedView = z.infer<typeof NewsFeedViewSchema>;
 
-export const NewsFeedSortSchema = z.enum(["latest", "published_desc", "curated_first"]);
+export const NewsFeedSortSchema = z.enum([
+  "latest",
+  "published_desc",
+  "curated_first",
+]);
 export type NewsFeedSort = z.infer<typeof NewsFeedSortSchema>;
 
 export const ExtractionMethodSchema = z.enum([
@@ -113,7 +141,11 @@ const OptionalDateStringSchema = z
 
 export const MAX_TAKEAWAY_LENGTH = 320;
 
-export const SummarizePresetSchema = z.enum(["balanced", "deep_technical", "actionable"]);
+export const SummarizePresetSchema = z.enum([
+  "balanced",
+  "deep_technical",
+  "actionable",
+]);
 export type SummarizePreset = z.infer<typeof SummarizePresetSchema>;
 
 export const SignalLevelSchema = z.enum(["high", "medium", "low"]);
@@ -136,7 +168,11 @@ export const WorkerLlmUsageSchema = z.object({
 
 export const NewsSummaryMetaSchema = z.object({
   whyItMatters: z.string().trim().min(5).max(360).nullable().optional(),
-  caveats: z.array(z.string().trim().min(5).max(280)).max(5).optional().default([]),
+  caveats: z
+    .array(z.string().trim().min(5).max(280))
+    .max(5)
+    .optional()
+    .default([]),
   codeOrCommands: z.array(NewsCodeSnippetSchema).max(4).optional().default([]),
   signalLevel: SignalLevelSchema.nullable().optional(),
   preset: SummarizePresetSchema.nullable().optional(),
@@ -152,7 +188,9 @@ export const AnalyzeNewsItemRequestSchema = z.object({
   passType: AnalysisPassTypeSchema,
   preset: SummarizePresetSchema.optional(),
 });
-export type AnalyzeNewsItemRequest = z.infer<typeof AnalyzeNewsItemRequestSchema>;
+export type AnalyzeNewsItemRequest = z.infer<
+  typeof AnalyzeNewsItemRequestSchema
+>;
 
 export const ActivateNewsAnalysisRequestSchema = z.object({
   activeAnalysisId: z.string().trim().min(1),
@@ -162,7 +200,10 @@ export const NewsSummaryOutputSchema = z.object({
   title: z.string().trim().min(3).max(180),
   tldr: z.string().trim().min(10).max(400),
   // Keep in sync with MAX_TAKEAWAY_CHARS / MAX_TAKEAWAYS in news-ingest-worker/news_worker/schemas.py
-  takeaways: z.array(z.string().trim().min(5).max(MAX_TAKEAWAY_LENGTH)).min(1).max(20),
+  takeaways: z
+    .array(z.string().trim().min(5).max(MAX_TAKEAWAY_LENGTH))
+    .min(1)
+    .max(20),
   tags: z.array(z.string().trim().min(1).max(32)).min(1).max(5),
   language: z.enum(["vi", "en", "other"]),
   whyItMatters: z.string().trim().min(5).max(360).nullable().optional(),
@@ -174,7 +215,12 @@ export const NewsSummaryOutputSchema = z.object({
 export const IngestJobKindSchema = z.enum(["process", "summarize"]);
 export type IngestJobKind = z.infer<typeof IngestJobKindSchema>;
 
-export const IngestStageSchema = z.enum(["extracting", "whisper", "vision", "summarizing"]);
+export const IngestStageSchema = z.enum([
+  "extracting",
+  "whisper",
+  "vision",
+  "summarizing",
+]);
 export type IngestStage = z.infer<typeof IngestStageSchema>;
 
 export const IngestRequestSchema = z.object({
@@ -185,6 +231,7 @@ export const IngestRequestSchema = z.object({
   forceDeep: z.boolean().optional(),
   saveImmediately: z.boolean().optional(),
   tags: z.array(z.string().trim().min(1).max(32)).max(5).optional(),
+  personalNote: z.string().trim().max(4000).optional(),
   publishedAt: OptionalDateStringSchema,
   feedFallbackText: z.string().trim().max(15_000).optional(),
 });
@@ -206,7 +253,11 @@ export const BulkNewsActionRequestSchema = z.object({
 
 /** Days between automatic cron pulls of one source. */
 export const NEWS_SOURCE_FETCH_INTERVAL_DAYS = [1, 3, 7] as const;
-export const FetchIntervalDaysSchema = z.union([z.literal(1), z.literal(3), z.literal(7)]);
+export const FetchIntervalDaysSchema = z.union([
+  z.literal(1),
+  z.literal(3),
+  z.literal(7),
+]);
 
 /** Hour of day (Vietnam time, 0-23) at which the hourly cron pulls a due source. */
 export const NEWS_SOURCE_DEFAULT_FETCH_HOUR = 7;
@@ -258,10 +309,13 @@ export const CronSyncRequestSchema = z
     // Owner pulls older posts on purpose: one source only, so a routine scan never backfills
     backfillDays: z.number().int().min(1).max(365).optional(),
   })
-  .refine((data) => data.backfillDays === undefined || data.sourceId !== undefined, {
-    message: "backfillDays chỉ dùng khi quét một nguồn (cần sourceId).",
-    path: ["backfillDays"],
-  });
+  .refine(
+    (data) => data.backfillDays === undefined || data.sourceId !== undefined,
+    {
+      message: "backfillDays chỉ dùng khi quét một nguồn (cần sourceId).",
+      path: ["backfillDays"],
+    }
+  );
 
 export const JobStageUpdateRequestSchema = z.object({
   stage: IngestStageSchema,
@@ -290,7 +344,11 @@ export const UpdateNewsItemSchema = z
     personalNote: z.string().max(4000).nullable().optional(),
     title: z.string().trim().min(3).max(180).optional(),
     tldr: z.string().trim().min(10).max(400).nullable().optional(),
-    takeaways: z.array(z.string().trim().min(5).max(MAX_TAKEAWAY_LENGTH)).min(1).max(20).optional(),
+    takeaways: z
+      .array(z.string().trim().min(5).max(MAX_TAKEAWAY_LENGTH))
+      .min(1)
+      .max(20)
+      .optional(),
   })
   .refine((data) => Object.keys(data).length > 0, {
     message: "At least one field must be provided",
@@ -331,7 +389,8 @@ export const JobCompleteRequestSchema = z.discriminatedUnion("outcome", [
     author: z.string().trim().max(120).nullable().optional(),
     thumbnailUrl: HttpUrlSchema.nullable().optional(),
     publishedAt: OptionalDateStringSchema,
-    extractionMethod: ExtractionMethodSchema.optional().default("metadata_only"),
+    extractionMethod:
+      ExtractionMethodSchema.optional().default("metadata_only"),
     rawText: z.string().max(120_000).optional(),
     signals: RawSignalChannelsSchema.optional(),
   }),
@@ -541,7 +600,11 @@ export interface CronSyncSourceResult {
 }
 
 /** What started a scan: the daily Vercel Cron, "Quét ngay" on one source, or "Quét tất cả ngay". */
-export const NewsSourceScanTriggerSchema = z.enum(["cron", "manual", "manual_all"]);
+export const NewsSourceScanTriggerSchema = z.enum([
+  "cron",
+  "manual",
+  "manual_all",
+]);
 export type NewsSourceScanTrigger = z.infer<typeof NewsSourceScanTriggerSchema>;
 
 export interface NewsSourceScanDto {
@@ -556,7 +619,9 @@ export interface NewsSourceScanDto {
   createdAt: string;
 }
 
-export function parseNewsSourceScanItems(raw: string | null | undefined): NewsSourceScanItemDto[] {
+export function parseNewsSourceScanItems(
+  raw: string | null | undefined
+): NewsSourceScanItemDto[] {
   if (!raw) return [];
   try {
     const parsed: unknown = JSON.parse(raw);
@@ -612,7 +677,10 @@ export function parseJsonStringArray(raw: string | null | undefined): string[] {
   try {
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter((item): item is string => typeof item === "string" && item.trim().length > 0);
+    return parsed.filter(
+      (item): item is string =>
+        typeof item === "string" && item.trim().length > 0
+    );
   } catch {
     return [];
   }
@@ -631,7 +699,9 @@ export function normalizeTagList(tags: string[], maxTags = 5): string[] {
   return result;
 }
 
-export function parseNewsSummaryMeta(raw: string | null | undefined): NewsSummaryMeta | null {
+export function parseNewsSummaryMeta(
+  raw: string | null | undefined
+): NewsSummaryMeta | null {
   if (!raw) return null;
   try {
     const parsed: unknown = JSON.parse(raw);
@@ -651,7 +721,9 @@ export function parseNewsSummaryMeta(raw: string | null | undefined): NewsSummar
   }
 }
 
-export function serializeNewsSummaryMeta(meta: Partial<NewsSummaryMeta>): string | null {
+export function serializeNewsSummaryMeta(
+  meta: Partial<NewsSummaryMeta>
+): string | null {
   const validated = NewsSummaryMetaSchema.safeParse(meta);
   if (!validated.success) return null;
   const data = validated.data;
@@ -666,7 +738,9 @@ export function serializeNewsSummaryMeta(meta: Partial<NewsSummaryMeta>): string
   return JSON.stringify({
     ...(data.whyItMatters ? { whyItMatters: data.whyItMatters } : {}),
     ...(data.caveats.length > 0 ? { caveats: data.caveats } : {}),
-    ...(data.codeOrCommands.length > 0 ? { codeOrCommands: data.codeOrCommands } : {}),
+    ...(data.codeOrCommands.length > 0
+      ? { codeOrCommands: data.codeOrCommands }
+      : {}),
     ...(data.signalLevel ? { signalLevel: data.signalLevel } : {}),
     ...(data.preset ? { preset: data.preset } : {}),
     ...(data.llmUsage ? { llmUsage: data.llmUsage } : {}),
@@ -678,22 +752,31 @@ export function formatAnalysisRunLabel(
   extractionMethod: ExtractionMethod,
   preset?: SummarizePreset | null
 ): string {
-  if (passType === "preset" || (preset && preset !== "balanced" && passType === "default")) {
+  if (
+    passType === "preset" ||
+    (preset && preset !== "balanced" && passType === "default")
+  ) {
     if (preset === "deep_technical") return "Đào sâu kỹ thuật";
     if (preset === "actionable") return "Thực chiến / Code";
     return "Cân bằng";
   }
-  if (passType === "whisper" || extractionMethod === "whisper") return "Lời nói (Whisper)";
-  if (passType === "vision" || extractionMethod === "vision") return "Đọc Slide (Vision)";
-  if (passType === "hybrid" || extractionMethod === "hybrid") return "Tổng hợp (Hybrid)";
+  if (passType === "whisper" || extractionMethod === "whisper")
+    return "Lời nói (Whisper)";
+  if (passType === "vision" || extractionMethod === "vision")
+    return "Đọc Slide (Vision)";
+  if (passType === "hybrid" || extractionMethod === "hybrid")
+    return "Tổng hợp (Hybrid)";
   if (extractionMethod === "captions") return "Mặc định (Captions)";
   if (extractionMethod === "description") return "Mặc định (Mô tả)";
   if (extractionMethod === "article") return "Mặc định (Bài viết)";
   return "Mặc định";
 }
 
-export function serializeNewsItemAnalysis(row: NewsItemAnalysis): NewsItemAnalysisDto {
-  const passType = AnalysisPassTypeSchema.safeParse(row.passType).data ?? "default";
+export function serializeNewsItemAnalysis(
+  row: NewsItemAnalysis
+): NewsItemAnalysisDto {
+  const passType =
+    AnalysisPassTypeSchema.safeParse(row.passType).data ?? "default";
   const extractionMethod =
     ExtractionMethodSchema.safeParse(row.extractionMethod).data ?? "article";
   const preset = SummarizePresetSchema.safeParse(row.preset).data ?? null;
@@ -703,7 +786,9 @@ export function serializeNewsItemAnalysis(row: NewsItemAnalysis): NewsItemAnalys
     passType,
     extractionMethod,
     preset,
-    label: row.label?.trim() || formatAnalysisRunLabel(passType, extractionMethod, preset),
+    label:
+      row.label?.trim() ||
+      formatAnalysisRunLabel(passType, extractionMethod, preset),
     title: row.title,
     tldr: row.tldr,
     takeaways: parseJsonStringArray(row.takeaways),
@@ -713,13 +798,21 @@ export function serializeNewsItemAnalysis(row: NewsItemAnalysis): NewsItemAnalys
   };
 }
 
-export function parseNewsSourceMaxItems(configJson: string | null | undefined, fallback = 5): number {
+export function parseNewsSourceMaxItems(
+  configJson: string | null | undefined,
+  fallback = 5
+): number {
   if (!configJson) return fallback;
   try {
     const parsed: unknown = JSON.parse(configJson);
     if (!parsed || typeof parsed !== "object") return fallback;
     const raw = (parsed as Record<string, unknown>).maxItemsPerScan;
-    if (typeof raw === "number" && Number.isInteger(raw) && raw >= 1 && raw <= 10) {
+    if (
+      typeof raw === "number" &&
+      Number.isInteger(raw) &&
+      raw >= 1 &&
+      raw <= 10
+    ) {
       return raw;
     }
     return fallback;
@@ -728,7 +821,9 @@ export function parseNewsSourceMaxItems(configJson: string | null | undefined, f
   }
 }
 
-export function parseNewsSourceLazySummarize(configJson: string | null | undefined): boolean {
+export function parseNewsSourceLazySummarize(
+  configJson: string | null | undefined
+): boolean {
   if (!configJson) return false;
   try {
     const parsed: unknown = JSON.parse(configJson);
@@ -749,8 +844,10 @@ export function serializeNewsItem(
     canonicalUrl: row.canonicalUrl,
     slug: row.slug ?? null,
     domain: row.domain,
-    platform: (NewsPlatformSchema.safeParse(row.platform).data ?? "article") as NewsPlatform,
-    origin: (NewsOriginSchema.safeParse(row.origin).data ?? "manual") as NewsOrigin,
+    platform: (NewsPlatformSchema.safeParse(row.platform).data ??
+      "article") as NewsPlatform,
+    origin: (NewsOriginSchema.safeParse(row.origin).data ??
+      "manual") as NewsOrigin,
     sourceId: row.sourceId,
     title: row.title,
     author: row.author,
@@ -760,11 +857,15 @@ export function serializeNewsItem(
     summaryMeta: parseNewsSummaryMeta(row.summaryMeta),
     tags: parseJsonStringArray(row.tags),
     personalNote: row.personalNote,
-    ingestStatus: (IngestStatusSchema.safeParse(row.ingestStatus).data ?? "queued") as IngestStatus,
-    reviewStatus: (ReviewStatusSchema.safeParse(row.reviewStatus).data ?? "published") as ReviewStatus,
-    readState: (ReadStateSchema.safeParse(row.readState).data ?? "unread") as ReadState,
+    ingestStatus: (IngestStatusSchema.safeParse(row.ingestStatus).data ??
+      "queued") as IngestStatus,
+    reviewStatus: (ReviewStatusSchema.safeParse(row.reviewStatus).data ??
+      "published") as ReviewStatus,
+    readState: (ReadStateSchema.safeParse(row.readState).data ??
+      "unread") as ReadState,
     isSaved: row.isSaved,
-    extractionMethod: ExtractionMethodSchema.safeParse(row.extractionMethod).data ?? null,
+    extractionMethod:
+      ExtractionMethodSchema.safeParse(row.extractionMethod).data ?? null,
     extractionError: row.extractionError,
     possibleDuplicateOfId: row.possibleDuplicateOfId,
     publishedAt: row.publishedAt ? row.publishedAt.toISOString() : null,
@@ -780,7 +881,8 @@ export function serializeNewsItem(
 export function serializeNewsSource(
   row: NewsSource & { _count?: { items: number } }
 ): NewsSourceDto {
-  const sourceType = NewsSourceTypeSchema.safeParse(row.sourceType).data ?? "rss";
+  const sourceType =
+    NewsSourceTypeSchema.safeParse(row.sourceType).data ?? "rss";
   return {
     id: row.id,
     name: row.name,

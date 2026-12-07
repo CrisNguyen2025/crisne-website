@@ -19,7 +19,10 @@ const jsonRequest = (url: string, method: string, body?: unknown) =>
   new NextRequest(url, {
     method,
     ...(body !== undefined
-      ? { body: JSON.stringify(body), headers: { "Content-Type": "application/json" } }
+      ? {
+          body: JSON.stringify(body),
+          headers: { "Content-Type": "application/json" },
+        }
       : {}),
   });
 
@@ -63,14 +66,26 @@ describe("news ingest & job routes", () => {
   });
 
   it("rejects unauthorized callers across ingest, news list, claim, complete, and reingest", async () => {
-    writeAccess.requireWriteAccess.mockResolvedValue(new Response("Unauthorized", { status: 401 }));
+    writeAccess.requireWriteAccess.mockResolvedValue(
+      new Response("Unauthorized", { status: 401 })
+    );
 
     const responses = await Promise.all([
-      ingestPost(jsonRequest("http://localhost/api/ingest", "POST", { url: "https://github.com/vercel/next.js" })),
+      ingestPost(
+        jsonRequest("http://localhost/api/ingest", "POST", {
+          url: "https://github.com/vercel/next.js",
+        })
+      ),
       newsGet(jsonRequest("http://localhost/api/news", "GET")),
       claimPost(jsonRequest("http://localhost/api/news/jobs/claim", "POST")),
-      completePost(jsonRequest("http://localhost/api/news/jobs/j1/complete", "POST", {}), idContext("j1")),
-      reingestPost(jsonRequest("http://localhost/api/news/n1/reingest", "POST"), idContext("n1")),
+      completePost(
+        jsonRequest("http://localhost/api/news/jobs/j1/complete", "POST", {}),
+        idContext("j1")
+      ),
+      reingestPost(
+        jsonRequest("http://localhost/api/news/n1/reingest", "POST"),
+        idContext("n1")
+      ),
     ]);
 
     expect(responses.map((r) => r.status)).toEqual([401, 401, 401, 401, 401]);
@@ -100,7 +115,9 @@ describe("news ingest & job routes", () => {
     const manualData = await manualRes.json();
     expect(manualData.status).toBe("queued");
     expect(manualData.item.reviewStatus).toBe("published");
-    expect(manualData.item.canonicalUrl).toBe("https://youtube.com/watch?v=testVid01");
+    expect(manualData.item.canonicalUrl).toBe(
+      "https://youtube.com/watch?v=testVid01"
+    );
 
     const dupRes = await ingestPost(
       jsonRequest("http://localhost/api/ingest", "POST", {
@@ -127,11 +144,15 @@ describe("news ingest & job routes", () => {
       jsonRequest("http://localhost/api/ingest", "POST", {
         url: "https://www.tiktok.com/@cris/video/123456789?is_from_webapp=1",
         origin: "share",
+        personalNote: "Ghi chú từ IDE MCP",
+        saveImmediately: true,
       })
     );
     expect(shareRes.status).toBe(202);
     const shareData = await shareRes.json();
     expect(shareData.item.reviewStatus).toBe("published");
+    expect(shareData.item.personalNote).toBe("Ghi chú từ IDE MCP");
+    expect(shareData.item.isSaved).toBe(true);
 
     // ADR-0019: News Items are never public, so the DTO no longer exposes isPublic/publicAt
     for (const data of [manualData, shareData, cronData]) {
@@ -154,7 +175,9 @@ describe("news ingest & job routes", () => {
       })
     );
 
-    const claim1 = await claimPost(jsonRequest("http://localhost/api/news/jobs/claim", "POST"));
+    const claim1 = await claimPost(
+      jsonRequest("http://localhost/api/news/jobs/claim", "POST")
+    );
     const claim1Data = await claim1.json();
     expect(claim1.status).toBe(200);
     expect(claim1Data.job).not.toBeNull();
@@ -164,7 +187,13 @@ describe("news ingest & job routes", () => {
       jsonRequest("http://localhost/api/news/jobs/x/complete", "POST", {
         outcome: "ready",
         extractionMethod: "article",
-        summary: { title: "No", tldr: "short", takeaways: [], tags: [], language: "vi" },
+        summary: {
+          title: "No",
+          tldr: "short",
+          takeaways: [],
+          tags: [],
+          language: "vi",
+        },
       }),
       idContext(claim1Data.job.jobId)
     );
@@ -196,16 +225,22 @@ describe("news ingest & job routes", () => {
     expect(firstCompleted.tags).toEqual(["nextjs", "frontend"]);
     expect(firstCompleted.possibleDuplicateOfId).toBeNull();
     // Next.js stamps when extraction finished; the worker does not send it
-    const firstRow = await prisma.newsItem.findUnique({ where: { id: firstCompleted.id } });
+    const firstRow = await prisma.newsItem.findUnique({
+      where: { id: firstCompleted.id },
+    });
     expect(firstRow?.extractedAt).toBeInstanceOf(Date);
 
     // Claim 2nd job and complete with nearly identical title
-    const claim2 = await claimPost(jsonRequest("http://localhost/api/news/jobs/claim", "POST"));
+    const claim2 = await claimPost(
+      jsonRequest("http://localhost/api/news/jobs/claim", "POST")
+    );
     const claim2Data = await claim2.json();
     expect(claim2Data.job).not.toBeNull();
 
     // Empty queue after claiming both
-    const claim3 = await claimPost(jsonRequest("http://localhost/api/news/jobs/claim", "POST"));
+    const claim3 = await claimPost(
+      jsonRequest("http://localhost/api/news/jobs/claim", "POST")
+    );
     expect((await claim3.json()).job).toBeNull();
 
     const goodComplete2 = await completePost(
@@ -227,7 +262,9 @@ describe("news ingest & job routes", () => {
     expect(secondCompleted.possibleDuplicateOfId).toBe(firstCompleted.id);
 
     // GET /api/news returns items and accurate counts
-    const listRes = await newsGet(jsonRequest("http://localhost/api/news", "GET"));
+    const listRes = await newsGet(
+      jsonRequest("http://localhost/api/news", "GET")
+    );
     expect(listRes.status).toBe(200);
     const listData = await listRes.json();
     expect(listData.counts.total).toBe(2);
@@ -246,7 +283,9 @@ describe("news ingest & job routes", () => {
 
     // Simulate 3 failed attempts -> 1st & 2nd re-queue, 3rd marks failed
     for (let attempt = 1; attempt <= 3; attempt++) {
-      const claimRes = await claimPost(jsonRequest("http://localhost/api/news/jobs/claim", "POST"));
+      const claimRes = await claimPost(
+        jsonRequest("http://localhost/api/news/jobs/claim", "POST")
+      );
       const job = (await claimRes.json()).job;
       expect(job).not.toBeNull();
       expect(job.attempts).toBe(attempt);
@@ -274,9 +313,13 @@ describe("news ingest & job routes", () => {
 
     // Reingest creates a fresh pending job with forceDeep: true
     const reingestRes = await reingestPost(
-      jsonRequest(`http://localhost/api/news/${createdItem.id}/reingest`, "POST", {
-        forceDeep: true,
-      }),
+      jsonRequest(
+        `http://localhost/api/news/${createdItem.id}/reingest`,
+        "POST",
+        {
+          forceDeep: true,
+        }
+      ),
       idContext(createdItem.id)
     );
     expect(reingestRes.status).toBe(202);
@@ -323,7 +366,10 @@ describe("news ingest & job routes", () => {
 
     async function ingestAndClaim(url: string) {
       const ingestRes = await ingestPost(
-        jsonRequest("http://localhost/api/ingest", "POST", { url, origin: "manual" })
+        jsonRequest("http://localhost/api/ingest", "POST", {
+          url,
+          origin: "manual",
+        })
       );
       expect(ingestRes.status).toBe(202);
       const item = (await ingestRes.json()).item;
@@ -332,17 +378,25 @@ describe("news ingest & job routes", () => {
         where: { newsItemId: item.id },
         data: { nextRunAt: new Date(Date.now() - 1000) },
       });
-      const claimRes = await claimPost(jsonRequest("http://localhost/api/news/jobs/claim", "POST"));
+      const claimRes = await claimPost(
+        jsonRequest("http://localhost/api/news/jobs/claim", "POST")
+      );
       const job = (await claimRes.json()).job;
       expect(job).not.toBeNull();
       return { item, job };
     }
 
     it("returns 409 for a late report on a finished job and keeps the item unchanged", async () => {
-      const { item, job } = await ingestAndClaim("https://github.com/vercel/next.js");
+      const { item, job } = await ingestAndClaim(
+        "https://github.com/vercel/next.js"
+      );
 
       const ok = await completePost(
-        jsonRequest("http://localhost/api/news/jobs/x/complete", "POST", readyPayload(job.attempts)),
+        jsonRequest(
+          "http://localhost/api/news/jobs/x/complete",
+          "POST",
+          readyPayload(job.attempts)
+        ),
         idContext(job.jobId)
       );
       expect(ok.status).toBe(200);
@@ -357,55 +411,89 @@ describe("news ingest & job routes", () => {
       );
       expect(late.status).toBe(409);
 
-      const stored = await prisma.newsItem.findUniqueOrThrow({ where: { id: item.id } });
+      const stored = await prisma.newsItem.findUniqueOrThrow({
+        where: { id: item.id },
+      });
       expect(stored.ingestStatus).toBe("ready");
-      const storedJob = await prisma.ingestJob.findUniqueOrThrow({ where: { id: job.jobId } });
+      const storedJob = await prisma.ingestJob.findUniqueOrThrow({
+        where: { id: job.jobId },
+      });
       expect(storedJob.status).toBe("done");
     });
 
     it("returns 409 when the reported attempt is not the current one", async () => {
-      const { item, job } = await ingestAndClaim("https://github.com/vercel/turbo");
+      const { item, job } = await ingestAndClaim(
+        "https://github.com/vercel/turbo"
+      );
 
       const stale = await completePost(
-        jsonRequest("http://localhost/api/news/jobs/x/complete", "POST", readyPayload(job.attempts + 1)),
+        jsonRequest(
+          "http://localhost/api/news/jobs/x/complete",
+          "POST",
+          readyPayload(job.attempts + 1)
+        ),
         idContext(job.jobId)
       );
       expect(stale.status).toBe(409);
 
-      const stored = await prisma.newsItem.findUniqueOrThrow({ where: { id: item.id } });
+      const stored = await prisma.newsItem.findUniqueOrThrow({
+        where: { id: item.id },
+      });
       expect(stored.ingestStatus).toBe("processing");
     });
 
     it("supersedes the running job on reingest so its late report gets 409", async () => {
-      const { item, job } = await ingestAndClaim("https://github.com/vercel/swr");
+      const { item, job } = await ingestAndClaim(
+        "https://github.com/vercel/swr"
+      );
 
       const reingestRes = await reingestPost(
-        jsonRequest(`http://localhost/api/news/${item.id}/reingest`, "POST", { forceDeep: true }),
+        jsonRequest(`http://localhost/api/news/${item.id}/reingest`, "POST", {
+          forceDeep: true,
+        }),
         idContext(item.id)
       );
       expect(reingestRes.status).toBe(202);
       const { jobId: newJobId } = await reingestRes.json();
 
-      const oldJob = await prisma.ingestJob.findUniqueOrThrow({ where: { id: job.jobId } });
+      const oldJob = await prisma.ingestJob.findUniqueOrThrow({
+        where: { id: job.jobId },
+      });
       expect(oldJob.status).toBe("failed");
       expect(oldJob.stage).toBe("superseded");
 
       const late = await completePost(
-        jsonRequest("http://localhost/api/news/jobs/x/complete", "POST", readyPayload(job.attempts)),
+        jsonRequest(
+          "http://localhost/api/news/jobs/x/complete",
+          "POST",
+          readyPayload(job.attempts)
+        ),
         idContext(job.jobId)
       );
       expect(late.status).toBe(409);
 
-      const claimRes = await claimPost(jsonRequest("http://localhost/api/news/jobs/claim", "POST"));
+      const claimRes = await claimPost(
+        jsonRequest("http://localhost/api/news/jobs/claim", "POST")
+      );
       const claimed = (await claimRes.json()).job;
       expect(claimed.jobId).toBe(newJobId);
-      expect(await prisma.ingestJob.count({ where: { newsItemId: item.id, status: "running" } })).toBe(1);
+      expect(
+        await prisma.ingestJob.count({
+          where: { newsItemId: item.id, status: "running" },
+        })
+      ).toBe(1);
     });
 
     it("does not touch the item when an expired lease was already completed", async () => {
-      const { item, job } = await ingestAndClaim("https://github.com/vercel/ai");
+      const { item, job } = await ingestAndClaim(
+        "https://github.com/vercel/ai"
+      );
       await completePost(
-        jsonRequest("http://localhost/api/news/jobs/x/complete", "POST", readyPayload(job.attempts)),
+        jsonRequest(
+          "http://localhost/api/news/jobs/x/complete",
+          "POST",
+          readyPayload(job.attempts)
+        ),
         idContext(job.jobId)
       );
       // A stale lease value left on a finished job must not be reclaimed
@@ -414,47 +502,71 @@ describe("news ingest & job routes", () => {
         data: { lockedUntil: new Date(Date.now() - 60_000) },
       });
 
-      const claimRes = await claimPost(jsonRequest("http://localhost/api/news/jobs/claim", "POST"));
+      const claimRes = await claimPost(
+        jsonRequest("http://localhost/api/news/jobs/claim", "POST")
+      );
       expect((await claimRes.json()).job).toBeNull();
 
-      const stored = await prisma.newsItem.findUniqueOrThrow({ where: { id: item.id } });
+      const stored = await prisma.newsItem.findUniqueOrThrow({
+        where: { id: item.id },
+      });
       expect(stored.ingestStatus).toBe("ready");
     });
 
     it("re-queues a running job whose lease expired", async () => {
-      const { item, job } = await ingestAndClaim("https://github.com/vercel/vercel");
+      const { item, job } = await ingestAndClaim(
+        "https://github.com/vercel/vercel"
+      );
       await prisma.ingestJob.update({
         where: { id: job.jobId },
         data: { lockedUntil: new Date(Date.now() - 60_000) },
       });
 
-      const claimRes = await claimPost(jsonRequest("http://localhost/api/news/jobs/claim", "POST"));
+      const claimRes = await claimPost(
+        jsonRequest("http://localhost/api/news/jobs/claim", "POST")
+      );
       const reclaimed = (await claimRes.json()).job;
       expect(reclaimed.jobId).toBe(job.jobId);
       expect(reclaimed.attempts).toBe(job.attempts + 1);
 
       const stale = await completePost(
-        jsonRequest("http://localhost/api/news/jobs/x/complete", "POST", readyPayload(job.attempts)),
+        jsonRequest(
+          "http://localhost/api/news/jobs/x/complete",
+          "POST",
+          readyPayload(job.attempts)
+        ),
         idContext(job.jobId)
       );
       expect(stale.status).toBe(409);
-      const stored = await prisma.newsItem.findUniqueOrThrow({ where: { id: item.id } });
+      const stored = await prisma.newsItem.findUniqueOrThrow({
+        where: { id: item.id },
+      });
       expect(stored.ingestStatus).toBe("processing");
     });
 
     it("dedupes colliding titles with -2 suffix and preserves slug across reingest", async () => {
       const first = await ingestAndClaim("https://github.com/vercel/next.js");
       const firstComplete = await completePost(
-        jsonRequest("http://localhost/api/news/jobs/x/complete", "POST", readyPayload(first.job.attempts)),
+        jsonRequest(
+          "http://localhost/api/news/jobs/x/complete",
+          "POST",
+          readyPayload(first.job.attempts)
+        ),
         idContext(first.job.jobId)
       );
       expect(firstComplete.status).toBe(200);
       const firstItem = (await firstComplete.json()).item;
       expect(firstItem.slug).toMatch(/^[a-z0-9-]+$/);
 
-      const second = await ingestAndClaim("https://github.com/vercel/turborepo");
+      const second = await ingestAndClaim(
+        "https://github.com/vercel/turborepo"
+      );
       const secondComplete = await completePost(
-        jsonRequest("http://localhost/api/news/jobs/x/complete", "POST", readyPayload(second.job.attempts)),
+        jsonRequest(
+          "http://localhost/api/news/jobs/x/complete",
+          "POST",
+          readyPayload(second.job.attempts)
+        ),
         idContext(second.job.jobId)
       );
       expect(secondComplete.status).toBe(200);
@@ -462,7 +574,11 @@ describe("news ingest & job routes", () => {
       expect(secondItem.slug).toBe(`${firstItem.slug}-2`);
 
       const reingestRes = await reingestPost(
-        jsonRequest(`http://localhost/api/news/${firstItem.id}/reingest`, "POST", { forceDeep: true }),
+        jsonRequest(
+          `http://localhost/api/news/${firstItem.id}/reingest`,
+          "POST",
+          { forceDeep: true }
+        ),
         idContext(firstItem.id)
       );
       expect(reingestRes.status).toBe(202);
@@ -471,7 +587,9 @@ describe("news ingest & job routes", () => {
         where: { id: newJobId },
         data: { nextRunAt: new Date(Date.now() - 1000) },
       });
-      const claimRes = await claimPost(jsonRequest("http://localhost/api/news/jobs/claim", "POST"));
+      const claimRes = await claimPost(
+        jsonRequest("http://localhost/api/news/jobs/claim", "POST")
+      );
       const reclaimed = (await claimRes.json()).job;
       expect(reclaimed.jobId).toBe(newJobId);
 
@@ -488,22 +606,29 @@ describe("news ingest & job routes", () => {
       );
       expect(reingestComplete.status).toBe(200);
       const reingestedItem = (await reingestComplete.json()).item;
-      expect(reingestedItem.title).toBe("Completely Different Title After Reingest");
+      expect(reingestedItem.title).toBe(
+        "Completely Different Title After Reingest"
+      );
       expect(reingestedItem.slug).toBe(firstItem.slug);
     });
 
     it("requeues only IP-blocked partial items via /api/news/reingest-blocked", async () => {
-      const blocked = await ingestAndClaim("https://tiktok.com/@tv360.bongda/video/7711882164685573382");
+      const blocked = await ingestAndClaim(
+        "https://tiktok.com/@tv360.bongda/video/7711882164685573382"
+      );
       await completePost(
         jsonRequest("http://localhost/api/news/jobs/x/complete", "POST", {
           outcome: "partial",
-          extractionError: "[IP_BLOCKED] Your IP address is blocked from accessing this post",
+          extractionError:
+            "[IP_BLOCKED] Your IP address is blocked from accessing this post",
           author: "@tv360.bongda",
         }),
         idContext(blocked.job.jobId)
       );
 
-      const otherPartial = await ingestAndClaim("https://tiktok.com/@other/video/111");
+      const otherPartial = await ingestAndClaim(
+        "https://tiktok.com/@other/video/111"
+      );
       await completePost(
         jsonRequest("http://localhost/api/news/jobs/x/complete", "POST", {
           outcome: "partial",
@@ -513,15 +638,21 @@ describe("news ingest & job routes", () => {
       );
 
       const res = await reingestBlockedPost(
-        jsonRequest("http://localhost/api/news/reingest-blocked", "POST", { skipWake: true })
+        jsonRequest("http://localhost/api/news/reingest-blocked", "POST", {
+          skipWake: true,
+        })
       );
       expect(res.status).toBe(200);
       const data = await res.json();
       expect(data.count).toBe(1);
       expect(data.itemIds).toEqual([blocked.item.id]);
 
-      const blockedStored = await prisma.newsItem.findUniqueOrThrow({ where: { id: blocked.item.id } });
-      const otherStored = await prisma.newsItem.findUniqueOrThrow({ where: { id: otherPartial.item.id } });
+      const blockedStored = await prisma.newsItem.findUniqueOrThrow({
+        where: { id: blocked.item.id },
+      });
+      const otherStored = await prisma.newsItem.findUniqueOrThrow({
+        where: { id: otherPartial.item.id },
+      });
       expect(blockedStored.ingestStatus).toBe("queued");
       expect(otherStored.ingestStatus).toBe("partial");
     });

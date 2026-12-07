@@ -5,6 +5,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { describe, expect, it, vi } from "vitest";
 import { createCgentMcpServer } from "@/packages/cgent-mcp/src/server";
 import {
+  appendOrMergeLessonHtml,
   extractProvenanceMarkerKeys,
   htmlToMarkdown,
   markdownToLessonHtml,
@@ -94,16 +95,45 @@ describe("packages/cgent-mcp config & markdown helpers", () => {
     expect(mdAnnotated).toContain("[prov:123e4567]");
 
     const roundTripHtml = markdownToLessonHtml(
-      "## Guardrails\n\n> [!WARNING]\n> Confirm destructive actions.\n\n[Docs](https://example.com)"
+      "# Guardrails\n\n## Quy tắc chính\n\n> [!WARNING]\n> Confirm destructive actions.\n\n```bash\n# keep bash comment\nyarn mcp:build\n```\n\n[Docs](https://example.com)",
+      { lessonTitle: "Guardrails" }
     );
-    expect(roundTripHtml).toContain("callout-warning");
+    expect(roundTripHtml).not.toContain("<h1");
+    expect(roundTripHtml).toContain("<h2>Quy tắc chính</h2>");
+    expect(roundTripHtml).toContain(
+      '<blockquote data-callout-type="warning" class="callout callout-warning">'
+    );
+    expect(roundTripHtml).toContain("# keep bash comment");
     expect(roundTripHtml).toContain('target="_blank"');
     expect(roundTripHtml).toContain('rel="noopener noreferrer"');
+
+    // Lexical CalloutNode <blockquote data-callout-type="..."> round-trips back to [!WARNING]
+    const backToMd = htmlToMarkdown(roundTripHtml);
+    expect(backToMd).toContain("> [!WARNING]");
+
+    // Shifting non-matching # H1 down to <h2> so TOC & RAG chunks index every section
+    const shiftedHtml = markdownToLessonHtml("# Tổng quan\n\n## Chi tiết", {
+      lessonTitle: "Bài Khác",
+    });
+    expect(shiftedHtml).toContain("<h2>Tổng quan</h2>");
+    expect(shiftedHtml).toContain("<h3>Chi tiết</h3>");
+
+    // Merging into an existing <h2> preserves Provenance markers without <hr> clutter
+    const merged = appendOrMergeLessonHtml(
+      `<h2>Tổng quan</h2><p>Ý gốc.<span data-provenance-ref="${PROV_UUID}"></span></p><h2>Lưu ý</h2><p>Cuối.</p>`,
+      "<h2>Tổng quan</h2><p>Ý nối thêm từ IDE.</p>",
+      "Tổng quan"
+    );
+    expect(merged.mergedIntoH2).toBe(true);
+    expect(merged.html).toContain(
+      `<p>Ý gốc.<span data-provenance-ref="${PROV_UUID}"></span></p>\n<p>Ý nối thêm từ IDE.</p>\n<h2>Lưu ý</h2>`
+    );
+    expect(merged.html).not.toContain("<hr>");
   });
 });
 
-describe("CGent MCP Server — 9 tools over InMemoryTransport", () => {
-  it("advertises exactly 9 tools (5 readOnlyHint=true, 4 readOnlyHint=false)", async () => {
+describe("CGent MCP Server — 12 tools over InMemoryTransport", () => {
+  it("advertises exactly 12 tools (5 readOnlyHint=true, 7 readOnlyHint=false)", async () => {
     const fetchMock = vi.fn();
     const { client, close } = await setupInMemoryMcp(fetchMock);
     try {
@@ -114,8 +144,11 @@ describe("CGent MCP Server — 9 tools over InMemoryTransport", () => {
         "cgent_search_knowledge",
         "cgent_get_lesson",
         "cgent_get_action_queue",
+        "cgent_save_topic",
+        "cgent_delete_topic",
         "cgent_save_lesson",
         "cgent_update_lesson_status",
+        "cgent_delete_lesson",
         "cgent_save_owner_memory",
         "cgent_capture_news_url",
       ]);
@@ -127,7 +160,7 @@ describe("CGent MCP Server — 9 tools over InMemoryTransport", () => {
         (t) => t.annotations?.readOnlyHint === false
       );
       expect(readTools).toHaveLength(5);
-      expect(changeTools).toHaveLength(4);
+      expect(changeTools).toHaveLength(7);
     } finally {
       await close();
     }
@@ -379,6 +412,355 @@ describe("CGent MCP Server — 9 tools over InMemoryTransport", () => {
       await close();
     }
   });
+
+  it("manages Topics (create/rename) and enforces confirmDelete=true on Topic & Lesson deletion", async () => {
+    const lessonUuid = "01a2090f-e9e2-7202-856d-614ee2dd61de";
+    const fetchMock = vi
+      .fn()
+      // 1. createTopic POST /api/v1/roadmaps
+      .mockResolvedValueOnce(
+        jsonResponse(
+          {
+            roadmap: {
+              id: "t-1",
+              slug: "agent-tools",
+              title: "Agent Tools",
+              description: null,
+            },
+          },
+          201
+        )
+      )
+      // 2. updateTopic PATCH /api/v1/roadmaps/agent-skills
+      .mockResolvedValueOnce(
+        jsonResponse({
+          roadmap: {
+            id: "t-2",
+            slug: "agent-skills",
+            title: "Agent Tools (Skills/Plugins)",
+            description: null,
+            isLocked: false,
+          },
+        })
+      )
+      // 3. deleteTopic DELETE /api/v1/roadmaps/abc
+      .mockResolvedValueOnce(
+        jsonResponse({
+          success: true,
+          deletedSlug: "abc",
+          deletedTitle: "ABC",
+        })
+      )
+      // 4. deleteLesson batch: 1st target is UUID (direct DELETE), 2nd target is slug (405 fallback -> outline -> DELETE)
+      .mockResolvedValueOnce(jsonResponse({ success: true }))
+      .mockResolvedValueOnce(jsonResponse({ error: "Method Not Allowed" }, 405))
+      .mockResolvedValueOnce(
+        jsonResponse({
+          roadmap: {
+            id: "t-fe",
+            slug: "frontend",
+            title: "Frontend",
+            description: null,
+            isLocked: false,
+          },
+          sections: ["sss"],
+          items: [
+            {
+              id: "01a2187e-f81d-7d82-b85a-13ea4ce739e8",
+              slug: "sssss",
+              title: "sssss",
+              description: "",
+              section: "sss",
+              order: 1,
+              hasContent: true,
+            },
+          ],
+        })
+      )
+      .mockResolvedValueOnce(jsonResponse({ success: true }));
+
+    const { client, close } = await setupInMemoryMcp(fetchMock);
+    try {
+      const createdTopic = parseFirstText(
+        await client.callTool({
+          name: "cgent_save_topic",
+          arguments: { title: "Agent Tools" },
+        })
+      );
+      expect(createdTopic).toMatchObject({
+        action: "created",
+        href: "/agent-tools",
+      });
+
+      const renamedTopic = parseFirstText(
+        await client.callTool({
+          name: "cgent_save_topic",
+          arguments: {
+            topicSlug: "agent-skills",
+            title: "Agent Tools (Skills/Plugins)",
+          },
+        })
+      );
+      expect(renamedTopic).toMatchObject({
+        action: "updated",
+        topic: { title: "Agent Tools (Skills/Plugins)" },
+      });
+
+      const unconfirmedTopicDel = await client.callTool({
+        name: "cgent_delete_topic",
+        arguments: { topicSlug: "abc" },
+      });
+      expect((unconfirmedTopicDel as { isError?: boolean }).isError).toBe(true);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+
+      const confirmedTopicDel = parseFirstText(
+        await client.callTool({
+          name: "cgent_delete_topic",
+          arguments: { topicSlug: "abc", confirmDelete: true },
+        })
+      );
+      expect(confirmedTopicDel).toMatchObject({
+        action: "deleted",
+        deletedSlug: "abc",
+      });
+
+      const unconfirmedLessonDel = await client.callTool({
+        name: "cgent_delete_lesson",
+        arguments: { lessonIds: [lessonUuid, "sssss"] },
+      });
+      expect((unconfirmedLessonDel as { isError?: boolean }).isError).toBe(
+        true
+      );
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+
+      const confirmedLessonDel = parseFirstText(
+        await client.callTool({
+          name: "cgent_delete_lesson",
+          arguments: {
+            lessonIds: [lessonUuid, "sssss"],
+            topicSlug: "frontend",
+            confirmDelete: true,
+          },
+        })
+      );
+      expect(confirmedLessonDel).toMatchObject({
+        action: "deleted",
+        deletedCount: 2,
+        deletedLessonIds: [lessonUuid, "01a2187e-f81d-7d82-b85a-13ea4ce739e8"],
+      });
+    } finally {
+      await close();
+    }
+  });
+
+  it("aligns Owner Memory kinds/limits, FSRS markReviewed, targetSectionH2 merge, and News personalNote PATCH fallback", async () => {
+    const fetchMock = vi
+      .fn()
+      // 1. cgent_save_owner_memory: maps legacy "note" -> "learning_note" & forwards replacesMemoryId
+      .mockResolvedValueOnce(
+        jsonResponse(
+          {
+            memory: {
+              id: "mem-2",
+              kind: "learning_note",
+              scopeTopicSlug: "ai-agent",
+              content: "Luôn khóa confirmDelete=true cho tool xoá MCP",
+              source: "explicit",
+              status: "active",
+              updatedAt: "2026-12-07T00:00:00Z",
+            },
+          },
+          201
+        )
+      )
+      // 2. cgent_update_lesson_status with FSRS reviewOutcome="good"
+      .mockResolvedValueOnce(
+        jsonResponse({
+          item: {
+            id: "l-fsrs",
+            slug: "react-loop",
+            title: "ReAct Loop",
+            description: "",
+            section: null,
+            order: 1,
+            content: null,
+            status: "learning",
+            statusUpdatedAt: null,
+            reviewIntervalDays: 3,
+            nextReviewAt: "2026-12-07T00:00:00Z",
+            easeScore: 2.5,
+            roadmapSlug: "ai-agent",
+            roadmapTitle: "Ai Agent",
+            createdAt: "2026-12-01T00:00:00Z",
+            updatedAt: "2026-12-06T00:00:00Z",
+          },
+        })
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          item: {
+            id: "l-fsrs",
+            slug: "react-loop",
+            status: "learning",
+            reviewIntervalDays: 7,
+            nextReviewAt: "2026-12-14T00:00:00Z",
+          },
+        })
+      )
+      // 3. cgent_save_lesson with targetSectionH2
+      .mockResolvedValueOnce(
+        jsonResponse({
+          item: {
+            id: "l-merge",
+            slug: "react-loop",
+            title: "ReAct Loop",
+            description: "",
+            section: "Kiến trúc",
+            order: 1,
+            content: `<h2>Cơ chế hoạt động</h2><p>Gốc.<span data-provenance-ref="${PROV_UUID}"></span></p><h2>Lưu ý</h2><p>Tránh vòng lặp vô hạn.</p>`,
+            status: "learning",
+            statusUpdatedAt: null,
+            reviewIntervalDays: null,
+            nextReviewAt: null,
+            easeScore: null,
+            roadmapSlug: "ai-agent",
+            roadmapTitle: "Ai Agent",
+            createdAt: "2026-12-01T00:00:00Z",
+            updatedAt: "2026-12-06T00:00:00Z",
+          },
+        })
+      )
+      .mockResolvedValueOnce(jsonResponse({ item: { id: "l-merge" } }))
+      // 4. cgent_capture_news_url: pre-deploy server returns item without personalNote -> triggers PATCH /api/news/news-99
+      .mockResolvedValueOnce(
+        jsonResponse(
+          {
+            status: "queued",
+            item: { id: "news-99", personalNote: null },
+            jobId: "job-99",
+          },
+          202
+        )
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          item: { id: "news-99", personalNote: "Xem mục breaking change" },
+        })
+      );
+
+    const { client, close } = await setupInMemoryMcp(fetchMock);
+    try {
+      // Reject > 300 chars locally before hitting Gateway
+      const tooLongMem = await client.callTool({
+        name: "cgent_save_owner_memory",
+        arguments: {
+          kind: "preference",
+          content: "x".repeat(301),
+        },
+      });
+      expect((tooLongMem as { isError?: boolean }).isError).toBe(true);
+      expect(fetchMock).not.toHaveBeenCalled();
+
+      // Reject invalid scopeTopicSlug locally
+      const badScopeMem = await client.callTool({
+        name: "cgent_save_owner_memory",
+        arguments: {
+          kind: "preference",
+          content: "Quy ước hợp lệ",
+          scopeTopicSlug: "Invalid Slug!",
+        },
+      });
+      expect((badScopeMem as { isError?: boolean }).isError).toBe(true);
+      expect(fetchMock).not.toHaveBeenCalled();
+
+      // Valid memory maps "note" -> "learning_note"
+      const savedMem = parseFirstText(
+        await client.callTool({
+          name: "cgent_save_owner_memory",
+          arguments: {
+            kind: "note",
+            scopeTopicSlug: "AI-Agent",
+            replacesMemoryId: "mem-old",
+            content: "Luôn khóa confirmDelete=true cho tool xoá MCP",
+          },
+        })
+      );
+      expect(savedMem.memory.kind).toBe("learning_note");
+      const memBody = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+      expect(memBody).toMatchObject({
+        kind: "learning_note",
+        scopeTopicSlug: "ai-agent",
+        replacesMemoryId: "mem-old",
+      });
+
+      // FSRS review update without changing status
+      const fsrsRes = parseFirstText(
+        await client.callTool({
+          name: "cgent_update_lesson_status",
+          arguments: {
+            lessonId: "react-loop",
+            reviewOutcome: "good",
+          },
+        })
+      );
+      expect(fsrsRes).toMatchObject({
+        lessonId: "l-fsrs",
+        reviewIntervalDays: 7,
+        nextReviewAt: "2026-12-14T00:00:00Z",
+      });
+      const fsrsPatch = JSON.parse(String(fetchMock.mock.calls[2][1]?.body));
+      expect(fsrsPatch).toEqual({ markReviewed: true, reviewOutcome: "good" });
+
+      // targetSectionH2 merge
+      const mergedRes = parseFirstText(
+        await client.callTool({
+          name: "cgent_save_lesson",
+          arguments: {
+            topicSlug: "ai-agent",
+            title: "ReAct Loop",
+            lessonId: "react-loop",
+            targetSectionH2: "Cơ chế hoạt động",
+            contentMarkdown: "Bổ sung bước kiểm tra tool output.",
+          },
+        })
+      );
+      expect(mergedRes).toMatchObject({
+        action: "updated",
+        writeMode: "merged_h2",
+        preservedProvenanceMarkers: 1,
+      });
+
+      // News URL capture normalizes >5 tags & falls back to PATCH /api/news/news-99 for personalNote
+      const newsRes = parseFirstText(
+        await client.callTool({
+          name: "cgent_capture_news_url",
+          arguments: {
+            url: "https://nextjs.org/blog/next-16",
+            personalNote: "Xem mục breaking change",
+            tags: ["NextJS", "Release", "t3", "t4", "t5", "t6-dropped"],
+          },
+        })
+      );
+      expect(newsRes).toEqual({
+        status: "queued",
+        itemId: "news-99",
+        jobId: "job-99",
+        personalNoteSaved: true,
+      });
+      const ingestBody = JSON.parse(String(fetchMock.mock.calls[5][1]?.body));
+      expect(ingestBody).toMatchObject({
+        url: "https://nextjs.org/blog/next-16",
+        personalNote: "Xem mục breaking change",
+        saveImmediately: true,
+        tags: ["nextjs", "release", "t3", "t4", "t5"],
+      });
+      expect(fetchMock.mock.calls[6][0]).toBe(
+        "https://cgent.example.com/api/news/news-99"
+      );
+    } finally {
+      await close();
+    }
+  });
 });
 
 describe("CGent MCP compiled stdio binary smoke test", () => {
@@ -400,7 +782,7 @@ describe("CGent MCP compiled stdio binary smoke test", () => {
     try {
       await client.connect(transport);
       const { tools } = await client.listTools();
-      expect(tools).toHaveLength(9);
+      expect(tools).toHaveLength(12);
     } finally {
       await client.close();
     }

@@ -2,6 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { CgentGatewayClient } from "../client.js";
 import { htmlToMarkdown } from "../markdown.js";
+import { normalizeOwnerMemoryKind } from "../types.js";
 
 const READ_ONLY_ANNOTATIONS = {
   readOnlyHint: true,
@@ -9,11 +10,13 @@ const READ_ONLY_ANNOTATIONS = {
   idempotentHint: true,
 } as const;
 
-const MEMORY_KINDS = [
-  "background",
+const ACCEPTED_MEMORY_KINDS = [
+  "profile",
   "techstack",
   "goal",
   "preference",
+  "learning_note",
+  "background",
   "note",
 ] as const;
 const ACTION_SCOPES = ["all", "digest", "radar", "contradicts"] as const;
@@ -47,12 +50,14 @@ export function registerReadTools(
         "Read active Owner Memory entries (techstack, preferences, architecture conventions, goals) so the coding agent follows the Owner's personal standards across projects.",
       inputSchema: {
         kind: z
-          .enum(MEMORY_KINDS)
+          .enum(ACCEPTED_MEMORY_KINDS)
           .optional()
-          .describe("Optional memory kind filter"),
+          .describe(
+            "Optional memory kind filter (profile | techstack | goal | preference | learning_note)"
+          ),
         topicSlug: z
           .string()
-          .max(128)
+          .max(120)
           .optional()
           .describe("Optional Topic slug scope"),
         q: z.string().max(200).optional().describe("Optional substring filter"),
@@ -62,8 +67,8 @@ export function registerReadTools(
     async ({ kind, topicSlug, q }) => {
       try {
         const memories = await getClient().getOwnerMemories({
-          kind,
-          topicSlug,
+          kind: kind ? normalizeOwnerMemoryKind(kind) : undefined,
+          topicSlug: topicSlug?.trim().toLowerCase() || undefined,
           q,
         });
         return toToolText({ count: memories.length, memories });

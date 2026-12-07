@@ -3006,10 +3006,10 @@
     },
     {
       "id": "FLOW_CGENT_STDIO_MCP",
-      "name": "Cầu nối MCP cục bộ (stdio) cho Coding Agent IDE của Owner tra cứu và cập nhật CGent (ADR-0027)",
+      "name": "Cầu nối MCP cục bộ (stdio) cho Coding Agent IDE của Owner tra cứu và quản trị CGent (ADR-0027, ADR-0028)",
       "domainId": "roadmap-assistant-abot",
       "actor": "Owner",
-      "trigger": "Coding Agent trên IDE (Claude Code, Antigravity, Cursor, Codex) gọi một trong 9 công cụ trên packages/cgent-mcp qua giao thức stdio",
+      "trigger": "Coding Agent trên IDE (Claude Code, Antigravity, Cursor, Codex) gọi một trong 12 công cụ trên packages/cgent-mcp qua giao thức stdio",
       "preconditions": [
         "CGENT_BASE_URL và CGENT_ADMIN_API_KEY (hoặc ADMIN_API_KEY) hợp lệ được cấu hình trên máy Owner",
         "packages/cgent-mcp đã được biên dịch bằng yarn mcp:build"
@@ -3020,7 +3020,7 @@
           "layer": "Presentation_UI",
           "component": "packages/cgent-mcp/src/server.ts",
           "functionOrMethod": "createCgentMcpServer",
-          "action": "Đăng ký 5 Read tools (readOnlyHint=true) và 4 Change tools (readOnlyHint=false), xác thực input bằng Zod và kiểm tra bảo vệ Provenance (writeMode='append' mặc định trên cgent_save_lesson)",
+          "action": "Đăng ký 5 Read tools (readOnlyHint=true) và 7 Change tools (readOnlyHint=false), xác thực input bằng Zod, khóa confirmDelete=true cho xoá Topic/Lesson và bảo vệ Provenance (writeMode='append' mặc định trên cgent_save_lesson)",
           "callsNext": "packages/cgent-mcp/src/client.ts#CgentGatewayClient",
           "dataPassed": "Validated MCP tool arguments"
         },
@@ -3044,8 +3044,8 @@
         }
       ],
       "invariants": [
-        "Không bao giờ gọi trực tiếp cổng Python 8000 hay kết nối thẳng Turso từ MCP client (ADR-0002, ADR-0027)",
-        "Không mở công cụ xoá Topic/Lesson hay quản lý Publication link trên MCP",
+        "Không bao giờ gọi trực tiếp cổng Python 8000 hay kết nối thẳng Turso từ MCP client (ADR-0002, ADR-0027, ADR-0028)",
+        "Xoá Topic/Lesson bắt buộc confirmDelete=true tường minh; không mở quản lý Publication link hay OAuth token trên MCP (ADR-0028)",
         "Ghi đè toàn văn Lesson có sẵn bắt buộc confirmOverwrite=true; mặc định append bảo toàn <span data-provenance-ref> (ADR-0017)"
       ],
       "failureModes": [
@@ -3058,7 +3058,8 @@
         "ADR-0020",
         "ADR-0025",
         "ADR-0026",
-        "ADR-0027"
+        "ADR-0027",
+        "ADR-0028"
       ]
     }
   ],

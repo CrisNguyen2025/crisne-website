@@ -44,7 +44,8 @@ Core docs được ghi trong buổi `/grill-with-docs` hoặc khi Owner yêu c�
 | [0024](adr/0024-ordered-roadmap-sections.md)                           | Nâng cấp Section thành thực thể riêng có thứ tự và mô tả cho Topic                                 | accepted               |
 | [0025](adr/0025-spaced-repetition-and-weekly-digest.md)                | Lịch ôn tập ngắt quãng thích ứng (FSRS-lite) và bản tóm tắt học tập tuần (`/digest`)               | accepted               |
 | [0026](adr/0026-github-connector-and-techstack-radar.md)               | GitHub Repo Connector và Techstack Radar theo dõi phụ thuộc thực tế của Owner                      | accepted               |
-| [0027](adr/0027-cgent-stdio-mcp-server.md)                             | Cầu nối MCP cục bộ (`stdio`) cho phép Coding Agent của Owner tra cứu và cập nhật CGent qua Gateway | accepted               |
+| [0027](adr/0027-cgent-stdio-mcp-server.md)                             | Cầu nối MCP cục bộ (`stdio`) cho phép Coding Agent của Owner tra cứu và cập nhật CGent qua Gateway | superseded by ADR-0028 |
+| [0028](adr/0028-cgent-mcp-topic-management-and-confirmed-delete.md)    | Mở rộng CGent MCP Server hỗ trợ quản trị Topic và xoá có cờ xác nhận (`confirmDelete`)             | accepted               |
 
 ## Sơ đồ Mermaid
 

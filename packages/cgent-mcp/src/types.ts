@@ -1,11 +1,23 @@
 export type LessonStatus = "target" | "learning" | "known";
 
+export type FsrsReviewOutcome = "again" | "hard" | "good" | "easy";
+
 export type OwnerMemoryKind =
-  | "background"
+  | "profile"
   | "techstack"
   | "goal"
   | "preference"
-  | "note";
+  | "learning_note";
+
+export type AcceptedOwnerMemoryKind = OwnerMemoryKind | "background" | "note";
+
+export function normalizeOwnerMemoryKind(
+  kind: AcceptedOwnerMemoryKind
+): OwnerMemoryKind {
+  if (kind === "background") return "profile";
+  if (kind === "note") return "learning_note";
+  return kind;
+}
 
 export interface OwnerMemoryDto {
   id: string;
@@ -40,11 +52,16 @@ export interface ChecklistItemDto {
   description: string;
   section: string | null;
   order: number;
+  content?: string;
   hasContent: boolean;
   readingMinutes?: number;
   status?: LessonStatus;
+  statusUpdatedAt?: string | null;
   nextReviewAt?: string;
   reviewIntervalDays?: number;
+  easeScore?: number;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface RoadmapDetailResponseDto {

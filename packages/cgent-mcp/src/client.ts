@@ -1,6 +1,7 @@
 import type { CgentMcpConfig } from "./config.js";
 import type {
   ActionQueueScope,
+  FsrsReviewOutcome,
   GlobalSearchResponseDto,
   LessonDetailDto,
   LessonProvenanceResponseDto,
@@ -133,11 +134,60 @@ export class CgentGatewayClient {
     );
   }
 
-  async getLesson(idOrSlug: string): Promise<LessonDetailDto> {
-    const res = await this.requestJson<{ item: LessonDetailDto }>(
-      `/api/v1/roadmaps/items/${encodeURIComponent(idOrSlug)}`
-    );
-    return res.item;
+  async getLesson(
+    idOrSlug: string,
+    topicSlug?: string
+  ): Promise<LessonDetailDto> {
+    try {
+      const res = await this.requestJson<{ item: LessonDetailDto }>(
+        `/api/v1/roadmaps/items/${encodeURIComponent(idOrSlug)}`
+      );
+      return res.item;
+    } catch (error) {
+      if (!(error instanceof CgentApiError) || error.status !== 405) {
+        throw error;
+      }
+      return this.findLessonFromRoadmaps(idOrSlug, topicSlug);
+    }
+  }
+
+  private async findLessonFromRoadmaps(
+    idOrSlug: string,
+    topicSlug?: string
+  ): Promise<LessonDetailDto> {
+    const candidateSlugs = topicSlug?.trim()
+      ? [topicSlug.trim()]
+      : (await this.listTopics()).map((t) => t.slug);
+
+    for (const slug of candidateSlugs) {
+      const detail = await this.requestJson<RoadmapDetailResponseDto>(
+        `/api/v1/roadmaps/${encodeURIComponent(slug)}`
+      );
+      const match = detail.items.find(
+        (it) => it.id === idOrSlug || it.slug === idOrSlug
+      );
+      if (match) {
+        return {
+          id: match.id,
+          slug: match.slug,
+          title: match.title,
+          description: match.description,
+          section: match.section,
+          order: match.order,
+          content: match.content ?? null,
+          status: match.status ?? "target",
+          statusUpdatedAt: match.statusUpdatedAt ?? null,
+          reviewIntervalDays: match.reviewIntervalDays ?? null,
+          nextReviewAt: match.nextReviewAt ?? null,
+          easeScore: match.easeScore ?? null,
+          roadmapSlug: detail.roadmap.slug,
+          roadmapTitle: detail.roadmap.title,
+          createdAt: match.createdAt ?? "",
+          updatedAt: match.updatedAt ?? "",
+        };
+      }
+    }
+    throw new CgentApiError(404, `Không tìm thấy Lesson "${idOrSlug}".`);
   }
 
   async getLessonProvenance(
@@ -271,6 +321,61 @@ export class CgentGatewayClient {
     }
   }
 
+  async createTopic(payload: {
+    title: string;
+    description?: string | null;
+  }): Promise<{
+    roadmap: {
+      id: string;
+      slug: string;
+      title: string;
+      description: string | null;
+    };
+  }> {
+    return this.requestJson("/api/v1/roadmaps", {
+      method: "POST",
+      body: payload,
+    });
+  }
+
+  async updateTopic(
+    topicSlug: string,
+    payload: {
+      title?: string;
+      description?: string;
+      isLocked?: boolean;
+    }
+  ): Promise<{
+    roadmap: {
+      id: string;
+      slug: string;
+      title: string;
+      description: string | null;
+      isLocked: boolean;
+    };
+  }> {
+    return this.requestJson(
+      `/api/v1/roadmaps/${encodeURIComponent(topicSlug)}`,
+      {
+        method: "PATCH",
+        body: payload,
+      }
+    );
+  }
+
+  async deleteTopic(topicSlug: string): Promise<{
+    success: boolean;
+    deletedSlug: string;
+    deletedTitle: string;
+  }> {
+    return this.requestJson(
+      `/api/v1/roadmaps/${encodeURIComponent(topicSlug)}`,
+      {
+        method: "DELETE",
+      }
+    );
+  }
+
   async createLesson(payload: {
     roadmapSlug: string;
     title: string;
@@ -292,10 +397,22 @@ export class CgentGatewayClient {
     payload: {
       title?: string;
       description?: string;
-      section?: string;
+      section?: string | null;
+      roadmapSlug?: string;
       status?: LessonStatus;
+      markReviewed?: boolean;
+      reviewOutcome?: FsrsReviewOutcome;
     }
-  ): Promise<{ item: { id: string; slug: string; status: LessonStatus } }> {
+  ): Promise<{
+    item: {
+      id: string;
+      slug: string;
+      status: LessonStatus;
+      reviewIntervalDays?: number | null;
+      nextReviewAt?: string | null;
+      easeScore?: number | null;
+    };
+  }> {
     return this.requestJson(
       `/api/v1/roadmaps/items/${encodeURIComponent(lessonId)}`,
       {
@@ -318,11 +435,21 @@ export class CgentGatewayClient {
     );
   }
 
+  async deleteLesson(lessonId: string): Promise<{ success: boolean }> {
+    return this.requestJson(
+      `/api/v1/roadmaps/items/${encodeURIComponent(lessonId)}`,
+      {
+        method: "DELETE",
+      }
+    );
+  }
+
   async saveOwnerMemory(payload: {
     content: string;
     kind: OwnerMemoryKind;
     scopeTopicSlug?: string;
-  }): Promise<{ memory: OwnerMemoryDto }> {
+    replacesMemoryId?: string;
+  }): Promise<{ memory: OwnerMemoryDto; deduplicated?: boolean }> {
     return this.requestJson("/api/v1/memories", {
       method: "POST",
       body: {
@@ -330,18 +457,74 @@ export class CgentGatewayClient {
         kind: payload.kind,
         scopeTopicSlug: payload.scopeTopicSlug ?? null,
         source: "explicit",
+        ...(payload.replacesMemoryId
+          ? { replacesMemoryId: payload.replacesMemoryId }
+          : {}),
       },
     });
   }
 
   async captureNewsUrl(payload: {
     url: string;
+    title?: string;
     personalNote?: string;
     tags?: string[];
-  }): Promise<{ status: string; itemId?: string; jobId?: string }> {
-    return this.requestJson("/api/ingest", {
+    saveImmediately?: boolean;
+  }): Promise<{
+    status: string;
+    itemId?: string;
+    jobId?: string;
+    personalNoteSaved?: boolean;
+  }> {
+    const normalizedTags = Array.from(
+      new Set(
+        (payload.tags ?? [])
+          .map((tag) => tag.trim().toLowerCase().slice(0, 32))
+          .filter(Boolean)
+      )
+    ).slice(0, 5);
+    const trimmedNote = payload.personalNote?.trim() || undefined;
+    const trimmedTitle = payload.title?.trim() || undefined;
+    const shouldSave = payload.saveImmediately ?? Boolean(trimmedNote);
+
+    const res = await this.requestJson<{
+      status: string;
+      item?: { id: string; personalNote?: string | null };
+      itemId?: string;
+      jobId?: string;
+    }>("/api/ingest", {
       method: "POST",
-      body: payload,
+      body: {
+        url: payload.url.trim(),
+        ...(trimmedTitle ? { title: trimmedTitle } : {}),
+        ...(trimmedNote ? { personalNote: trimmedNote } : {}),
+        ...(normalizedTags.length > 0 ? { tags: normalizedTags } : {}),
+        ...(shouldSave ? { saveImmediately: true } : {}),
+      },
     });
+
+    const itemId = res.item?.id ?? res.itemId;
+    let personalNoteSaved: boolean | undefined;
+
+    if (trimmedNote) {
+      personalNoteSaved = res.item?.personalNote === trimmedNote;
+      if (!personalNoteSaved && itemId) {
+        await this.requestJson(`/api/news/${encodeURIComponent(itemId)}`, {
+          method: "PATCH",
+          body: {
+            personalNote: trimmedNote,
+            ...(shouldSave ? { isSaved: true } : {}),
+          },
+        });
+        personalNoteSaved = true;
+      }
+    }
+
+    return {
+      status: res.status,
+      ...(itemId ? { itemId } : {}),
+      ...(res.jobId ? { jobId: res.jobId } : {}),
+      ...(personalNoteSaved !== undefined ? { personalNoteSaved } : {}),
+    };
   }
 }
