@@ -12,6 +12,7 @@ import type {
   NewsFeedSort,
   NewsOrigin,
   NewsSourceDto,
+  NewsTopicOptionDto,
   ReadState,
 } from "@/lib/news/schemas";
 import {
@@ -42,6 +43,70 @@ function FilterChipButton({
   );
 }
 
+export interface SourceTopicFilterOption {
+  slug: string;
+  title: string;
+  sourceCount: number;
+}
+
+export function buildSourceTopicFilterOptions(
+  sources: NewsSourceDto[],
+  topics: NewsTopicOptionDto[] = [],
+  activeTopicSlug?: string
+): SourceTopicFilterOption[] {
+  const countBySlug = new Map<string, number>();
+  for (const src of sources) {
+    const slug = src.defaultTopicSlug?.trim().toLowerCase();
+    if (!slug) continue;
+    countBySlug.set(slug, (countBySlug.get(slug) ?? 0) + 1);
+  }
+  const active = activeTopicSlug?.trim().toLowerCase() ?? "";
+  if (active && !countBySlug.has(active)) {
+    countBySlug.set(active, 0);
+  }
+  const titleBySlug = new Map(topics.map((topic) => [topic.slug.toLowerCase(), topic.title]));
+  const options: SourceTopicFilterOption[] = [];
+  for (const [slug, sourceCount] of countBySlug.entries()) {
+    options.push({
+      slug,
+      title: titleBySlug.get(slug) ?? `#${slug}`,
+      sourceCount,
+    });
+  }
+  return options;
+}
+
+function TopicFilterSection({
+  options,
+  activeSlug,
+  onSelect,
+}: {
+  options: SourceTopicFilterOption[];
+  activeSlug: string;
+  onSelect?: (slug: string) => void;
+}) {
+  if (options.length === 0 || !onSelect) return null;
+  return (
+    <div className="space-y-2">
+      <p className="text-xs font-medium text-muted-foreground">Theo Topic nguồn</p>
+      <div className="flex flex-wrap gap-2 sm:gap-1.5">
+        {options.map((opt) => (
+          <FilterChipButton
+            key={opt.slug}
+            isSelected={activeSlug === opt.slug}
+            onClick={() => onSelect(opt.slug)}
+          >
+            <span className="max-w-44 truncate">{opt.title}</span>
+            {opt.sourceCount > 0 && (
+              <span className="tabular-nums opacity-70">{opt.sourceCount}</span>
+            )}
+          </FilterChipButton>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 const TAG_INITIAL_COUNT = 6;
 const TAG_STEP_COUNT = 5;
 
@@ -54,6 +119,8 @@ interface NewsFilterSheetProps {
   validContentType: NewsContentTypeTag | undefined;
   sourceId: string;
   sources: NewsSourceDto[];
+  topicSlug?: string;
+  topics?: NewsTopicOptionDto[];
   validIngestStatus: IngestStatus | undefined;
   tag: string;
   tags: NewsFeedResponseDto["tags"];
@@ -63,6 +130,7 @@ interface NewsFilterSheetProps {
   onCycleSort: () => void;
   onSelectContentType: (ct: string) => void;
   onSelectSourceId: (sourceId: string) => void;
+  onSelectTopicSlug?: (topicSlug: string) => void;
   onSelectIngestStatus: (status: IngestStatus) => void;
   onSelectTag: (tag: string) => void;
   onClearFilters: () => void;
@@ -77,6 +145,8 @@ export function NewsFilterSheet({
   validContentType,
   sourceId,
   sources,
+  topicSlug = "",
+  topics = [],
   validIngestStatus,
   tag,
   tags,
@@ -86,11 +156,16 @@ export function NewsFilterSheet({
   onCycleSort,
   onSelectContentType,
   onSelectSourceId,
+  onSelectTopicSlug,
   onSelectIngestStatus,
   onSelectTag,
   onClearFilters,
 }: NewsFilterSheetProps) {
   const [tagLimit, setTagLimit] = useState(TAG_INITIAL_COUNT);
+  const topicOptions = useMemo(
+    () => buildSourceTopicFilterOptions(sources, topics, topicSlug),
+    [sources, topicSlug, topics]
+  );
   const visibleTags = useMemo(() => {
     const sliced = tags.slice(0, tagLimit);
     if (tag && !sliced.some((item) => item.tag === tag)) {
@@ -184,6 +259,12 @@ export function NewsFilterSheet({
             ))}
           </div>
         </div>
+
+        <TopicFilterSection
+          options={topicOptions}
+          activeSlug={topicSlug.trim().toLowerCase()}
+          onSelect={onSelectTopicSlug}
+        />
 
         {sources.length > 0 && (
           <div className="space-y-2">

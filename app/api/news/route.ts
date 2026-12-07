@@ -25,6 +25,10 @@ export async function GET(req: NextRequest) {
   const ingestStatusParsed = IngestStatusSchema.safeParse(sp.get("ingestStatus") ?? undefined);
   const sortParsed = NewsFeedSortSchema.safeParse(sp.get("sort") ?? undefined);
   const rawSourceId = sp.get("sourceId")?.trim().slice(0, 64) || undefined;
+  const rawTopicSlug =
+    sp.get("topic")?.trim().toLowerCase().slice(0, 80) ||
+    sp.get("topicSlug")?.trim().toLowerCase().slice(0, 80) ||
+    undefined;
   const rawTag = sp.get("tag")?.trim().toLowerCase().slice(0, 64) || undefined;
   const rawQuery = sp.get("q")?.trim().slice(0, 200) || undefined;
   const rawCursor = sp.get("cursor")?.trim().slice(0, 64) || undefined;
@@ -41,6 +45,7 @@ export async function GET(req: NextRequest) {
       contentType: contentTypeParsed.success ? contentTypeParsed.data : undefined,
       readState: readStateParsed.success ? readStateParsed.data : undefined,
       sourceId: rawSourceId,
+      topicSlug: rawTopicSlug,
       ingestStatus: ingestStatusParsed.success ? ingestStatusParsed.data : undefined,
       q: rawQuery,
       sort: sortParsed.success ? sortParsed.data : undefined,

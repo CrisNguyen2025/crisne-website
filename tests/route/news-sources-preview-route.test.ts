@@ -29,6 +29,8 @@ describe("POST /api/news/sources/preview & cron HTML/skipped diagnostics", () =>
     await prisma.ingestJob.deleteMany();
     await prisma.newsItem.deleteMany();
     await prisma.newsSource.deleteMany();
+    await prisma.roadmapItem.deleteMany();
+    await prisma.roadmap.deleteMany();
   });
 
   afterAll(async () => {
@@ -37,6 +39,8 @@ describe("POST /api/news/sources/preview & cron HTML/skipped diagnostics", () =>
     await prisma.ingestJob.deleteMany();
     await prisma.newsItem.deleteMany();
     await prisma.newsSource.deleteMany();
+    await prisma.roadmapItem.deleteMany();
+    await prisma.roadmap.deleteMany();
     await prisma.$disconnect();
   });
 
@@ -187,5 +191,50 @@ describe("POST /api/news/sources/preview & cron HTML/skipped diagnostics", () =>
     expect(fetched.some((url) => url.includes("sponsor-co"))).toBe(false);
     expect(fetched.some((url) => url.includes("/pricing"))).toBe(false);
     expect(await prisma.newsSource.count()).toBe(0);
+  });
+
+  it("attaches suggestedTopics and recommendedTopicSlug from Roadmap catalog on preview", async () => {
+    await prisma.roadmap.create({
+      data: {
+        slug: "nextjs",
+        title: "Next.js",
+        description: "App Router, Turbopack & Server Actions",
+        order: 1,
+      },
+    });
+    await prisma.roadmap.create({
+      data: {
+        slug: "ai-agent",
+        title: "Ai Agent",
+        description: "RAG, ReAct & Evals",
+        order: 2,
+      },
+    });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(
+          `<?xml version="1.0"?><rss version="2.0"><channel><title>Next.js Blog</title>
+            <item><title>Next.js 16.5 Turbopack</title><link>https://nextjs.org/blog/next-16-5</link></item>
+          </channel></rss>`,
+          { status: 200, headers: { "content-type": "application/rss+xml" } }
+        )
+      )
+    );
+
+    const res = await previewPost(
+      jsonRequest("http://localhost/api/news/sources/preview", {
+        feedUrl: "https://nextjs.org/feed.xml",
+      })
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.recommendedTopicSlug).toBe("nextjs");
+    expect(body.suggestedTopics?.[0]).toMatchObject({
+      slug: "nextjs",
+      title: "Next.js",
+      confidence: "high",
+    });
   });
 });

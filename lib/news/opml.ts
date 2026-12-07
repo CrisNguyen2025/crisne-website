@@ -21,6 +21,7 @@ export interface ParsedOpmlFeed {
   name: string;
   feedUrl: string;
   htmlUrl?: string;
+  folderName?: string;
 }
 
 function escapeXmlAttr(value: string): string {
@@ -32,15 +33,42 @@ function escapeXmlAttr(value: string): string {
     .replace(/>/g, "&gt;");
 }
 
-export function exportSourcesToOpml(sources: NewsSourceDto[]): string {
-  const outlines = sources
-    .map((src) => {
-      const title = escapeXmlAttr(src.name);
-      const xmlUrl = escapeXmlAttr(src.feedUrl);
-      const htmlUrl = escapeXmlAttr(`https://${src.domain}`);
-      return `    <outline type="rss" text="${title}" title="${title}" xmlUrl="${xmlUrl}" htmlUrl="${htmlUrl}" />`;
-    })
-    .join("\n");
+function renderRssOutlineLine(src: NewsSourceDto, indent = "    "): string {
+  const title = escapeXmlAttr(src.name);
+  const xmlUrl = escapeXmlAttr(src.feedUrl);
+  const htmlUrl = escapeXmlAttr(`https://${src.domain}`);
+  return `${indent}<outline type="rss" text="${title}" title="${title}" xmlUrl="${xmlUrl}" htmlUrl="${htmlUrl}" />`;
+}
+
+export function exportSourcesToOpml(
+  sources: NewsSourceDto[],
+  topicTitlesBySlug?: ReadonlyMap<string, string>
+): string {
+  const unboundLines: string[] = [];
+  const groupedByTopic = new Map<string, NewsSourceDto[]>();
+
+  for (const src of sources) {
+    const slug = src.defaultTopicSlug?.trim();
+    if (!slug) {
+      unboundLines.push(renderRssOutlineLine(src));
+      continue;
+    }
+    const list = groupedByTopic.get(slug) ?? [];
+    list.push(src);
+    groupedByTopic.set(slug, list);
+  }
+
+  const folderBlocks: string[] = [];
+  for (const [slug, group] of groupedByTopic.entries()) {
+    const rawLabel = topicTitlesBySlug?.get(slug)?.trim() || slug;
+    const folderLabel = escapeXmlAttr(rawLabel);
+    const children = group.map((src) => renderRssOutlineLine(src, "      ")).join("\n");
+    folderBlocks.push(
+      `    <outline text="${folderLabel}" title="${folderLabel}">\n${children}\n    </outline>`
+    );
+  }
+
+  const outlines = [...folderBlocks, ...unboundLines].join("\n");
 
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
@@ -62,11 +90,20 @@ function extractOutlineUrl(rec: Record<string, unknown>): string {
   return "";
 }
 
-function buildParsedFeedFromOutline(rec: Record<string, unknown>, xmlUrl: string): ParsedOpmlFeed {
-  const titleCandidate =
+function extractOutlineLabel(rec: Record<string, unknown>): string {
+  return (
     (typeof rec["@_title"] === "string" && rec["@_title"].trim()) ||
     (typeof rec["@_text"] === "string" && rec["@_text"].trim()) ||
-    "";
+    ""
+  );
+}
+
+function buildParsedFeedFromOutline(
+  rec: Record<string, unknown>,
+  xmlUrl: string,
+  folderName?: string
+): ParsedOpmlFeed {
+  const titleCandidate = extractOutlineLabel(rec);
   let fallbackName = "RSS Feed";
   try {
     fallbackName = new URL(xmlUrl).hostname.replace(/^www\./, "");
@@ -77,18 +114,25 @@ function buildParsedFeedFromOutline(rec: Record<string, unknown>, xmlUrl: string
     typeof rec["@_htmlUrl"] === "string" && rec["@_htmlUrl"].trim()
       ? rec["@_htmlUrl"].trim()
       : undefined;
+  const normalizedFolder = folderName?.trim();
   return {
     name: (titleCandidate || fallbackName).slice(0, 120),
     feedUrl: xmlUrl,
     ...(htmlUrl ? { htmlUrl } : {}),
+    ...(normalizedFolder ? { folderName: normalizedFolder.slice(0, 80) } : {}),
   };
 }
 
-function collectOutlines(node: unknown, out: ParsedOpmlFeed[], seenUrls: Set<string>): void {
+function collectOutlines(
+  node: unknown,
+  out: ParsedOpmlFeed[],
+  seenUrls: Set<string>,
+  parentFolder?: string
+): void {
   if (!node || out.length >= MAX_OPML_FEEDS) return;
   if (Array.isArray(node)) {
     for (const child of node) {
-      collectOutlines(child, out, seenUrls);
+      collectOutlines(child, out, seenUrls, parentFolder);
       if (out.length >= MAX_OPML_FEEDS) break;
     }
     return;
@@ -98,10 +142,11 @@ function collectOutlines(node: unknown, out: ParsedOpmlFeed[], seenUrls: Set<str
   const xmlUrl = extractOutlineUrl(rec);
   if (xmlUrl && !seenUrls.has(xmlUrl)) {
     seenUrls.add(xmlUrl);
-    out.push(buildParsedFeedFromOutline(rec, xmlUrl));
+    out.push(buildParsedFeedFromOutline(rec, xmlUrl, parentFolder));
   }
   if (rec.outline !== undefined) {
-    collectOutlines(rec.outline, out, seenUrls);
+    const nextFolder = !xmlUrl ? extractOutlineLabel(rec) || parentFolder : parentFolder;
+    collectOutlines(rec.outline, out, seenUrls, nextFolder);
   }
 }
 

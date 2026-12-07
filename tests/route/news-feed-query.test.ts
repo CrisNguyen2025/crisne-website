@@ -2,7 +2,7 @@
 import "../setup/isolated-test-db";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/prisma";
-import { queryNewsFeed } from "@/lib/news/queries";
+import { markNewsItemsAsRead, queryNewsFeed } from "@/lib/news/queries";
 
 const BASE_TIME = Date.parse("2026-11-01T00:00:00.000Z");
 
@@ -247,5 +247,36 @@ describe("queryNewsFeed filtering beyond the newest 500 rows", () => {
 
     const byPublished = await queryNewsFeed({ view: "all", sort: "published_desc", limit: 10 });
     expect(byPublished.items[0].title).toBe("Tin 1");
+
+    const nextSource2 = await prisma.newsSource.create({
+      data: {
+        name: "Next.js Releases",
+        feedUrl: "https://github.com/vercel/next.js/releases.atom",
+        domain: "github.com",
+        defaultTopicSlug: "nextjs",
+      },
+    });
+    await prisma.newsSource.update({
+      where: { id: src.id },
+      data: { defaultTopicSlug: "nextjs" },
+    });
+    await prisma.newsItem.updateMany({
+      where: { title: "Tin 3" },
+      data: { sourceId: nextSource2.id },
+    });
+
+    const byTopic = await queryNewsFeed({ view: "all", topicSlug: "nextjs", limit: 10 });
+    expect(byTopic.items.map((i) => i.title)).toEqual(["Tin 3", "Tin 1"]);
+
+    const emptyTopic = await queryNewsFeed({ view: "all", topicSlug: "unknown-topic", limit: 10 });
+    expect(emptyTopic.items).toEqual([]);
+
+    const markedCount = await markNewsItemsAsRead({ view: "all", topicSlug: "nextjs" });
+    expect(markedCount).toBe(2);
+    const remainingUnread = await prisma.newsItem.findMany({
+      where: { readState: "unread" },
+      select: { title: true },
+    });
+    expect(remainingUnread.map((r) => r.title)).toEqual(["Tin 2"]);
   });
 });

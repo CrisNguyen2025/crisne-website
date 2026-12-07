@@ -224,6 +224,47 @@ describe("Batch 4: RSS Tier 2, OPML, url-guard, stage & resummarize", () => {
       },
     ]);
     expect(roundtrip).toContain("AT&amp;T &quot;Tech&quot;");
+
+    const nestedOpml = `<?xml version="1.0" encoding="UTF-8"?>
+      <opml version="2.0"><body>
+        <outline text="Next.js">
+          <outline text="Framework Updates" xmlUrl="https://fw-opml.example.org/atom.xml" />
+        </outline>
+      </body></opml>`;
+    expect(parseOpmlFeeds(nestedOpml)).toEqual([
+      {
+        name: "Framework Updates",
+        feedUrl: "https://fw-opml.example.org/atom.xml",
+        folderName: "Next.js",
+      },
+    ]);
+
+    await prisma.roadmap.upsert({
+      where: { slug: "nextjs" },
+      update: { title: "Next.js" },
+      create: { slug: "nextjs", title: "Next.js", order: 1 },
+    });
+    const folderImportRes = await opmlPost(
+      jsonRequest("http://localhost/api/news/sources/opml", "POST", { xml: nestedOpml })
+    );
+    expect(folderImportRes.status).toBe(200);
+    const importedSource = await prisma.newsSource.findUnique({
+      where: { feedUrl: "https://fw-opml.example.org/atom.xml" },
+    });
+    expect(importedSource?.defaultTopicSlug).toBe("nextjs");
+
+    const groupedExportRes = await opmlGet(
+      jsonRequest("http://localhost/api/news/sources/opml", "GET")
+    );
+    const groupedXml = await groupedExportRes.text();
+    expect(groupedXml).toContain('<outline text="Next.js" title="Next.js">');
+    const reparsed = parseOpmlFeeds(groupedXml);
+    expect(
+      reparsed.find((item) => item.feedUrl === "https://fw-opml.example.org/atom.xml")
+    ).toMatchObject({
+      name: "Framework Updates",
+      folderName: "Next.js",
+    });
   });
 
   it("handles private R2 no-op when unconfigured, job stage route, claim supportedKinds, and resummarize mode", async () => {

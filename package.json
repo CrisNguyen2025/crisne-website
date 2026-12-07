@@ -20,6 +20,7 @@
     "db:migrate": "ts-node --compiler-options '{\"module\":\"CommonJS\"}' scripts/db-migrate.ts",
     "db:migrate:status": "ts-node --compiler-options '{\"module\":\"CommonJS\"}' scripts/db-migrate.ts --status",
     "db:news-stale": "ts-node --compiler-options '{\"module\":\"CommonJS\"}' scripts/dismiss-stale-news.ts",
+    "db:news-source-topics": "ts-node --compiler-options '{\"module\":\"CommonJS\"}' scripts/backfill-news-source-topics.ts",
     "db:import-seed": "ts-node --compiler-options '{\"module\":\"CommonJS\"}' scripts/import-seed-lessons.ts",
     "db:flatten-sections": "ts-node --compiler-options '{\"module\":\"CommonJS\"}' scripts/flatten-to-sections.ts",
     "db:turso:init": "ts-node --compiler-options '{\"module\":\"CommonJS\"}' scripts/push-turso-schema.ts",

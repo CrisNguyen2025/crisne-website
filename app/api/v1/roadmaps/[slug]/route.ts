@@ -108,7 +108,10 @@ export async function DELETE(_req: NextRequest, context: RouteContext) {
     }
 
     let hasDeletedMemories = false;
-    type DeleteTopicTx = Pick<typeof prisma, 'roadmap' | 'roadmapItem' | 'slugRedirect' | 'ownerMemory'>;
+    type DeleteTopicTx = Pick<
+      typeof prisma,
+      'roadmap' | 'roadmapItem' | 'slugRedirect' | 'ownerMemory' | 'newsSource'
+    >;
     const applyDelete = async (tx: DeleteTopicTx) => {
       const childItems =
         (await tx.roadmapItem?.findMany?.({
@@ -131,6 +134,10 @@ export async function DELETE(_req: NextRequest, context: RouteContext) {
       await tx.slugRedirect?.deleteMany?.({ where: redirectWhere });
       const deletedMem = await tx.ownerMemory?.deleteMany?.({ where: { scopeTopicSlug: roadmap.slug } });
       hasDeletedMemories = Boolean(deletedMem?.count);
+      await tx.newsSource?.updateMany?.({
+        where: { defaultTopicSlug: roadmap.slug },
+        data: { defaultTopicSlug: null },
+      });
     };
 
     if (typeof prisma.$transaction === 'function') {

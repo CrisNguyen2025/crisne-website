@@ -56,14 +56,27 @@ function buildViewWhere(view?: NewsFeedView): Prisma.NewsItemWhereInput {
   }
 }
 
+async function resolveTopicSourceIds(topicSlug?: string): Promise<string[] | undefined> {
+  const cleaned = topicSlug?.trim().toLowerCase() ?? "";
+  if (!cleaned) return undefined;
+  const rows = await prisma.newsSource.findMany({
+    where: { defaultTopicSlug: cleaned },
+    select: { id: true },
+  });
+  return rows.map((row) => row.id);
+}
+
 function buildFeedFilterWhere(
   params: Pick<
     NewsFeedQueryParams,
-    "view" | "origin" | "tag" | "contentType" | "readState" | "sourceId" | "ingestStatus"
+    "view" | "origin" | "tag" | "contentType" | "readState" | "sourceId" | "topicSlug" | "ingestStatus"
   >,
-  options: { includeTags?: boolean; normalizedQuery?: string } = {}
+  options: { includeTags?: boolean; normalizedQuery?: string; topicSourceIds?: string[] } = {}
 ): Prisma.NewsItemWhereInput {
   const andConditions: Prisma.NewsItemWhereInput[] = [];
+  if (options.topicSourceIds !== undefined) {
+    andConditions.push({ sourceId: { in: options.topicSourceIds } });
+  }
   if (options.includeTags !== false) {
     const tagFilter = params.tag?.trim().toLowerCase() ?? "";
     if (tagFilter) {
@@ -413,8 +426,15 @@ export async function queryNewsFeed(
   const sortMode = params.sort ?? "latest";
   const orderBy = resolveFeedOrderBy(params.view, sortMode);
 
-  const where = buildFeedFilterWhere(params, { normalizedQuery: normalizedQuery || undefined });
-  const tagScopeWhere = buildFeedFilterWhere(params, { includeTags: false });
+  const topicSourceIds = await resolveTopicSourceIds(params.topicSlug);
+  const where = buildFeedFilterWhere(params, {
+    normalizedQuery: normalizedQuery || undefined,
+    topicSourceIds,
+  });
+  const tagScopeWhere = buildFeedFilterWhere(params, {
+    includeTags: false,
+    topicSourceIds,
+  });
   const probeLimit = safeLimit + 1;
   const cursor = params.cursor?.trim() || undefined;
 
@@ -690,9 +710,10 @@ export async function deleteNewsItem(id: string): Promise<boolean> {
 }
 
 export async function markNewsItemsAsRead(params: MarkReadRequest = {}): Promise<number> {
+  const topicSourceIds = await resolveTopicSourceIds(params.topicSlug);
   const result = await prisma.newsItem.updateMany({
     where: {
-      ...buildFeedFilterWhere(params),
+      ...buildFeedFilterWhere(params, { topicSourceIds }),
       readState: "unread",
     },
     data: { readState: "read" },

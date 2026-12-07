@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useId, useState } from "react";
-import { AlertTriangle, Loader2, Search } from "lucide-react";
+import { AlertTriangle, ChevronDown, Loader2, Search, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   ROADMAP_INPUT_CLASS,
@@ -15,6 +15,8 @@ import {
 import type {
   NewsSourcePreviewCandidateDto,
   NewsSourcePreviewDto,
+  NewsSourceTopicSuggestionDto,
+  NewsTopicOptionDto,
 } from "@/lib/news/schemas";
 import { cn } from "@/lib/utils";
 import * as newsService from "@/logic/news/newsService";
@@ -334,64 +336,149 @@ export interface SourceTier2Options {
 
 const DISCOVERY_SCAN_CAPS = [3, 5, 10] as const;
 
-export function DefaultTopicAndLazyFields({
-  defaultTopicSlug,
+export function SourceTopicSelectField({
+  value,
+  topics = [],
+  suggestedTopics = [],
+  onChange,
+  disabled = false,
+}: {
+  value: string;
+  topics?: NewsTopicOptionDto[];
+  suggestedTopics?: NewsSourceTopicSuggestionDto[];
+  onChange: (next: string) => void;
+  disabled?: boolean;
+}) {
+  const topicSelectId = useId();
+  const trimmedValue = value.trim();
+  const hasUnknownValue =
+    Boolean(trimmedValue) && !topics.some((topic) => topic.slug === trimmedValue);
+  const activeSuggestion = suggestedTopics.find((sug) => sug.slug === trimmedValue);
+
+  return (
+    <div className="space-y-1.5">
+      <RoadmapFieldLabel htmlFor={topicSelectId}>
+        Topic mặc định khi Process (tuỳ chọn)
+      </RoadmapFieldLabel>
+      <div className="relative">
+        <select
+          id={topicSelectId}
+          disabled={disabled}
+          value={trimmedValue}
+          onChange={(e) => onChange(e.target.value)}
+          className={cn(
+            ROADMAP_INPUT_CLASS,
+            "appearance-none pr-9 text-base sm:text-sm cursor-pointer"
+          )}
+        >
+          <option value="">Không ràng buộc (Nguồn tự do / đa chủ đề)</option>
+          {hasUnknownValue && (
+            <option value={trimmedValue}>#{trimmedValue}</option>
+          )}
+          {topics.map((topic) => (
+            <option key={topic.slug} value={topic.slug}>
+              {topic.title} (#{topic.slug})
+            </option>
+          ))}
+        </select>
+        <ChevronDown
+          className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+          aria-hidden="true"
+        />
+      </div>
+
+      {suggestedTopics.length > 0 && (
+        <div
+          className="flex flex-wrap items-center gap-1.5 pt-0.5"
+          role="group"
+          aria-label="Gợi ý Topic phù hợp"
+        >
+          <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+            <Sparkles className="size-3 text-[var(--editorial-accent)]" aria-hidden="true" />
+            <span>Gợi ý:</span>
+          </span>
+          {suggestedTopics.map((sug) => {
+            const isSelected = trimmedValue === sug.slug;
+            return (
+              <Button
+                key={sug.slug}
+                type="button"
+                variant="outline"
+                size="xs"
+                disabled={disabled}
+                title={sug.reason}
+                aria-pressed={isSelected}
+                onClick={() => onChange(isSelected ? "" : sug.slug)}
+                className={cn(
+                  "h-6 gap-1 rounded-full px-2.5 text-xs cursor-pointer",
+                  isSelected
+                    ? "border-[var(--editorial-accent)] bg-[var(--editorial-accent-soft)] font-medium text-[var(--editorial-accent)]"
+                    : "bg-card text-muted-foreground hover:text-foreground"
+                )}
+              >
+                <span>{sug.title}</span>
+              </Button>
+            );
+          })}
+          {trimmedValue && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              disabled={disabled}
+              onClick={() => onChange("")}
+              className="h-6 rounded-full px-2 text-xs font-normal text-muted-foreground hover:text-foreground cursor-pointer"
+            >
+              Để tự do
+            </Button>
+          )}
+        </div>
+      )}
+
+      {activeSuggestion && (
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          {activeSuggestion.reason}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function LazySummarizeField({
   lazySummarize = false,
-  onChangeTopicSlug,
   onChangeLazySummarize,
   disabled = false,
 }: {
-  defaultTopicSlug: string;
   lazySummarize?: boolean;
-  onChangeTopicSlug: (next: string) => void;
   onChangeLazySummarize: (next: boolean) => void;
   disabled?: boolean;
 }) {
-  const topicInputId = useId();
   return (
-    <div className="space-y-2.5">
-      <div className="flex items-center justify-between gap-2">
-        <div className="min-w-0">
-          <p className="text-xs font-medium text-foreground">Trì hoãn tóm tắt AI (Lazy Ingest)</p>
-          <p className="text-xs text-muted-foreground">
-            Cron chỉ lưu tiêu đề và mô tả RSS; chỉ gọi LLM khi bấm Tóm tắt hoặc Lưu bài.
-          </p>
-        </div>
-        <Button
-          type="button"
-          role="switch"
-          aria-checked={lazySummarize}
-          aria-label="Trì hoãn tóm tắt AI (Lazy Ingest)"
-          variant="outline"
-          size="xs"
-          disabled={disabled}
-          onClick={() => onChangeLazySummarize(!lazySummarize)}
-          className={cn(
-            "h-7 shrink-0 rounded-full px-2.5 text-xs cursor-pointer",
-            lazySummarize
-              ? "border-[var(--status-known-border)] bg-[var(--status-known-bg)] font-medium text-[var(--status-known)]"
-              : "text-muted-foreground"
-          )}
-        >
-          {lazySummarize ? "Đang bật" : "Đang tắt"}
-        </Button>
+    <div className="flex items-center justify-between gap-2">
+      <div className="min-w-0">
+        <p className="text-xs font-medium text-foreground">Trì hoãn tóm tắt AI (Lazy Ingest)</p>
+        <p className="text-xs text-muted-foreground">
+          Cron chỉ lưu tiêu đề và mô tả RSS; chỉ gọi LLM khi bấm Tóm tắt hoặc Lưu bài.
+        </p>
       </div>
-
-      <div className="space-y-1">
-        <RoadmapFieldLabel htmlFor={topicInputId}>
-          Topic mặc định khi Process (tuỳ chọn)
-        </RoadmapFieldLabel>
-        <input
-          id={topicInputId}
-          type="text"
-          maxLength={80}
-          disabled={disabled}
-          value={defaultTopicSlug}
-          onChange={(e) => onChangeTopicSlug(e.target.value)}
-          placeholder="vd: ai-engineering"
-          className={cn(ROADMAP_INPUT_CLASS, "font-mono text-base sm:text-xs")}
-        />
-      </div>
+      <Button
+        type="button"
+        role="switch"
+        aria-checked={lazySummarize}
+        aria-label="Trì hoãn tóm tắt AI (Lazy Ingest)"
+        variant="outline"
+        size="xs"
+        disabled={disabled}
+        onClick={() => onChangeLazySummarize(!lazySummarize)}
+        className={cn(
+          "h-7 shrink-0 rounded-full px-2.5 text-xs cursor-pointer",
+          lazySummarize
+            ? "border-[var(--status-known-border)] bg-[var(--status-known-bg)] font-medium text-[var(--status-known)]"
+            : "text-muted-foreground"
+        )}
+      >
+        {lazySummarize ? "Đang bật" : "Đang tắt"}
+      </Button>
     </div>
   );
 }
@@ -469,10 +556,8 @@ export function SourceTier2OptionFields({
         </Button>
       </div>
 
-      <DefaultTopicAndLazyFields
-        defaultTopicSlug={value.defaultTopicSlug}
+      <LazySummarizeField
         lazySummarize={Boolean(value.lazySummarize)}
-        onChangeTopicSlug={(defaultTopicSlug) => onChange({ ...value, defaultTopicSlug })}
         onChangeLazySummarize={(lazySummarize) => onChange({ ...value, lazySummarize })}
         disabled={disabled}
       />

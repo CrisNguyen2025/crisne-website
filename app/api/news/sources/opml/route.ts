@@ -7,6 +7,11 @@ import {
   createNewsSource,
   listNewsSources,
 } from "@/lib/news/sources";
+import { rankTopicsForFeed } from "@/lib/news/topic-suggestion";
+import {
+  listNewsTopicOptions,
+  loadTopicSuggestionCatalog,
+} from "@/lib/news/topic-suggestion.server";
 import { UrlGuardError } from "@/lib/news/url-guard";
 
 export const dynamic = "force-dynamic";
@@ -20,8 +25,12 @@ export async function GET(req: NextRequest) {
   if (denied) return denied;
 
   try {
-    const sources = await listNewsSources();
-    const xml = exportSourcesToOpml(sources);
+    const [sources, topics] = await Promise.all([
+      listNewsSources(),
+      listNewsTopicOptions().catch(() => []),
+    ]);
+    const topicTitlesBySlug = new Map(topics.map((topic) => [topic.slug, topic.title]));
+    const xml = exportSourcesToOpml(sources, topicTitlesBySlug);
     return new NextResponse(xml, {
       status: 200,
       headers: {
@@ -40,13 +49,23 @@ async function importOpmlFeeds(feeds: ReturnType<typeof parseOpmlFeeds>) {
   let imported = 0;
   let skipped = 0;
   const errors: { feedUrl: string; message: string }[] = [];
+  const catalog = await loadTopicSuggestionCatalog().catch(() => []);
 
   for (const feed of feeds) {
     try {
+      const { recommendedTopicSlug } = rankTopicsForFeed(
+        {
+          feedTitle: feed.name,
+          feedUrl: feed.feedUrl,
+          folderName: feed.folderName,
+        },
+        catalog
+      );
       await createNewsSource({
         name: feed.name,
         feedUrl: feed.feedUrl,
         enabled: true,
+        ...(recommendedTopicSlug ? { defaultTopicSlug: recommendedTopicSlug } : {}),
       });
       imported++;
     } catch (error) {

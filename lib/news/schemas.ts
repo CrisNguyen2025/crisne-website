@@ -361,6 +361,7 @@ export const MarkReadRequestSchema = z.object({
   tag: z.string().trim().min(1).max(32).optional(),
   contentType: NewsContentTypeTagSchema.optional(),
   sourceId: z.string().trim().min(1).optional(),
+  topicSlug: z.string().trim().min(1).max(80).optional(),
   ingestStatus: IngestStatusSchema.optional(),
 });
 export type MarkReadRequest = z.infer<typeof MarkReadRequestSchema>;
@@ -492,6 +493,7 @@ export interface NewsFeedQueryParams {
   contentType?: NewsContentTypeTag;
   readState?: ReadState;
   sourceId?: string;
+  topicSlug?: string;
   ingestStatus?: IngestStatus;
   q?: string;
   sort?: NewsFeedSort;
@@ -548,6 +550,21 @@ export interface NewsSourceDto {
   updatedAt: string;
 }
 
+export type TopicSuggestionConfidence = "high" | "medium";
+
+export interface NewsSourceTopicSuggestionDto {
+  slug: string;
+  title: string;
+  confidence: TopicSuggestionConfidence;
+  reason: string;
+}
+
+export interface NewsTopicOptionDto {
+  slug: string;
+  title: string;
+  description?: string | null;
+}
+
 export interface NewsSourcePreviewCandidateDto {
   url: string;
   title?: string;
@@ -570,6 +587,8 @@ export interface NewsSourcePreviewDto {
   itemCount: number;
   sampleItems: NewsSourcePreviewSampleItemDto[];
   warnings: string[];
+  suggestedTopics?: NewsSourceTopicSuggestionDto[];
+  recommendedTopicSlug?: string | null;
 }
 
 export interface CronSkippedReasonDto {

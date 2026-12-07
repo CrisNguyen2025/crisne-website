@@ -14,6 +14,7 @@ import {
   ReadStateSchema,
 } from "@/lib/news/schemas";
 import { listNewsSources } from "@/lib/news/sources";
+import { listNewsTopicOptions } from "@/lib/news/topic-suggestion.server";
 import { NewsFeedClient } from "@/components/news/NewsFeedClient";
 import { PageViewTransition } from "@/components/ui/page-view-transition";
 
@@ -36,6 +37,7 @@ interface FeedIngestionPageProps {
     contentType?: string;
     readState?: string;
     sourceId?: string;
+    topic?: string;
     ingestStatus?: string;
     q?: string;
     sort?: string;
@@ -66,6 +68,7 @@ export default async function FeedIngestionPage({ searchParams }: FeedIngestionP
     contentType: contentTypeParsed.success ? contentTypeParsed.data : undefined,
     readState: readStateParsed.success ? readStateParsed.data : undefined,
     sourceId: sp.sourceId?.trim() || undefined,
+    topicSlug: sp.topic?.trim().toLowerCase() || undefined,
     ingestStatus: ingestStatusParsed.success ? ingestStatusParsed.data : undefined,
     q: sp.q?.trim() || undefined,
     sort: sortParsed.success ? sortParsed.data : ("latest" as const),
@@ -73,12 +76,13 @@ export default async function FeedIngestionPage({ searchParams }: FeedIngestionP
 
   const workerConfigured = Boolean(process.env.NEWS_WORKER_URL?.trim());
 
-  const [initialData, initialSources] = await Promise.all([
+  const [initialData, initialSources, initialTopics] = await Promise.all([
     queryNewsFeed({
       ...initialParams,
       limit: 60,
     }),
     listNewsSources(),
+    listNewsTopicOptions(),
   ]);
 
   return (
@@ -89,6 +93,7 @@ export default async function FeedIngestionPage({ searchParams }: FeedIngestionP
           initialParams={initialParams}
           initialItemId={sp.item?.trim() || undefined}
           initialSources={initialSources}
+          initialTopics={initialTopics}
           workerConfigured={workerConfigured}
         />
       </Suspense>

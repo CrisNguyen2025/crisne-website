@@ -35,6 +35,7 @@ import {
   type FetchSchedule,
   type SourceTier2Options,
   SourceTier2OptionFields,
+  SourceTopicSelectField,
   formatFeedUrl,
   formatFetchInterval,
   useFeedLink,
@@ -46,8 +47,10 @@ import type {
   CronSyncSummary,
   NewsSourceDto,
   NewsSourceScanDto,
+  NewsTopicOptionDto,
   UpdateNewsSourceRequest,
 } from "@/lib/news/schemas";
+import { rankTopicsForFeed } from "@/lib/news/topic-suggestion";
 import { dayjs, formatFriendlyTime } from "@/lib/roadmap/date-utils";
 import { cn } from "@/lib/utils";
 import * as newsService from "@/logic/news/newsService";
@@ -89,13 +92,20 @@ function getFetchSchedule(source: NewsSourceDto): FetchSchedule {
 
 interface NewsSourceEditFormProps {
   source: NewsSourceDto;
+  topics: NewsTopicOptionDto[];
   isSaving: boolean;
   onSave: (patch: UpdateNewsSourceRequest) => void;
   onCancel: () => void;
 }
 
 /** Inline editor for one configured source: same fields as the add form plus the name; sends only what changed. */
-function NewsSourceEditForm({ source, isSaving, onSave, onCancel }: NewsSourceEditFormProps) {
+function NewsSourceEditForm({
+  source,
+  topics,
+  isSaving,
+  onSave,
+  onCancel,
+}: NewsSourceEditFormProps) {
   const initialSchedule = getFetchSchedule(source);
   const initialTier2: SourceTier2Options = {
     allowExternalLinks: Boolean(source.allowExternalLinks),
@@ -106,9 +116,30 @@ function NewsSourceEditForm({ source, isSaving, onSave, onCancel }: NewsSourceEd
   const [name, setName] = useState(source.name);
   const [schedule, setSchedule] = useState<FetchSchedule>(initialSchedule);
   const [tier2, setTier2] = useState<SourceTier2Options>(initialTier2);
-  const link = useFeedLink(source.feedUrl);
+  const isEditTopicTouchedRef = useRef(Boolean(source.defaultTopicSlug));
+  const link = useFeedLink(source.feedUrl, {
+    onDetected: (preview) => {
+      if (isEditTopicTouchedRef.current) return;
+      setTier2((prev) => ({
+        ...prev,
+        defaultTopicSlug: preview.recommendedTopicSlug ?? "",
+      }));
+    },
+  });
   const nameId = useId();
   const isBusy = isSaving || link.isPreviewing;
+  const editSuggestedTopics = useMemo(() => {
+    if (link.preview?.suggestedTopics) return link.preview.suggestedTopics;
+    return rankTopicsForFeed(
+      {
+        feedTitle: name,
+        feedUrl: link.value,
+        domain: source.domain,
+        isAggregator: tier2.allowExternalLinks,
+      },
+      topics
+    ).suggestedTopics;
+  }, [link.preview?.suggestedTopics, link.value, name, source.domain, tier2.allowExternalLinks, topics]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -177,6 +208,16 @@ function NewsSourceEditForm({ source, isSaving, onSave, onCancel }: NewsSourceEd
       </div>
 
       <FeedLinkField link={link} disabled={isSaving} />
+      <SourceTopicSelectField
+        value={tier2.defaultTopicSlug}
+        topics={topics}
+        suggestedTopics={editSuggestedTopics}
+        onChange={(defaultTopicSlug) => {
+          isEditTopicTouchedRef.current = true;
+          setTier2((prev) => ({ ...prev, defaultTopicSlug }));
+        }}
+        disabled={isSaving}
+      />
       <FetchScheduleFields value={schedule} onChange={setSchedule} disabled={isSaving} />
       <SourceTier2OptionFields
         value={tier2}
@@ -270,6 +311,7 @@ function LastSyncBanner({ summary }: { summary: CronSyncSummary }) {
 
 interface SourceCardProps {
   source: NewsSourceDto;
+  topics: NewsTopicOptionDto[];
   isBusy: boolean;
   isEditing: boolean;
   isSavingEdit: boolean;
@@ -296,8 +338,27 @@ function resolveStatusDotLabel(source: NewsSourceDto): string {
   return "Đang bật";
 }
 
+function resolveSourceTopicBadge(
+  defaultTopicSlug: string | null | undefined,
+  topics: NewsTopicOptionDto[]
+): { label: string; title: string } | null {
+  if (!defaultTopicSlug) return null;
+  const matched = topics.find((topic) => topic.slug === defaultTopicSlug);
+  if (matched) {
+    return {
+      label: matched.title,
+      title: `Topic mặc định: ${matched.title} (#${defaultTopicSlug})`,
+    };
+  }
+  return {
+    label: `#${defaultTopicSlug}`,
+    title: `Topic mặc định: #${defaultTopicSlug}`,
+  };
+}
+
 function SourceCard({
   source,
+  topics,
   isBusy,
   isEditing,
   isSavingEdit,
@@ -313,12 +374,14 @@ function SourceCard({
 }: SourceCardProps) {
   const feedHost = getFeedHost(source.feedUrl);
   const isHistoryOpen = Boolean(history?.open);
+  const topicBadge = resolveSourceTopicBadge(source.defaultTopicSlug, topics);
 
   if (isEditing) {
     return (
       <div className="rounded-xl border border-[var(--ring)]/40 bg-card px-4 py-3.5 shadow-xs">
         <NewsSourceEditForm
           source={source}
+          topics={topics}
           isSaving={isSavingEdit}
           onSave={onSaveEdit}
           onCancel={onCancelEdit}
@@ -437,9 +500,12 @@ function SourceCard({
               Link ngoài
             </span>
           )}
-          {source.defaultTopicSlug && (
-            <span className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-foreground/80">
-              #{source.defaultTopicSlug}
+          {topicBadge && (
+            <span
+              title={topicBadge.title}
+              className="rounded-md bg-[var(--editorial-accent-soft)] px-1.5 py-0.5 font-medium text-[var(--editorial-accent)]"
+            >
+              {topicBadge.label}
             </span>
           )}
           {Boolean(source.consecutiveFailures && source.consecutiveFailures > 0 && source.nextFetchAt) && (
@@ -497,6 +563,7 @@ function SourceCard({
 interface SourcesManagerSheetProps {
   open: boolean;
   initialSources: NewsSourceDto[];
+  topics?: NewsTopicOptionDto[];
   onClose: () => void;
   onChanged: () => void;
 }
@@ -805,6 +872,7 @@ function SourcesListToolbarActions({
 export function SourcesManagerSheet({
   open,
   initialSources,
+  topics = [],
   onClose,
   onChanged,
 }: SourcesManagerSheetProps) {
@@ -831,16 +899,46 @@ export function SourcesManagerSheet({
   }
 
   const [createName, setCreateName] = useState("");
-  // A detected feed fills the name only while the Owner has not typed one
+  const isCreateTopicTouchedRef = useRef(false);
+  // A detected feed fills the name and high-confidence Topic only while the Owner has not manually chosen one
   const createLink = useFeedLink("", {
-    onDetected: (preview) =>
-      setCreateName((current) => (current.trim() ? current : (preview.feedTitle ?? ""))),
+    onDetected: (preview) => {
+      setCreateName((current) => (current.trim() ? current : (preview.feedTitle ?? "")));
+      if (!isCreateTopicTouchedRef.current) {
+        setCreateTier2((prev) => ({
+          ...prev,
+          defaultTopicSlug: preview.recommendedTopicSlug ?? "",
+        }));
+      }
+    },
   });
   const [createSchedule, setCreateSchedule] = useState<FetchSchedule>(DEFAULT_FETCH_SCHEDULE);
   const [createTier2, setCreateTier2] = useState<SourceTier2Options>({
     allowExternalLinks: false,
     defaultTopicSlug: "",
   });
+  const createSuggestedTopics = useMemo(() => {
+    if (createLink.preview?.suggestedTopics) return createLink.preview.suggestedTopics;
+    if (!createLink.value.trim() && !createName.trim()) return [];
+    return rankTopicsForFeed(
+      {
+        feedTitle: createName || createLink.preview?.feedTitle,
+        feedUrl: createLink.preview?.resolvedFeedUrl || createLink.value,
+        domain: createLink.preview?.siteHost,
+        isAggregator: createTier2.allowExternalLinks,
+      },
+      topics
+    ).suggestedTopics;
+  }, [
+    createLink.preview?.feedTitle,
+    createLink.preview?.resolvedFeedUrl,
+    createLink.preview?.siteHost,
+    createLink.preview?.suggestedTopics,
+    createLink.value,
+    createName,
+    createTier2.allowExternalLinks,
+    topics,
+  ]);
   const opmlInputRef = useRef<HTMLInputElement | null>(null);
   const [isImportingOpml, setIsImportingOpml] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
@@ -888,16 +986,22 @@ export function SourcesManagerSheet({
     setIsCreating(true);
     setFormError(null);
     try {
-      // Reuse the shown preview; otherwise detect the feed now so name and domain come from it
+      const hadPreview = Boolean(createLink.preview);
+      // Reuse the shown preview; otherwise detect the feed now so name, domain and Topic suggestion come from it
       const preview = createLink.preview ?? (await createLink.detect());
       if (!preview) return;
+      const effectiveTier2 =
+        !hadPreview && !isCreateTopicTouchedRef.current
+          ? { ...createTier2, defaultTopicSlug: preview.recommendedTopicSlug ?? "" }
+          : createTier2;
       const { source } = await newsService.createNewsSource(
-        buildCreateSourcePayload(createName, preview, createSchedule, createTier2)
+        buildCreateSourcePayload(createName, preview, createSchedule, effectiveTier2)
       );
       createLink.reset();
       setCreateName("");
       setCreateSchedule(DEFAULT_FETCH_SCHEDULE);
       setCreateTier2({ allowExternalLinks: false, defaultTopicSlug: "" });
+      isCreateTopicTouchedRef.current = false;
       await reloadSources();
       onChanged();
       setActiveTab("list");
@@ -1113,6 +1217,7 @@ export function SourcesManagerSheet({
                     <SourceCard
                       key={source.id}
                       source={source}
+                      topics={topics}
                       isBusy={isBusy}
                       isEditing={editingSourceId === source.id}
                       isSavingEdit={busySourceId === source.id}
@@ -1194,6 +1299,17 @@ export function SourcesManagerSheet({
                   className={cn(ROADMAP_INPUT_CLASS, "text-base sm:text-sm")}
                 />
               </div>
+
+              <SourceTopicSelectField
+                value={createTier2.defaultTopicSlug}
+                topics={topics}
+                suggestedTopics={createSuggestedTopics}
+                onChange={(defaultTopicSlug) => {
+                  isCreateTopicTouchedRef.current = true;
+                  setCreateTier2((prev) => ({ ...prev, defaultTopicSlug }));
+                }}
+                disabled={isCreating}
+              />
 
               <FetchScheduleFields
                 value={createSchedule}

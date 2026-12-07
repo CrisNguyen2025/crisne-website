@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireWriteAccess } from "@/lib/auth/write-access";
 import { FeedDiscoveryError, previewFeedSource } from "@/lib/news/feed-discovery";
 import { PreviewNewsSourceSchema } from "@/lib/news/schemas";
+import { attachTopicSuggestionsToPreview } from "@/lib/news/topic-suggestion.server";
 import { UrlGuardError } from "@/lib/news/url-guard";
 
 export const dynamic = "force-dynamic";
@@ -27,7 +28,8 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const preview = await previewFeedSource(parsed.data.feedUrl);
+    const basePreview = await previewFeedSource(parsed.data.feedUrl);
+    const preview = await attachTopicSuggestionsToPreview(basePreview);
     return NextResponse.json(preview, {
       headers: { "Cache-Control": "no-store, max-age=0" },
     });

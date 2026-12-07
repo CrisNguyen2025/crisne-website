@@ -51,7 +51,11 @@ import { NewsCard } from "./NewsCard";
 import { NewsCompactCard } from "./NewsCompactCard";
 import type { NewsDismissStage, NewsSaveStage } from "./NewsDecisionBar";
 import { NewsFeedHeader } from "./NewsFeedHeader";
-import { NewsFilterSheet } from "./NewsFilterSheet";
+import {
+  NewsFilterSheet,
+  type SourceTopicFilterOption,
+  buildSourceTopicFilterOptions,
+} from "./NewsFilterSheet";
 import { NewsLeftSidebar } from "./NewsLeftSidebar";
 import { NewsReaderPanel, NewsReaderSkeleton, toSafeHttpHref } from "./NewsReaderPanel";
 import { NewsShortcutsDialog } from "./NewsShortcutsDialog";
@@ -79,12 +83,14 @@ interface NewsFeedClientProps {
     contentType?: NewsContentTypeTag;
     readState?: ReadState;
     sourceId?: string;
+    topicSlug?: string;
     ingestStatus?: IngestStatus;
     q?: string;
     sort: NewsFeedSort;
   };
   initialItemId?: string;
   initialSources?: NewsSourceDto[];
+  initialTopics?: import("@/lib/news/schemas").NewsTopicOptionDto[];
   initialSourcesOpen?: boolean;
   initialWorkerHealth?: NewsWorkerHealthDto;
   workerConfigured?: boolean;
@@ -174,7 +180,13 @@ function serializeParams(params: NewsFeedQueryParams): string {
     params.q ?? "",
     params.sort ?? "latest",
     String(params.limit ?? DEFAULT_PAGE_LIMIT),
+    params.topicSlug ?? "",
   ].join("|");
+}
+
+function normalizeOptionalFilter(raw: string): string | undefined {
+  const trimmed = raw.trim();
+  return trimmed || undefined;
 }
 
 
@@ -354,6 +366,16 @@ function patchFeedReadState(
 
 
 
+type ClearableFilterField =
+  | "readState"
+  | "origin"
+  | "contentType"
+  | "tag"
+  | "sourceId"
+  | "topicSlug"
+  | "ingestStatus"
+  | "sort";
+
 function buildActiveFilterChips({
   origin,
   validReadState,
@@ -361,6 +383,8 @@ function buildActiveFilterChips({
   tag,
   sourceId,
   sourceName,
+  topicSlug,
+  topicTitle,
   validIngestStatus,
   sort,
   onClearField,
@@ -371,11 +395,11 @@ function buildActiveFilterChips({
   tag: string;
   sourceId: string;
   sourceName?: string;
+  topicSlug: string;
+  topicTitle?: string;
   validIngestStatus: IngestStatus | undefined;
   sort: NewsFeedSort;
-  onClearField: (
-    field: "readState" | "origin" | "contentType" | "tag" | "sourceId" | "ingestStatus" | "sort"
-  ) => void;
+  onClearField: (field: ClearableFilterField) => void;
 }): { key: string; label: string; onClear: () => void }[] {
   const chips: { key: string; label: string; onClear: () => void }[] = [];
   if (validReadState === "unread") {
@@ -384,6 +408,13 @@ function buildActiveFilterChips({
   if (origin) {
     const label = ORIGIN_OPTIONS.find((item) => item.value === origin)?.label ?? origin;
     chips.push({ key: "origin", label, onClear: () => onClearField("origin") });
+  }
+  if (topicSlug) {
+    chips.push({
+      key: "topicSlug",
+      label: topicTitle ? `Topic: ${topicTitle}` : `Topic: #${topicSlug}`,
+      onClear: () => onClearField("topicSlug"),
+    });
   }
   if (sourceId) {
     chips.push({
@@ -651,6 +682,52 @@ function NewsViewContextStrip({
     );
   }
   return null;
+}
+
+function NewsTopicQuickStrip({
+  options,
+  activeSlug,
+  onSelect,
+}: {
+  options: SourceTopicFilterOption[];
+  activeSlug: string;
+  onSelect: (slug: string) => void;
+}) {
+  if (options.length === 0) return null;
+  return (
+    <div
+      role="group"
+      aria-label="Lọc nhanh theo Topic nguồn"
+      className="mx-auto flex w-full max-w-3xl shrink-0 items-center gap-1.5 overflow-x-auto no-scrollbar border-b border-border/60 px-4 py-2 sm:px-6 xl:max-w-none xl:px-3.5"
+    >
+      <Button
+        type="button"
+        size="xs"
+        variant={!activeSlug ? "default" : "outline"}
+        aria-pressed={!activeSlug}
+        onClick={() => onSelect("")}
+        className="h-7 shrink-0 rounded-full px-2.5 text-xs cursor-pointer"
+      >
+        Tất cả
+      </Button>
+      {options.map((opt) => {
+        const isSelected = activeSlug === opt.slug;
+        return (
+          <Button
+            key={opt.slug}
+            type="button"
+            size="xs"
+            variant={isSelected ? "default" : "outline"}
+            aria-pressed={isSelected}
+            onClick={() => onSelect(opt.slug)}
+            className="h-7 shrink-0 gap-1 rounded-full px-2.5 text-xs cursor-pointer"
+          >
+            <span className="max-w-36 truncate">{opt.title}</span>
+          </Button>
+        );
+      })}
+    </div>
+  );
 }
 
 function NewsActiveFilterStrip({
@@ -973,6 +1050,7 @@ export function NewsFeedClient({
   initialParams,
   initialItemId,
   initialSources = [],
+  initialTopics = [],
   initialSourcesOpen = false,
   initialWorkerHealth,
   workerConfigured = false,
@@ -1002,6 +1080,10 @@ export function NewsFeedClient({
   const [sourceId, setSourceId] = useQueryState(
     "sourceId",
     parseAsString.withDefault(initialParams.sourceId ?? "")
+  );
+  const [topicSlug, setTopicSlug] = useQueryState(
+    "topic",
+    parseAsString.withDefault(initialParams.topicSlug ?? "")
   );
   const [ingestStatus, setIngestStatus] = useQueryState(
     "ingestStatus",
@@ -1136,13 +1218,26 @@ export function NewsFeedClient({
       tag: tag.trim().toLowerCase() || undefined,
       contentType: validContentType,
       readState: validReadState,
-      sourceId: sourceId.trim() || undefined,
+      sourceId: normalizeOptionalFilter(sourceId),
+      topicSlug: normalizeOptionalFilter(topicSlug.toLowerCase()),
       ingestStatus: validIngestStatus,
-      q: q.trim() || undefined,
+      q: normalizeOptionalFilter(q),
       sort,
       limit,
     }),
-    [view, origin, tag, validContentType, validReadState, sourceId, validIngestStatus, q, sort, limit]
+    [
+      view,
+      origin,
+      tag,
+      validContentType,
+      validReadState,
+      sourceId,
+      topicSlug,
+      validIngestStatus,
+      q,
+      sort,
+      limit,
+    ]
   );
 
   const filterKey = serializeParams(currentQueryParams);
@@ -2014,7 +2109,8 @@ export function NewsFeedClient({
         origin: parseValidOrigin(origin),
         tag: tag.trim().toLowerCase() || undefined,
         contentType: validContentType,
-        sourceId: sourceId.trim() || undefined,
+        sourceId: normalizeOptionalFilter(sourceId),
+        topicSlug: normalizeOptionalFilter(topicSlug.toLowerCase()),
         ingestStatus: validIngestStatus,
       });
       await refreshFeed({ invalidateCache: true });
@@ -2027,7 +2123,18 @@ export function NewsFeedClient({
     } finally {
       setIsMarkingRead(false);
     }
-  }, [isMarkingRead, origin, refreshFeed, sourceId, tag, toast, validContentType, validIngestStatus, view]);
+  }, [
+    isMarkingRead,
+    origin,
+    refreshFeed,
+    sourceId,
+    tag,
+    toast,
+    topicSlug,
+    validContentType,
+    validIngestStatus,
+    view,
+  ]);
 
   const handleReingestBlocked = useCallback(async () => {
     if (isReingestingBlocked) return;
@@ -2210,6 +2317,17 @@ export function NewsFeedClient({
     [setSourceId, sourceId]
   );
 
+  const normalizedTopicSlug = topicSlug.trim().toLowerCase();
+
+  const handleSelectTopicSlug = useCallback(
+    (clickedTopicSlug: string) => {
+      setLimit(DEFAULT_PAGE_LIMIT);
+      const next = clickedTopicSlug.trim().toLowerCase();
+      void setTopicSlug(!next || normalizedTopicSlug === next ? "" : next);
+    },
+    [normalizedTopicSlug, setTopicSlug]
+  );
+
   const handleSelectIngestStatus = useCallback(
     (clickedStatus: IngestStatus) => {
       setLimit(DEFAULT_PAGE_LIMIT);
@@ -2258,6 +2376,7 @@ export function NewsFeedClient({
     origin,
     tag,
     sourceId,
+    normalizedTopicSlug,
     validIngestStatus ?? "",
     validContentType ?? "",
     validReadState ?? "",
@@ -2278,11 +2397,21 @@ export function NewsFeedClient({
     void setOrigin("");
     void setTag("");
     void setSourceId("");
+    void setTopicSlug("");
     void setIngestStatus("");
     void setContentType("");
     void setReadState("");
     void setSort("latest");
-  }, [setContentType, setIngestStatus, setOrigin, setReadState, setSort, setSourceId, setTag]);
+  }, [
+    setContentType,
+    setIngestStatus,
+    setOrigin,
+    setReadState,
+    setSort,
+    setSourceId,
+    setTag,
+    setTopicSlug,
+  ]);
 
   const resetAllFiltersAndSearch = useCallback(() => {
     setLimit(DEFAULT_PAGE_LIMIT);
@@ -2307,26 +2436,47 @@ export function NewsFeedClient({
   );
 
   const clearSingleFilter = useCallback(
-    (
-      field: "readState" | "origin" | "contentType" | "tag" | "sourceId" | "ingestStatus" | "sort"
-    ) => {
+    (field: ClearableFilterField) => {
       setLimit(DEFAULT_PAGE_LIMIT);
-      if (field === "readState") void setReadState("");
-      else if (field === "origin") void setOrigin("");
-      else if (field === "sourceId") void setSourceId("");
-      else if (field === "ingestStatus") void setIngestStatus("");
-      else if (field === "contentType") void setContentType("");
-      else if (field === "tag") void setTag("");
-      else void setSort("latest");
+      const resetMap: Record<ClearableFilterField, () => void> = {
+        readState: () => void setReadState(""),
+        origin: () => void setOrigin(""),
+        sourceId: () => void setSourceId(""),
+        topicSlug: () => void setTopicSlug(""),
+        ingestStatus: () => void setIngestStatus(""),
+        contentType: () => void setContentType(""),
+        tag: () => void setTag(""),
+        sort: () => void setSort("latest"),
+      };
+      resetMap[field]();
     },
-    [setContentType, setIngestStatus, setOrigin, setReadState, setSort, setSourceId, setTag]
+    [
+      setContentType,
+      setIngestStatus,
+      setOrigin,
+      setReadState,
+      setSort,
+      setSourceId,
+      setTag,
+      setTopicSlug,
+    ]
   );
 
   const workerStatus = getWorkerStatusMeta(workerHealth);
   const currentTab = TAB_VIEWS.find((tab) => tab.id === view);
+  const sourceTopicOptions = useMemo(
+    () => buildSourceTopicFilterOptions(sources, initialTopics, normalizedTopicSlug),
+    [initialTopics, normalizedTopicSlug, sources]
+  );
   const selectedSourceName = useMemo(
     () => sources.find((s) => s.id === sourceId)?.name,
     [sourceId, sources]
+  );
+  const selectedTopicTitle = useMemo(
+    () =>
+      initialTopics.find((t) => t.slug.toLowerCase() === normalizedTopicSlug)?.title ??
+      sourceTopicOptions.find((t) => t.slug === normalizedTopicSlug)?.title,
+    [initialTopics, normalizedTopicSlug, sourceTopicOptions]
   );
   const activeFilterChips = useMemo(
     () =>
@@ -2337,14 +2487,18 @@ export function NewsFeedClient({
         tag,
         sourceId,
         sourceName: selectedSourceName,
+        topicSlug: normalizedTopicSlug,
+        topicTitle: selectedTopicTitle,
         validIngestStatus,
         sort,
         onClearField: clearSingleFilter,
       }),
     [
       clearSingleFilter,
+      normalizedTopicSlug,
       origin,
       selectedSourceName,
+      selectedTopicTitle,
       sort,
       sourceId,
       tag,
@@ -2532,6 +2686,11 @@ export function NewsFeedClient({
               <div className="news-feed-loading-hairline-bar" />
             </div>
           )}
+          <NewsTopicQuickStrip
+            options={sourceTopicOptions}
+            activeSlug={normalizedTopicSlug}
+            onSelect={handleSelectTopicSlug}
+          />
           <NewsActiveFilterStrip
             chips={activeFilterChips}
             leftBorderClass={currentTab?.leftBorderClass ?? "border-l-[var(--editorial-accent)]"}
@@ -2676,6 +2835,7 @@ export function NewsFeedClient({
       <SourcesManagerSheet
         open={isSourcesOpen}
         initialSources={sources}
+        topics={initialTopics}
         onClose={() => setIsSourcesOpen(false)}
         onChanged={() => {
           void refreshFeed({ invalidateCache: true });
@@ -2697,6 +2857,8 @@ export function NewsFeedClient({
         validContentType={validContentType}
         sourceId={sourceId}
         sources={sources}
+        topicSlug={normalizedTopicSlug}
+        topics={initialTopics}
         validIngestStatus={validIngestStatus}
         tag={tag}
         tags={displayData.tags}
@@ -2709,6 +2871,7 @@ export function NewsFeedClient({
         onCycleSort={handleCycleSort}
         onSelectContentType={handleSelectContentType}
         onSelectSourceId={handleSelectSourceId}
+        onSelectTopicSlug={handleSelectTopicSlug}
         onSelectIngestStatus={handleSelectIngestStatus}
         onSelectTag={handleSelectTag}
         onClearFilters={clearFilters}

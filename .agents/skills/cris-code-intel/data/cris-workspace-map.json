@@ -312,6 +312,8 @@
         "lib/news/source-discovery.ts",
         "lib/news/worker-trigger.ts",
         "lib/news/opml.ts",
+        "lib/news/topic-suggestion.ts",
+        "lib/news/topic-suggestion.server.ts",
         "lib/r2-private.ts",
         "app/api/ingest/route.ts",
         "app/api/news/route.ts",
@@ -1020,7 +1022,7 @@
       "method": "POST",
       "authRequirement": "owner_only",
       "domainId": "private-news",
-      "summary": "Dry-run kiểm tra trước nguồn RSS/Atom/JSON Feed, trả danh sách candidates, bài mẫu và cảnh báo domain ngoài whitelist",
+      "summary": "Dry-run kiểm tra trước nguồn RSS/Atom/JSON Feed, trả danh sách candidates, bài mẫu, gợi ý Topic phù hợp (suggestedTopics, recommendedTopicSlug) và cảnh báo domain ngoài whitelist",
       "handler": "app/api/news/sources/preview/route.ts#POST",
       "triggersFlow": "FLOW_NEWS_RSS_CRON_SYNC"
     },

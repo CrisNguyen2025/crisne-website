@@ -106,6 +106,7 @@ export async function fetchNewsFeed(
   if (params.contentType) qs.set("contentType", params.contentType);
   if (params.readState) qs.set("readState", params.readState);
   if (params.sourceId) qs.set("sourceId", params.sourceId);
+  if (params.topicSlug) qs.set("topic", params.topicSlug);
   if (params.ingestStatus) qs.set("ingestStatus", params.ingestStatus);
   if (params.q) qs.set("q", params.q);
   if (params.sort) qs.set("sort", params.sort);

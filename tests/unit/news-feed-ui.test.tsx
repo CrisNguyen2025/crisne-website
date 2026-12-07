@@ -694,6 +694,201 @@ describe("news feed UI components", () => {
     });
   });
 
+  it("auto-selects recommendedTopicSlug on paste when high confidence and respects Owner switching back to free", async () => {
+    const sampleTopics = [
+      { slug: "nextjs", title: "Next.js" },
+      { slug: "ai-agent", title: "Ai Agent" },
+    ];
+    const createdSource = {
+      id: "src-next",
+      name: "Next.js Blog",
+      feedUrl: "https://nextjs.org/feed.xml",
+      domain: "nextjs.org",
+      defaultTopicSlug: "nextjs",
+      enabled: true,
+      fetchIntervalDays: 1,
+      fetchHour: 7,
+      itemCount: 0,
+      lastFetchedAt: null,
+      lastError: null,
+      createdAt: "2026-12-07T07:00:00.000Z",
+      updatedAt: "2026-12-07T07:00:00.000Z",
+    };
+
+    vi.spyOn(newsService, "previewNewsSource").mockResolvedValue(
+      makePreview({
+        resolvedFeedUrl: "https://nextjs.org/feed.xml",
+        siteHost: "nextjs.org",
+        feedTitle: "Next.js Blog",
+        recommendedTopicSlug: "nextjs",
+        suggestedTopics: [
+          {
+            slug: "nextjs",
+            title: "Next.js",
+            confidence: "high",
+            reason: "Khớp trực tiếp tên feed / URL với Topic Next.js",
+          },
+        ],
+      })
+    );
+    const createSpy = vi
+      .spyOn(newsService, "createNewsSource")
+      .mockResolvedValue({ source: createdSource });
+    vi.spyOn(newsService, "fetchNewsSources").mockResolvedValue({
+      sources: [createdSource],
+    });
+
+    render(
+      <ToastProvider>
+        <SourcesManagerSheet
+          open={true}
+          initialSources={[]}
+          topics={sampleTopics}
+          onClose={vi.fn()}
+          onChanged={vi.fn()}
+        />
+      </ToastProvider>
+    );
+
+    const urlField = screen.getByLabelText("Link trang hoặc feed") as HTMLInputElement;
+    fireEvent.paste(urlField, {
+      clipboardData: { getData: () => "https://nextjs.org/blog" },
+    });
+
+    const topicSelect = (await screen.findByLabelText(
+      "Topic mặc định khi Process (tuỳ chọn)"
+    )) as HTMLSelectElement;
+    await waitFor(() => {
+      expect(topicSelect.value).toBe("nextjs");
+    });
+
+    // Owner can clear back to Free in 1 click ("Để tự do") or re-pick via suggestion pill
+    fireEvent.click(screen.getByRole("button", { name: "Để tự do" }));
+    expect(topicSelect.value).toBe("");
+
+    const suggestionGroup = screen.getByRole("group", { name: "Gợi ý Topic phù hợp" });
+    fireEvent.click(within(suggestionGroup).getByRole("button", { name: "Next.js" }));
+    expect(topicSelect.value).toBe("nextjs");
+
+    fireEvent.click(screen.getByRole("button", { name: "Thêm nguồn" }));
+    await waitFor(() => {
+      expect(createSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          feedUrl: "https://nextjs.org/feed.xml",
+          defaultTopicSlug: "nextjs",
+        })
+      );
+    });
+  });
+
+  it("renders quick Topic filter strip on /news when sources have defaultTopicSlug and filters feed in 1 tap", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: true,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    const nextItem = makeItem({ id: "n-next", title: "Next.js 16.5 Release", sourceId: "src-next" });
+    const aiItem = makeItem({ id: "n-ai", title: "OpenAI Agent SDK", sourceId: "src-ai" });
+    const counts = {
+      total: 2,
+      queued: 0,
+      processing: 0,
+      ready: 2,
+      partial: 0,
+      failed: 0,
+      draft: 0,
+      unread: 2,
+      saved: 0,
+      savedArchived: 0,
+      dismissed: 0,
+      queue: 0,
+      inbox: 2,
+      done: 0,
+    };
+    const sourcesWithTopics: NewsSourceDto[] = [
+      {
+        id: "src-next",
+        name: "Release notes from next.js",
+        feedUrl: "https://github.com/vercel/next.js/releases.atom",
+        domain: "github.com",
+        defaultTopicSlug: "nextjs",
+        enabled: true,
+        fetchIntervalDays: 1,
+        fetchHour: 7,
+        itemCount: 1,
+        lastFetchedAt: null,
+        lastError: null,
+        createdAt: "2026-12-07T00:00:00.000Z",
+        updatedAt: "2026-12-07T00:00:00.000Z",
+      },
+      {
+        id: "src-ai",
+        name: "OpenAI News",
+        feedUrl: "https://openai.com/news/rss.xml",
+        domain: "openai.com",
+        defaultTopicSlug: "ai-agent",
+        enabled: true,
+        fetchIntervalDays: 1,
+        fetchHour: 7,
+        itemCount: 1,
+        lastFetchedAt: null,
+        lastError: null,
+        createdAt: "2026-12-07T00:00:00.000Z",
+        updatedAt: "2026-12-07T00:00:00.000Z",
+      },
+    ];
+
+    const fetchSpy = vi
+      .spyOn(newsService, "fetchNewsFeed")
+      .mockImplementation(async (params) => ({
+        items: params?.topicSlug === "nextjs" ? [nextItem] : [nextItem, aiItem],
+        counts,
+        tags: [],
+        duplicateTitles: {},
+        hasMore: false,
+      }));
+
+    render(
+      <NuqsTestingAdapter hasMemory>
+        <ToastProvider>
+          <NewsFeedClient
+            initialData={{
+              items: [nextItem, aiItem],
+              counts,
+              tags: [],
+              duplicateTitles: {},
+              hasMore: false,
+            }}
+            initialParams={{ view: "inbox", sort: "latest" }}
+            initialSources={sourcesWithTopics}
+            initialTopics={[
+              { slug: "nextjs", title: "Next.js" },
+              { slug: "ai-agent", title: "Ai Agent" },
+            ]}
+          />
+        </ToastProvider>
+      </NuqsTestingAdapter>
+    );
+
+    const quickStrip = screen.getByRole("group", { name: "Lọc nhanh theo Topic nguồn" });
+    fireEvent.click(within(quickStrip).getByRole("button", { name: "Next.js" }));
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ topicSlug: "nextjs", view: "inbox" })
+      );
+    });
+    expect(await screen.findByRole("button", { name: "Bỏ lọc Topic: Next.js" })).toBeTruthy();
+
+    fireEvent.click(within(quickStrip).getByRole("button", { name: "Tất cả" }));
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ topicSlug: undefined, view: "inbox" })
+      );
+    });
+  });
+
   it("lists feeds suggested from related pages when the pasted page has none, and checks one on click", async () => {
     const previewSpy = vi
       .spyOn(newsService, "previewNewsSource")
@@ -2111,5 +2306,109 @@ describe("news feed UI components", () => {
     fireEvent.keyDown(searchInput, { key: "Escape" });
     expect(onSearchChange).toHaveBeenCalledWith("");
     expect(document.activeElement).not.toBe(searchInput);
+  });
+
+  it("renders quick Topic filter strip on NewsFeedClient when sources have defaultTopicSlug and filters feed in 1 tap", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("min-width"),
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    const nextItem = makeItem({ id: "n-next", title: "Next.js 16.5 Release", sourceId: "s-next" });
+    const aiItem = makeItem({ id: "n-ai", title: "OpenAI Agent SDK", sourceId: "s-ai" });
+    const counts = {
+      total: 2,
+      queued: 0,
+      processing: 0,
+      ready: 2,
+      partial: 0,
+      failed: 0,
+      draft: 0,
+      unread: 2,
+      saved: 0,
+      savedArchived: 0,
+      dismissed: 0,
+      queue: 0,
+      inbox: 2,
+      done: 0,
+    };
+    const sources: NewsSourceDto[] = [
+      {
+        id: "s-next",
+        name: "Release notes from next.js",
+        feedUrl: "https://github.com/vercel/next.js/releases.atom",
+        domain: "github.com",
+        defaultTopicSlug: "nextjs",
+        enabled: true,
+        fetchIntervalDays: 1,
+        fetchHour: 7,
+        itemCount: 1,
+        lastFetchedAt: null,
+        lastError: null,
+        createdAt: "2026-12-07T00:00:00.000Z",
+        updatedAt: "2026-12-07T00:00:00.000Z",
+      },
+      {
+        id: "s-ai",
+        name: "OpenAI News",
+        feedUrl: "https://openai.com/news/rss.xml",
+        domain: "openai.com",
+        defaultTopicSlug: "ai-agent",
+        enabled: true,
+        fetchIntervalDays: 1,
+        fetchHour: 7,
+        itemCount: 1,
+        lastFetchedAt: null,
+        lastError: null,
+        createdAt: "2026-12-07T00:00:00.000Z",
+        updatedAt: "2026-12-07T00:00:00.000Z",
+      },
+    ];
+    const fetchSpy = vi.spyOn(newsService, "fetchNewsFeed").mockResolvedValue({
+      items: [nextItem],
+      counts,
+      tags: [],
+      duplicateTitles: {},
+      hasMore: false,
+    });
+
+    render(
+      <NuqsTestingAdapter hasMemory>
+        <ToastProvider>
+          <NewsFeedClient
+            initialData={{
+              items: [nextItem, aiItem],
+              counts,
+              tags: [],
+              duplicateTitles: {},
+              hasMore: false,
+            }}
+            initialParams={{ view: "inbox", sort: "latest" }}
+            initialSources={sources}
+            initialTopics={[
+              { slug: "nextjs", title: "Next.js" },
+              { slug: "ai-agent", title: "Ai Agent" },
+            ]}
+          />
+        </ToastProvider>
+      </NuqsTestingAdapter>
+    );
+
+    const quickStrip = screen.getByRole("group", { name: "Lọc nhanh theo Topic nguồn" });
+    expect(within(quickStrip).getByRole("button", { name: "Tất cả" })).toBeTruthy();
+    fireEvent.click(within(quickStrip).getByRole("button", { name: "Next.js" }));
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ topicSlug: "nextjs", view: "inbox" })
+      );
+    });
+    expect(await screen.findByRole("button", { name: "Bỏ lọc Topic: Next.js" })).toBeTruthy();
+
+    fireEvent.click(within(quickStrip).getByRole("button", { name: "Tất cả" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: "Bỏ lọc Topic: Next.js" })).toBeNull();
+    });
   });
 });
