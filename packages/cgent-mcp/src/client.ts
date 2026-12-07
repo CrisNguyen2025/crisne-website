@@ -262,39 +262,59 @@ export class CgentGatewayClient {
     topicSlug: string | undefined,
     limit: number
   ): Promise<McpRetrieveResponseDto> {
+    const searchLimit = topicSlug
+      ? Math.min(20, Math.max(limit * 2, 12))
+      : Math.min(20, limit);
     const res = await this.requestJson<GlobalSearchResponseDto>(
       "/api/v1/search",
       {
         params: {
           q: query,
           scope: "lessons",
-          limit: topicSlug ? Math.min(30, limit * 3) : limit,
+          limit: searchLimit,
         },
       }
     );
     const rawHits = res.lessons ?? [];
     const normalizedTopic = topicSlug?.trim().toLowerCase();
     const filtered = normalizedTopic
-      ? rawHits.filter((h) => h.roadmapSlug.toLowerCase() === normalizedTopic)
+      ? rawHits.filter((h) => {
+          const slug = (h.topicSlug ?? h.roadmapSlug ?? "").toLowerCase();
+          return slug === normalizedTopic;
+        })
       : rawHits;
 
     return {
       index_ready: false,
       fallback_used: "keyword",
-      items: filtered.slice(0, limit).map((hit, idx) => ({
-        doc_type: "item" as const,
-        lesson_id: hit.id,
-        lesson_slug: hit.slug,
-        topic_slug: hit.roadmapSlug,
-        topic_title: hit.roadmapTitle,
-        section: hit.section,
-        title: hit.title,
-        href: `/${hit.roadmapSlug}/${hit.slug}`,
-        score: Number((1 / (idx + 1)).toFixed(4)),
-        passages: hit.snippet
-          ? [{ heading: null, anchor: null, text: hit.snippet }]
-          : [],
-      })),
+      items: filtered.slice(0, limit).map((hit, idx) => {
+        const resolvedTopicSlug = hit.topicSlug ?? hit.roadmapSlug ?? "";
+        const resolvedTopicTitle = hit.topicTitle ?? hit.roadmapTitle ?? "";
+        const snippetText =
+          typeof hit.snippet === "string"
+            ? hit.snippet
+            : (hit.snippet?.text ?? "");
+        return {
+          doc_type: "item" as const,
+          lesson_id: hit.id,
+          lesson_slug: hit.slug,
+          topic_slug: resolvedTopicSlug,
+          topic_title: resolvedTopicTitle,
+          section: hit.section,
+          title: hit.title,
+          href: hit.href ?? `/${resolvedTopicSlug}/${hit.slug}`,
+          score: Number((1 / (idx + 1)).toFixed(4)),
+          passages: snippetText
+            ? [
+                {
+                  heading: hit.matchedHeading ?? null,
+                  anchor: null,
+                  text: snippetText,
+                },
+              ]
+            : [],
+        };
+      }),
     };
   }
 

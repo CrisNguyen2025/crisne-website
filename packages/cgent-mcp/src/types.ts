@@ -176,10 +176,14 @@ export interface GlobalSearchLessonHitDto {
   id: string;
   slug: string;
   title: string;
-  roadmapSlug: string;
-  roadmapTitle: string;
+  topicSlug?: string;
+  topicTitle?: string;
+  roadmapSlug?: string;
+  roadmapTitle?: string;
   section: string | null;
-  snippet?: string;
+  href?: string;
+  matchedHeading?: string | null;
+  snippet?: string | { text: string } | null;
 }
 
 export interface GlobalSearchResponseDto {

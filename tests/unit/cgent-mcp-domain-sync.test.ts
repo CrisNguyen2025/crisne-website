@@ -650,4 +650,64 @@ describe("CGent MCP Domain Sync (ADR-0029) — Sections, Relations, Rovo Memory 
       await close();
     }
   });
+
+  it("handles real /api/v1/search SearchLessonHit shape (topicSlug, matchedHeading, snippet object, limit <= 20)", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ error: "Not found" }, 404))
+      .mockResolvedValueOnce(
+        jsonResponse({
+          query: "use cache",
+          scope: "lessons",
+          isZeroQuery: false,
+          topics: [],
+          lessons: [
+            {
+              id: LESSON_A_UUID,
+              slug: "mo-hinh-cache-components-use-cache-cachelife-cachetag",
+              title:
+                "Mô hình Cache Components: 'use cache', cacheLife & cacheTag",
+              topicSlug: "nextjs",
+              topicTitle: "Next.js",
+              section:
+                "Data Fetching, Streaming & Cache Components (use cache)",
+              status: "learning",
+              href: "/nextjs/mo-hinh-cache-components-use-cache-cachelife-cachetag",
+              matchedHeading: "Cơ chế hoạt động",
+              snippet: {
+                text: "Directive 'use cache' sinh khóa tự động từ tham số serialize.",
+                highlightStart: 10,
+                highlightEnd: 21,
+              },
+            },
+          ],
+          news: [],
+        })
+      );
+
+    const { client, close } = await setupInMemoryMcp(fetchMock);
+    try {
+      const hits = parseFirstText(
+        await client.callTool({
+          name: "cgent_search_knowledge",
+          arguments: { query: "use cache", topicSlug: "nextjs", limit: 15 },
+        })
+      );
+      expect(String(fetchMock.mock.calls[1][0])).toContain("limit=20");
+      expect(hits.items).toHaveLength(1);
+      expect(hits.items[0]).toMatchObject({
+        topic_slug: "nextjs",
+        topic_title: "Next.js",
+        href: "/nextjs/mo-hinh-cache-components-use-cache-cachelife-cachetag",
+        passages: [
+          {
+            heading: "Cơ chế hoạt động",
+            text: "Directive 'use cache' sinh khóa tự động từ tham số serialize.",
+          },
+        ],
+      });
+    } finally {
+      await close();
+    }
+  });
 });
