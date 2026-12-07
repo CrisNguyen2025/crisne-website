@@ -7,7 +7,7 @@
     "build": "prisma generate && next build",
     "start": "next start -p 33343",
     "lint": "eslint",
-    "test": "vitest run",
+    "test": "yarn mcp:build && vitest run",
     "format": "prettier . --write",
     "format:check": "prettier . --check",
     "analyze": "cross-env ANALYZE=true next build",
