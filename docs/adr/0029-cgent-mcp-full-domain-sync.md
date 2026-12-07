@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded by ADR-0030
 ---
 
 # Đồng bộ toàn diện 4 trụ cột Domain CGent trên MCP Server (`Section`, `KnowledgeRelation`, vòng đời `Owner Memory`, `/news` & `Provenance`)

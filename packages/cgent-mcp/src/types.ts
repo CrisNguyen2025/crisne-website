@@ -369,6 +369,14 @@ export interface ProcessBatchDraftSectionInput {
   blocks: ProcessBatchDraftBlockInput[];
 }
 
+export interface ProcessBatchDraftMetaInput {
+  traceId: string | null;
+  totalBlocks: number;
+  editedBlocks: number;
+  removedBlocks: number;
+  restoredSkipped: number;
+}
+
 export type ProcessBatchInputDto =
   | {
       mode: "create_lesson";
@@ -386,6 +394,7 @@ export type ProcessBatchInputDto =
       draft?: {
         sections: ProcessBatchDraftSectionInput[];
       };
+      draftMeta?: ProcessBatchDraftMetaInput;
     }
   | {
       mode: "append_to_lesson";
@@ -398,6 +407,7 @@ export type ProcessBatchInputDto =
       draft?: {
         sections: ProcessBatchDraftSectionInput[];
       };
+      draftMeta?: ProcessBatchDraftMetaInput;
     };
 
 export interface ProcessBatchResponseDto {
@@ -409,4 +419,72 @@ export interface ProcessBatchResponseDto {
   provenanceCount: number;
   archivedCount: number;
   relocatedSections?: string[];
+}
+
+export interface MatchLessonHitDto {
+  lessonId: string;
+  lessonSlug: string;
+  title: string;
+  topicSlug: string;
+  topicTitle: string;
+  section: string | null;
+  score: number;
+  duplicateWarning: boolean;
+  versionUpdateHint: boolean;
+  contradictionWarning: boolean;
+}
+
+export interface MatchLessonsResponseDto {
+  suggestedTopicSlug: string | null;
+  suggestedTopicTitle: string | null;
+  suggestedSection: string | null;
+  matches: MatchLessonHitDto[];
+  confidence?: number;
+  recommendedAction?: string;
+  matchReason?: string;
+  suggestedLessonTitle?: string | null;
+  suggestedNewGroup?: {
+    kind: "new_section" | "new_topic";
+    groupKey: string;
+    groupLabel: string;
+    topicSlug: string | null;
+    topicTitle: string | null;
+    section: string | null;
+  };
+}
+
+export interface MatchBatchResponseDto {
+  results: Record<string, MatchLessonsResponseDto>;
+  failedIds: string[];
+}
+
+export interface DraftLessonRequestDto {
+  mode: "create_lesson" | "append_to_lesson";
+  lessonId?: string;
+  roadmapSlug?: string;
+  newTopicTitle?: string;
+  section?: string | null;
+  title: string;
+  statements: Array<{
+    id: string;
+    newsItemId: string;
+    text: string;
+  }>;
+}
+
+export interface DraftLessonSkippedDto {
+  statementId: string;
+  reason: "covered_in_lesson" | "merged_duplicate" | "noise";
+}
+
+export interface DraftLessonApiResponseDto {
+  mode: "draft" | "raw";
+  draft?: {
+    sections: ProcessBatchDraftSectionInput[];
+    skipped: DraftLessonSkippedDto[];
+    traceId: string | null;
+  };
+  reason?: string;
+  lessonContent: string;
+  lessonUpdatedAt: string | null;
 }

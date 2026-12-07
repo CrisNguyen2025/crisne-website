@@ -1,12 +1,15 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import type { CgentGatewayClient } from "../client.js";
+import { CgentApiError, type CgentGatewayClient } from "../client.js";
 import {
+  type DraftLessonSkippedDto,
   type KnowledgeRelationType,
   type LessonStatus,
+  type MatchLessonsResponseDto,
   type NewsTriageAction,
   type OwnerMemoryKind,
   type OwnerMemoryStatus,
+  type ProcessBatchDraftMetaInput,
   type ProcessBatchDraftSectionInput,
   type ProcessBatchInputDto,
   type ProcessBatchSourceInput,
@@ -32,6 +35,7 @@ const MEMORY_STATUSES = ["active", "pending", "archived"] as const;
 const MEMORY_ACTIONS = ["save", "delete"] as const;
 const LESSON_STATUSES = ["target", "learning", "known"] as const;
 const DISTILL_ACTIONS = [
+  "match",
   "triage",
   "create_lesson",
   "append_to_lesson",
@@ -210,7 +214,7 @@ async function executeSaveOwnerMemory(
 interface RawDistillSource {
   newsItemId: string;
   compactSummary?: string;
-  statements: Array<{
+  statements?: Array<{
     statementId?: string;
     text: string;
     excerpt: string;
@@ -218,8 +222,91 @@ interface RawDistillSource {
   }>;
 }
 
+const MAX_BATCH_STATEMENTS = 30;
+const MAX_SOURCE_STATEMENTS = 14;
+
+function extractAutoClaimsFromNews(item: {
+  takeaways: string[];
+  tldr: string | null;
+}): string[] {
+  if (item.takeaways.length > 0) {
+    return item.takeaways;
+  }
+  if (item.tldr) {
+    return [item.tldr];
+  }
+  return [];
+}
+
+async function hydrateRawSources(
+  client: CgentGatewayClient,
+  rawSources: RawDistillSource[]
+): Promise<
+  | {
+      ok: true;
+      sources: Array<
+        Required<Pick<RawDistillSource, "newsItemId" | "statements">> & {
+          compactSummary?: string;
+        }
+      >;
+    }
+  | { ok: false; error: string }
+> {
+  let remainingBudget = MAX_BATCH_STATEMENTS;
+  const hydrated: Array<
+    Required<Pick<RawDistillSource, "newsItemId" | "statements">> & {
+      compactSummary?: string;
+    }
+  > = [];
+
+  for (const src of rawSources) {
+    const newsId = src.newsItemId.trim();
+    if (src.statements && src.statements.length > 0) {
+      const clipped = src.statements.slice(0, remainingBudget);
+      remainingBudget -= clipped.length;
+      hydrated.push({
+        newsItemId: newsId,
+        ...(src.compactSummary !== undefined
+          ? { compactSummary: src.compactSummary }
+          : {}),
+        statements: clipped,
+      });
+      continue;
+    }
+
+    const item = await client.getNewsItem(newsId);
+    const rawClaims = extractAutoClaimsFromNews(item);
+    if (rawClaims.length === 0) {
+      return {
+        ok: false,
+        error: `NewsItem "${newsId}" chưa có takeaways hoặc tldr sẵn sàng để chưng cất.`,
+      };
+    }
+
+    const cap = Math.min(MAX_SOURCE_STATEMENTS, remainingBudget);
+    const autoStatements = rawClaims.slice(0, cap).map((claim) => ({
+      text: claim.replace(/\*\*/g, "").trim().slice(0, 1000),
+      excerpt: claim.trim().slice(0, 1000),
+      authorType: "ai_generated" as const,
+    }));
+    remainingBudget -= autoStatements.length;
+    hydrated.push({
+      newsItemId: newsId,
+      compactSummary:
+        src.compactSummary ?? (item.tldr ?? item.title).slice(0, 320),
+      statements: autoStatements,
+    });
+  }
+
+  return { ok: true, sources: hydrated };
+}
+
 function normalizeDistillSources(
-  rawSources: RawDistillSource[],
+  rawSources: Array<
+    Required<Pick<RawDistillSource, "newsItemId" | "statements">> & {
+      compactSummary?: string;
+    }
+  >,
   assignStatementIds: boolean
 ): ProcessBatchSourceInput[] {
   let counter = 1;
@@ -277,6 +364,94 @@ interface DistillNewsInput {
   sources?: RawDistillSource[];
   relatedLessons?: Array<{ lessonId: string; type: KnowledgeRelationType }>;
   draft?: { sections: ProcessBatchDraftSectionInput[] };
+  useCbotDraft?: boolean;
+}
+
+const CONTENT_TYPE_TAGS = new Set(["tin-moi", "tip", "tutorial", "quan-diem"]);
+
+function deriveMatchKeywordQuery(item: {
+  title: string;
+  tags: string[];
+}): string {
+  const domainTag = item.tags.find((t) => !CONTENT_TYPE_TAGS.has(t));
+  if (domainTag) {
+    return domainTag;
+  }
+  return item.title.split(/\s+/).slice(0, 3).join(" ").slice(0, 80);
+}
+
+async function fallbackMatchNewsViaKeyword(
+  client: CgentGatewayClient,
+  ids: string[]
+): Promise<Record<string, MatchLessonsResponseDto>> {
+  const results: Record<string, MatchLessonsResponseDto> = {};
+  for (const id of ids) {
+    const item = await client.getNewsItem(id);
+    const query = deriveMatchKeywordQuery(item);
+    const hits = await client.searchKnowledge({
+      query,
+      mode: "keyword",
+      limit: 5,
+    });
+    const top = hits.items[0];
+    results[id] = {
+      suggestedTopicSlug: top?.topic_slug ?? null,
+      suggestedTopicTitle: top?.topic_title ?? null,
+      suggestedSection: top?.section ?? null,
+      recommendedAction: top ? "append_existing" : "new_topic",
+      matches: hits.items.map((h) => ({
+        lessonId: h.lesson_id,
+        lesson_slug: h.lesson_slug ?? "",
+        lessonSlug: h.lesson_slug ?? "",
+        title: h.title,
+        topicSlug: h.topic_slug,
+        topicTitle: h.topic_title,
+        section: h.section,
+        score: h.score,
+        duplicateWarning: false,
+        versionUpdateHint: false,
+        contradictionWarning: false,
+      })),
+    };
+  }
+  return results;
+}
+
+async function executeMatchNews(
+  client: CgentGatewayClient,
+  newsItemIds: string[] | undefined
+): Promise<ReturnType<typeof toToolText> | ReturnType<typeof toToolError>> {
+  const ids = Array.from(
+    new Set((newsItemIds ?? []).map((id) => id.trim()).filter(Boolean))
+  );
+  if (ids.length === 0) {
+    return toToolError(
+      new Error(
+        "Cần truyền newsItemIds (1..50 NewsItem ID) khi action='match' để Cbot đối chiếu Lesson."
+      )
+    );
+  }
+  try {
+    const matched = await client.matchNewsLessonsBatch(ids);
+    return toToolText({
+      action: "matched_news",
+      count: ids.length,
+      results: matched.results,
+      failedIds: matched.failedIds,
+    });
+  } catch (error) {
+    if (!isRecoverableDraftError(error)) {
+      throw error;
+    }
+    const fallbackResults = await fallbackMatchNewsViaKeyword(client, ids);
+    return toToolText({
+      action: "matched_news",
+      fallbackUsed: "keyword_search",
+      count: ids.length,
+      results: fallbackResults,
+      failedIds: [],
+    });
+  }
 }
 
 async function executeTriageNews(
@@ -303,9 +478,135 @@ async function executeTriageNews(
   });
 }
 
+type PreparedDraftOutcome =
+  | {
+      kind: "manual";
+      draft: { sections: ProcessBatchDraftSectionInput[] };
+    }
+  | { kind: "raw_only" }
+  | {
+      kind: "all_skipped";
+      skipped: DraftLessonSkippedDto[];
+      traceId: string | null;
+    }
+  | {
+      kind: "cbot";
+      draft: { sections: ProcessBatchDraftSectionInput[] };
+      draftMeta: ProcessBatchDraftMetaInput;
+      skipped: DraftLessonSkippedDto[];
+      traceId: string | null;
+    }
+  | { kind: "raw_fallback"; reason: string };
+
+function isRecoverableDraftError(error: unknown): boolean {
+  if (error instanceof CgentApiError) {
+    return (
+      error.status === 404 ||
+      error.status === 502 ||
+      error.status === 503 ||
+      error.status === 504
+    );
+  }
+  return error instanceof Error;
+}
+
+async function resolveDraftForProcessBatch(
+  client: CgentGatewayClient,
+  input: DistillNewsInput,
+  normalizedSources: ProcessBatchSourceInput[],
+  mode: "create_lesson" | "append_to_lesson",
+  targetLessonUuid?: string
+): Promise<PreparedDraftOutcome> {
+  if (input.draft) {
+    return { kind: "manual", draft: input.draft };
+  }
+  if (input.useCbotDraft === false) {
+    return { kind: "raw_only" };
+  }
+
+  const statements = normalizedSources.flatMap((src) =>
+    src.statements.map((st) => ({
+      id: st.statementId ?? "S1",
+      newsItemId: src.newsItemId,
+      text: st.text.slice(0, 600),
+    }))
+  );
+
+  try {
+    const res = await client.draftNewsLessonWithCbot({
+      mode,
+      ...(targetLessonUuid ? { lessonId: targetLessonUuid } : {}),
+      ...(input.topicSlug?.trim()
+        ? { roadmapSlug: input.topicSlug.trim() }
+        : {}),
+      ...(input.newTopicTitle?.trim()
+        ? { newTopicTitle: input.newTopicTitle.trim() }
+        : {}),
+      ...(input.section !== undefined
+        ? { section: input.section.trim() || null }
+        : {}),
+      title: input.title?.trim() || "Existing Lesson",
+      statements,
+    });
+
+    if (res.mode !== "draft" || !res.draft) {
+      return { kind: "raw_fallback", reason: res.reason ?? "unavailable" };
+    }
+    if (res.draft.sections.length === 0) {
+      return {
+        kind: "all_skipped",
+        skipped: res.draft.skipped,
+        traceId: res.draft.traceId,
+      };
+    }
+
+    const totalBlocks = res.draft.sections.reduce(
+      (sum, sec) => sum + sec.blocks.length,
+      0
+    );
+    return {
+      kind: "cbot",
+      draft: { sections: res.draft.sections },
+      draftMeta: {
+        traceId: res.draft.traceId,
+        totalBlocks,
+        editedBlocks: 0,
+        removedBlocks: 0,
+        restoredSkipped: 0,
+      },
+      skipped: res.draft.skipped,
+      traceId: res.draft.traceId,
+    };
+  } catch (error) {
+    if (isRecoverableDraftError(error)) {
+      return { kind: "raw_fallback", reason: "unavailable" };
+    }
+    throw error;
+  }
+}
+
+function attachDraftFields(
+  outcome: Exclude<PreparedDraftOutcome, { kind: "all_skipped" }>
+): {
+  draft?: { sections: ProcessBatchDraftSectionInput[] };
+  draftMeta?: ProcessBatchDraftMetaInput;
+} {
+  if (outcome.kind === "manual") {
+    return { draft: outcome.draft };
+  }
+  if (outcome.kind === "cbot") {
+    return { draft: outcome.draft, draftMeta: outcome.draftMeta };
+  }
+  return {};
+}
+
 function buildCreateLessonBatchPayload(
   input: DistillNewsInput,
   normalizedSources: ProcessBatchSourceInput[],
+  draftFields: {
+    draft?: { sections: ProcessBatchDraftSectionInput[] };
+    draftMeta?: ProcessBatchDraftMetaInput;
+  },
   resolvedRelations?: Array<{ lessonId: string; type: KnowledgeRelationType }>
 ): { ok: true; payload: ProcessBatchInputDto } | { ok: false; error: string } {
   const lessonTitle = input.title?.trim();
@@ -334,39 +635,24 @@ function buildCreateLessonBatchPayload(
       ...(input.status ? { status: input.status } : {}),
       sources: normalizedSources,
       ...(resolvedRelations ? { relatedLessons: resolvedRelations } : {}),
-      ...(input.draft ? { draft: input.draft } : {}),
+      ...draftFields,
     },
   };
 }
 
-async function executeDistillNews(
+async function executeIntegrateNewsBatch(
   client: CgentGatewayClient,
-  input: DistillNewsInput
+  input: DistillNewsInput,
+  mode: "create_lesson" | "append_to_lesson"
 ): Promise<ReturnType<typeof toToolText> | ReturnType<typeof toToolError>> {
-  if (input.action === "triage") {
-    return executeTriageNews(client, input.newsItemIds, input.triageAction);
-  }
-
   if (!input.sources || input.sources.length === 0) {
     return toToolError(
-      new Error(
-        `Cần truyền sources (NewsItem kèm statements & excerpt gắn Provenance) khi action='${input.action}'.`
-      )
+      new Error(`Cần truyền sources (danh sách NewsItem) khi action='${mode}'.`)
     );
   }
 
-  const normalizedSources = normalizeDistillSources(
-    input.sources,
-    Boolean(input.draft)
-  );
-  const resolvedRelations = await resolveRelatedLessonLinks(
-    client,
-    input.relatedLessons,
-    input.topicSlug
-  );
-
-  let payload: ProcessBatchInputDto;
-  if (input.action === "append_to_lesson") {
+  let targetLessonUuid: string | undefined;
+  if (mode === "append_to_lesson") {
     if (!input.lessonId?.trim()) {
       return toToolError(
         new Error(
@@ -374,22 +660,61 @@ async function executeDistillNews(
         )
       );
     }
-    const targetLessonUuid = await resolveLessonUuid(
+    targetLessonUuid = await resolveLessonUuid(
       client,
       input.lessonId,
       input.topicSlug
     );
+  }
+
+  const hydrated = await hydrateRawSources(client, input.sources);
+  if (!hydrated.ok) {
+    return toToolError(new Error(hydrated.error));
+  }
+
+  const shouldAssignIds = Boolean(input.draft) || input.useCbotDraft !== false;
+  const normalizedSources = normalizeDistillSources(
+    hydrated.sources,
+    shouldAssignIds
+  );
+
+  const draftOutcome = await resolveDraftForProcessBatch(
+    client,
+    input,
+    normalizedSources,
+    mode,
+    targetLessonUuid
+  );
+  if (draftOutcome.kind === "all_skipped") {
+    return toToolText({
+      action: "skipped_by_cbot",
+      draftSource: "cbot",
+      traceId: draftOutcome.traceId,
+      skipped: draftOutcome.skipped,
+    });
+  }
+
+  const draftFields = attachDraftFields(draftOutcome);
+  const resolvedRelations = await resolveRelatedLessonLinks(
+    client,
+    input.relatedLessons,
+    input.topicSlug
+  );
+
+  let payload: ProcessBatchInputDto;
+  if (mode === "append_to_lesson") {
     payload = {
       mode: "append_to_lesson",
-      lessonId: targetLessonUuid,
+      lessonId: targetLessonUuid!,
       sources: normalizedSources,
       ...(resolvedRelations ? { relatedLessons: resolvedRelations } : {}),
-      ...(input.draft ? { draft: input.draft } : {}),
+      ...draftFields,
     };
   } else {
     const built = buildCreateLessonBatchPayload(
       input,
       normalizedSources,
+      draftFields,
       resolvedRelations
     );
     if (!built.ok) {
@@ -400,7 +725,14 @@ async function executeDistillNews(
 
   const integrated = await client.processNewsBatchToLesson(payload);
   return toToolText({
-    action: input.action,
+    action: mode,
+    draftSource: draftOutcome.kind,
+    ...(draftOutcome.kind === "cbot"
+      ? {
+          traceId: draftOutcome.traceId,
+          skippedCount: draftOutcome.skipped.length,
+        }
+      : {}),
     lesson: integrated.lesson,
     href: `/${integrated.lesson.roadmapSlug}/${integrated.lesson.slug}`,
     provenanceCount: integrated.provenanceCount,
@@ -409,6 +741,19 @@ async function executeDistillNews(
       ? { relocatedSections: integrated.relocatedSections }
       : {}),
   });
+}
+
+async function executeDistillNews(
+  client: CgentGatewayClient,
+  input: DistillNewsInput
+): Promise<ReturnType<typeof toToolText> | ReturnType<typeof toToolError>> {
+  if (input.action === "match") {
+    return executeMatchNews(client, input.newsItemIds);
+  }
+  if (input.action === "triage") {
+    return executeTriageNews(client, input.newsItemIds, input.triageAction);
+  }
+  return executeIntegrateNewsBatch(client, input, input.action);
 }
 
 const DistillStatementInputSchema = z.object({
@@ -433,7 +778,14 @@ const DistillSourceInputSchema = z.object({
     .max(320)
     .optional()
     .describe("Optional compact archive summary stored on NewsItem"),
-  statements: z.array(DistillStatementInputSchema).min(1).max(14),
+  statements: z
+    .array(DistillStatementInputSchema)
+    .min(1)
+    .max(14)
+    .optional()
+    .describe(
+      "Optional statements; omit to auto-load NewsItem takeaways and let Cbot synthesize the structured draft"
+    ),
 });
 
 const DistillDraftSectionSchema = z.object({
@@ -595,19 +947,21 @@ export function registerMemoryAndNewsTools(
   server.registerTool(
     "cgent_distill_news_to_lesson",
     {
-      title: "Triage or Distill CGent News into Lesson with Provenance",
+      title: "Match, Triage, or Distill CGent News into Lesson via Cbot",
       description:
-        "Triage /news items (save | dismiss | mark_read | reingest) when action='triage', or distill ready NewsItem(s) into a new or existing Lesson with statement-level <span data-provenance-ref> markers, immutable R2 snapshot copy, KnowledgeRelation links, and savedArchived compact summary.",
+        "Match /news items against existing Lessons via Cbot Linking Advisor (action='match'), triage items (action='triage'), or distill ready NewsItem(s) into a Lesson via Cbot's structured draft engine (/api/news/draft-lesson -> /api/news/process-batch) with statement-level Provenance and R2 snapshot.",
       inputSchema: {
         action: z
           .enum(DISTILL_ACTIONS)
-          .describe("Operation: triage | create_lesson | append_to_lesson"),
+          .describe(
+            "Operation: match | triage | create_lesson | append_to_lesson"
+          ),
         newsItemIds: z
           .array(z.string().min(1).max(128))
           .min(1)
           .max(50)
           .optional()
-          .describe("Target NewsItem IDs when action='triage'"),
+          .describe("Target NewsItem IDs when action='match' or 'triage'"),
         triageAction: z
           .enum(TRIAGE_ACTIONS)
           .optional()
@@ -660,7 +1014,7 @@ export function registerMemoryAndNewsTools(
           .max(20)
           .optional()
           .describe(
-            "Ready NewsItem sources with extracted statements and excerpts"
+            "Ready NewsItem sources (omit statements to auto-load takeaways and draft via Cbot)"
           ),
         relatedLessons: z
           .array(
@@ -678,7 +1032,14 @@ export function registerMemoryAndNewsTools(
           })
           .optional()
           .describe(
-            "Optional structured H2 sections/blocks referencing statementIds (S1..Sn)"
+            "Optional manual H2 sections/blocks override; leave omitted so Cbot (/api/news/draft-lesson) drafts and deduplicates automatically"
+          ),
+        useCbotDraft: z
+          .boolean()
+          .optional()
+          .default(true)
+          .describe(
+            "When true (default) and draft is omitted, delegates structured drafting & covered_in_lesson filtering to Cbot"
           ),
       },
       annotations: {

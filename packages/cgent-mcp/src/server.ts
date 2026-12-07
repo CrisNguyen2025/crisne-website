@@ -2,6 +2,7 @@ import dns from "node:dns";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { CgentGatewayClient, type FetchLike } from "./client.js";
 import { resolveCgentConfig } from "./config.js";
+import { registerEditorialResources } from "./editorial-contract.js";
 import { registerChangeTools } from "./tools/change-tools.js";
 import { registerMemoryAndNewsTools } from "./tools/memory-news-tools.js";
 import { registerReadTools } from "./tools/read-tools.js";
@@ -31,6 +32,7 @@ export function createCgentMcpServer(
     return cachedClient;
   };
 
+  registerEditorialResources(server);
   registerReadTools(server, getClient);
   registerChangeTools(server, getClient);
   registerMemoryAndNewsTools(server, getClient);

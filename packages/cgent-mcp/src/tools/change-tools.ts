@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { CgentGatewayClient } from "../client.js";
+import { validateLessonMarkdown } from "../editorial-contract.js";
 import {
   appendOrMergeLessonHtml,
   extractProvenanceMarkerKeys,
@@ -142,13 +143,27 @@ async function executeSaveLesson(
   client: CgentGatewayClient,
   input: SaveLessonInput
 ): Promise<ReturnType<typeof toToolText> | ReturnType<typeof toToolError>> {
+  const isCreating = !input.lessonId?.trim();
+  const validation = validateLessonMarkdown(input.contentMarkdown ?? "", {
+    isFullBody: isCreating || input.writeMode === "replace",
+  });
+  if (!validation.ok) {
+    return toToolError(
+      new Error(validation.error ?? "Bản nháp Lesson không hợp lệ.")
+    );
+  }
+  const warningFields =
+    validation.warnings.length > 0
+      ? { editorialWarnings: validation.warnings }
+      : {};
+
   const renderedHtml = input.contentMarkdown
     ? markdownToLessonHtml(input.contentMarkdown, {
         lessonTitle: input.title,
       })
     : "";
 
-  if (!input.lessonId?.trim()) {
+  if (isCreating) {
     const created = await client.createLesson({
       roadmapSlug: input.topicSlug.trim(),
       title: input.title.trim(),
@@ -161,11 +176,12 @@ async function executeSaveLesson(
       action: "created",
       lesson: created.item,
       href: `/${created.item.roadmapSlug}/${created.item.slug}`,
+      ...warningFields,
     });
   }
 
   const existing = await client.getLesson(
-    input.lessonId.trim(),
+    input.lessonId!.trim(),
     input.topicSlug.trim()
   );
   let preservedMarkers = extractProvenanceMarkerKeys(existing.content).length;
@@ -204,6 +220,7 @@ async function executeSaveLesson(
     slug: existing.slug,
     preservedProvenanceMarkers: preservedMarkers,
     href: `/${finalTopicSlug}/${existing.slug}`,
+    ...warningFields,
   });
 }
 

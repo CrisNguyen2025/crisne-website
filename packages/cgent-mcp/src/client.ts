@@ -2,6 +2,8 @@ import type { CgentMcpConfig } from "./config.js";
 import type {
   ActionQueueScope,
   CompactNewsItemDto,
+  DraftLessonApiResponseDto,
+  DraftLessonRequestDto,
   FsrsReviewOutcome,
   GlobalSearchResponseDto,
   KnowledgeRelationStatus,
@@ -9,6 +11,7 @@ import type {
   LessonDetailDto,
   LessonProvenanceResponseDto,
   LessonStatus,
+  MatchBatchResponseDto,
   McpActionLessonDto,
   McpActionQueueResponseDto,
   McpRetrieveResponseDto,
@@ -108,6 +111,7 @@ export class CgentGatewayClient {
       method?: string;
       body?: unknown;
       params?: Record<string, string | number | undefined>;
+      timeoutMs?: number;
     }
   ): Promise<T> {
     const url = new URL(`${this.config.baseUrl}${path}`);
@@ -131,7 +135,7 @@ export class CgentGatewayClient {
       method: init?.method ?? "GET",
       headers,
       body: init?.body !== undefined ? JSON.stringify(init.body) : undefined,
-      signal: AbortSignal.timeout(this.config.timeoutMs),
+      signal: AbortSignal.timeout(init?.timeoutMs ?? this.config.timeoutMs),
     });
 
     const contentType = response.headers.get("content-type") ?? "";
@@ -815,6 +819,27 @@ export class CgentGatewayClient {
     return this.requestJson("/api/news/process-batch", {
       method: "POST",
       body: payload,
+      timeoutMs: Math.max(this.config.timeoutMs, 30_000),
+    });
+  }
+
+  async matchNewsLessonsBatch(
+    newsItemIds: string[]
+  ): Promise<MatchBatchResponseDto> {
+    return this.requestJson("/api/news/match-batch", {
+      method: "POST",
+      body: { newsItemIds },
+      timeoutMs: Math.max(this.config.timeoutMs, 45_000),
+    });
+  }
+
+  async draftNewsLessonWithCbot(
+    payload: DraftLessonRequestDto
+  ): Promise<DraftLessonApiResponseDto> {
+    return this.requestJson("/api/news/draft-lesson", {
+      method: "POST",
+      body: payload,
+      timeoutMs: Math.max(this.config.timeoutMs, 45_000),
     });
   }
 

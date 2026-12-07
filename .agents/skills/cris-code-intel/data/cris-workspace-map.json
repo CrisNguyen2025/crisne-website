@@ -213,6 +213,7 @@
         "packages/cgent-mcp/src/server.ts",
         "packages/cgent-mcp/src/client.ts",
         "packages/cgent-mcp/src/markdown.ts",
+        "packages/cgent-mcp/src/editorial-contract.ts",
         "packages/cgent-mcp/src/tools/read-tools.ts",
         "packages/cgent-mcp/src/tools/change-tools.ts",
         "packages/cgent-mcp/src/tools/memory-news-tools.ts"
@@ -3007,10 +3008,10 @@
     },
     {
       "id": "FLOW_CGENT_STDIO_MCP",
-      "name": "Cầu nối MCP cục bộ (stdio) cho Coding Agent IDE của Owner tra cứu và quản trị toàn diện CGent (ADR-0027, ADR-0028, ADR-0029)",
+      "name": "Cầu nối MCP cục bộ (stdio) cho Coding Agent IDE của Owner tra cứu và quản trị toàn diện CGent (ADR-0027..ADR-0030)",
       "domainId": "roadmap-assistant-abot",
       "actor": "Owner",
-      "trigger": "Coding Agent trên IDE (Claude Code, Antigravity, Cursor, Codex) gọi một trong 16 công cụ trên packages/cgent-mcp qua giao thức stdio",
+      "trigger": "Coding Agent trên IDE (Claude Code, Antigravity, Cursor, Codex) đọc resource cgent://contracts/editorial hoặc gọi một trong 16 công cụ trên packages/cgent-mcp qua giao thức stdio",
       "preconditions": [
         "CGENT_BASE_URL và CGENT_ADMIN_API_KEY (hoặc ADMIN_API_KEY) hợp lệ được cấu hình trên máy Owner",
         "packages/cgent-mcp đã được biên dịch bằng yarn mcp:build"
@@ -3021,7 +3022,7 @@
           "layer": "Presentation_UI",
           "component": "packages/cgent-mcp/src/server.ts",
           "functionOrMethod": "createCgentMcpServer",
-          "action": "Đăng ký 6 Read tools (readOnlyHint=true, strip publicationToken trên /news) và 10 Change tools (readOnlyHint=false), xác thực input bằng Zod, khóa confirmDelete=true cho mọi thao tác xoá và bảo vệ Provenance cấp câu qua writeMode='append' hoặc /api/news/process-batch",
+          "action": "Đăng ký MCP Resource cgent://contracts/editorial, 6 Read tools (readOnlyHint=true, strip publicationToken trên /news) và 10 Change tools (readOnlyHint=false), chạy runtime guard validateLessonMarkdown, khóa confirmDelete=true và ủy quyền đối chiếu/dựng nháp /news sang Cbot (/api/news/match-batch + /api/news/draft-lesson)",
           "callsNext": "packages/cgent-mcp/src/client.ts#CgentGatewayClient",
           "dataPassed": "Validated MCP tool arguments"
         },
@@ -3064,7 +3065,8 @@
         "ADR-0026",
         "ADR-0027",
         "ADR-0028",
-        "ADR-0029"
+        "ADR-0029",
+        "ADR-0030"
       ]
     }
   ],
