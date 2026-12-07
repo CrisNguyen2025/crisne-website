@@ -141,8 +141,11 @@ describe("public/sw.js quick share", () => {
     expect(html).toContain("Đang lưu");
     expect(html).toContain('<meta name="theme-color" content="#07080C">');
     expect(html).toContain('/pwa-icon-192.png?v=6');
+    expect(html).toContain('/pwa-icon-512.png?v=6 2x');
     expect(html).toContain("orbit-beam");
-    expect(html).toContain("Quay lại TikTok được ngay");
+    expect(html).toContain("Đã thêm vào hàng đợi · Quay lại TikTok được ngay");
+    expect(html).toContain("function cancelClose()");
+    expect(html).toContain('body.setAttribute("data-state", "opening")');
     expect(html).not.toContain("@media (prefers-color-scheme: dark)");
     expect(html).not.toContain("_next");
     expect(SW_SOURCE).toContain('const QUEUE_DB_NAME = "crisne-share"');

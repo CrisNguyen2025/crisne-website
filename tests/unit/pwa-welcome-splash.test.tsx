@@ -364,4 +364,69 @@ describe("PwaWelcomeSplash", () => {
     });
     expect(screen.queryByTestId("pwa-welcome-splash")).toBeNull();
   });
+
+  it("waits up to 180ms grace when [data-news-flow-loader] is streaming, releases theme-color at 220ms, and enters 90ms handoff", async () => {
+    mockMedia({ standalone: true });
+    runInitScript();
+
+    const loader = document.createElement("div");
+    loader.setAttribute("data-news-flow-loader", "");
+    document.body.appendChild(loader);
+
+    render(<PwaWelcomeSplash />);
+    const splash = screen.getByTestId("pwa-welcome-splash");
+    expect(splash.getAttribute("data-stage")).toBe("playing");
+
+    // At 650ms target isn't mounted yet, but loader is present -> stays in playing during grace
+    act(() => {
+      vi.advanceTimersByTime(HOLD_MS);
+    });
+    expect(splash.getAttribute("data-stage")).toBe("playing");
+
+    // Header target mounts 60ms later inside grace window
+    const targetImg = document.createElement("img");
+    targetImg.setAttribute("data-splash-target", "");
+    vi.spyOn(targetImg, "getBoundingClientRect").mockReturnValue({
+      top: 12,
+      left: 16,
+      width: 32,
+      height: 32,
+      right: 48,
+      bottom: 44,
+      x: 16,
+      y: 12,
+      toJSON: () => {},
+    });
+
+    await act(async () => {
+      document.body.appendChild(targetImg);
+      await Promise.resolve();
+    });
+
+    expect(splash.getAttribute("data-stage")).toBe("exiting");
+    expect(splash.getAttribute("data-exit")).toBe("flight");
+    expect(welcomeThemeMetas()).toHaveLength(1);
+
+    // At +220ms into exiting, welcome theme-color is released early
+    act(() => {
+      vi.advanceTimersByTime(220);
+    });
+    expect(welcomeThemeMetas()).toHaveLength(0);
+
+    // At +450ms (230ms later), 90ms handoff phase begins
+    act(() => {
+      vi.advanceTimersByTime(230);
+    });
+    expect(document.documentElement.dataset.pwaWelcome).toBe("handoff");
+
+    // At +540ms (90ms later), splash finishes and cleans up
+    act(() => {
+      vi.advanceTimersByTime(90);
+    });
+    expect(screen.queryByTestId("pwa-welcome-splash")).toBeNull();
+    expect(document.documentElement.dataset.pwaWelcome).toBeUndefined();
+
+    loader.remove();
+    targetImg.remove();
+  });
 });

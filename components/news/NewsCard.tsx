@@ -3,6 +3,7 @@
 import React from "react";
 import {
   AlertTriangle,
+  Bookmark,
   BookmarkCheck,
   ChevronRight,
   CircleAlert,
@@ -13,13 +14,21 @@ import {
   Loader2,
   Rss,
   Share2,
+  Sparkles,
   Youtube,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DISMISSED_PURGE_DAYS } from "@/lib/news/purge-constants";
 import type { NewsItemDto, NewsPlatform } from "@/lib/news/schemas";
 import { dayjs, formatFriendlyTime } from "@/lib/roadmap/date-utils";
+import { cn } from "@/lib/utils";
 import { isNewsItemDone } from "./NewsDecisionBar";
+import { useCardSwipeAction } from "./hooks/useCardSwipeAction";
+
+export interface NewsCardTopicBadge {
+  slug: string;
+  title: string;
+}
 
 interface NewsCardProps {
   item: NewsItemDto;
@@ -28,7 +37,10 @@ interface NewsCardProps {
   justReady?: boolean;
   selectionMode?: boolean;
   isChecked?: boolean;
+  topicBadge?: NewsCardTopicBadge;
   onToggleSelect?: (itemId: string) => void;
+  onQuickSave?: (item: NewsItemDto) => void;
+  onQuickDismiss?: (item: NewsItemDto) => void;
   onSelect: (item: NewsItemDto) => void;
 }
 
@@ -81,6 +93,23 @@ export function isPendingIngest(item: NewsItemDto): boolean {
     item.ingestStatus === "queued" ||
     item.ingestStatus === "processing" ||
     item.ingestStatus === "failed"
+  );
+}
+
+const INTERACTIVE_CARD_CHILD_SELECTOR =
+  'button, a, input, label, select, textarea, [role="button"]';
+
+export function shouldIgnoreCardSurfaceClick(e: React.MouseEvent<HTMLElement>): boolean {
+  const target = e.target as Element | null;
+  if (target?.closest?.(INTERACTIVE_CARD_CHILD_SELECTOR)) {
+    return true;
+  }
+  const selection = typeof window !== "undefined" ? window.getSelection() : null;
+  return Boolean(
+    selection &&
+      !selection.isCollapsed &&
+      selection.anchorNode &&
+      e.currentTarget.contains(selection.anchorNode)
   );
 }
 
@@ -199,120 +228,217 @@ function NewsCardStatusPill({ pill }: { pill: NonNullable<CardStatusMeta["pill"]
   );
 }
 
-/** One row of the News list (Option 2): status dot, clean title, semantic status pill & tags. */
-export const NewsCard = React.memo(function NewsCard({
+function NewsCardQuickActions({
   item,
-  isSelected = false,
-  isFresh = false,
-  justReady = false,
-  selectionMode = false,
-  isChecked = false,
-  onToggleSelect,
-  onSelect,
-}: NewsCardProps) {
-  const isPending = isPendingIngest(item);
-  const isUnread = item.readState === "unread" && !isPending;
-  const isDone = isNewsItemDone(item);
-  const statusMeta = resolveCardStatusMeta(item);
-
-  let surfaceClass =
-    "border-border/75 bg-secondary/35 hover:border-border hover:bg-secondary/55 active:scale-[0.99]";
-  if (isSelected) {
-    surfaceClass = "editorial-nav-active border-primary/40 bg-card shadow-2xs";
-  } else if (isUnread) {
-    surfaceClass =
-      "border-border bg-card shadow-2xs hover:border-foreground/20 hover:bg-secondary/30 active:scale-[0.99]";
-  }
-
-  let titleToneClass = "[overflow-wrap:anywhere] font-sans text-base leading-snug sm:text-sm";
-  if (isPending) {
-    titleToneClass = "break-all font-mono text-sm font-normal text-muted-foreground";
-  } else if (isUnread || isSelected) {
-    titleToneClass = `${titleToneClass} font-semibold text-foreground`;
-  } else {
-    titleToneClass = `${titleToneClass} font-normal text-muted-foreground`;
-  }
+  titleText,
+  canDismiss,
+  onQuickSave,
+  onQuickDismiss,
+}: {
+  item: NewsItemDto;
+  titleText: string;
+  canDismiss: boolean;
+  onQuickSave?: (item: NewsItemDto) => void;
+  onQuickDismiss?: (item: NewsItemDto) => void;
+}) {
+  if (!onQuickSave && (!onQuickDismiss || !canDismiss)) return null;
+  const SaveIcon = item.isSaved ? BookmarkCheck : Bookmark;
 
   return (
-    <article
-      data-news-card-id={item.id}
-      data-news-fresh={isFresh ? "true" : undefined}
-      data-news-ready={justReady ? "true" : undefined}
-      className={`group relative cursor-pointer overflow-hidden rounded-2xl border px-4 py-3.5 [contain:layout_style] [content-visibility:auto] [contain-intrinsic-size:auto_6.5rem] transition-[border-color,background-color,transform] duration-150 ease-out sm:py-3 ${surfaceClass}`}
-    >
-      {(isFresh || justReady) && (
-        <span aria-hidden="true" className="news-card-arrival-wash pointer-events-none absolute inset-0" />
+    <span className="relative z-10 flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:hidden">
+      {onQuickSave && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          aria-label={item.isSaved ? `Bỏ lưu ${titleText}` : `Lưu ${titleText}`}
+          title={item.isSaved ? "Bỏ lưu (S)" : "Lưu nhanh (S)"}
+          onClick={(e) => {
+            e.stopPropagation();
+            onQuickSave(item);
+          }}
+          className={cn(
+            "rounded-full cursor-pointer",
+            item.isSaved
+              ? "text-[var(--status-known)] hover:bg-[var(--status-known-bg)] hover:text-[var(--status-known)]"
+              : "text-muted-foreground hover:bg-muted hover:text-foreground"
+          )}
+        >
+          <SaveIcon className="size-3.5" aria-hidden="true" />
+        </Button>
       )}
-      <div
-        className={`flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground ${
-          (!isUnread && !isPending) || isDone ? "opacity-85" : ""
-        }`}
-      >
-        {selectionMode && (
-          <input
-            type="checkbox"
-            checked={isChecked}
-            onChange={() => onToggleSelect?.(item.id)}
-            aria-label={`Chọn ${formatNewsTitle(item)}`}
-            className="relative z-10 mr-1 size-4 shrink-0 rounded border-input accent-[var(--editorial-accent)] cursor-pointer"
-          />
-        )}
-        <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${statusMeta.dotClass}`} />
-        <PlatformIcon platform={item.platform} />
-        <span className="truncate">
-          {item.domain}
-          {item.author ? ` · ${item.author}` : ""}
-        </span>
-        <span className="shrink-0">· {formatFriendlyTime(item.createdAt)}</span>
+      {onQuickDismiss && canDismiss && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          aria-label={`Bỏ qua ${titleText}`}
+          title="Bỏ qua (X)"
+          onClick={(e) => {
+            e.stopPropagation();
+            onQuickDismiss(item);
+          }}
+          className="rounded-full text-muted-foreground hover:bg-destructive/10 hover:text-destructive cursor-pointer"
+        >
+          <EyeOff className="size-3.5" aria-hidden="true" />
+        </Button>
+      )}
+    </span>
+  );
+}
 
-        {(item.origin === "cron" || isUnread || statusMeta.pill) && (
-          <span className="ml-auto flex shrink-0 items-center gap-1.5">
-            {item.origin === "cron" && (
-              <span
-                role="img"
-                aria-label="RSS"
-                title="Nguồn RSS"
-                className="inline-flex shrink-0 items-center text-[var(--editorial-accent)]"
-              >
-                <Rss className="size-3.5" aria-hidden="true" />
-              </span>
-            )}
-            {isUnread && (
-              <span
-                aria-label="Chưa đọc"
-                title="Chưa đọc"
-                className="inline-flex shrink-0 items-center rounded-full bg-[var(--status-target-bg)] px-2 py-0.5 text-xs font-semibold leading-none text-[var(--status-target)]"
-              >
-                Mới
-              </span>
-            )}
-            {statusMeta.pill && <NewsCardStatusPill pill={statusMeta.pill} />}
-          </span>
-        )}
-      </div>
+function resolveCardSurfaceClass(isSelected: boolean, isUnread: boolean): string {
+  if (isSelected) {
+    return "editorial-nav-active border-primary/40 bg-card shadow-2xs";
+  }
+  if (isUnread) {
+    return "border-border bg-card shadow-2xs hover:border-foreground/20 hover:bg-secondary/30 active:scale-[0.99]";
+  }
+  return "border-border/75 bg-secondary/35 hover:border-border hover:bg-secondary/55 active:scale-[0.99]";
+}
 
-      <div className="mt-1.5 flex items-start justify-between gap-2.5">
-        <h2 className="min-w-0 flex-1">
-          <Button
-            type="button"
-            variant="link"
-            onClick={() => (selectionMode && onToggleSelect ? onToggleSelect(item.id) : onSelect(item))}
-            aria-current={isSelected ? "true" : undefined}
-            className="static h-auto w-full min-w-0 justify-start whitespace-normal rounded-none border-0 p-0 text-left touch-manipulation decoration-1 underline-offset-4 transition-colors duration-150 hover:no-underline group-hover:underline active:translate-y-0 focus-visible:border-transparent focus-visible:ring-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring cursor-pointer after:absolute after:inset-0 after:content-[''] pointer-coarse:after:inset-0"
-          >
-            <span className={`line-clamp-2 w-full ${titleToneClass}`}>
-              {formatNewsTitle(item)}
-            </span>
-          </Button>
-        </h2>
-        <ChevronRight
-          className="mt-1 size-4 shrink-0 text-muted-foreground/60 transition-transform group-hover:translate-x-0.5 group-hover:text-foreground"
-          aria-hidden="true"
+function resolveCardTitleToneClass(
+  isPending: boolean,
+  isUnread: boolean,
+  isSelected: boolean,
+  isLowSignal: boolean
+): string {
+  if (isPending) {
+    return "break-all font-mono text-sm font-normal text-muted-foreground";
+  }
+  const base = "[overflow-wrap:anywhere] font-sans text-base leading-snug sm:text-sm";
+  if (isUnread || isSelected) {
+    const dim = isLowSignal && !isSelected ? " opacity-85" : "";
+    return `${base} font-semibold text-foreground${dim}`;
+  }
+  const dim = isLowSignal ? " opacity-75" : "";
+  return `${base} font-normal text-muted-foreground${dim}`;
+}
+
+function NewsCardMetaRow({
+  item,
+  formattedTitle,
+  isUnread,
+  isPending,
+  isDone,
+  isHighSignal,
+  selectionMode,
+  isChecked,
+  topicBadge,
+  statusMeta,
+  onToggleSelect,
+}: {
+  item: NewsItemDto;
+  formattedTitle: string;
+  isUnread: boolean;
+  isPending: boolean;
+  isDone: boolean;
+  isHighSignal: boolean;
+  selectionMode: boolean;
+  isChecked: boolean;
+  topicBadge?: NewsCardTopicBadge;
+  statusMeta: CardStatusMeta;
+  onToggleSelect?: (itemId: string) => void;
+}) {
+  const showMutedRow = (!isUnread && !isPending) || isDone;
+  const hasTrailingBadges =
+    item.origin === "cron" || isHighSignal || isUnread || Boolean(statusMeta.pill);
+
+  return (
+    <div
+      className={cn(
+        "flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground",
+        showMutedRow && "opacity-85"
+      )}
+    >
+      {selectionMode && (
+        <input
+          type="checkbox"
+          checked={isChecked}
+          onChange={() => onToggleSelect?.(item.id)}
+          aria-label={`Chọn ${formattedTitle}`}
+          className="relative z-10 mr-1 size-4 shrink-0 rounded border-input accent-[var(--editorial-accent)] cursor-pointer"
         />
-      </div>
+      )}
+      <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${statusMeta.dotClass}`} />
+      <PlatformIcon platform={item.platform} />
+      <span className="truncate">
+        {item.domain}
+        {item.author ? ` · ${item.author}` : ""}
+      </span>
+      <span className="shrink-0">· {formatFriendlyTime(item.createdAt)}</span>
+      {topicBadge && (
+        <span
+          title={`Topic: ${topicBadge.title}`}
+          className="hidden max-w-28 truncate rounded-full bg-[var(--editorial-accent-soft)] px-2 py-0.5 text-xs font-medium leading-none text-[var(--editorial-accent)] sm:inline-block"
+        >
+          #{topicBadge.title}
+        </span>
+      )}
 
+      {hasTrailingBadges && (
+        <span className="ml-auto flex shrink-0 items-center gap-1.5">
+          {isHighSignal && (
+            <span
+              aria-label="Tín hiệu cao"
+              title="Tín hiệu cao"
+              className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--status-known-bg)] px-2 py-0.5 text-xs font-semibold leading-none text-[var(--status-known)]"
+            >
+              <Sparkles className="size-3 shrink-0" aria-hidden="true" />
+              <span className="hidden sm:inline">Tín hiệu cao</span>
+            </span>
+          )}
+          {item.origin === "cron" && (
+            <span
+              role="img"
+              aria-label="RSS"
+              title="Nguồn RSS"
+              className="inline-flex shrink-0 items-center text-[var(--editorial-accent)]"
+            >
+              <Rss className="size-3.5" aria-hidden="true" />
+            </span>
+          )}
+          {isUnread && (
+            <span
+              aria-label="Chưa đọc"
+              title="Chưa đọc"
+              className="inline-flex shrink-0 items-center rounded-full bg-[var(--status-target-bg)] px-2 py-0.5 text-xs font-semibold leading-none text-[var(--status-target)]"
+            >
+              Mới
+            </span>
+          )}
+          {statusMeta.pill && <NewsCardStatusPill pill={statusMeta.pill} />}
+        </span>
+      )}
+    </div>
+  );
+}
+
+function NewsCardSubtext({
+  item,
+  topicBadge,
+  dimLowSignal,
+}: {
+  item: NewsItemDto;
+  topicBadge?: NewsCardTopicBadge;
+  dimLowSignal: boolean;
+}) {
+  return (
+    <>
+      {topicBadge && (
+        <div className="mt-1 sm:hidden">
+          <span className="inline-block max-w-36 truncate rounded-full bg-[var(--editorial-accent-soft)] px-2 py-0.5 text-xs font-medium leading-none text-[var(--editorial-accent)]">
+            #{topicBadge.title}
+          </span>
+        </div>
+      )}
       {item.tldr && (
-        <p className="mt-1 line-clamp-2 [overflow-wrap:anywhere] text-xs leading-relaxed text-muted-foreground sm:line-clamp-1">
+        <p
+          className={cn(
+            "mt-1 line-clamp-2 [overflow-wrap:anywhere] text-xs leading-relaxed text-muted-foreground sm:line-clamp-1",
+            dimLowSignal && "opacity-75"
+          )}
+        >
           {item.tldr}
         </p>
       )}
@@ -321,6 +447,205 @@ export const NewsCard = React.memo(function NewsCard({
           {formatNewsExtractionHint(item.extractionError)}
         </p>
       )}
-    </article>
+    </>
+  );
+}
+
+function deriveNewsCardFlags(
+  item: NewsItemDto,
+  selectionMode: boolean,
+  onQuickSave?: (item: NewsItemDto) => void,
+  onQuickDismiss?: (item: NewsItemDto) => void
+) {
+  const isPending = isPendingIngest(item);
+  const isUnread = item.readState === "unread" && !isPending;
+  const signalLevel = isPending ? null : (item.summaryMeta?.signalLevel ?? null);
+  const canDismiss = Boolean(onQuickDismiss) && item.reviewStatus !== "dismissed";
+  const canSwipeSave = !selectionMode && Boolean(onQuickSave);
+  const canSwipeDismiss = !selectionMode && canDismiss;
+  return {
+    isPending,
+    isUnread,
+    isDone: isNewsItemDone(item),
+    signalLevel,
+    canDismiss,
+    canSwipeSave,
+    canSwipeDismiss,
+    hasSwipe: canSwipeSave || canSwipeDismiss,
+  };
+}
+
+function NewsCardSwipeShell({
+  enabled,
+  isSaved,
+  leftRailRef,
+  rightRailRef,
+  children,
+}: {
+  enabled: boolean;
+  isSaved: boolean;
+  leftRailRef: React.RefObject<HTMLDivElement | null>;
+  rightRailRef: React.RefObject<HTMLDivElement | null>;
+  children: React.ReactNode;
+}) {
+  if (!enabled) return <>{children}</>;
+
+  return (
+    <div className="relative overflow-hidden rounded-2xl">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 flex items-center justify-between rounded-2xl px-4 text-xs font-semibold"
+      >
+        <div
+          ref={leftRailRef}
+          className="inline-flex items-center gap-1.5 rounded-full bg-[var(--status-known-bg)] px-3 py-1 text-[var(--status-known)] opacity-0"
+        >
+          <BookmarkCheck className="size-3.5" aria-hidden="true" />
+          <span>{isSaved ? "Bỏ lưu" : "Lưu"}</span>
+        </div>
+        <div
+          ref={rightRailRef}
+          className="inline-flex items-center gap-1.5 rounded-full bg-destructive/15 px-3 py-1 text-destructive opacity-0"
+        >
+          <span>Bỏ qua</span>
+          <EyeOff className="size-3.5" aria-hidden="true" />
+        </div>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+/** One row of the News list (Option 2): status dot, clean title, semantic status pill & tags. */
+export const NewsCard = React.memo(function NewsCard({
+  item,
+  isSelected = false,
+  isFresh = false,
+  justReady = false,
+  selectionMode = false,
+  isChecked = false,
+  topicBadge,
+  onToggleSelect,
+  onQuickSave,
+  onQuickDismiss,
+  onSelect,
+}: NewsCardProps) {
+  const flags = deriveNewsCardFlags(item, selectionMode, onQuickSave, onQuickDismiss);
+  const statusMeta = resolveCardStatusMeta(item);
+  const formattedTitle = formatNewsTitle(item);
+  const showArrivalWash = isFresh || justReady;
+
+  const { surfaceRef, leftRailRef, rightRailRef, consumeSuppressedClick, swipeHandlers } =
+    useCardSwipeAction({
+      enabled: flags.hasSwipe,
+      canSwipeRight: flags.canSwipeSave,
+      canSwipeLeft: flags.canSwipeDismiss,
+      onSwipeRight: onQuickSave ? () => onQuickSave(item) : undefined,
+      onSwipeLeft: onQuickDismiss ? () => onQuickDismiss(item) : undefined,
+    });
+
+  const surfaceClass = resolveCardSurfaceClass(isSelected, flags.isUnread);
+  const titleToneClass = resolveCardTitleToneClass(
+    flags.isPending,
+    flags.isUnread,
+    isSelected,
+    flags.signalLevel === "low"
+  );
+
+  const handleActivate = () => {
+    if (selectionMode && onToggleSelect) {
+      onToggleSelect(item.id);
+      return;
+    }
+    onSelect(item);
+  };
+
+  const handleArticleClick = (e: React.MouseEvent<HTMLElement>) => {
+    if (consumeSuppressedClick() || shouldIgnoreCardSurfaceClick(e)) {
+      e.preventDefault();
+      return;
+    }
+    handleActivate();
+  };
+
+  const handlePrimaryButtonClick = (e: React.MouseEvent<HTMLButtonElement>) => {
+    if (consumeSuppressedClick()) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    handleActivate();
+  };
+
+  return (
+    <NewsCardSwipeShell
+      enabled={flags.hasSwipe}
+      isSaved={item.isSaved}
+      leftRailRef={leftRailRef}
+      rightRailRef={rightRailRef}
+    >
+      <article
+        ref={surfaceRef}
+        data-news-card-id={item.id}
+        data-news-fresh={isFresh || undefined}
+        data-news-ready={justReady || undefined}
+        {...swipeHandlers}
+        onClick={handleArticleClick}
+        className={`group relative cursor-pointer touch-pan-y overflow-hidden rounded-2xl border px-4 py-3.5 [contain:layout_style] [content-visibility:auto] [contain-intrinsic-size:auto_6.5rem] transition-[border-color,background-color,transform] duration-150 ease-out sm:py-3 ${surfaceClass}`}
+      >
+        {showArrivalWash && (
+          <span aria-hidden="true" className="news-card-arrival-wash pointer-events-none absolute inset-0" />
+        )}
+        <NewsCardMetaRow
+          item={item}
+          formattedTitle={formattedTitle}
+          isUnread={flags.isUnread}
+          isPending={flags.isPending}
+          isDone={flags.isDone}
+          isHighSignal={flags.signalLevel === "high"}
+          selectionMode={selectionMode}
+          isChecked={isChecked}
+          topicBadge={topicBadge}
+          statusMeta={statusMeta}
+          onToggleSelect={onToggleSelect}
+        />
+
+        <div className="mt-1.5 flex items-start justify-between gap-2">
+          <h2 className="min-w-0 flex-1">
+            <Button
+              type="button"
+              variant="link"
+              data-card-primary-trigger=""
+              onClick={handlePrimaryButtonClick}
+              aria-current={isSelected || undefined}
+              className="static h-auto w-full min-w-0 justify-start whitespace-normal rounded-none border-0 p-0 text-left touch-manipulation decoration-1 underline-offset-4 transition-colors duration-150 hover:no-underline group-hover:underline active:translate-none focus-visible:border-transparent focus-visible:ring-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring cursor-pointer after:absolute after:inset-0 after:content-[''] pointer-coarse:after:inset-0"
+            >
+              <span className={`line-clamp-2 w-full ${titleToneClass}`}>
+                {formattedTitle}
+              </span>
+            </Button>
+          </h2>
+          {!selectionMode && (
+            <NewsCardQuickActions
+              item={item}
+              titleText={formattedTitle}
+              canDismiss={flags.canDismiss}
+              onQuickSave={onQuickSave}
+              onQuickDismiss={onQuickDismiss}
+            />
+          )}
+          <ChevronRight
+            className="pointer-events-none mt-1 size-4 shrink-0 text-muted-foreground/60 transition-transform group-hover:translate-x-0.5 group-hover:text-foreground"
+            aria-hidden="true"
+          />
+        </div>
+
+        <NewsCardSubtext
+          item={item}
+          topicBadge={topicBadge}
+          dimLowSignal={flags.signalLevel === "low" && !isSelected}
+        />
+      </article>
+    </NewsCardSwipeShell>
   );
 });

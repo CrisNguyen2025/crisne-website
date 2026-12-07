@@ -1,0 +1,5 @@
+export const PWA_ICON_VERSION = "6";
+export const NEWS_BRAND_ICON_SRC = `/pwa-icon-192.png?v=${PWA_ICON_VERSION}`;
+export const NEWS_BRAND_ICON_512_SRC = `/pwa-icon-512.png?v=${PWA_ICON_VERSION}`;
+export const NEWS_BRAND_MASKABLE_SRC = `/pwa-icon-maskable-512.png?v=${PWA_ICON_VERSION}`;
+export const NEWS_BRAND_ICON_SRCSET = `${NEWS_BRAND_ICON_SRC} 1x, ${NEWS_BRAND_ICON_512_SRC} 2x`;

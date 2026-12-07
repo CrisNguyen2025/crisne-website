@@ -7,13 +7,26 @@ import { cn } from "@/lib/utils";
 
 type ToastType = "success" | "error";
 
+export interface ToastAction {
+  label: string;
+  onClick: () => void;
+}
+
+export interface ToastOptions {
+  durationMs?: number;
+  action?: ToastAction;
+}
+
 interface ToastEntry {
   id: number;
   message: string;
   type: ToastType;
+  durationMs: number;
+  action?: ToastAction;
 }
 
 const AUTO_CLOSE_MS = 3_000;
+const ACTION_AUTO_CLOSE_MS = 4_500;
 const MAX_TOASTS = 4;
 
 let nextToastId = 1;
@@ -48,18 +61,27 @@ export function dismissToast(id: number): void {
   }
 }
 
-export function pushToast(message: string, type: ToastType = "success"): number {
+export function pushToast(
+  message: string,
+  type: ToastType = "success",
+  options?: ToastOptions
+): number {
   const id = nextToastId++;
-  toastsState = [{ id, message, type }, ...toastsState].slice(0, MAX_TOASTS);
+  const durationMs =
+    options?.durationMs ?? (options?.action ? ACTION_AUTO_CLOSE_MS : AUTO_CLOSE_MS);
+  toastsState = [
+    { id, message, type, durationMs, ...(options?.action ? { action: options.action } : {}) },
+    ...toastsState,
+  ].slice(0, MAX_TOASTS);
   emit();
   return id;
 }
 
 function ToastCard({ item }: { item: ToastEntry }) {
   useEffect(() => {
-    const timer = window.setTimeout(() => dismissToast(item.id), AUTO_CLOSE_MS);
+    const timer = window.setTimeout(() => dismissToast(item.id), item.durationMs);
     return () => window.clearTimeout(timer);
-  }, [item.id]);
+  }, [item.durationMs, item.id]);
 
   const isError = item.type === "error";
 
@@ -78,6 +100,20 @@ function ToastCard({ item }: { item: ToastEntry }) {
         <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-[var(--status-known)]" aria-hidden="true" />
       )}
       <span className="min-w-0 flex-1 leading-snug">{item.message}</span>
+      {item.action && (
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          onClick={() => {
+            item.action?.onClick();
+            dismissToast(item.id);
+          }}
+          className="h-6 shrink-0 rounded-full px-2.5 text-xs font-semibold cursor-pointer"
+        >
+          {item.action.label}
+        </Button>
+      )}
       <Button
         type="button"
         variant="ghost"
@@ -113,9 +149,12 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 }
 
 export function useToast() {
-  const toast = useCallback((message: string, type: ToastType = "success") => {
-    pushToast(message, type);
-  }, []);
+  const toast = useCallback(
+    (message: string, type: ToastType = "success", options?: ToastOptions) => {
+      pushToast(message, type, options);
+    },
+    []
+  );
 
   return { toast };
 }

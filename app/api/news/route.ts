@@ -8,6 +8,7 @@ import {
   NewsFeedViewSchema,
   NewsOriginSchema,
   ReadStateSchema,
+  SignalLevelSchema,
 } from "@/lib/news/schemas";
 
 export const dynamic = "force-dynamic";
@@ -21,6 +22,9 @@ export async function GET(req: NextRequest) {
   const viewParsed = NewsFeedViewSchema.safeParse(sp.get("view") ?? undefined);
   const originParsed = NewsOriginSchema.safeParse(sp.get("origin") ?? undefined);
   const contentTypeParsed = NewsContentTypeTagSchema.safeParse(sp.get("contentType") ?? undefined);
+  const signalLevelParsed = SignalLevelSchema.safeParse(
+    sp.get("signal") ?? sp.get("signalLevel") ?? undefined
+  );
   const readStateParsed = ReadStateSchema.safeParse(sp.get("readState") ?? undefined);
   const ingestStatusParsed = IngestStatusSchema.safeParse(sp.get("ingestStatus") ?? undefined);
   const sortParsed = NewsFeedSortSchema.safeParse(sp.get("sort") ?? undefined);
@@ -43,6 +47,7 @@ export async function GET(req: NextRequest) {
       origin: originParsed.success ? originParsed.data : undefined,
       tag: rawTag,
       contentType: contentTypeParsed.success ? contentTypeParsed.data : undefined,
+      signalLevel: signalLevelParsed.success ? signalLevelParsed.data : undefined,
       readState: readStateParsed.success ? readStateParsed.data : undefined,
       sourceId: rawSourceId,
       topicSlug: rawTopicSlug,

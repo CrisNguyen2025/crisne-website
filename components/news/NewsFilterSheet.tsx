@@ -14,10 +14,12 @@ import type {
   NewsSourceDto,
   NewsTopicOptionDto,
   ReadState,
+  SignalLevel,
 } from "@/lib/news/schemas";
 import {
   INGEST_STATUS_FILTER_OPTIONS,
   ORIGIN_OPTIONS,
+  SIGNAL_LEVEL_FILTER_OPTIONS,
   SORT_LABELS,
 } from "./news-feed-constants";
 
@@ -47,12 +49,14 @@ export interface SourceTopicFilterOption {
   slug: string;
   title: string;
   sourceCount: number;
+  itemCount?: number;
 }
 
 export function buildSourceTopicFilterOptions(
   sources: NewsSourceDto[],
   topics: NewsTopicOptionDto[] = [],
-  activeTopicSlug?: string
+  activeTopicSlug?: string,
+  topicCounts?: Record<string, number>
 ): SourceTopicFilterOption[] {
   const countBySlug = new Map<string, number>();
   for (const src of sources) {
@@ -71,6 +75,7 @@ export function buildSourceTopicFilterOptions(
       slug,
       title: titleBySlug.get(slug) ?? `#${slug}`,
       sourceCount,
+      ...(topicCounts !== undefined ? { itemCount: topicCounts[slug] ?? 0 } : {}),
     });
   }
   return options;
@@ -97,8 +102,12 @@ function TopicFilterSection({
             onClick={() => onSelect(opt.slug)}
           >
             <span className="max-w-44 truncate">{opt.title}</span>
-            {opt.sourceCount > 0 && (
-              <span className="tabular-nums opacity-70">{opt.sourceCount}</span>
+            {typeof opt.itemCount === "number" ? (
+              <span className="tabular-nums opacity-75">{opt.itemCount}</span>
+            ) : (
+              opt.sourceCount > 0 && (
+                <span className="tabular-nums opacity-70">{opt.sourceCount}</span>
+              )
             )}
           </FilterChipButton>
         ))}
@@ -117,10 +126,12 @@ interface NewsFilterSheetProps {
   validReadState: ReadState | undefined;
   sort: NewsFeedSort;
   validContentType: NewsContentTypeTag | undefined;
+  validSignalLevel?: SignalLevel;
   sourceId: string;
   sources: NewsSourceDto[];
   topicSlug?: string;
   topics?: NewsTopicOptionDto[];
+  topicCounts?: Record<string, number>;
   validIngestStatus: IngestStatus | undefined;
   tag: string;
   tags: NewsFeedResponseDto["tags"];
@@ -129,6 +140,7 @@ interface NewsFilterSheetProps {
   onToggleUnreadFilter: () => void;
   onCycleSort: () => void;
   onSelectContentType: (ct: string) => void;
+  onSelectSignalLevel?: (level: SignalLevel) => void;
   onSelectSourceId: (sourceId: string) => void;
   onSelectTopicSlug?: (topicSlug: string) => void;
   onSelectIngestStatus: (status: IngestStatus) => void;
@@ -143,10 +155,12 @@ export function NewsFilterSheet({
   validReadState,
   sort,
   validContentType,
+  validSignalLevel,
   sourceId,
   sources,
   topicSlug = "",
   topics = [],
+  topicCounts,
   validIngestStatus,
   tag,
   tags,
@@ -155,6 +169,7 @@ export function NewsFilterSheet({
   onToggleUnreadFilter,
   onCycleSort,
   onSelectContentType,
+  onSelectSignalLevel,
   onSelectSourceId,
   onSelectTopicSlug,
   onSelectIngestStatus,
@@ -163,8 +178,8 @@ export function NewsFilterSheet({
 }: NewsFilterSheetProps) {
   const [tagLimit, setTagLimit] = useState(TAG_INITIAL_COUNT);
   const topicOptions = useMemo(
-    () => buildSourceTopicFilterOptions(sources, topics, topicSlug),
-    [sources, topicSlug, topics]
+    () => buildSourceTopicFilterOptions(sources, topics, topicSlug, topicCounts),
+    [sources, topicCounts, topicSlug, topics]
   );
   const visibleTags = useMemo(() => {
     const sliced = tags.slice(0, tagLimit);
@@ -244,6 +259,23 @@ export function NewsFilterSheet({
             </Button>
           </div>
         </div>
+
+        {onSelectSignalLevel && (
+          <div className="space-y-2">
+            <p className="text-xs font-medium text-muted-foreground">Mức tín hiệu</p>
+            <div className="flex flex-wrap gap-2 sm:gap-1.5">
+              {SIGNAL_LEVEL_FILTER_OPTIONS.map((sig) => (
+                <FilterChipButton
+                  key={sig.value}
+                  isSelected={validSignalLevel === sig.value}
+                  onClick={() => onSelectSignalLevel(sig.value)}
+                >
+                  {sig.label}
+                </FilterChipButton>
+              ))}
+            </div>
+          </div>
+        )}
 
         <div className="space-y-2">
           <p className="text-xs font-medium text-muted-foreground">Trạng thái trích xuất</p>

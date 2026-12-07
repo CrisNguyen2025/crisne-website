@@ -270,6 +270,20 @@ describe("queryNewsFeed filtering beyond the newest 500 rows", () => {
 
     const emptyTopic = await queryNewsFeed({ view: "all", topicSlug: "unknown-topic", limit: 10 });
     expect(emptyTopic.items).toEqual([]);
+    expect(emptyTopic.topicCounts).toEqual({ nextjs: 2 });
+
+    await prisma.newsItem.updateMany({
+      where: { title: "Tin 3" },
+      data: { summaryMeta: JSON.stringify({ signalLevel: "high", whyItMatters: "Quan trọng" }) },
+    });
+    await prisma.newsItem.updateMany({
+      where: { title: "Tin 2" },
+      data: { summaryMeta: JSON.stringify({ signalLevel: "low" }) },
+    });
+
+    const highOnly = await queryNewsFeed({ view: "all", signalLevel: "high", limit: 10 });
+    expect(highOnly.items.map((i) => i.title)).toEqual(["Tin 3"]);
+    expect(highOnly.topicCounts).toEqual({ nextjs: 1 });
 
     const markedCount = await markNewsItemsAsRead({ view: "all", topicSlug: "nextjs" });
     expect(markedCount).toBe(2);

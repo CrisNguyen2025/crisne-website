@@ -81,15 +81,50 @@ describe("news feed UI components", () => {
     expect(screen.getByText("Mới")).toBeTruthy();
     expect(screen.queryByText("#ai")).toBeNull();
     expect(screen.queryByText("#architecture")).toBeNull();
-    // The title button stretches over the whole row, so it is the row's only control
+    // The title button stretches over the whole row without establishing an :active containing block
     const buttons = screen.getAllByRole("button");
     expect(buttons).toHaveLength(1);
     expect(buttons[0].className.split(/\s+/)).toContain("static");
     expect(buttons[0].className.split(/\s+/)).not.toContain("relative");
+    expect(buttons[0].className.split(/\s+/)).toContain("active:translate-none");
+    expect(buttons[0].className.split(/\s+/)).not.toContain("active:translate-y-0");
     expect(buttons[0].className).toContain("after:inset-0");
 
     fireEvent.click(screen.getByRole("button", { name: item.title }));
-    expect(onSelect).toHaveBeenCalledWith(item);
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(onSelect).toHaveBeenLastCalledWith(item);
+
+    // Clicking non-title regions (tldr, metadata, status pill, or article surface) also activates the card once
+    fireEvent.click(screen.getByText(item.tldr!));
+    expect(onSelect).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByText("Mới"));
+    expect(onSelect).toHaveBeenCalledTimes(3);
+    fireEvent.click(screen.getByRole("article"));
+    expect(onSelect).toHaveBeenCalledTimes(4);
+  });
+
+  it("toggles selection once when clicking anywhere on NewsCard in selectionMode without double-firing on checkbox", () => {
+    const item = makeItem();
+    const onSelect = vi.fn();
+    const onToggleSelect = vi.fn();
+
+    render(
+      <NewsCard
+        item={item}
+        selectionMode
+        isChecked={false}
+        onToggleSelect={onToggleSelect}
+        onSelect={onSelect}
+      />
+    );
+
+    fireEvent.click(screen.getByText(item.tldr!));
+    expect(onToggleSelect).toHaveBeenCalledTimes(1);
+    expect(onToggleSelect).toHaveBeenLastCalledWith(item.id);
+
+    fireEvent.click(screen.getByRole("checkbox"));
+    expect(onToggleSelect).toHaveBeenCalledTimes(2);
+    expect(onSelect).not.toHaveBeenCalled();
   });
 
   it("visually distinguishes read NewsCard rows by omitting Mới badge and dimming title", () => {
@@ -240,8 +275,9 @@ describe("news feed UI components", () => {
       onDelete,
     });
 
-    expect(screen.getByText("via Captions")).toBeTruthy();
-    expect(screen.getByText("Hướng dẫn")).toBeTruthy();
+    expect(screen.getByText("Anthropic")).toBeTruthy();
+    expect(screen.getByText("youtube.com")).toBeTruthy();
+    expect(screen.queryByText("via Captions")).toBeNull();
     expect(screen.getByAltText(item.title)).toBeTruthy();
     expect(screen.getByText("Bài viết tương tự trước đó")).toBeTruthy();
     expect(screen.getByText("Dùng schema rõ ràng.")).toBeTruthy();
@@ -1343,13 +1379,22 @@ describe("news feed UI components", () => {
     expect(within(sheetDialog).queryByText("#tag-7")).toBeNull();
   });
 
-  it("renders optional Đóng bài đọc close button on NewsReaderPanel when onCloseDrawer is provided", () => {
-    const onCloseDrawer = vi.fn();
-    renderPanel(makeItem(), { onCloseDrawer });
+  it("renders clean channel/author/domain/date-time header and 1/total counter without arrows or close button", () => {
+    renderPanel(
+      makeItem({ author: "Lee Robinson", domain: "vercel.com", publishedAt: "2026-12-07T09:41:00.000Z" }),
+      {
+        sourceName: "Vercel Blog",
+        navigationMeta: { currentIndex: 0, totalCount: 57 },
+      }
+    );
 
-    const closeBtn = screen.getByRole("button", { name: "Đóng bài đọc" });
-    fireEvent.click(closeBtn);
-    expect(onCloseDrawer).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Vercel Blog")).toBeTruthy();
+    expect(screen.getByText("Lee Robinson")).toBeTruthy();
+    expect(screen.getByText("vercel.com")).toBeTruthy();
+    expect(screen.getByText("1/57")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Bài trước" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Bài tiếp" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Đóng bài đọc" })).toBeNull();
   });
 
   it("paginates configured RSS sources in SourcesManagerSheet (5 -> +5 -> Thu gọn)", () => {
@@ -1982,7 +2027,8 @@ describe("news feed UI components", () => {
       expect(onUpdateNote).toHaveBeenCalledWith(item, "Ghi chú mới cho RAG");
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Sửa tóm tắt" }));
+    fireEvent.click(screen.getByRole("button", { name: "Thao tác khác" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Sửa tóm tắt" }));
     const titleInput = screen.getByLabelText("Tiêu đề") as HTMLInputElement;
     fireEvent.change(titleInput, { target: { value: "Tiêu đề đã sửa gọn" } });
     fireEvent.click(screen.getByRole("button", { name: "Lưu tóm tắt" }));
@@ -2206,14 +2252,17 @@ describe("news feed UI components", () => {
       />
     );
 
-    expect(screen.getByText("Tín hiệu cao")).toBeTruthy();
-    expect(screen.getByText("Đào sâu kỹ thuật")).toBeTruthy();
+    expect(screen.getByText("youtube.com")).toBeTruthy();
+    expect(screen.queryByText("via Captions")).toBeNull();
     expect(screen.getByText("Giảm độ trễ TTFT trên Vercel Functions.")).toBeTruthy();
     expect(screen.getByText("Chỉ hỗ trợ Fluid Compute trên Node 22.")).toBeTruthy();
     expect(screen.getByText("yarn add next@16")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Đưa vào Lesson/i })).toBeNull();
+    expect(screen.getByRole("button", { name: "Hỏi Cbot" })).toBeTruthy();
+    expect(screen.queryByText("Mở nguồn gốc")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Thao tác khác" }));
+    expect(screen.queryByRole("menuitem", { name: /Đưa vào Lesson/i })).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: /Tóm tắt lại/i }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Tóm tắt lại/i }));
     fireEvent.click(screen.getByRole("menuitem", { name: /Đào sâu kỹ thuật/i }));
     expect(onResummarize).toHaveBeenCalledWith(richItem, "deep_technical");
   });
@@ -2409,6 +2458,174 @@ describe("news feed UI components", () => {
     fireEvent.click(within(quickStrip).getByRole("button", { name: "Tất cả" }));
     await waitFor(() => {
       expect(screen.queryByRole("button", { name: "Bỏ lọc Topic: Next.js" })).toBeNull();
+    });
+  });
+
+  it("renders Tín hiệu cao & #topic badges on NewsCard, supports touch swipe right/left, and surfaces 1-tap Đưa vào Lesson + drawer prev/next navigation", () => {
+    const highItem = makeItem({
+      id: "sig-high",
+      isSaved: true,
+      ingestStatus: "ready",
+      summaryMeta: {
+        signalLevel: "high",
+        caveats: [],
+        codeOrCommands: [],
+      },
+    });
+    const onQuickSave = vi.fn();
+    const onQuickDismiss = vi.fn();
+    const onSelect = vi.fn();
+
+    render(
+      <NewsCard
+        item={highItem}
+        topicBadge={{ slug: "nextjs", title: "Next.js" }}
+        onQuickSave={onQuickSave}
+        onQuickDismiss={onQuickDismiss}
+        onSelect={onSelect}
+      />
+    );
+
+    expect(screen.getByLabelText("Tín hiệu cao")).toBeTruthy();
+    expect(screen.getAllByText("#Next.js").length).toBeGreaterThan(0);
+
+    const article = screen.getByRole("article");
+    // Touch swipe right >= 80px commits quick save without triggering card select
+    fireEvent.touchStart(article, { touches: [{ identifier: 1, clientX: 20, clientY: 30 }] });
+    fireEvent.touchMove(article, { touches: [{ identifier: 1, clientX: 120, clientY: 32 }] });
+    fireEvent.touchEnd(article, { changedTouches: [{ identifier: 1, clientX: 120, clientY: 32 }] });
+    expect(onQuickSave).toHaveBeenCalledWith(highItem);
+    // Immediate post-swipe synthetic click is suppressed
+    fireEvent.click(article);
+    expect(onSelect).not.toHaveBeenCalled();
+
+    // Touch swipe left <= -80px commits quick dismiss
+    fireEvent.touchStart(article, { touches: [{ identifier: 2, clientX: 140, clientY: 30 }] });
+    fireEvent.touchMove(article, { touches: [{ identifier: 2, clientX: 30, clientY: 32 }] });
+    fireEvent.touchEnd(article, { changedTouches: [{ identifier: 2, clientX: 30, clientY: 32 }] });
+    expect(onQuickDismiss).toHaveBeenCalledWith(highItem);
+
+    cleanup();
+
+    const onSendToLesson = vi.fn();
+    renderPanel(highItem, {
+      sourceName: "Next.js Blog",
+      onSendToLesson,
+      navigationMeta: {
+        currentIndex: 0,
+        totalCount: 57,
+      },
+    });
+
+    expect(screen.getByText("Next.js Blog")).toBeTruthy();
+    expect(screen.getByText("1/57")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Bài trước" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Bài tiếp" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Đóng bài đọc" })).toBeNull();
+
+    expect(screen.getByRole("button", { name: "Hỏi Cbot" })).toBeTruthy();
+    expect(screen.queryByText("Mở nguồn gốc")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Thao tác khác" }));
+    expect(screen.getByRole("menuitem", { name: "Mở nguồn gốc" })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: "Publish" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Đưa vào Lesson" }));
+    expect(onSendToLesson).toHaveBeenCalledWith(highItem);
+  });
+
+  it("supports quick card dismiss with Hoàn tác Undo toast and topicCounts badges on NewsTopicQuickStrip", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: false,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    const item1 = makeItem({ id: "u-1", title: "Bài cần lọc nhanh", sourceId: "src-next" });
+    const item2 = makeItem({ id: "u-2", title: "Bài kế tiếp", sourceId: "src-next" });
+    const counts = {
+      total: 2,
+      queued: 0,
+      processing: 0,
+      ready: 2,
+      partial: 0,
+      failed: 0,
+      draft: 0,
+      unread: 2,
+      saved: 0,
+      savedArchived: 0,
+      dismissed: 0,
+      queue: 0,
+      inbox: 2,
+      done: 0,
+    };
+    const updateSpy = vi
+      .spyOn(newsService, "updateNewsItem")
+      .mockImplementation(async (_id, patch) => ({
+        item: { ...item1, ...patch } as NewsItemDto,
+      }));
+    vi.spyOn(newsService, "fetchNewsFeed").mockResolvedValue({
+      items: [item2],
+      counts,
+      tags: [],
+      topicCounts: { nextjs: 2 },
+      duplicateTitles: {},
+      hasMore: false,
+    });
+
+    render(
+      <NuqsTestingAdapter hasMemory>
+        <ToastProvider>
+          <NewsFeedClient
+            initialData={{
+              items: [item1, item2],
+              counts,
+              tags: [],
+              topicCounts: { nextjs: 2 },
+              duplicateTitles: {},
+              hasMore: false,
+            }}
+            initialParams={{ view: "inbox", sort: "latest" }}
+            initialSources={[
+              {
+                id: "src-next",
+                name: "Next.js Blog",
+                feedUrl: "https://nextjs.org/feed.xml",
+                domain: "nextjs.org",
+                enabled: true,
+                fetchIntervalDays: 1,
+                fetchHour: 0,
+                itemCount: 2,
+                lastFetchedAt: null,
+                lastError: null,
+                defaultTopicSlug: "nextjs",
+                createdAt: "2026-12-07T00:00:00.000Z",
+                updatedAt: "2026-12-07T00:00:00.000Z",
+              },
+            ]}
+            initialTopics={[{ slug: "nextjs", title: "Next.js" }]}
+          />
+        </ToastProvider>
+      </NuqsTestingAdapter>
+    );
+
+    const quickStrip = screen.getByRole("group", { name: "Lọc nhanh theo Topic nguồn" });
+    expect(within(quickStrip).getByRole("button", { name: /Next\.js\s*2/ })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: `Bỏ qua ${item1.title}` }));
+    await waitFor(() => {
+      expect(updateSpy).toHaveBeenCalledWith("u-1", {
+        reviewStatus: "dismissed",
+        isSaved: false,
+      });
+    });
+
+    const undoBtn = await screen.findByRole("button", { name: "Hoàn tác" });
+    fireEvent.click(undoBtn);
+
+    await waitFor(() => {
+      expect(updateSpy).toHaveBeenLastCalledWith("u-1", {
+        isSaved: false,
+        reviewStatus: "published",
+      });
     });
   });
 });

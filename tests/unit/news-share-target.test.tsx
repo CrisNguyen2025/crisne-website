@@ -185,4 +185,45 @@ describe("ShareTargetClient", () => {
     );
     expect(spy).toHaveBeenCalledTimes(2);
   });
+
+  it("cancels auto-close on dock interaction, saves quick personalNote + tags, and enters opening state on Mở ngay", async () => {
+    vi.spyOn(newsService, "ingestNewsUrl").mockResolvedValue(
+      makeResult({ item: makeNewsItem({ id: "shared-item-99", tags: [] }) })
+    );
+    const updateSpy = vi
+      .spyOn(newsService, "updateNewsItem")
+      .mockResolvedValue({ item: makeNewsItem({ id: "shared-item-99" }) });
+
+    render(<ShareTargetClient url="https://nextjs.org/blog/next-16" />);
+    const noteToggle = await screen.findByRole("button", { name: /\+ Ghi chú \/ Tag/i });
+
+    // Interacting with the dock cancels the 700ms window.close() timer
+    fireEvent.pointerDown(noteToggle);
+    fireEvent.click(noteToggle);
+
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    expect(window.close).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText("Ghi chú nhanh"), {
+      target: { value: "Xem phần proxy.ts" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Tin mới" }));
+    fireEvent.change(screen.getByLabelText("Thêm tag"), {
+      target: { value: "#nextjs" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Lưu ghi chú" }));
+
+    await waitFor(() => {
+      expect(updateSpy).toHaveBeenCalledWith("shared-item-99", {
+        personalNote: "Xem phần proxy.ts",
+        tags: ["tin-moi", "nextjs"],
+      });
+    });
+    expect(await screen.findByText(/Đã đính kèm vào bài tin/i)).toBeTruthy();
+
+    const openLink = screen.getByRole("link", { name: "Mở ngay" });
+    openLink.addEventListener("click", (ev) => ev.preventDefault());
+    fireEvent.click(openLink);
+    expect(screen.getByRole("heading", { name: "Đang mở News…" })).toBeTruthy();
+  });
 });

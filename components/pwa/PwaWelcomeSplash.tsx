@@ -20,6 +20,9 @@ import { SHARE_PATH } from "@/lib/news/paths";
 
 const WELCOME_AUTO_EXIT_MS = 650;
 const WELCOME_EXIT_DURATION_MS = 540;
+const WELCOME_TARGET_GRACE_MS = 180;
+const WELCOME_THEME_RELEASE_MS = 220;
+const WELCOME_HANDOFF_LEAD_MS = 90;
 const WELCOME_REDUCED_HOLD_MS = 350;
 const WELCOME_REDUCED_EXIT_MS = 80;
 const DEFAULT_EMBLEM_SIZE = 80;
@@ -287,10 +290,54 @@ export function PwaWelcomeSplash() {
     }
 
     const delayMs = getStageDurationMs(stage, prefersReducedMotion);
+    let graceObserver: MutationObserver | null = null;
+    let graceTimer: number | null = null;
+    let themeReleaseTimer: number | null = null;
+    let handoffTimer: number | null = null;
+
+    if (stage === "exiting" && !prefersReducedMotion) {
+      themeReleaseTimer = window.setTimeout(() => {
+        removeWelcomeThemeColor();
+      }, WELCOME_THEME_RELEASE_MS);
+
+      if (exitInfo?.mode === "flight") {
+        handoffTimer = window.setTimeout(() => {
+          if (document.documentElement.dataset.pwaWelcome) {
+            document.documentElement.dataset.pwaWelcome = "handoff";
+          }
+        }, Math.max(0, WELCOME_EXIT_DURATION_MS - WELCOME_HANDOFF_LEAD_MS));
+      }
+    }
 
     const timer = window.setTimeout(() => {
       if (stage === "playing") {
-        startExit();
+        const needsSuspenseGrace =
+          !prefersReducedMotion &&
+          !document.querySelector("[data-splash-target]") &&
+          Boolean(document.querySelector("[data-news-flow-loader]"));
+
+        if (!needsSuspenseGrace) {
+          startExit();
+          return;
+        }
+
+        const finalizeGrace = () => {
+          graceObserver?.disconnect();
+          graceObserver = null;
+          if (graceTimer !== null) {
+            window.clearTimeout(graceTimer);
+            graceTimer = null;
+          }
+          startExit();
+        };
+
+        graceObserver = new MutationObserver(() => {
+          if (document.querySelector("[data-splash-target]")) {
+            finalizeGrace();
+          }
+        });
+        graceObserver.observe(document.body, { childList: true, subtree: true });
+        graceTimer = window.setTimeout(finalizeGrace, WELCOME_TARGET_GRACE_MS);
         return;
       }
       clearWelcomePrePaintState();
@@ -298,8 +345,14 @@ export function PwaWelcomeSplash() {
       setDismissed(true);
     }, delayMs);
 
-    return () => window.clearTimeout(timer);
-  }, [isVisible, dismissed, stage, prefersReducedMotion, startExit]);
+    return () => {
+      window.clearTimeout(timer);
+      graceObserver?.disconnect();
+      if (graceTimer !== null) window.clearTimeout(graceTimer);
+      if (themeReleaseTimer !== null) window.clearTimeout(themeReleaseTimer);
+      if (handoffTimer !== null) window.clearTimeout(handoffTimer);
+    };
+  }, [isVisible, dismissed, stage, exitInfo?.mode, prefersReducedMotion, startExit]);
 
   useEffect(() => {
     if (!isVisible || stage === "exiting") return;

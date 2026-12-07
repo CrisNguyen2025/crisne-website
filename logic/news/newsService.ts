@@ -104,6 +104,7 @@ export async function fetchNewsFeed(
   if (params.origin) qs.set("origin", params.origin);
   if (params.tag) qs.set("tag", params.tag);
   if (params.contentType) qs.set("contentType", params.contentType);
+  if (params.signalLevel) qs.set("signal", params.signalLevel);
   if (params.readState) qs.set("readState", params.readState);
   if (params.sourceId) qs.set("sourceId", params.sourceId);
   if (params.topicSlug) qs.set("topic", params.topicSlug);
@@ -128,6 +129,8 @@ export async function ingestNewsUrl(payload: {
   origin?: NewsOrigin;
   forceDeep?: boolean;
   saveImmediately?: boolean;
+  tags?: string[];
+  personalNote?: string;
 }): Promise<EnqueueNewsResult> {
   const res = await fetch("/api/ingest", {
     method: "POST",
@@ -137,6 +140,8 @@ export async function ingestNewsUrl(payload: {
       origin: payload.origin ?? "manual",
       forceDeep: payload.forceDeep ?? false,
       ...(payload.saveImmediately ? { saveImmediately: true } : {}),
+      ...(payload.tags && payload.tags.length > 0 ? { tags: payload.tags } : {}),
+      ...(payload.personalNote?.trim() ? { personalNote: payload.personalNote.trim() } : {}),
     }),
   });
   if (!res.ok) {

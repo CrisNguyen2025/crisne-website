@@ -1,11 +1,16 @@
 import type { MetadataRoute } from "next";
 import { BRAND_TOKENS } from "@/lib/design/brand-tokens";
 import { SHARE_QUICK_PATH } from "@/lib/news/paths";
+import {
+  NEWS_BRAND_ICON_512_SRC,
+  NEWS_BRAND_ICON_SRC,
+  NEWS_BRAND_MASKABLE_SRC,
+  PWA_ICON_VERSION,
+} from "@/lib/pwa/brand-assets";
 
-const PWA_ICON_VERSION = "6";
-const pwaIcon192 = `/pwa-icon-192.png?v=${PWA_ICON_VERSION}`;
-const pwaIcon512 = `/pwa-icon-512.png?v=${PWA_ICON_VERSION}`;
-const pwaIconMaskable512 = `/pwa-icon-maskable-512.png?v=${PWA_ICON_VERSION}`;
+const pwaIcon192 = NEWS_BRAND_ICON_SRC;
+const pwaIcon512 = NEWS_BRAND_ICON_512_SRC;
+const pwaIconMaskable512 = NEWS_BRAND_MASKABLE_SRC;
 const shortcutIcons = [
   { src: pwaIcon192, sizes: "192x192", type: "image/png" },
 ];

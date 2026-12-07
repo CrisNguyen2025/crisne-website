@@ -8,11 +8,13 @@ import {
   ArrowLeft,
   ArrowRight,
   BookmarkCheck,
+  BookPlus,
   Check,
-  ChevronDown,
+  ChevronRight,
   Copy,
   ExternalLink,
   Loader2,
+  MoreHorizontal,
   Pencil,
   Plus,
   RotateCw,
@@ -21,19 +23,16 @@ import {
   X,
 } from "lucide-react";
 import { useTinderSwipe } from "@/hooks/use-tinder-swipe";
-import { formatNewsContentType } from "@/lib/news/content-type";
 import {
   MAX_TAKEAWAY_LENGTH,
   type AnalysisPassType,
-  type ExtractionMethod,
   type NewsItemAnalysisDto,
   type NewsItemDto,
-  type SignalLevel,
   type SummarizePreset,
 } from "@/lib/news/schemas";
 import { dayjs } from "@/lib/roadmap/date-utils";
 import { lessonPath } from "@/lib/roadmap/paths";
-import { prefersReducedMotion } from "@/lib/utils";
+import { cn, prefersReducedMotion } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { PublicationControl } from "@/components/publication/PublicationControl";
 import { AskAbotNewsSheet } from "./AskAbotNewsSheet";
@@ -41,9 +40,16 @@ import { EmphasisText } from "./EmphasisText";
 import { NewsDecisionBar, type NewsDismissStage, type NewsSaveStage } from "./NewsDecisionBar";
 import { PlatformIcon, formatNewsTitle, isPendingIngest } from "./NewsCard";
 
+export interface ReaderNavigationMeta {
+  currentIndex: number;
+  totalCount: number;
+}
+
 interface NewsReaderPanelProps {
   item: NewsItemDto;
+  sourceName?: string | null;
   duplicateTitle?: string;
+  navigationMeta?: ReaderNavigationMeta;
   isUpdating?: boolean;
   isDeleting?: boolean;
   isRetrying?: boolean;
@@ -83,23 +89,11 @@ interface NewsReaderPanelProps {
   onOpenItem?: (itemId: string) => void;
   /** Skip the mount fade-in when hosted inside MobileNewsDrawer so the slide transition stays crisp */
   animateMount?: boolean;
-  /** Optional close button for narrow screens when rendered inside the slide-over drawer. */
-  onCloseDrawer?: () => void;
   /** TikTok-like double tap save inside the article body (stays on the current post). */
   onDoubleTapSave?: (item: NewsItemDto) => void;
   /** Right-to-left horizontal swipe inside the mobile reader to dismiss and advance to next post. */
   onSwipeDismiss?: (item: NewsItemDto) => void;
 }
-
-const METHOD_LABELS: Record<ExtractionMethod, string> = {
-  captions: "Captions",
-  description: "Description",
-  article: "Article",
-  whisper: "Whisper",
-  vision: "Vision Slides",
-  hybrid: "Hybrid (Voice + Slides)",
-  metadata_only: "Metadata only",
-};
 
 const STAGE_LABELS: Record<string, string> = {
   extracting: "Đang trích xuất nội dung",
@@ -283,21 +277,6 @@ function ReaderGestureOverlays({
   );
 }
 
-const SIGNAL_BADGES: Record<SignalLevel, { label: string; className: string }> = {
-  high: {
-    label: "Tín hiệu cao",
-    className: "bg-[var(--status-known-bg)] text-[var(--status-known)]",
-  },
-  medium: {
-    label: "Tín hiệu vừa",
-    className: "bg-muted text-foreground",
-  },
-  low: {
-    label: "Tham khảo nhanh",
-    className: "bg-muted text-muted-foreground",
-  },
-};
-
 const PRESET_OPTIONS: Array<{
   value: SummarizePreset;
   label: string;
@@ -342,79 +321,74 @@ const EXTRACTION_PASS_OPTIONS: Array<{
   },
 ];
 
-const PRESET_LABELS: Record<SummarizePreset, string> = {
-  balanced: "Cân bằng",
-  deep_technical: "Đào sâu kỹ thuật",
-  actionable: "Thực chiến / Code",
-};
+function normalizeMetaToken(raw: string): string {
+  return raw.trim().toLowerCase().replace(/^www\./, "").replace(/^@/, "");
+}
+
+function resolveReaderSourceSegments(
+  item: NewsItemDto,
+  sourceName?: string | null
+): string[] {
+  const seen = new Set<string>();
+  const segments: string[] = [];
+  for (const candidate of [sourceName, item.author, item.domain]) {
+    const trimmed = candidate?.trim();
+    if (!trimmed) continue;
+    const key = normalizeMetaToken(trimmed);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    segments.push(trimmed);
+  }
+  return segments.length > 0 ? segments : [item.domain];
+}
 
 function ReaderMetaBar({
   item,
-  contentTypeLabel,
-  onCloseDrawer,
+  sourceName,
+  navigationMeta,
 }: {
   item: NewsItemDto;
-  contentTypeLabel: string | null;
-  onCloseDrawer?: () => void;
+  sourceName?: string | null;
+  navigationMeta?: ReaderNavigationMeta;
 }) {
-  const signalMeta = item.summaryMeta?.signalLevel
-    ? SIGNAL_BADGES[item.summaryMeta.signalLevel]
-    : null;
-  const presetLabel =
-    item.summaryMeta?.preset && item.summaryMeta.preset !== "balanced"
-      ? PRESET_LABELS[item.summaryMeta.preset]
-      : null;
+  const segments = resolveReaderSourceSegments(item, sourceName);
+  const timestamp = item.publishedAt ?? item.createdAt;
+  const timestampTitle = item.publishedAt
+    ? "Thời gian đăng gốc"
+    : "Thời gian lưu vào News";
 
   return (
-    <div className="flex min-w-0 items-start gap-2">
-      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
-        <PlatformIcon platform={item.platform} />
-        <span className="truncate">
-          {item.domain}
-          {item.author ? ` · ${item.author}` : ""}
+    <div className="flex min-w-0 items-center justify-between gap-3">
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-y-0.5 text-xs text-muted-foreground">
+        <span className="mr-1.5 inline-flex shrink-0 items-center">
+          <PlatformIcon platform={item.platform} />
         </span>
-        {item.publishedAt ? (
-          <time dateTime={item.publishedAt} title="Ngày tạo gốc của bài tin">
-            · Ngày gốc {dayjs(item.publishedAt).format("DD/MM/YYYY HH:mm")}
-          </time>
-        ) : (
-          <time dateTime={item.createdAt} title="Thời điểm crawl vào News">
-            · Crawl {dayjs(item.createdAt).format("DD/MM/YYYY HH:mm")}
-          </time>
-        )}
-        {item.extractionMethod && (
-          <span className="rounded-md bg-muted px-1.5 py-0.5">
-            via {METHOD_LABELS[item.extractionMethod]}
+        {segments.map((segment, idx) => (
+          <span
+            key={`${idx}-${segment}`}
+            className={cn(
+              "max-w-full truncate after:mx-1.5 after:text-muted-foreground/50 after:content-['·']",
+              idx === 0 && "font-medium text-foreground/85"
+            )}
+          >
+            {segment}
           </span>
-        )}
-        {contentTypeLabel && (
-          <span className="rounded-md bg-[var(--editorial-accent-soft)] px-1.5 py-0.5 font-medium text-[var(--editorial-accent)]">
-            {contentTypeLabel}
-          </span>
-        )}
-        {signalMeta && (
-          <span className={`rounded-md px-1.5 py-0.5 font-medium ${signalMeta.className}`}>
-            {signalMeta.label}
-          </span>
-        )}
-        {presetLabel && (
-          <span className="rounded-md border border-border px-1.5 py-0.5 text-muted-foreground">
-            {presetLabel}
-          </span>
-        )}
-      </div>
-      {onCloseDrawer && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          onClick={onCloseDrawer}
-          aria-label="Đóng bài đọc"
-          title="Đóng bài đọc"
-          className="-mt-1 shrink-0 text-muted-foreground xl:hidden cursor-pointer"
+        ))}
+        <time
+          dateTime={timestamp}
+          title={timestampTitle}
+          className="shrink-0 tabular-nums text-muted-foreground"
         >
-          <X className="size-4" aria-hidden="true" />
-        </Button>
+          {dayjs(timestamp).format("DD/MM/YYYY HH:mm")}
+        </time>
+      </div>
+      {navigationMeta && navigationMeta.totalCount >= 1 && (
+        <span
+          aria-label={`Bài ${navigationMeta.currentIndex + 1} trên ${navigationMeta.totalCount}`}
+          className="inline-flex shrink-0 items-center rounded-full bg-muted px-2 py-0.5 text-xs font-medium tabular-nums text-muted-foreground"
+        >
+          {navigationMeta.currentIndex + 1}/{navigationMeta.totalCount}
+        </span>
       )}
     </div>
   );
@@ -483,20 +457,437 @@ function DuplicateAlertBanner({
   );
 }
 
-function ReaderActionToolbar({
+function supportsNativeFocusGroup(): boolean {
+  return typeof HTMLElement !== "undefined" && "focusGroup" in HTMLElement.prototype;
+}
+
+function moveMenuFocus(container: HTMLElement, key: string): boolean {
+  if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(key)) return false;
+  const items = Array.from(
+    container.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])')
+  );
+  if (items.length === 0) return false;
+  const current = items.indexOf(document.activeElement as HTMLElement);
+  let nextIndex = 0;
+  if (key === "End") {
+    nextIndex = items.length - 1;
+  } else if (key === "ArrowUp") {
+    nextIndex = current <= 0 ? items.length - 1 : current - 1;
+  } else if (key === "ArrowDown") {
+    nextIndex = current < 0 ? 0 : (current + 1) % items.length;
+  }
+  items[nextIndex]?.focus({ preventScroll: true });
+  return true;
+}
+
+function ReaderAnalyzeMenuPanel({
+  item,
+  itemRole,
+  onBack,
+  onClose,
+  onResummarize,
+  onAnalyzePass,
+}: {
+  item: NewsItemDto;
+  itemRole: "menuitem" | undefined;
+  onBack: () => void;
+  onClose: () => void;
+  onResummarize?: (item: NewsItemDto, preset?: SummarizePreset) => void;
+  onAnalyzePass?: (
+    item: NewsItemDto,
+    passType: AnalysisPassType,
+    preset?: SummarizePreset
+  ) => void;
+}) {
+  const showExtractionSection =
+    Boolean(onAnalyzePass) &&
+    (item.platform === "tiktok" ||
+      item.platform === "youtube" ||
+      item.platform === "facebook");
+
+  return (
+    <div>
+      <Button
+        type="button"
+        role={itemRole}
+        variant="ghost"
+        onClick={onBack}
+        className="mb-1 h-auto w-full justify-start gap-2 rounded-lg px-2 py-1.5 text-left text-xs font-semibold text-muted-foreground hover:text-foreground cursor-pointer"
+      >
+        <ArrowLeft className="size-3.5 shrink-0" aria-hidden="true" />
+        <span>{onAnalyzePass ? "Phân tích tiếp" : "Tóm tắt lại"}</span>
+      </Button>
+      <hr aria-hidden="true" className="mb-1 border-border/70" />
+      {showExtractionSection && onAnalyzePass && (
+        <>
+          <p className="px-2.5 py-1 text-xs font-medium text-muted-foreground">
+            Bóc thêm từ nguồn
+          </p>
+          {EXTRACTION_PASS_OPTIONS.map((opt) => {
+            const alreadyDone = Boolean(
+              item.analyses?.some(
+                (run) => run.passType === opt.value || run.extractionMethod === opt.value
+              )
+            );
+            return (
+              <Button
+                key={opt.value}
+                type="button"
+                role={itemRole}
+                variant="ghost"
+                onClick={() => {
+                  onClose();
+                  onAnalyzePass(item, opt.value);
+                }}
+                className="h-auto w-full flex-col items-start gap-0.5 rounded-lg px-2.5 py-2 text-left cursor-pointer"
+              >
+                <span className="flex w-full items-center justify-between gap-2 text-xs font-semibold text-foreground">
+                  <span>{opt.label}</span>
+                  {alreadyDone && (
+                    <Check className="size-3.5 shrink-0 text-[var(--status-known)]" aria-hidden="true" />
+                  )}
+                </span>
+                <span className="text-xs font-normal text-muted-foreground whitespace-normal">
+                  {opt.description}
+                </span>
+              </Button>
+            );
+          })}
+          <hr aria-hidden="true" className="my-1 border-border/70" />
+        </>
+      )}
+      {onAnalyzePass && (
+        <p className="px-2.5 py-1 text-xs font-medium text-muted-foreground">
+          Góc nhìn tóm tắt (giữ bản cũ)
+        </p>
+      )}
+      {PRESET_OPTIONS.map((opt) => {
+        const alreadyDone = Boolean(item.analyses?.some((run) => run.preset === opt.value));
+        return (
+          <Button
+            key={opt.value}
+            type="button"
+            role={itemRole}
+            variant="ghost"
+            onClick={() => {
+              onClose();
+              if (onAnalyzePass) {
+                onAnalyzePass(item, "preset", opt.value);
+              } else {
+                onResummarize?.(item, opt.value);
+              }
+            }}
+            className="h-auto w-full flex-col items-start gap-0.5 rounded-lg px-2.5 py-2 text-left cursor-pointer"
+          >
+            <span className="flex w-full items-center justify-between gap-2 text-xs font-semibold text-foreground">
+              <span>{opt.label}</span>
+              {alreadyDone && (
+                <Check className="size-3.5 shrink-0 text-[var(--status-known)]" aria-hidden="true" />
+              )}
+            </span>
+            <span className="text-xs font-normal text-muted-foreground whitespace-normal">
+              {opt.description}
+            </span>
+          </Button>
+        );
+      })}
+    </div>
+  );
+}
+
+function ReaderRootOverflowItems({
+  item,
+  itemRole,
+  pubToken,
+  canEditSummary,
+  isEditingSummary,
+  canSendToLesson,
+  canAnalyze,
+  isActionBusy,
+  isRetrying,
+  onPubTokenChange,
+  onClose,
+  onOpenAnalyze,
+  onToggleEditSummary,
+  onAnalyzePass,
+  onSendToLesson,
+  onOpenExternal,
+}: {
+  item: NewsItemDto;
+  itemRole: "menuitem" | undefined;
+  pubToken: string | null;
+  canEditSummary: boolean;
+  isEditingSummary: boolean;
+  canSendToLesson: boolean;
+  canAnalyze: boolean;
+  isActionBusy?: boolean;
+  isRetrying?: boolean;
+  onPubTokenChange: (next: string | null) => void;
+  onClose: () => void;
+  onOpenAnalyze: () => void;
+  onToggleEditSummary: () => void;
+  onAnalyzePass?: (
+    item: NewsItemDto,
+    passType: AnalysisPassType,
+    preset?: SummarizePreset
+  ) => void;
+  onSendToLesson?: (item: NewsItemDto) => void;
+  onOpenExternal: (item: NewsItemDto) => void;
+}) {
+  return (
+    <>
+      <a
+        href={toSafeHttpHref(item.canonicalUrl)}
+        target="_blank"
+        rel="noopener noreferrer"
+        role={itemRole}
+        onClick={() => {
+          onClose();
+          onOpenExternal(item);
+        }}
+        className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none sm:text-sm"
+      >
+        <ExternalLink className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <span className="flex-1">Mở nguồn gốc</span>
+      </a>
+      {canSendToLesson && onSendToLesson && (
+        <Button
+          type="button"
+          role={itemRole}
+          variant="ghost"
+          disabled={isActionBusy}
+          onClick={() => {
+            onClose();
+            onSendToLesson(item);
+          }}
+          className="h-auto w-full justify-start gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-[var(--editorial-accent)] hover:bg-[var(--editorial-accent-soft)] hover:text-[var(--editorial-accent)] sm:text-sm cursor-pointer"
+        >
+          <BookPlus className="size-4 shrink-0" aria-hidden="true" />
+          <span className="flex-1">Đưa vào Lesson</span>
+        </Button>
+      )}
+      <hr aria-hidden="true" className="my-1 border-border/70" />
+      <PublicationControl
+        variant="menu"
+        itemRole={itemRole}
+        endpoint={`/api/news/${encodeURIComponent(item.id)}/publication`}
+        initialToken={pubToken}
+        onTokenChange={onPubTokenChange}
+      />
+      {canEditSummary && (
+        <Button
+          type="button"
+          role={itemRole}
+          variant="ghost"
+          onClick={() => {
+            onClose();
+            onToggleEditSummary();
+          }}
+          className="h-auto w-full justify-start gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-foreground sm:text-sm cursor-pointer"
+        >
+          <Pencil className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <span className="flex-1">Sửa tóm tắt</span>
+          {isEditingSummary && (
+            <Check className="size-3.5 shrink-0 text-[var(--editorial-accent)]" aria-hidden="true" />
+          )}
+        </Button>
+      )}
+      {canAnalyze && (
+        <Button
+          type="button"
+          role={itemRole}
+          variant="ghost"
+          disabled={isRetrying}
+          aria-label={onAnalyzePass ? "Phân tích tiếp (Tóm tắt lại)" : "Tóm tắt lại"}
+          onClick={onOpenAnalyze}
+          className="h-auto w-full justify-start gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-foreground sm:text-sm cursor-pointer"
+        >
+          <RotateCw
+            className={`size-4 shrink-0 text-muted-foreground${isRetrying ? " animate-spin" : ""}`}
+            aria-hidden="true"
+          />
+          <span className="flex-1">{onAnalyzePass ? "Phân tích tiếp" : "Tóm tắt lại"}</span>
+          <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+        </Button>
+      )}
+    </>
+  );
+}
+
+function ReaderOverflowMenu({
   item,
   canEditSummary,
   isEditingSummary,
+  canSendToLesson,
+  isActionBusy,
   isRetrying,
   onToggleEditSummary,
   onResummarize,
   onAnalyzePass,
-  onOpenAskAbot,
+  onSendToLesson,
   onOpenExternal,
 }: {
   item: NewsItemDto;
   canEditSummary: boolean;
   isEditingSummary: boolean;
+  canSendToLesson: boolean;
+  isActionBusy?: boolean;
+  isRetrying?: boolean;
+  onToggleEditSummary: () => void;
+  onResummarize?: (item: NewsItemDto, preset?: SummarizePreset) => void;
+  onAnalyzePass?: (
+    item: NewsItemDto,
+    passType: AnalysisPassType,
+    preset?: SummarizePreset
+  ) => void;
+  onSendToLesson?: (item: NewsItemDto) => void;
+  onOpenExternal: (item: NewsItemDto) => void;
+}) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [menuPage, setMenuPage] = useState<"root" | "analyze">("root");
+  const [pubToken, setPubToken] = useState<string | null>(item.publicationToken ?? null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  const closeMenu = () => {
+    setMenuOpen(false);
+    setMenuPage("root");
+  };
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const handlePointerDown = (e: PointerEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+        closeMenu();
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (menuPage === "analyze") {
+        e.stopPropagation();
+        setMenuPage("root");
+        return;
+      }
+      closeMenu();
+      triggerRef.current?.focus({ preventScroll: true });
+    };
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [menuOpen, menuPage]);
+
+  const hasFocusGroup = supportsNativeFocusGroup();
+  const itemRole = hasFocusGroup ? undefined : ("menuitem" as const);
+  const canAnalyze =
+    Boolean(onAnalyzePass || onResummarize) &&
+    (item.ingestStatus === "ready" || item.ingestStatus === "partial");
+
+  const handleMenuKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (menuPage === "analyze" && e.key === "ArrowLeft") {
+      e.preventDefault();
+      e.stopPropagation();
+      setMenuPage("root");
+      return;
+    }
+    if (!hasFocusGroup && menuRef.current && moveMenuFocus(menuRef.current, e.key)) {
+      e.preventDefault();
+    }
+  };
+
+  return (
+    <div ref={wrapRef} className="relative ml-auto shrink-0">
+      <Button
+        ref={triggerRef}
+        type="button"
+        variant={menuOpen ? "secondary" : "ghost"}
+        size="icon-sm"
+        aria-label="Thao tác khác"
+        aria-haspopup="menu"
+        aria-expanded={menuOpen}
+        title="Thao tác khác"
+        onClick={() => {
+          if (menuOpen) {
+            closeMenu();
+          } else {
+            setMenuPage("root");
+            setMenuOpen(true);
+          }
+        }}
+        className="relative size-9 rounded-full text-muted-foreground hover:text-foreground pointer-coarse:after:absolute pointer-coarse:after:-inset-1 pointer-coarse:after:content-[''] sm:size-8 cursor-pointer"
+      >
+        {isRetrying ? (
+          <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+        ) : (
+          <MoreHorizontal className="size-4" aria-hidden="true" />
+        )}
+      </Button>
+
+      {menuOpen && (
+        <div className="absolute right-0 top-full z-40 mt-1.5 max-h-96 w-72 max-w-[calc(100vw-2rem)] origin-top-right overflow-y-auto rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-lg motion-safe:animate-in motion-safe:fade-in duration-150">
+          <div
+            ref={menuRef}
+            {...({ focusgroup: "menu nomemory" } as React.HTMLAttributes<HTMLDivElement>)}
+            role={hasFocusGroup ? undefined : "menu"}
+            aria-label={menuPage === "analyze" ? "Chọn kiểu phân tích tiếp" : "Thao tác khác"}
+            onKeyDown={handleMenuKeyDown}
+          >
+            {menuPage === "analyze" ? (
+              <ReaderAnalyzeMenuPanel
+                item={item}
+                itemRole={itemRole}
+                onBack={() => setMenuPage("root")}
+                onClose={closeMenu}
+                onResummarize={onResummarize}
+                onAnalyzePass={onAnalyzePass}
+              />
+            ) : (
+              <ReaderRootOverflowItems
+                item={item}
+                itemRole={itemRole}
+                pubToken={pubToken}
+                canEditSummary={canEditSummary}
+                isEditingSummary={isEditingSummary}
+                canSendToLesson={canSendToLesson}
+                canAnalyze={canAnalyze}
+                isActionBusy={isActionBusy}
+                isRetrying={isRetrying}
+                onPubTokenChange={setPubToken}
+                onClose={closeMenu}
+                onOpenAnalyze={() => setMenuPage("analyze")}
+                onToggleEditSummary={onToggleEditSummary}
+                onAnalyzePass={onAnalyzePass}
+                onSendToLesson={onSendToLesson}
+                onOpenExternal={onOpenExternal}
+              />
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ReaderActionToolbar({
+  item,
+  canEditSummary,
+  isEditingSummary,
+  isActionBusy,
+  isRetrying,
+  onToggleEditSummary,
+  onResummarize,
+  onAnalyzePass,
+  onOpenAskAbot,
+  onSendToLesson,
+  onOpenExternal,
+}: {
+  item: NewsItemDto;
+  canEditSummary: boolean;
+  isEditingSummary: boolean;
+  isActionBusy?: boolean;
   isRetrying?: boolean;
   onToggleEditSummary: () => void;
   onResummarize?: (item: NewsItemDto, preset?: SummarizePreset) => void;
@@ -506,187 +897,58 @@ function ReaderActionToolbar({
     preset?: SummarizePreset
   ) => void;
   onOpenAskAbot: () => void;
+  onSendToLesson?: (item: NewsItemDto) => void;
   onOpenExternal: (item: NewsItemDto) => void;
 }) {
-  const [presetMenuOpen, setPresetMenuOpen] = useState(false);
-  const presetWrapRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!presetMenuOpen) return;
-    const handlePointerDown = (e: PointerEvent) => {
-      if (presetWrapRef.current && !presetWrapRef.current.contains(e.target as Node)) {
-        setPresetMenuOpen(false);
-      }
-    };
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setPresetMenuOpen(false);
-    };
-    document.addEventListener("pointerdown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [presetMenuOpen]);
-
   const linkedLesson = item.archivedAt ? item.linkedLessons?.[0] : undefined;
+  const canAskCbot = item.ingestStatus === "ready" || item.ingestStatus === "partial";
+  const canSendToLesson =
+    Boolean(onSendToLesson) &&
+    item.isSaved &&
+    item.reviewStatus !== "dismissed" &&
+    item.ingestStatus === "ready" &&
+    item.archivedAt === null;
+
   return (
-    <div className="mt-4 flex flex-wrap items-center gap-1.5 border-b border-border pb-4 sm:mt-3 sm:pb-3">
-      <a
-        href={toSafeHttpHref(item.canonicalUrl)}
-        target="_blank"
-        rel="noopener noreferrer"
-        onClick={() => onOpenExternal(item)}
-        className="relative inline-flex h-9 items-center gap-1.5 rounded-full bg-muted px-3 text-xs font-medium text-foreground transition-[background-color,transform] duration-150 hover:bg-accent active:scale-[0.98] pointer-coarse:after:absolute pointer-coarse:after:-inset-1 pointer-coarse:after:content-[''] sm:h-8 sm:text-sm"
-      >
-        <ExternalLink className="size-4" />
-        Mở nguồn gốc
-      </a>
-      <PublicationControl
-        key={item.id}
-        endpoint={`/api/news/${encodeURIComponent(item.id)}/publication`}
-        initialToken={item.publicationToken}
-      />
-      {canEditSummary && (
-        <Button
-          type="button"
-          variant={isEditingSummary ? "secondary" : "ghost"}
-          size="sm"
-          onClick={onToggleEditSummary}
-          aria-pressed={isEditingSummary}
-          className="h-9 gap-1.5 rounded-full px-3 text-xs sm:h-8 sm:text-sm cursor-pointer"
-        >
-          <Pencil className="size-3.5" aria-hidden="true" />
-          <span>Sửa tóm tắt</span>
-        </Button>
-      )}
-      {(onAnalyzePass || onResummarize) &&
-        (item.ingestStatus === "ready" || item.ingestStatus === "partial") && (
-        <div ref={presetWrapRef} className="relative">
+    <div className="mt-4 flex items-center justify-between gap-2 border-b border-border pb-3.5 sm:mt-3 sm:pb-3">
+      <div className="flex min-w-0 items-center gap-1.5">
+        {canAskCbot && (
           <Button
             type="button"
             variant="ghost"
             size="sm"
-            disabled={isRetrying}
-            aria-label={onAnalyzePass ? "Phân tích tiếp (Tóm tắt lại)" : "Tóm tắt lại"}
-            aria-haspopup="menu"
-            aria-expanded={presetMenuOpen}
-            onClick={() => setPresetMenuOpen((prev) => !prev)}
-            className="h-9 gap-1.5 rounded-full px-3 text-xs sm:h-8 sm:text-sm cursor-pointer"
+            onClick={onOpenAskAbot}
+            className="h-9 shrink-0 gap-1.5 rounded-full bg-[var(--editorial-accent-soft)] px-3.5 text-xs font-medium text-[var(--editorial-accent)] hover:bg-[var(--editorial-accent-soft)] hover:text-[var(--editorial-accent)] hover:opacity-85 sm:h-8 sm:text-sm cursor-pointer"
           >
-            <RotateCw className={`size-3.5${isRetrying ? " animate-spin" : ""}`} aria-hidden="true" />
-            <span>{onAnalyzePass ? "Phân tích tiếp" : "Tóm tắt lại"}</span>
-            <ChevronDown className="size-3.5 text-muted-foreground" aria-hidden="true" />
+            <Sparkles className="size-3.5" aria-hidden="true" />
+            <span>Hỏi Cbot</span>
           </Button>
-          {presetMenuOpen && (
-            <div
-              role="menu"
-              aria-label="Chọn kiểu phân tích tiếp"
-              className="absolute left-0 top-full z-30 mt-1.5 w-72 rounded-xl border border-border bg-card p-1.5 shadow-lg"
-            >
-              {onAnalyzePass &&
-                (item.platform === "tiktok" ||
-                  item.platform === "youtube" ||
-                  item.platform === "facebook") && (
-                  <div className="mb-1 border-b border-border/70 pb-1">
-                    <p className="px-2.5 py-1 text-xs font-medium text-muted-foreground">
-                      Bóc thêm từ nguồn
-                    </p>
-                    {EXTRACTION_PASS_OPTIONS.map((opt) => {
-                      const alreadyDone = Boolean(
-                        item.analyses?.some(
-                          (run) =>
-                            run.passType === opt.value || run.extractionMethod === opt.value
-                        )
-                      );
-                      return (
-                        <Button
-                          key={opt.value}
-                          type="button"
-                          role="menuitem"
-                          variant="ghost"
-                          onClick={() => {
-                            setPresetMenuOpen(false);
-                            onAnalyzePass(item, opt.value);
-                          }}
-                          className="h-auto w-full flex-col items-start gap-0.5 rounded-lg px-2.5 py-2 text-left cursor-pointer"
-                        >
-                          <span className="flex w-full items-center justify-between gap-2 text-xs font-semibold text-foreground">
-                            <span>{opt.label}</span>
-                            {alreadyDone && (
-                              <Check className="size-3.5 shrink-0 text-[var(--status-known)]" aria-hidden="true" />
-                            )}
-                          </span>
-                          <span className="text-xs font-normal text-muted-foreground whitespace-normal">
-                            {opt.description}
-                          </span>
-                        </Button>
-                      );
-                    })}
-                  </div>
-                )}
-              {onAnalyzePass && (
-                <p className="px-2.5 py-1 text-xs font-medium text-muted-foreground">
-                  Góc nhìn tóm tắt (giữ bản cũ)
-                </p>
-              )}
-              {PRESET_OPTIONS.map((opt) => {
-                const alreadyDone = Boolean(
-                  item.analyses?.some((run) => run.preset === opt.value)
-                );
-                return (
-                  <Button
-                    key={opt.value}
-                    type="button"
-                    role="menuitem"
-                    variant="ghost"
-                    onClick={() => {
-                      setPresetMenuOpen(false);
-                      if (onAnalyzePass) {
-                        onAnalyzePass(item, "preset", opt.value);
-                      } else {
-                        onResummarize?.(item, opt.value);
-                      }
-                    }}
-                    className="h-auto w-full flex-col items-start gap-0.5 rounded-lg px-2.5 py-2 text-left cursor-pointer"
-                  >
-                    <span className="flex w-full items-center justify-between gap-2 text-xs font-semibold text-foreground">
-                      <span>{opt.label}</span>
-                      {alreadyDone && (
-                        <Check className="size-3.5 shrink-0 text-[var(--status-known)]" aria-hidden="true" />
-                      )}
-                    </span>
-                    <span className="text-xs font-normal text-muted-foreground whitespace-normal">
-                      {opt.description}
-                    </span>
-                  </Button>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
-      {(item.ingestStatus === "ready" || item.ingestStatus === "partial") && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={onOpenAskAbot}
-          className="h-9 gap-1.5 rounded-full px-3 text-xs text-[var(--editorial-accent)] sm:h-8 sm:text-sm cursor-pointer"
-        >
-          <Sparkles className="size-3.5" aria-hidden="true" />
-          <span>Hỏi Cbot</span>
-        </Button>
-      )}
-      {linkedLesson && (
-        <Link
-          href={lessonPath(linkedLesson.roadmapSlug, linkedLesson.lessonSlug)}
-          className="inline-flex h-9 max-w-full items-center gap-1 rounded-full bg-[var(--editorial-accent-soft)] px-3 text-xs font-medium text-[var(--editorial-accent)] transition-opacity hover:opacity-85 sm:h-8"
-        >
-          <ArrowRight className="size-3.5 shrink-0" aria-hidden="true" />
-          <span className="truncate">{linkedLesson.title}</span>
-        </Link>
-      )}
+        )}
+        {linkedLesson && (
+          <Link
+            href={lessonPath(linkedLesson.roadmapSlug, linkedLesson.lessonSlug)}
+            className="inline-flex h-9 min-w-0 items-center gap-1 rounded-full bg-muted px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent sm:h-8"
+          >
+            <ArrowRight className="size-3.5 shrink-0 text-[var(--editorial-accent)]" aria-hidden="true" />
+            <span className="truncate">{linkedLesson.title}</span>
+          </Link>
+        )}
+      </div>
+
+      <ReaderOverflowMenu
+        key={item.id}
+        item={item}
+        canEditSummary={canEditSummary}
+        isEditingSummary={isEditingSummary}
+        canSendToLesson={canSendToLesson}
+        isActionBusy={isActionBusy}
+        isRetrying={isRetrying}
+        onToggleEditSummary={onToggleEditSummary}
+        onResummarize={onResummarize}
+        onAnalyzePass={onAnalyzePass}
+        onSendToLesson={onSendToLesson}
+        onOpenExternal={onOpenExternal}
+      />
     </div>
   );
 }
@@ -1351,7 +1613,9 @@ function resolveReaderPanelFlags({
 /** Inline reader for the selected item; remount it per item (`key={item.id}`) to reset drafts. */
 export function NewsReaderPanel({
   item,
+  sourceName,
   duplicateTitle,
+  navigationMeta,
   isUpdating = false,
   isDeleting = false,
   isRetrying = false,
@@ -1377,7 +1641,6 @@ export function NewsReaderPanel({
   onAnalyzePass,
   onActivateAnalysis,
   animateMount = true,
-  onCloseDrawer,
   onDoubleTapSave,
   onSwipeDismiss,
 }: NewsReaderPanelProps) {
@@ -1477,7 +1740,6 @@ export function NewsReaderPanel({
     return () => window.clearTimeout(timer);
   }, [itemId, reviewStatus, readState]);
 
-  const contentTypeLabel = isPendingIngest(item) ? null : formatNewsContentType(item.tags);
   const safeThumbnailUrl = item.thumbnailUrl ? toSafeHttpHref(item.thumbnailUrl) : undefined;
 
   return (
@@ -1502,8 +1764,8 @@ export function NewsReaderPanel({
           <div className="news-reader-content-stack mx-auto w-full min-w-0 max-w-2xl px-4 pt-[max(1.5rem,env(safe-area-inset-top))] pb-6 sm:px-7 sm:py-5">
             <ReaderMetaBar
               item={displayedItem}
-              contentTypeLabel={contentTypeLabel}
-              onCloseDrawer={onCloseDrawer}
+              sourceName={sourceName}
+              navigationMeta={navigationMeta}
             />
 
             <h1
@@ -1523,11 +1785,13 @@ export function NewsReaderPanel({
                 (item.ingestStatus === "ready" || item.ingestStatus === "partial")
               }
               isEditingSummary={isEditingSummary}
+              isActionBusy={flags.isActionBusy}
               isRetrying={isRetrying}
               onToggleEditSummary={() => setIsEditingSummary((open) => !open)}
               onResummarize={onResummarize}
               onAnalyzePass={onAnalyzePass}
               onOpenAskAbot={() => setIsAskAbotOpen(true)}
+              onSendToLesson={onSendToLesson}
               onOpenExternal={onOpenExternal}
             />
 

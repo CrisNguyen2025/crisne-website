@@ -12,6 +12,7 @@ import {
   NewsFeedViewSchema,
   NewsOriginSchema,
   ReadStateSchema,
+  SignalLevelSchema,
 } from "@/lib/news/schemas";
 import { listNewsSources } from "@/lib/news/sources";
 import { listNewsTopicOptions } from "@/lib/news/topic-suggestion.server";
@@ -35,6 +36,7 @@ interface FeedIngestionPageProps {
     origin?: string;
     tag?: string;
     contentType?: string;
+    signal?: string;
     readState?: string;
     sourceId?: string;
     topic?: string;
@@ -57,6 +59,7 @@ export default async function FeedIngestionPage({ searchParams }: FeedIngestionP
   const viewParsed = NewsFeedViewSchema.safeParse(sp.view);
   const originParsed = NewsOriginSchema.safeParse(sp.origin);
   const contentTypeParsed = NewsContentTypeTagSchema.safeParse(sp.contentType);
+  const signalParsed = SignalLevelSchema.safeParse(sp.signal);
   const readStateParsed = ReadStateSchema.safeParse(sp.readState);
   const ingestStatusParsed = IngestStatusSchema.safeParse(sp.ingestStatus);
   const sortParsed = NewsFeedSortSchema.safeParse(sp.sort);
@@ -66,6 +69,7 @@ export default async function FeedIngestionPage({ searchParams }: FeedIngestionP
     origin: originParsed.success ? originParsed.data : undefined,
     tag: sp.tag?.trim().toLowerCase() || undefined,
     contentType: contentTypeParsed.success ? contentTypeParsed.data : undefined,
+    signalLevel: signalParsed.success ? signalParsed.data : undefined,
     readState: readStateParsed.success ? readStateParsed.data : undefined,
     sourceId: sp.sourceId?.trim() || undefined,
     topicSlug: sp.topic?.trim().toLowerCase() || undefined,

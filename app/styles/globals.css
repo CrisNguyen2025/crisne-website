@@ -1347,75 +1347,81 @@ input[type="search"]::-webkit-search-cancel-button {
   animation: news-card-ready-wash 800ms ease-out forwards;
 }
 
-/* Clean light Crisne Brand surface for /share fallback (matches PWA white splash and sw.js). */
+/* CGent Dark Obsidian surface for /share fallback (matches PWA #07080C splash and public/sw.js). */
 html:has(.share-brand-surface),
 html:has(.share-brand-surface) body,
 .roadmap-theme:has(.share-brand-surface) {
-  color-scheme: light;
-  background-color: #ffffff;
+  color-scheme: dark;
+  background-color: #07080c;
 }
 
 .share-brand-surface {
-  color-scheme: light;
+  color-scheme: dark;
 
-  --background: #ffffff;
-  --foreground: #1d1d1f;
-  --card: #ffffff;
-  --card-foreground: #1d1d1f;
-  --popover: #ffffff;
-  --popover-foreground: #1d1d1f;
-  --primary: #0066cc;
-  --primary-foreground: #ffffff;
-  --secondary: #f5f5f7;
-  --secondary-foreground: #1d1d1f;
-  --muted: #f5f5f7;
-  --muted-foreground: #6e6e73;
-  --accent: #f5f5f7;
-  --accent-foreground: #1d1d1f;
-  --border: #e5e5ea;
-  --input: #e5e5ea;
-  --ring: #0866ff;
-  --destructive: #c83e32;
+  --background: #07080c;
+  --foreground: #f8fafc;
+  --card: #0f131d;
+  --card-foreground: #f8fafc;
+  --popover: #0f131d;
+  --popover-foreground: #f8fafc;
+  --primary: #0ea5e9;
+  --primary-foreground: #07080c;
+  --secondary: #161c2a;
+  --secondary-foreground: #f8fafc;
+  --muted: #161c2a;
+  --muted-foreground: #94a3b8;
+  --accent: #161c2a;
+  --accent-foreground: #f8fafc;
+  --border: rgb(148 163 184 / 18%);
+  --input: rgb(148 163 184 / 22%);
+  --ring: #38bdf8;
+  --destructive: #f87171;
 
-  --editorial-accent: #0066cc;
-  --editorial-accent-rail: #0866ff;
-  --editorial-accent-soft: rgb(8 102 255 / 10%);
-  --status-learning: #b45309;
-  --status-learning-bg: rgb(245 158 11 / 12%);
-  --status-known: #059669;
-  --status-known-bg: rgb(16 185 129 / 12%);
-  --status-known-border: rgb(16 185 129 / 34%);
+  --editorial-accent: #38bdf8;
+  --editorial-accent-rail: #0ea5e9;
+  --editorial-accent-soft: rgb(56 189 248 / 14%);
+  --status-learning: #f59e0b;
+  --status-learning-bg: rgb(245 158 11 / 16%);
+  --status-known: #10b981;
+  --status-known-bg: rgb(16 185 129 / 15%);
+  --status-known-border: rgb(16 185 129 / 38%);
 
-  --share-glass-card: rgb(255 255 255 / 92%);
-  --share-btn-muted: #f5f5f7;
+  --share-glass-card: rgb(15 19 29 / 92%);
+  --share-btn-muted: #161c2a;
 }
 
 .share-dot-matrix {
-  background-image: radial-gradient(rgb(8 102 255 / 11%) 1px, transparent 1px);
+  background-image: radial-gradient(rgb(56 189 248 / 16%) 1px, transparent 1px);
   background-size: 18px 18px;
   mask-image: radial-gradient(circle at 50% 44%, rgb(0 0 0 / 85%) 0%, transparent 68%);
   -webkit-mask-image: radial-gradient(circle at 50% 44%, rgb(0 0 0 / 85%) 0%, transparent 68%);
 }
 
 .share-medallion {
-  background: radial-gradient(circle, rgb(8 102 255 / 10%) 0%, #ffffff 72%);
+  background: radial-gradient(circle, rgb(56 189 248 / 14%) 0%, var(--card) 72%);
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 90%),
-    0 14px 32px -14px rgb(8 102 255 / 24%);
+    inset 0 1px 0 rgb(255 255 255 / 8%),
+    0 16px 36px -14px rgb(14 165 233 / 30%);
 }
 
 .share-medallion-error {
-  background: radial-gradient(circle, rgb(200 62 50 / 12%) 0%, #ffffff 72%);
+  background: radial-gradient(circle, rgb(248 113 113 / 14%) 0%, var(--card) 72%);
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 90%),
-    0 14px 32px -14px rgb(200 62 50 / 22%);
+    inset 0 1px 0 rgb(255 255 255 / 6%),
+    0 14px 32px -14px rgb(248 113 113 / 28%);
+}
+
+.share-medallion-layer {
+  transition:
+    opacity 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .share-glass-dock {
   background: var(--share-glass-card);
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 90%),
-    0 18px 40px -18px rgb(0 0 0 / 14%);
+    inset 0 1px 0 rgb(255 255 255 / 6%),
+    0 18px 40px -18px rgb(0 0 0 / 55%);
 }
 
 @keyframes share-orbit-spin {
@@ -1459,7 +1465,7 @@ html:has(.share-brand-surface) body,
     from 0deg,
     transparent 0deg,
     transparent 230deg,
-    rgb(8 102 255 / 72%) 320deg,
+    rgb(14 165 233 / 78%) 320deg,
     #38bdf8 360deg
   );
   -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
@@ -1468,12 +1474,12 @@ html:has(.share-brand-surface) body,
 }
 
 .share-sonar-1 {
-  border: 1.5px solid rgb(8 102 255 / 30%);
+  border: 1.5px solid rgb(56 189 248 / 34%);
   animation: share-sonar-wave 2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
 }
 
 .share-sonar-2 {
-  border: 1.5px solid rgb(56 189 248 / 28%);
+  border: 1.5px solid rgb(14 165 233 / 28%);
   animation: share-sonar-wave 2s cubic-bezier(0.16, 1, 0.3, 1) 1s infinite;
 }
 
@@ -1484,7 +1490,7 @@ html:has(.share-brand-surface) body,
   right: 0;
   height: 2px;
   overflow: hidden;
-  background: rgb(8 102 255 / 10%);
+  background: rgb(56 189 248 / 14%);
 }
 
 .share-dock-hairline-active::after {
@@ -1492,16 +1498,16 @@ html:has(.share-brand-surface) body,
   position: absolute;
   inset: 0;
   width: 45%;
-  background: linear-gradient(90deg, transparent, #0866ff, #38bdf8, transparent);
+  background: linear-gradient(90deg, transparent, #38bdf8, #7dd3fc, transparent);
   animation: share-beam-sweep 1.1s ease-in-out infinite;
 }
 
 .share-dock-hairline-done {
-  background: linear-gradient(90deg, #0066cc, #38bdf8);
+  background: linear-gradient(90deg, #0ea5e9, #7dd3fc);
 }
 
 .share-dock-hairline-error {
-  background: #c83e32;
+  background: #f87171;
 }
 
 .share-eq {

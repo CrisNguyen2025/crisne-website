@@ -43,7 +43,10 @@ import {
   recordPendingDeletion,
   subscribePendingWrites,
 } from "@/lib/roadmap/pending-write";
-import { NEWS_BRAND_ICON_SRC } from "@/components/news/NewsLogo";
+import {
+  NEWS_BRAND_ICON_SRC,
+  NEWS_BRAND_ICON_SRCSET,
+} from "@/lib/pwa/brand-assets";
 import * as roadmapService from "@/logic/roadmap/roadmapService";
 import { CreateTopicModal } from "./CreateTopicModal";
 import { usePendingRoadmapRefresh } from "./usePendingRoadmapRefresh";
@@ -209,6 +212,7 @@ export function PublicationHome({
             <img
               data-splash-target=""
               src={NEWS_BRAND_ICON_SRC}
+              srcSet={NEWS_BRAND_ICON_SRCSET}
               alt=""
               aria-hidden="true"
               width={36}

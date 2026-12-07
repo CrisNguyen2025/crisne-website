@@ -69,13 +69,29 @@ async function resolveTopicSourceIds(topicSlug?: string): Promise<string[] | und
 function buildFeedFilterWhere(
   params: Pick<
     NewsFeedQueryParams,
-    "view" | "origin" | "tag" | "contentType" | "readState" | "sourceId" | "topicSlug" | "ingestStatus"
+    | "view"
+    | "origin"
+    | "tag"
+    | "contentType"
+    | "signalLevel"
+    | "readState"
+    | "sourceId"
+    | "topicSlug"
+    | "ingestStatus"
   >,
   options: { includeTags?: boolean; normalizedQuery?: string; topicSourceIds?: string[] } = {}
 ): Prisma.NewsItemWhereInput {
   const andConditions: Prisma.NewsItemWhereInput[] = [];
   if (options.topicSourceIds !== undefined) {
     andConditions.push({ sourceId: { in: options.topicSourceIds } });
+  }
+  if (params.signalLevel) {
+    andConditions.push({
+      OR: [
+        { summaryMeta: { contains: `"signalLevel":"${params.signalLevel}"` } },
+        { summaryMeta: { contains: `"signalLevel": "${params.signalLevel}"` } },
+      ],
+    });
   }
   if (options.includeTags !== false) {
     const tagFilter = params.tag?.trim().toLowerCase() ?? "";
@@ -186,6 +202,43 @@ export async function computeNewsCounts(): Promise<NewsCountsDto> {
   counts.saved = Math.max(0, counts.saved - archivedCount);
 
   return counts;
+}
+
+async function computeTopicCounts(
+  whereWithoutTopic: Prisma.NewsItemWhereInput
+): Promise<Record<string, number>> {
+  const sourceDelegate = (
+    prisma as typeof prisma & { newsSource?: typeof prisma.newsSource }
+  ).newsSource;
+  if (!sourceDelegate?.findMany) return {};
+
+  const sources = await sourceDelegate.findMany({
+    where: { defaultTopicSlug: { not: null } },
+    select: { id: true, defaultTopicSlug: true },
+  });
+  const slugBySourceId = new Map<string, string>();
+  for (const src of sources) {
+    const slug = src.defaultTopicSlug?.trim().toLowerCase();
+    if (slug) slugBySourceId.set(src.id, slug);
+  }
+  if (slugBySourceId.size === 0) return {};
+
+  const groups = await prisma.newsItem.groupBy({
+    by: ["sourceId"],
+    where: {
+      AND: [whereWithoutTopic, { sourceId: { in: Array.from(slugBySourceId.keys()) } }],
+    },
+    _count: { _all: true },
+  });
+
+  const tally: Record<string, number> = {};
+  for (const group of groups) {
+    if (!group.sourceId) continue;
+    const slug = slugBySourceId.get(group.sourceId);
+    if (!slug) continue;
+    tally[slug] = (tally[slug] ?? 0) + group._count._all;
+  }
+  return tally;
 }
 
 async function computeAvailableTags(where: Prisma.NewsItemWhereInput): Promise<NewsTagCountDto[]> {
@@ -435,6 +488,9 @@ export async function queryNewsFeed(
     includeTags: false,
     topicSourceIds,
   });
+  const topicCountScopeWhere = buildFeedFilterWhere(params, {
+    normalizedQuery: normalizedQuery || undefined,
+  });
   const probeLimit = safeLimit + 1;
   const cursor = params.cursor?.trim() || undefined;
 
@@ -458,10 +514,11 @@ export async function queryNewsFeed(
     return [...curated, ...cron];
   };
 
-  const [items, counts, tags] = await Promise.all([
+  const [items, counts, tags, topicCounts] = await Promise.all([
     loadItems(),
     computeNewsCounts(),
     computeAvailableTags(tagScopeWhere),
+    computeTopicCounts(topicCountScopeWhere),
   ]);
 
   const hasMore = items.length > safeLimit;
@@ -495,6 +552,7 @@ export async function queryNewsFeed(
     items: sliced,
     counts,
     tags,
+    topicCounts,
     duplicateTitles,
     hasMore,
     nextCursor,

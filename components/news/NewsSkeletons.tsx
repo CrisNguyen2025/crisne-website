@@ -78,6 +78,7 @@ export function NewsFlowLoader({
 
   return (
     <div
+      data-news-flow-loader=""
       className={`news-loader-enter flex flex-col items-center justify-center select-none ${
         isMedium ? "gap-4 sm:gap-3.5" : "gap-3.5 sm:gap-3"
       }`}

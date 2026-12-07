@@ -1,7 +1,7 @@
 # Plan — Nâng cấp PWA Welcome Splash & Màn Share News chuyển mượt vào Home (Clean Production)
 
 - **Ngày tạo:** `2026-12-04`
-- **Trạng thái:** `PROPOSED — Chờ Owner duyệt trước khi sửa code (Mode Manual)`
+- **Trạng thái:** `COMPLETED` (Đã triển khai đồng bộ hệ màu CGent Dark Obsidian `#07080C` + khay gắn nhanh `personalNote`/`#tag` trên `ShareTargetClient`)
 - **Phạm vi liên quan:** `docs/adr/0019-owner-only-site-no-public-news.md`, `docs/adr/0016-news-ingest-worker-separate-service.md`, `docs/design-system.md`, `.handoff/specs/TASK-pwa-splash-minimal-001.md`, `FLOW_NEWS_PWA_SHARE_TARGET`
 
 ---

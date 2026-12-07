@@ -3,8 +3,10 @@ import Link from "next/link";
 import { AlertCircle } from "lucide-react";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
+import { buttonVariants } from "@/components/ui/button";
 import { isOwnerEmail } from "@/lib/auth/owner-access";
 import { NEWS_PATH } from "@/lib/news/paths";
+import { cn } from "@/lib/utils";
 import { ShareTargetClient } from "@/components/news/ShareTargetClient";
 
 export const dynamic = "force-dynamic";
@@ -117,7 +119,10 @@ export default async function SharePage({ searchParams }: SharePageProps) {
             <div aria-hidden="true" className="share-dock-hairline share-dock-hairline-error" />
             <Link
               href={NEWS_PATH}
-              className="flex h-11 w-full items-center justify-center rounded-2xl bg-primary text-sm font-semibold text-primary-foreground transition-[opacity,transform] duration-150 hover:opacity-90 active:scale-[0.98]"
+              className={cn(
+                buttonVariants({ variant: "default" }),
+                "h-11 w-full rounded-2xl text-sm font-semibold"
+              )}
             >
               Về News
             </Link>

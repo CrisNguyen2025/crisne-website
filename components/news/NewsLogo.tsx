@@ -1,10 +1,14 @@
+import {
+  NEWS_BRAND_ICON_SRC,
+  NEWS_BRAND_ICON_SRCSET,
+} from "@/lib/pwa/brand-assets";
 import { cn } from "@/lib/utils";
+
+export { NEWS_BRAND_ICON_SRC };
 
 interface NewsLogoProps {
   className?: string;
 }
-
-export const NEWS_BRAND_ICON_SRC = "/pwa-icon-192.png?v=6";
 
 /**
  * News brand mark (CGent circular #07080C geometric emblem paired with Fraunces italic News wordmark).
@@ -16,6 +20,7 @@ export function NewsLogo({ className }: NewsLogoProps) {
       <img
         data-splash-target=""
         src={NEWS_BRAND_ICON_SRC}
+        srcSet={NEWS_BRAND_ICON_SRCSET}
         alt=""
         aria-hidden="true"
         width={36}

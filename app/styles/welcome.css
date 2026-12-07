@@ -39,9 +39,14 @@ html[data-pwa-welcome="pending"] body::before {
   pointer-events: none;
 }
 
-/* Hide target logo in header while splash exists */
+/* Hide target logo in header while splash exists; cross-fade back in during the final 90ms handoff */
 html[data-pwa-welcome] [data-splash-target] {
   opacity: 0;
+}
+
+html[data-pwa-welcome="handoff"] [data-splash-target] {
+  opacity: 1;
+  transition: opacity 90ms ease-out;
 }
 
 .welcome-splash {
@@ -234,9 +239,14 @@ html[data-pwa-welcome] [data-splash-target] {
 
 @keyframes welcomeLogoFlight {
   0% {
+    opacity: 1;
     transform: translate3d(0, 0, 0) scale(1);
   }
+  84% {
+    opacity: 1;
+  }
   100% {
+    opacity: 0;
     transform: translate3d(var(--welcome-fly-x, 0px), var(--welcome-fly-y, 0px), 0)
       scale(var(--welcome-fly-s, 1));
   }

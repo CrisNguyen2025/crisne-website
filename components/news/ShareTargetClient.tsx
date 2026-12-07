@@ -1,23 +1,29 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AlertCircle, Check } from "lucide-react";
+import { AlertCircle, Check, Loader2, StickyNote, X } from "lucide-react";
 import Link from "next/link";
-import { NEWS_BRAND_ICON_SRC } from "@/components/news/NewsLogo";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { NEWS_CONTENT_TYPE_TAGS } from "@/lib/news/content-type";
 import { NEWS_PATH } from "@/lib/news/paths";
+import { normalizeTagList } from "@/lib/news/schemas";
 import { buildSharePreview, type SharePreviewMeta } from "@/lib/news/share-preview";
+import {
+  NEWS_BRAND_ICON_SRC,
+  NEWS_BRAND_ICON_SRCSET,
+} from "@/lib/pwa/brand-assets";
 import { cn } from "@/lib/utils";
-import { ingestNewsUrl } from "@/logic/news/newsService";
+import { ingestNewsUrl, updateNewsItem } from "@/logic/news/newsService";
 
 /** Show "Đã lưu" briefly, then hand control back to the app the Owner shared from. */
 const CLOSE_DELAY_MS = 700;
 /** window.close() is ignored when the window has history; after this the Back hint appears. */
 const CLOSE_FALLBACK_MS = 300;
+const MAX_SHARE_TAGS = 5;
 
 type ShareState =
   | { status: "loading" }
-  | { status: "success"; isDuplicate: boolean }
+  | { status: "success"; isDuplicate: boolean; itemId: string | null; initialTags: string[] }
   | { status: "error"; message: string };
 
 interface ShareTargetClientProps {
@@ -26,17 +32,21 @@ interface ShareTargetClientProps {
   text?: string;
 }
 
-function ShareBrandMark() {
+function ShareBrandMark({ visible }: { visible: boolean }) {
   return (
     /* eslint-disable-next-line @next/next/no-img-element -- static small PWA icon rendered inside share medallion */
     <img
       src={NEWS_BRAND_ICON_SRC}
+      srcSet={NEWS_BRAND_ICON_SRCSET}
       alt=""
       aria-hidden="true"
       width={76}
       height={76}
       decoding="async"
-      className="size-[76px] rounded-full object-contain"
+      className={cn(
+        "share-medallion-layer size-19 rounded-full object-contain",
+        visible ? "scale-100 opacity-100" : "pointer-events-none scale-75 opacity-0"
+      )}
     />
   );
 }
@@ -52,10 +62,19 @@ function ShareCaptureEqualizer() {
   );
 }
 
+function resolveOpenActionLabel(state: ShareState, isOpening: boolean): string {
+  if (isOpening) return "Đang mở News…";
+  return state.status === "success" ? "Mở ngay" : "Về News";
+}
+
 function resolveStatusCopy(
   state: ShareState,
-  preview: SharePreviewMeta
+  preview: SharePreviewMeta,
+  isOpening: boolean
 ): { heading: string; detail: string } {
+  if (isOpening) {
+    return { heading: "Đang mở News…", detail: "Đang chuyển vào hộp tin…" };
+  }
   if (state.status === "loading") {
     return { heading: "Đang lưu…", detail: "Đang thêm vào hàng đợi…" };
   }
@@ -77,18 +96,20 @@ function resolveStatusCopy(
 
 function ShareOrbitStage({
   status,
+  isOpening,
   contextLabel,
   heading,
   detail,
 }: {
   status: ShareState["status"];
+  isOpening: boolean;
   contextLabel: string;
   heading: string;
   detail: string;
 }) {
-  const isLoading = status === "loading";
-  const isSuccess = status === "success";
-  const isError = status === "error";
+  const isLoading = status === "loading" || isOpening;
+  const isSuccess = status === "success" && !isOpening;
+  const isError = status === "error" && !isOpening;
 
   return (
     <div className="relative flex flex-1 flex-col items-center justify-center overflow-hidden px-5 pt-[max(1.5rem,env(safe-area-inset-top))] pb-5">
@@ -111,18 +132,22 @@ function ShareOrbitStage({
           )}
         >
           {isLoading && (
-            <>
-              <span className="share-orbit-beam pointer-events-none absolute -inset-1 rounded-full" />
-              <ShareBrandMark />
-            </>
+            <span className="share-orbit-beam pointer-events-none absolute -inset-1 rounded-full" />
           )}
-          {isSuccess && (
-            <Check
-              className="size-10 text-[var(--status-known)] motion-safe:animate-in motion-safe:zoom-in-50 duration-300"
-              strokeWidth={2.75}
-            />
-          )}
-          {isError && <AlertCircle className="size-10 text-destructive" />}
+          <ShareBrandMark visible={isLoading} />
+          <Check
+            className={cn(
+              "share-medallion-layer absolute size-10 text-[var(--status-known)]",
+              isSuccess ? "scale-100 opacity-100" : "pointer-events-none scale-75 opacity-0"
+            )}
+            strokeWidth={2.75}
+          />
+          <AlertCircle
+            className={cn(
+              "share-medallion-layer absolute size-10 text-destructive",
+              isError ? "scale-100 opacity-100" : "pointer-events-none scale-75 opacity-0"
+            )}
+          />
         </div>
       </div>
 
@@ -144,27 +169,200 @@ function ShareOrbitStage({
   );
 }
 
+function ShareQuickNoteComposer({
+  itemId,
+  initialTags,
+}: {
+  itemId: string;
+  initialTags: string[];
+}) {
+  const [note, setNote] = useState("");
+  const [selectedTags, setSelectedTags] = useState<string[]>(() =>
+    normalizeTagList(initialTags, MAX_SHARE_TAGS)
+  );
+  const [customTag, setCustomTag] = useState("");
+  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const toggleTag = (tag: string) => {
+    setSaveStatus("idle");
+    setSelectedTags((prev) =>
+      prev.includes(tag)
+        ? prev.filter((t) => t !== tag)
+        : normalizeTagList([...prev, tag], MAX_SHARE_TAGS)
+    );
+  };
+
+  const commitCustomTag = () => {
+    const cleaned = customTag.replace(/^#+/, "").trim().toLowerCase();
+    if (!cleaned) return;
+    setSelectedTags((prev) => normalizeTagList([...prev, cleaned], MAX_SHARE_TAGS));
+    setCustomTag("");
+    setSaveStatus("idle");
+  };
+
+  const handleSave = async () => {
+    const cleanCustom = customTag.replace(/^#+/, "").trim().toLowerCase();
+    const finalTags = cleanCustom
+      ? normalizeTagList([...selectedTags, cleanCustom], MAX_SHARE_TAGS)
+      : selectedTags;
+    if (cleanCustom) {
+      setSelectedTags(finalTags);
+      setCustomTag("");
+    }
+    setSaveStatus("saving");
+    setErrorMsg(null);
+    try {
+      await updateNewsItem(itemId, {
+        personalNote: note.trim() || null,
+        ...(finalTags.length > 0 ? { tags: finalTags } : {}),
+      });
+      setSaveStatus("saved");
+    } catch (err: unknown) {
+      setSaveStatus("error");
+      setErrorMsg(err instanceof Error ? err.message : "Không lưu được ghi chú.");
+    }
+  };
+
+  return (
+    <div className="mt-3 space-y-2.5 rounded-2xl border border-border bg-secondary/60 p-3">
+      <input
+        type="text"
+        value={note}
+        maxLength={500}
+        onChange={(e) => {
+          setNote(e.target.value);
+          if (saveStatus === "saved") setSaveStatus("idle");
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            void handleSave();
+          }
+        }}
+        aria-label="Ghi chú nhanh"
+        placeholder="Ghi chú nhanh (VD: xem benchmark 04:20)…"
+        className="h-9 w-full rounded-xl border border-input bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+      />
+
+      <div className="flex flex-wrap items-center gap-1.5">
+        {NEWS_CONTENT_TYPE_TAGS.map((ct) => {
+          const active = selectedTags.includes(ct.tag);
+          return (
+            <Button
+              key={ct.tag}
+              type="button"
+              size="xs"
+              variant={active ? "default" : "outline"}
+              aria-pressed={active}
+              onClick={() => toggleTag(ct.tag)}
+              className="h-6 rounded-full px-2 text-xs cursor-pointer"
+            >
+              {ct.label}
+            </Button>
+          );
+        })}
+        {selectedTags
+          .filter((tag) => !NEWS_CONTENT_TYPE_TAGS.some((ct) => ct.tag === tag))
+          .map((tag) => (
+            <Button
+              key={tag}
+              type="button"
+              size="xs"
+              variant="secondary"
+              onClick={() => toggleTag(tag)}
+              aria-label={`Bỏ tag ${tag}`}
+              className="h-6 gap-1 rounded-full px-2 text-xs cursor-pointer"
+            >
+              <span>#{tag}</span>
+              <X className="size-3" aria-hidden="true" />
+            </Button>
+          ))}
+        {selectedTags.length < MAX_SHARE_TAGS && (
+          <input
+            type="text"
+            value={customTag}
+            maxLength={32}
+            onChange={(e) => setCustomTag(e.target.value)}
+            onBlur={commitCustomTag}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === ",") {
+                e.preventDefault();
+                commitCustomTag();
+              }
+            }}
+            aria-label="Thêm tag"
+            placeholder="+ #tag"
+            className="h-6 w-20 rounded-full border border-input bg-background px-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+          />
+        )}
+      </div>
+
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs text-muted-foreground">
+          {saveStatus === "saved" && "Đã đính kèm vào bài tin"}
+          {saveStatus === "error" && (errorMsg ?? "Không lưu được ghi chú.")}
+        </span>
+        <Button
+          type="button"
+          size="xs"
+          disabled={saveStatus === "saving"}
+          onClick={() => void handleSave()}
+          className="h-7 gap-1 rounded-full px-3 text-xs font-semibold cursor-pointer"
+        >
+          {saveStatus === "saving" && <Loader2 className="size-3 animate-spin" aria-hidden="true" />}
+          <span>{saveStatus === "saved" ? "Đã lưu ghi chú" : "Lưu ghi chú"}</span>
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 export function ShareTargetClient({ url, title, text }: ShareTargetClientProps) {
   const [state, setState] = useState<ShareState>({ status: "loading" });
   const [isCloseBlocked, setIsCloseBlocked] = useState(false);
+  const [isOpening, setIsOpening] = useState(false);
+  const [isNoteOpen, setIsNoteOpen] = useState(false);
   const hasFired = useRef(false);
+  const autoCloseCancelledRef = useRef(false);
   const closeTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const preview = buildSharePreview(url, title, text);
 
+  const cancelAutoClose = useCallback(() => {
+    autoCloseCancelledRef.current = true;
+    closeTimers.current.forEach(clearTimeout);
+    closeTimers.current = [];
+  }, []);
+
   const closeWindowSoon = useCallback(() => {
+    if (autoCloseCancelledRef.current) return;
     closeTimers.current.push(
       setTimeout(() => {
+        if (autoCloseCancelledRef.current) return;
         window.close();
-        closeTimers.current.push(setTimeout(() => setIsCloseBlocked(true), CLOSE_FALLBACK_MS));
+        closeTimers.current.push(
+          setTimeout(() => {
+            if (!autoCloseCancelledRef.current) {
+              setIsCloseBlocked(true);
+            }
+          }, CLOSE_FALLBACK_MS)
+        );
       }, CLOSE_DELAY_MS)
     );
   }, []);
 
   const submit = useCallback(() => {
+    autoCloseCancelledRef.current = false;
     setState({ status: "loading" });
     ingestNewsUrl({ url, origin: "share" })
       .then((result) => {
-        setState({ status: "success", isDuplicate: result.status === "duplicate" });
+        const savedItem = "item" in result ? result.item : null;
+        setState({
+          status: "success",
+          isDuplicate: result.status === "duplicate",
+          itemId: savedItem?.id ?? null,
+          initialTags: savedItem?.tags ?? [],
+        });
         closeWindowSoon();
       })
       .catch((err: unknown) => {
@@ -186,28 +384,37 @@ export function ShareTargetClient({ url, title, text }: ShareTargetClientProps) 
     []
   );
 
-  const copy = resolveStatusCopy(state, preview);
+  const copy = resolveStatusCopy(state, preview, isOpening);
   const labelWithHandle = preview.handle ? `${preview.label} · ${preview.handle}` : preview.label;
   const primaryTitle = preview.caption ?? labelWithHandle;
 
   return (
-    <div className="share-brand-surface flex min-h-dvh flex-col justify-between bg-background text-foreground">
+    <div
+      data-opening={isOpening ? "true" : undefined}
+      className="share-brand-surface flex min-h-dvh flex-col justify-between bg-background text-foreground"
+    >
       <ShareOrbitStage
         status={state.status}
+        isOpening={isOpening}
         contextLabel={preview.contextLabel}
         heading={copy.heading}
         detail={copy.detail}
       />
 
       <div className="mx-auto w-full max-w-md px-3.5 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-8">
-        <section className="share-glass-dock relative overflow-hidden rounded-3xl border border-border p-4 backdrop-blur-md motion-safe:animate-in motion-safe:slide-in-from-bottom-6 motion-safe:fade-in duration-300">
+        <section
+          onPointerDown={cancelAutoClose}
+          onKeyDown={cancelAutoClose}
+          onFocus={cancelAutoClose}
+          className="share-glass-dock relative overflow-hidden rounded-3xl border border-border p-4 backdrop-blur-md motion-safe:animate-in motion-safe:slide-in-from-bottom-6 motion-safe:fade-in duration-300"
+        >
           <div
             aria-hidden="true"
             className={cn(
               "share-dock-hairline",
-              state.status === "loading" && "share-dock-hairline-active",
-              state.status === "success" && "share-dock-hairline-done",
-              state.status === "error" && "share-dock-hairline-error"
+              (state.status === "loading" || isOpening) && "share-dock-hairline-active",
+              state.status === "success" && !isOpening && "share-dock-hairline-done",
+              state.status === "error" && !isOpening && "share-dock-hairline-error"
             )}
           />
 
@@ -216,13 +423,13 @@ export function ShareTargetClient({ url, title, text }: ShareTargetClientProps) 
               aria-hidden="true"
               className={cn(
                 "flex size-10 shrink-0 items-center justify-center rounded-2xl bg-[var(--editorial-accent-soft)] text-[var(--editorial-accent)]",
-                state.status === "success" && "bg-[var(--status-known-bg)] text-[var(--status-known)]",
-                state.status === "error" && "bg-destructive/15 text-destructive"
+                state.status === "success" && !isOpening && "bg-[var(--status-known-bg)] text-[var(--status-known)]",
+                state.status === "error" && !isOpening && "bg-destructive/15 text-destructive"
               )}
             >
-              {state.status === "loading" && <ShareCaptureEqualizer />}
-              {state.status === "success" && <Check className="size-4" strokeWidth={2.5} />}
-              {state.status === "error" && <AlertCircle className="size-4" />}
+              {(state.status === "loading" || isOpening) && <ShareCaptureEqualizer />}
+              {state.status === "success" && !isOpening && <Check className="size-4" strokeWidth={2.5} />}
+              {state.status === "error" && !isOpening && <AlertCircle className="size-4" />}
             </span>
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium text-foreground">{primaryTitle}</p>
@@ -230,31 +437,66 @@ export function ShareTargetClient({ url, title, text }: ShareTargetClientProps) 
             </div>
           </div>
 
+          {state.status === "success" && state.itemId && isNoteOpen && (
+            <ShareQuickNoteComposer
+              itemId={state.itemId}
+              initialTags={state.initialTags}
+            />
+          )}
+
           <div className="mt-3.5 flex gap-2">
             {state.status === "error" && (
               <Button
                 type="button"
                 variant="outline"
-                onClick={submit}
+                onClick={() => {
+                  cancelAutoClose();
+                  submit();
+                }}
                 className="h-11 flex-1 rounded-2xl text-sm font-medium cursor-pointer"
               >
                 Thử lại
               </Button>
             )}
+            {state.status === "success" && state.itemId && (
+              <Button
+                type="button"
+                variant="outline"
+                aria-expanded={isNoteOpen}
+                onClick={() => {
+                  cancelAutoClose();
+                  setIsNoteOpen((prev) => !prev);
+                }}
+                className="h-11 gap-1.5 rounded-2xl px-3.5 text-sm font-medium cursor-pointer"
+              >
+                <StickyNote className="size-4" aria-hidden="true" />
+                <span>{isNoteOpen ? "Ẩn ghi chú" : "+ Ghi chú / Tag"}</span>
+              </Button>
+            )}
             <Link
               href={NEWS_PATH}
+              prefetch={true}
               aria-disabled={state.status === "loading"}
-              className="flex h-11 flex-1 items-center justify-center rounded-2xl bg-primary text-sm font-semibold text-primary-foreground transition-[opacity,transform] duration-150 hover:opacity-90 active:scale-[0.98] aria-disabled:pointer-events-none aria-disabled:opacity-45"
+              onClick={() => {
+                cancelAutoClose();
+                setIsOpening(true);
+              }}
+              className={cn(
+                buttonVariants({ variant: "default" }),
+                "h-11 flex-1 rounded-2xl text-sm font-semibold active:scale-[0.98] aria-disabled:pointer-events-none aria-disabled:opacity-45"
+              )}
             >
-              {state.status === "success" ? "Mở ngay" : "Về News"}
+              {resolveOpenActionLabel(state, isOpening)}
             </Link>
           </div>
 
-          {isCloseBlocked && (
-            <p className="mt-2.5 text-center text-xs text-pretty text-muted-foreground">
-              Đã xong · vuốt Back để quay lại
-            </p>
-          )}
+          <div className="mt-2.5 flex min-h-5 items-center justify-center">
+            {isCloseBlocked && (
+              <p className="text-center text-xs text-pretty text-muted-foreground motion-safe:animate-in motion-safe:fade-in duration-200">
+                Đã xong · vuốt Back để quay lại
+              </p>
+            )}
+          </div>
         </section>
       </div>
     </div>

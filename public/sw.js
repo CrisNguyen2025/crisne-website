@@ -371,25 +371,29 @@ const SHARE_PAGE_HTML = `<!doctype html>
     mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
     animation: turn 1.25s linear infinite;
   }
-  .medallion .mark { width: 76px; height: 76px; border-radius: 50%; object-fit: contain; display: block; }
+  .medallion .mark, .medallion .ok, .medallion .wait, .medallion .bad {
+    grid-area: 1 / 1;
+    transition: opacity .26s cubic-bezier(0.22, 1, 0.36, 1), transform .26s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .medallion .mark { width: 76px; height: 76px; border-radius: 50%; object-fit: contain; display: block; opacity: 1; transform: scale(1); }
   .medallion svg { width: 36px; height: 36px; }
-  .medallion .ok, .medallion .wait, .medallion .bad { display: none; width: 40px; height: 40px; }
-  body:not([data-state="sending"]) .orbit-beam,
-  body:not([data-state="sending"]) .sonar { display: none; }
+  .medallion .ok, .medallion .wait, .medallion .bad { width: 40px; height: 40px; opacity: 0; transform: scale(0.75); pointer-events: none; }
+  body:not([data-state="sending"]):not([data-state="opening"]) .orbit-beam,
+  body:not([data-state="sending"]):not([data-state="opening"]) .sonar { display: none; }
   body[data-state="saved"] .mark,
   body[data-state="duplicate"] .mark,
-  body[data-state="unknown"] .mark { display: none; }
-  body[data-state="saved"] .ok,
-  body[data-state="duplicate"] .ok,
-  body[data-state="unknown"] .ok { display: block; animation: pop .32s cubic-bezier(0.16, 1, 0.3, 1); }
-  body[data-state="queued"] .mark { display: none; }
-  body[data-state="queued"] .wait { display: block; animation: pop .32s cubic-bezier(0.16, 1, 0.3, 1); }
+  body[data-state="unknown"] .mark,
+  body[data-state="queued"] .mark,
   body[data-state="auth"] .mark,
   body[data-state="rejected"] .mark,
-  body[data-state="nolink"] .mark { display: none; }
+  body[data-state="nolink"] .mark { opacity: 0; transform: scale(0.75); }
+  body[data-state="saved"] .ok,
+  body[data-state="duplicate"] .ok,
+  body[data-state="unknown"] .ok { opacity: 1; transform: scale(1); }
+  body[data-state="queued"] .wait { opacity: 1; transform: scale(1); }
   body[data-state="auth"] .bad,
   body[data-state="rejected"] .bad,
-  body[data-state="nolink"] .bad { display: block; animation: pop .32s cubic-bezier(0.16, 1, 0.3, 1); }
+  body[data-state="nolink"] .bad { opacity: 1; transform: scale(1); }
 
   .hero-copy {
     position: relative;
@@ -464,7 +468,7 @@ const SHARE_PAGE_HTML = `<!doctype html>
     background: linear-gradient(90deg, transparent, var(--brand-bright), var(--brand-sky), transparent);
     animation: beam 1.1s ease-in-out infinite;
   }
-  body:not([data-state="sending"]) .hairline::after { display: none; }
+  body:not([data-state="sending"]):not([data-state="opening"]) .hairline::after { display: none; }
   body[data-state="saved"] .hairline,
   body[data-state="duplicate"] .hairline,
   body[data-state="unknown"] .hairline { background: linear-gradient(90deg, var(--brand), var(--brand-sky)); }
@@ -499,7 +503,7 @@ const SHARE_PAGE_HTML = `<!doctype html>
   .eq span:nth-child(2) { height: 16px; animation: eq .54s ease-in-out .15s infinite; }
   .eq span:nth-child(3) { height: 10px; animation: eq .82s ease-in-out .08s infinite; }
   .eq span:nth-child(4) { height: 14px; animation: eq .62s ease-in-out .24s infinite; }
-  body:not([data-state="sending"]) .eq { display: none; }
+  body:not([data-state="sending"]):not([data-state="opening"]) .eq { display: none; }
   body[data-state="saved"] .capture-badge .c-ok,
   body[data-state="duplicate"] .capture-badge .c-ok,
   body[data-state="unknown"] .capture-badge .c-ok { display: block; }
@@ -548,8 +552,9 @@ const SHARE_PAGE_HTML = `<!doctype html>
   .actions a.primary { background: var(--brand); border-color: var(--brand); color: #07080c; }
   .actions a.dimmed { opacity: 0.45; }
   .actions a[hidden] { display: none; }
-  .hint { margin: 10px 0 0; text-align: center; font-size: 12px; color: var(--muted); }
-  .hint[hidden] { display: none; }
+  .hint-slot { margin-top: 10px; min-height: 20px; display: flex; align-items: center; justify-content: center; }
+  .hint { margin: 0; text-align: center; font-size: 12px; color: var(--muted); opacity: 1; transition: opacity .2s ease-out; }
+  .hint[hidden] { display: block; visibility: hidden; opacity: 0; }
 
   @keyframes turn { to { transform: rotate(360deg); } }
   @keyframes sonar { 0% { transform: scale(0.78); opacity: 0.55; } 100% { transform: scale(1.75); opacity: 0; } }
@@ -570,7 +575,7 @@ const SHARE_PAGE_HTML = `<!doctype html>
     <span class="sonar sonar-2" aria-hidden="true"></span>
     <span class="medallion" aria-hidden="true">
       <span class="orbit-beam"></span>
-      <img class="mark" src="/pwa-icon-192.png?v=6" alt="" width="76" height="76">
+      <img class="mark" src="/pwa-icon-192.png?v=6" srcset="/pwa-icon-192.png?v=6 1x, /pwa-icon-512.png?v=6 2x" alt="" width="76" height="76">
       <svg class="ok" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
       <svg class="wait" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
       <svg class="bad" viewBox="0 0 24 24" fill="none" stroke="#f87171" stroke-width="2.6" stroke-linecap="round"><path d="M12 7v6M12 17h.01"/></svg>
@@ -601,7 +606,7 @@ const SHARE_PAGE_HTML = `<!doctype html>
       <a id="login" class="primary" hidden>Đăng nhập để lưu</a>
       <a id="open" class="dimmed" href="/news">Về News</a>
     </div>
-    <p class="hint" id="hint" hidden>Đã xong · vuốt Back để quay lại</p>
+    <div class="hint-slot"><p class="hint" id="hint" hidden>Đã xong · vuốt Back để quay lại</p></div>
   </section>
 </main>
 <script>
@@ -609,7 +614,8 @@ const SHARE_PAGE_HTML = `<!doctype html>
   var boot = __BOOT__;
   var COPY = {
     sending: ["Đang lưu…", "Đang thêm vào hàng đợi…"],
-    saved: ["Đã lưu", "Quay lại TikTok được ngay"],
+    opening: ["Đang mở News…", "Đang chuyển vào hộp tin…"],
+    saved: ["Đã lưu", "Đã thêm vào hàng đợi · Quay lại TikTok được ngay"],
     duplicate: ["Đã có trong News", "Bài này đã có trong hàng đợi."],
     queued: ["Đã giữ link", "Chưa gửi được, sẽ tự gửi lại khi có mạng"],
     unknown: ["Đã gửi", "Mở News để kiểm tra"],
@@ -619,6 +625,15 @@ const SHARE_PAGE_HTML = `<!doctype html>
   };
   var CLOSE_AFTER = { saved: 700, duplicate: 900, queued: 1400, unknown: 900 };
   var body = document.body;
+  var closeTimer = null;
+  var hintTimer = null;
+  var closeCancelled = false;
+
+  function cancelClose() {
+    closeCancelled = true;
+    if (closeTimer) { clearTimeout(closeTimer); closeTimer = null; }
+    if (hintTimer) { clearTimeout(hintTimer); hintTimer = null; }
+  }
 
   function describeLink(raw) {
     var out = { label: "Liên kết", platform: "", host: raw || "", handle: "" };
@@ -659,7 +674,7 @@ const SHARE_PAGE_HTML = `<!doctype html>
     var detail =
       safeState === "queued" && message === "server" ? "Server đang bận, sẽ tự gửi lại sau" :
       safeState === "rejected" && message ? message :
-      safeState === "saved" && info.platform && info.platform !== "TikTok" ? "Đã thêm vào hàng đợi · Quay lại " + info.platform + " được ngay" :
+      safeState === "saved" && info.platform ? "Đã thêm vào hàng đợi · Quay lại " + info.platform + " được ngay" :
       safeState === "saved" && !info.platform ? "Đã thêm vào hàng đợi xử lý." :
       copy[1];
     document.getElementById("detail").textContent = detail;
@@ -676,12 +691,37 @@ const SHARE_PAGE_HTML = `<!doctype html>
       open.className = "primary";
       open.textContent = (safeState === "saved" || safeState === "duplicate" || safeState === "unknown") ? "Mở ngay" : "Về News";
     }
-    if (CLOSE_AFTER[safeState]) setTimeout(tryClose, CLOSE_AFTER[safeState]);
+    if (!closeCancelled && CLOSE_AFTER[safeState]) {
+      closeTimer = setTimeout(tryClose, CLOSE_AFTER[safeState]);
+    }
   }
 
   function tryClose() {
+    if (closeCancelled) return;
     try { window.close(); } catch (e) {}
-    setTimeout(function () { document.getElementById("hint").hidden = false; }, 300);
+    hintTimer = setTimeout(function () {
+      if (!closeCancelled) document.getElementById("hint").hidden = false;
+    }, 300);
+  }
+
+  var dockEl = document.querySelector(".dock");
+  if (dockEl) {
+    dockEl.addEventListener("pointerdown", cancelClose);
+    dockEl.addEventListener("keydown", cancelClose);
+  }
+  var openEl = document.getElementById("open");
+  if (openEl) {
+    openEl.addEventListener("click", function () {
+      cancelClose();
+      body.setAttribute("data-state", "opening");
+      document.getElementById("title").textContent = COPY.opening[0];
+      document.getElementById("detail").textContent = COPY.opening[1];
+      openEl.textContent = COPY.opening[0];
+    });
+  }
+  var loginEl = document.getElementById("login");
+  if (loginEl) {
+    loginEl.addEventListener("click", cancelClose);
   }
 
   document.getElementById("ctx").textContent =

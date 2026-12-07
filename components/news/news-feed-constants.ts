@@ -6,6 +6,7 @@ import type {
   NewsFeedView,
   NewsOrigin,
   NewsWorkerHealthDto,
+  SignalLevel,
 } from "@/lib/news/schemas";
 
 export const VIEW_VALUES = [
@@ -34,6 +35,18 @@ export const INGEST_STATUS_FILTER_OPTIONS: { value: IngestStatus; label: string 
   { value: "partial", label: "Thiếu tóm tắt" },
   { value: "failed", label: "Lỗi" },
 ];
+
+export const SIGNAL_LEVEL_FILTER_OPTIONS: { value: SignalLevel; label: string }[] = [
+  { value: "high", label: "Tín hiệu cao" },
+  { value: "medium", label: "Tín hiệu vừa" },
+  { value: "low", label: "Tín hiệu thấp" },
+];
+
+export const SIGNAL_LEVEL_LABELS: Record<SignalLevel, string> = {
+  high: "Tín hiệu cao",
+  medium: "Tín hiệu vừa",
+  low: "Tín hiệu thấp",
+};
 
 export const INGEST_STATUS_LABELS: Partial<Record<IngestStatus, string>> = {
   ready: "Đã tóm tắt",

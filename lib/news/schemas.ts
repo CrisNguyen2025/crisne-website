@@ -491,6 +491,7 @@ export interface NewsFeedQueryParams {
   origin?: NewsOrigin;
   tag?: string;
   contentType?: NewsContentTypeTag;
+  signalLevel?: SignalLevel;
   readState?: ReadState;
   sourceId?: string;
   topicSlug?: string;
@@ -505,6 +506,7 @@ export interface NewsFeedResponseDto {
   items: NewsItemDto[];
   counts: NewsCountsDto;
   tags: NewsTagCountDto[];
+  topicCounts?: Record<string, number>;
   duplicateTitles: Record<string, string>;
   hasMore?: boolean;
   nextCursor?: string | null;

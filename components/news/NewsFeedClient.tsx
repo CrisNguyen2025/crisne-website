@@ -38,6 +38,7 @@ import type {
   NewsSourceDto,
   NewsWorkerHealthDto,
   ReadState,
+  SignalLevel,
 } from "@/lib/news/schemas";
 import * as newsService from "@/logic/news/newsService";
 import { Button } from "@/components/ui/button";
@@ -47,7 +48,7 @@ import { MobileNewsDrawer } from "./MobileNewsDrawer";
 import { NewsActionsBubble } from "./NewsActionsBubble";
 import { NewsBottomStatusDock } from "./NewsBottomStatusDock";
 import { NewsBulkActionBar } from "./NewsBulkActionBar";
-import { NewsCard } from "./NewsCard";
+import { NewsCard, type NewsCardTopicBadge } from "./NewsCard";
 import { NewsCompactCard } from "./NewsCompactCard";
 import type { NewsDismissStage, NewsSaveStage } from "./NewsDecisionBar";
 import { NewsFeedHeader } from "./NewsFeedHeader";
@@ -57,7 +58,12 @@ import {
   buildSourceTopicFilterOptions,
 } from "./NewsFilterSheet";
 import { NewsLeftSidebar } from "./NewsLeftSidebar";
-import { NewsReaderPanel, NewsReaderSkeleton, toSafeHttpHref } from "./NewsReaderPanel";
+import {
+  NewsReaderPanel,
+  NewsReaderSkeleton,
+  type ReaderNavigationMeta,
+  toSafeHttpHref,
+} from "./NewsReaderPanel";
 import { NewsShortcutsDialog } from "./NewsShortcutsDialog";
 import { NewsFeedListSkeleton } from "./NewsSkeletons";
 import { ProcessNewsSheet } from "./ProcessNewsSheet";
@@ -69,6 +75,7 @@ import {
   getWorkerStatusMeta,
   INGEST_STATUS_LABELS,
   ORIGIN_OPTIONS,
+  SIGNAL_LEVEL_LABELS,
   SORT_VALUES,
   TAB_VIEWS,
   VIEW_VALUES,
@@ -81,6 +88,7 @@ interface NewsFeedClientProps {
     origin?: NewsOrigin;
     tag?: string;
     contentType?: NewsContentTypeTag;
+    signalLevel?: SignalLevel;
     readState?: ReadState;
     sourceId?: string;
     topicSlug?: string;
@@ -174,6 +182,7 @@ function serializeParams(params: NewsFeedQueryParams): string {
     params.origin ?? "",
     params.tag ?? "",
     params.contentType ?? "",
+    params.signalLevel ?? "",
     params.readState ?? "",
     params.sourceId ?? "",
     params.ingestStatus ?? "",
@@ -200,6 +209,29 @@ function resolveScrollBehavior(): ScrollBehavior {
 
 function parseValidOrigin(origin: string): NewsOrigin | undefined {
   if (origin === "cron" || origin === "share" || origin === "manual") return origin;
+  return undefined;
+}
+
+function parseValidReadState(raw: string): ReadState | undefined {
+  if (raw === "unread" || raw === "read") return raw;
+  return undefined;
+}
+
+function parseValidSignalLevel(raw: string): SignalLevel | undefined {
+  if (raw === "high" || raw === "medium" || raw === "low") return raw;
+  return undefined;
+}
+
+function parseValidIngestStatus(raw: string): IngestStatus | undefined {
+  if (
+    raw === "queued" ||
+    raw === "processing" ||
+    raw === "ready" ||
+    raw === "partial" ||
+    raw === "failed"
+  ) {
+    return raw;
+  }
   return undefined;
 }
 
@@ -370,6 +402,7 @@ type ClearableFilterField =
   | "readState"
   | "origin"
   | "contentType"
+  | "signalLevel"
   | "tag"
   | "sourceId"
   | "topicSlug"
@@ -380,6 +413,7 @@ function buildActiveFilterChips({
   origin,
   validReadState,
   validContentType,
+  validSignalLevel,
   tag,
   sourceId,
   sourceName,
@@ -392,6 +426,7 @@ function buildActiveFilterChips({
   origin: string;
   validReadState: ReadState | undefined;
   validContentType: NewsContentTypeTag | undefined;
+  validSignalLevel?: SignalLevel;
   tag: string;
   sourceId: string;
   sourceName?: string;
@@ -404,6 +439,13 @@ function buildActiveFilterChips({
   const chips: { key: string; label: string; onClear: () => void }[] = [];
   if (validReadState === "unread") {
     chips.push({ key: "readState", label: "Chưa đọc", onClear: () => onClearField("readState") });
+  }
+  if (validSignalLevel) {
+    chips.push({
+      key: "signalLevel",
+      label: SIGNAL_LEVEL_LABELS[validSignalLevel],
+      onClear: () => onClearField("signalLevel"),
+    });
   }
   if (origin) {
     const label = ORIGIN_OPTIONS.find((item) => item.value === origin)?.label ?? origin;
@@ -723,6 +765,9 @@ function NewsTopicQuickStrip({
             className="h-7 shrink-0 gap-1 rounded-full px-2.5 text-xs cursor-pointer"
           >
             <span className="max-w-36 truncate">{opt.title}</span>
+            {typeof opt.itemCount === "number" && (
+              <span className="tabular-nums opacity-75">{opt.itemCount}</span>
+            )}
           </Button>
         );
       })}
@@ -774,9 +819,12 @@ function NewsFeedCardsSection({
   readyCardIds = EMPTY_ID_SET,
   selectionMode = false,
   checkedIds = EMPTY_ID_SET,
+  topicBadgeBySourceId,
   isLoadingMore,
   onSelectItem,
   onToggleSelect,
+  onQuickSave,
+  onQuickDismiss,
   onOpenExternal,
   onLoadMore,
 }: {
@@ -789,9 +837,12 @@ function NewsFeedCardsSection({
   readyCardIds?: Set<string>;
   selectionMode?: boolean;
   checkedIds?: Set<string>;
+  topicBadgeBySourceId?: ReadonlyMap<string, NewsCardTopicBadge>;
   isLoadingMore: boolean;
   onSelectItem: (item: NewsItemDto) => void;
   onToggleSelect?: (itemId: string) => void;
+  onQuickSave?: (item: NewsItemDto) => void;
+  onQuickDismiss?: (item: NewsItemDto) => void;
   onOpenExternal: (item: NewsItemDto) => void;
   onLoadMore: () => void;
 }) {
@@ -815,7 +866,10 @@ function NewsFeedCardsSection({
             justReady={readyCardIds.has(item.id)}
             selectionMode={selectionMode}
             isChecked={checkedIds.has(item.id)}
+            topicBadge={item.sourceId ? topicBadgeBySourceId?.get(item.sourceId) : undefined}
             onToggleSelect={onToggleSelect}
+            onQuickSave={onQuickSave}
+            onQuickDismiss={onQuickDismiss}
             onSelect={onSelectItem}
           />
         )
@@ -855,11 +909,14 @@ function NewsFeedMainState({
   readyCardIds,
   selectionMode,
   checkedIds,
+  topicBadgeBySourceId,
   onRetry,
   onResetFilters,
   onOpenPaste,
   onSelectItem,
   onToggleSelect,
+  onQuickSave,
+  onQuickDismiss,
   onOpenExternal,
   onLoadMore,
 }: {
@@ -878,11 +935,14 @@ function NewsFeedMainState({
   readyCardIds: Set<string>;
   selectionMode: boolean;
   checkedIds: Set<string>;
+  topicBadgeBySourceId?: ReadonlyMap<string, NewsCardTopicBadge>;
   onRetry: () => void;
   onResetFilters: () => void;
   onOpenPaste: () => void;
   onSelectItem: (item: NewsItemDto) => void;
   onToggleSelect: (itemId: string) => void;
+  onQuickSave?: (item: NewsItemDto) => void;
+  onQuickDismiss?: (item: NewsItemDto) => void;
   onOpenExternal: (item: NewsItemDto) => void;
   onLoadMore: () => void;
 }) {
@@ -976,9 +1036,12 @@ function NewsFeedMainState({
         readyCardIds={readyCardIds}
         selectionMode={selectionMode}
         checkedIds={checkedIds}
+        topicBadgeBySourceId={topicBadgeBySourceId}
         isLoadingMore={isLoadingMore}
         onSelectItem={onSelectItem}
         onToggleSelect={onToggleSelect}
+        onQuickSave={onQuickSave}
+        onQuickDismiss={onQuickDismiss}
         onOpenExternal={onOpenExternal}
         onLoadMore={onLoadMore}
       />
@@ -1072,6 +1135,10 @@ export function NewsFeedClient({
   const [contentType, setContentType] = useQueryState(
     "contentType",
     parseAsString.withDefault(initialParams.contentType ?? "")
+  );
+  const [signalLevel, setSignalLevel] = useQueryState(
+    "signal",
+    parseAsString.withDefault(initialParams.signalLevel ?? "")
   );
   const [readState, setReadState] = useQueryState(
     "readState",
@@ -1200,16 +1267,9 @@ export function NewsFeedClient({
       : undefined;
   }, [contentType]);
 
-  const validReadState = readState === "unread" || readState === "read" ? readState : undefined;
-  const validIngestStatus = useMemo<IngestStatus | undefined>(() => {
-    return ingestStatus === "queued" ||
-      ingestStatus === "processing" ||
-      ingestStatus === "ready" ||
-      ingestStatus === "partial" ||
-      ingestStatus === "failed"
-      ? ingestStatus
-      : undefined;
-  }, [ingestStatus]);
+  const validSignalLevel = parseValidSignalLevel(signalLevel);
+  const validReadState = parseValidReadState(readState);
+  const validIngestStatus = parseValidIngestStatus(ingestStatus);
 
   const currentQueryParams = useMemo<NewsFeedQueryParams>(
     () => ({
@@ -1217,6 +1277,7 @@ export function NewsFeedClient({
       origin: parseValidOrigin(origin),
       tag: tag.trim().toLowerCase() || undefined,
       contentType: validContentType,
+      signalLevel: validSignalLevel,
       readState: validReadState,
       sourceId: normalizeOptionalFilter(sourceId),
       topicSlug: normalizeOptionalFilter(topicSlug.toLowerCase()),
@@ -1230,6 +1291,7 @@ export function NewsFeedClient({
       origin,
       tag,
       validContentType,
+      validSignalLevel,
       validReadState,
       sourceId,
       topicSlug,
@@ -1903,6 +1965,92 @@ export function NewsFeedClient({
     [decide]
   );
 
+  const handleQuickCardSave = useCallback(
+    (item: NewsItemDto) => {
+      if (saveActionIdRef.current === item.id || dismissActionIdRef.current === item.id) return;
+      const prevPatch: NewsItemPatch = {
+        isSaved: item.isSaved,
+        reviewStatus: item.reviewStatus,
+      };
+      const { patch, nextSaved } = buildToggleSaveAction(item);
+      const patchedSnapshot = { ...item, ...patch } as NewsItemDto;
+      optimisticallyPatchFeed(item, patch);
+      void newsService
+        .updateNewsItem(item.id, patch)
+        .then(() => {
+          void refreshFeed({ invalidateCache: true });
+          toast(nextSaved ? "Đã lưu tin" : "Đã bỏ lưu tin", "success", {
+            action: {
+              label: "Hoàn tác",
+              onClick: () => {
+                optimisticallyPatchFeed(patchedSnapshot, prevPatch);
+                void newsService
+                  .updateNewsItem(item.id, prevPatch)
+                  .then(() => refreshFeed({ invalidateCache: true }))
+                  .catch(() => toast("Không thể hoàn tác thao tác lưu.", "error"));
+              },
+            },
+          });
+        })
+        .catch((error: unknown) => {
+          optimisticallyPatchFeed(patchedSnapshot, prevPatch);
+          toast(
+            error instanceof Error ? error.message : "Không thể cập nhật bài tin.",
+            "error"
+          );
+        });
+    },
+    [optimisticallyPatchFeed, refreshFeed, toast]
+  );
+
+  const handleQuickCardDismiss = useCallback(
+    (item: NewsItemDto) => {
+      if (dismissActionIdRef.current === item.id || saveActionIdRef.current === item.id) return;
+      const prevPatch: NewsItemPatch = {
+        isSaved: item.isSaved,
+        reviewStatus: item.reviewStatus,
+      };
+      const dismissPatch: NewsItemPatch = { reviewStatus: "dismissed", isSaved: false };
+      const patchedSnapshot = { ...item, ...dismissPatch } as NewsItemDto;
+      const wasSelected = selectedItem?.id === item.id;
+      const neighbour = wasSelected ? findNeighbourItem(displayData.items, item.id) : null;
+
+      optimisticallyPatchFeed(item, dismissPatch);
+      if (wasSelected) {
+        latestSelectedIdRef.current = neighbour?.id ?? null;
+        setPinnedReaderItem(null);
+        setSelectedItemId(neighbour?.id ?? null);
+        if (!neighbour) setIsPanelOpenOnNarrow(false);
+      }
+
+      void newsService
+        .updateNewsItem(item.id, dismissPatch)
+        .then(() => {
+          void refreshFeed({ invalidateCache: true });
+          toast("Đã bỏ qua tin", "success", {
+            action: {
+              label: "Hoàn tác",
+              onClick: () => {
+                optimisticallyPatchFeed(patchedSnapshot, prevPatch);
+                void newsService
+                  .updateNewsItem(item.id, prevPatch)
+                  .then(() => refreshFeed({ invalidateCache: true }))
+                  .catch(() => toast("Không thể khôi phục bài tin.", "error"));
+              },
+            },
+          });
+        })
+        .catch((error: unknown) => {
+          optimisticallyPatchFeed(patchedSnapshot, prevPatch);
+          toast(
+            error instanceof Error ? error.message : "Không thể bỏ qua bài tin.",
+            "error"
+          );
+        });
+    },
+    [displayData.items, optimisticallyPatchFeed, refreshFeed, selectedItem?.id, toast]
+  );
+
   const handleDelete = useCallback(
     async (item: NewsItemDto) => {
       cancelPendingSaveAdvance();
@@ -2309,6 +2457,14 @@ export function NewsFeedClient({
     [contentType, setContentType]
   );
 
+  const handleSelectSignalLevel = useCallback(
+    (clickedLevel: SignalLevel) => {
+      setLimit(DEFAULT_PAGE_LIMIT);
+      void setSignalLevel(validSignalLevel === clickedLevel ? "" : clickedLevel);
+    },
+    [setSignalLevel, validSignalLevel]
+  );
+
   const handleSelectSourceId = useCallback(
     (clickedSourceId: string) => {
       setLimit(DEFAULT_PAGE_LIMIT);
@@ -2379,6 +2535,7 @@ export function NewsFeedClient({
     normalizedTopicSlug,
     validIngestStatus ?? "",
     validContentType ?? "",
+    validSignalLevel ?? "",
     validReadState ?? "",
     sort !== "latest" ? sort : "",
   ].filter(Boolean).length;
@@ -2400,6 +2557,7 @@ export function NewsFeedClient({
     void setTopicSlug("");
     void setIngestStatus("");
     void setContentType("");
+    void setSignalLevel("");
     void setReadState("");
     void setSort("latest");
   }, [
@@ -2407,6 +2565,7 @@ export function NewsFeedClient({
     setIngestStatus,
     setOrigin,
     setReadState,
+    setSignalLevel,
     setSort,
     setSourceId,
     setTag,
@@ -2445,6 +2604,7 @@ export function NewsFeedClient({
         topicSlug: () => void setTopicSlug(""),
         ingestStatus: () => void setIngestStatus(""),
         contentType: () => void setContentType(""),
+        signalLevel: () => void setSignalLevel(""),
         tag: () => void setTag(""),
         sort: () => void setSort("latest"),
       };
@@ -2455,6 +2615,7 @@ export function NewsFeedClient({
       setIngestStatus,
       setOrigin,
       setReadState,
+      setSignalLevel,
       setSort,
       setSourceId,
       setTag,
@@ -2465,9 +2626,35 @@ export function NewsFeedClient({
   const workerStatus = getWorkerStatusMeta(workerHealth);
   const currentTab = TAB_VIEWS.find((tab) => tab.id === view);
   const sourceTopicOptions = useMemo(
-    () => buildSourceTopicFilterOptions(sources, initialTopics, normalizedTopicSlug),
-    [initialTopics, normalizedTopicSlug, sources]
+    () =>
+      buildSourceTopicFilterOptions(
+        sources,
+        initialTopics,
+        normalizedTopicSlug,
+        displayData.topicCounts
+      ),
+    [displayData.topicCounts, initialTopics, normalizedTopicSlug, sources]
   );
+  const topicBadgeBySourceId = useMemo(() => {
+    const titleBySlug = new Map(
+      initialTopics.map((topic) => [topic.slug.toLowerCase(), topic.title])
+    );
+    const map = new Map<string, NewsCardTopicBadge>();
+    for (const src of sources) {
+      const slug = src.defaultTopicSlug?.trim().toLowerCase();
+      if (!slug) continue;
+      map.set(src.id, { slug, title: titleBySlug.get(slug) ?? slug });
+    }
+    return map;
+  }, [initialTopics, sources]);
+  const sourceNameById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const src of sources) {
+      const name = src.name.trim();
+      if (name) map.set(src.id, name);
+    }
+    return map;
+  }, [sources]);
   const selectedSourceName = useMemo(
     () => sources.find((s) => s.id === sourceId)?.name,
     [sourceId, sources]
@@ -2484,6 +2671,7 @@ export function NewsFeedClient({
         origin,
         validReadState,
         validContentType,
+        validSignalLevel,
         tag,
         sourceId,
         sourceName: selectedSourceName,
@@ -2503,6 +2691,7 @@ export function NewsFeedClient({
       sourceId,
       tag,
       validContentType,
+      validSignalLevel,
       validIngestStatus,
       validReadState,
     ]
@@ -2513,57 +2702,70 @@ export function NewsFeedClient({
       item: NewsItemDto,
       animateMount = true,
       options?: {
-        onCloseDrawer?: () => void;
         onSwipeDismiss?: (target: NewsItemDto) => void;
       }
-    ) => (
-      <NewsReaderPanel
-        key={item.id}
-        animateMount={animateMount}
-        onCloseDrawer={options?.onCloseDrawer}
-        onDoubleTapSave={(target) => void handleStaySave(target)}
-        onSwipeDismiss={options?.onSwipeDismiss}
-        item={item}
-        duplicateTitle={
-          item.possibleDuplicateOfId
-            ? displayData.duplicateTitles[item.possibleDuplicateOfId]
-            : undefined
-        }
-        isUpdating={busyItemId === item.id}
-        isDeleting={deletingId === item.id}
-        isRetrying={retryingId === item.id}
-        isDismissing={dismissAction?.id === item.id && dismissAction.phase === "dismissing"}
-        saveStage={saveAction?.id === item.id ? saveAction.phase : null}
-        saveTarget={saveAction?.id === item.id ? saveAction.targetSaved : undefined}
-        animateSaveEnter={enteredItem?.id === item.id && enteredItem.mode === "save"}
-        dismissStage={dismissAction?.id === item.id ? dismissAction.phase : null}
-        animateDismissEnter={enteredItem?.id === item.id && enteredItem.mode === "dismiss"}
-        onToggleRead={handleToggleRead}
-        onToggleSave={handleToggleSave}
-        onUnarchive={handleUnarchive}
-        onDismiss={(target) => void handleDismiss(target)}
-        onDelete={handleDelete}
-        onUpdateTags={handleUpdateTags}
-        onUpdateNote={handleUpdateNote}
-        onUpdateSummary={handleUpdateSummary}
-        onOpenExternal={handleOpenExternal}
-        onSendToLesson={handleSendToLesson}
-        onOpenItem={handleOpenItem}
-        onRetry={handleRetry}
-        onResummarize={(target, preset) => void handleResummarize(target, preset)}
-        onAnalyzePass={(target, passType, preset) =>
-          void handleAnalyzePass(target, passType, preset)
-        }
-        onActivateAnalysis={(target, analysisId) =>
-          void handleActivateAnalysis(target, analysisId)
-        }
-      />
-    ),
+    ) => {
+      const idx = displayData.items.findIndex((row) => row.id === item.id);
+      const navigationMeta: ReaderNavigationMeta | undefined =
+        idx >= 0 && displayData.items.length > 0
+          ? {
+              currentIndex: idx,
+              totalCount: displayData.items.length,
+            }
+          : undefined;
+      const sourceName = item.sourceId ? sourceNameById.get(item.sourceId) : undefined;
+
+      return (
+        <NewsReaderPanel
+          key={item.id}
+          animateMount={animateMount}
+          sourceName={sourceName}
+          navigationMeta={navigationMeta}
+          onDoubleTapSave={(target) => void handleStaySave(target)}
+          onSwipeDismiss={options?.onSwipeDismiss}
+          item={item}
+          duplicateTitle={
+            item.possibleDuplicateOfId
+              ? displayData.duplicateTitles[item.possibleDuplicateOfId]
+              : undefined
+          }
+          isUpdating={busyItemId === item.id}
+          isDeleting={deletingId === item.id}
+          isRetrying={retryingId === item.id}
+          isDismissing={dismissAction?.id === item.id && dismissAction.phase === "dismissing"}
+          saveStage={saveAction?.id === item.id ? saveAction.phase : null}
+          saveTarget={saveAction?.id === item.id ? saveAction.targetSaved : undefined}
+          animateSaveEnter={enteredItem?.id === item.id && enteredItem.mode === "save"}
+          dismissStage={dismissAction?.id === item.id ? dismissAction.phase : null}
+          animateDismissEnter={enteredItem?.id === item.id && enteredItem.mode === "dismiss"}
+          onToggleRead={handleToggleRead}
+          onToggleSave={handleToggleSave}
+          onUnarchive={handleUnarchive}
+          onDismiss={(target) => void handleDismiss(target)}
+          onDelete={handleDelete}
+          onUpdateTags={handleUpdateTags}
+          onUpdateNote={handleUpdateNote}
+          onUpdateSummary={handleUpdateSummary}
+          onOpenExternal={handleOpenExternal}
+          onSendToLesson={handleSendToLesson}
+          onOpenItem={handleOpenItem}
+          onRetry={handleRetry}
+          onResummarize={(target, preset) => void handleResummarize(target, preset)}
+          onAnalyzePass={(target, passType, preset) =>
+            void handleAnalyzePass(target, passType, preset)
+          }
+          onActivateAnalysis={(target, analysisId) =>
+            void handleActivateAnalysis(target, analysisId)
+          }
+        />
+      );
+    },
     [
       busyItemId,
       deletingId,
       dismissAction,
       displayData.duplicateTitles,
+      displayData.items,
       enteredItem,
       handleActivateAnalysis,
       handleAnalyzePass,
@@ -2583,6 +2785,7 @@ export function NewsFeedClient({
       handleUpdateTags,
       retryingId,
       saveAction,
+      sourceNameById,
     ]
   );
 
@@ -2594,10 +2797,9 @@ export function NewsFeedClient({
   const renderDrawerReader = useCallback(
     (item: NewsItemDto) =>
       renderReaderPanel(item, false, {
-        onCloseDrawer: handleCloseNarrowDrawer,
         onSwipeDismiss: (target) => void handleDismiss(target),
       }),
-    [handleCloseNarrowDrawer, handleDismiss, renderReaderPanel]
+    [handleDismiss, renderReaderPanel]
   );
 
   const nextQueueItem = useMemo(() => {
@@ -2760,11 +2962,14 @@ export function NewsFeedClient({
               readyCardIds={readyCardIds}
               selectionMode={isSelectionMode && view !== "savedArchived"}
               checkedIds={checkedIds}
+              topicBadgeBySourceId={normalizedTopicSlug ? undefined : topicBadgeBySourceId}
               onRetry={() => void refreshFeed({ showLoading: true })}
               onResetFilters={resetAllFiltersAndSearch}
               onOpenPaste={handleOpenPaste}
               onSelectItem={handleSelectItem}
               onToggleSelect={handleToggleSelectItem}
+              onQuickSave={handleQuickCardSave}
+              onQuickDismiss={view === "dismissed" ? undefined : handleQuickCardDismiss}
               onOpenExternal={handleOpenExternal}
               onLoadMore={() => void handleLoadMore()}
             />
@@ -2855,10 +3060,12 @@ export function NewsFeedClient({
         validReadState={validReadState}
         sort={sort}
         validContentType={validContentType}
+        validSignalLevel={validSignalLevel}
         sourceId={sourceId}
         sources={sources}
         topicSlug={normalizedTopicSlug}
         topics={initialTopics}
+        topicCounts={displayData.topicCounts}
         validIngestStatus={validIngestStatus}
         tag={tag}
         tags={displayData.tags}
@@ -2870,6 +3077,7 @@ export function NewsFeedClient({
         onToggleUnreadFilter={handleToggleUnreadFilter}
         onCycleSort={handleCycleSort}
         onSelectContentType={handleSelectContentType}
+        onSelectSignalLevel={handleSelectSignalLevel}
         onSelectSourceId={handleSelectSourceId}
         onSelectTopicSlug={handleSelectTopicSlug}
         onSelectIngestStatus={handleSelectIngestStatus}

@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import type { NewsItemDto } from "@/lib/news/schemas";
 import { formatFriendlyTime } from "@/lib/roadmap/date-utils";
 import { lessonPath } from "@/lib/roadmap/paths";
-import { PlatformIcon, formatNewsTitle } from "./NewsCard";
+import { PlatformIcon, formatNewsTitle, shouldIgnoreCardSurfaceClick } from "./NewsCard";
 import { toSafeHttpHref } from "./NewsReaderPanel";
 
 interface NewsCompactCardProps {
@@ -35,6 +35,10 @@ export const NewsCompactCard = React.memo(function NewsCompactCard({
   return (
     <article
       data-news-card-id={item.id}
+      onClick={(e) => {
+        if (shouldIgnoreCardSurfaceClick(e)) return;
+        onSelect(item);
+      }}
       className={`group relative cursor-pointer rounded-2xl border px-4 py-3.5 [contain:layout_style] [content-visibility:auto] [contain-intrinsic-size:auto_6.5rem] transition-[border-color,background-color,transform] duration-150 ease-out active:scale-[0.99] sm:py-3 ${
         isSelected
           ? "editorial-nav-active border-primary/40 bg-card shadow-2xs"
@@ -77,7 +81,7 @@ export const NewsCompactCard = React.memo(function NewsCompactCard({
           variant="link"
           onClick={() => onSelect(item)}
           aria-current={isSelected ? "true" : undefined}
-          className="static h-auto w-full min-w-0 justify-start whitespace-normal rounded-none border-0 p-0 text-left touch-manipulation decoration-1 underline-offset-4 transition-colors duration-150 hover:no-underline group-hover:underline active:translate-y-0 focus-visible:border-transparent focus-visible:ring-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring cursor-pointer after:absolute after:inset-0 after:content-[''] pointer-coarse:after:inset-0"
+          className="static h-auto w-full min-w-0 justify-start whitespace-normal rounded-none border-0 p-0 text-left touch-manipulation decoration-1 underline-offset-4 transition-colors duration-150 hover:no-underline group-hover:underline active:translate-none focus-visible:border-transparent focus-visible:ring-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring cursor-pointer after:absolute after:inset-0 after:content-[''] pointer-coarse:after:inset-0"
         >
           <span className="line-clamp-2 w-full font-sans text-base font-semibold leading-snug text-foreground [overflow-wrap:anywhere] sm:text-[15px]">
             {formatNewsTitle(item)}
@@ -92,12 +96,12 @@ export const NewsCompactCard = React.memo(function NewsCompactCard({
       )}
 
       {(primaryLesson || visibleTags.length > 0) && (
-        <div className="relative z-10 mt-2 flex flex-wrap items-center gap-1.5">
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
           {primaryLesson ? (
             <Link
               href={lessonPath(primaryLesson.roadmapSlug, primaryLesson.lessonSlug)}
               onClick={(e) => e.stopPropagation()}
-              className="inline-flex max-w-full items-center gap-1 rounded-full bg-[var(--editorial-accent-soft)] px-2.5 py-1 text-xs font-medium text-[var(--editorial-accent)] transition-opacity hover:opacity-85"
+              className="relative z-10 inline-flex max-w-full items-center gap-1 rounded-full bg-[var(--editorial-accent-soft)] px-2.5 py-1 text-xs font-medium text-[var(--editorial-accent)] transition-opacity hover:opacity-85"
             >
               <ArrowRight className="size-3 shrink-0" aria-hidden="true" />
               <span className="truncate">Lesson: {primaryLesson.title}</span>

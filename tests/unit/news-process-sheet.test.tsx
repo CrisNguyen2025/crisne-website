@@ -126,10 +126,11 @@ describe("ProcessNewsSheet (Flow 2+) & NewsCompactCard", () => {
     });
 
     const onSelect = vi.fn();
+    const onOpenExternal = vi.fn();
     render(
       <>
-        <NewsCompactCard item={linked} onSelect={onSelect} />
-        <NewsCompactCard item={refOnly} onSelect={onSelect} />
+        <NewsCompactCard item={linked} onSelect={onSelect} onOpenExternal={onOpenExternal} />
+        <NewsCompactCard item={refOnly} onSelect={onSelect} onOpenExternal={onOpenExternal} />
       </>
     );
 
@@ -139,6 +140,25 @@ describe("ProcessNewsSheet (Flow 2+) & NewsCompactCard", () => {
 
     expect(screen.getByText("#mobile")).toBeTruthy();
     expect(screen.getByText(/Tham khảo/)).toBeTruthy();
+
+    const compactButtons = screen.getAllByRole("button");
+    expect(compactButtons[0].className.split(/\s+/)).toContain("active:translate-none");
+
+    // Clicking summary, tag, or card surface selects the card; clicking Lesson chip or external link does not
+    fireEvent.click(screen.getByText("Tóm tắt nén gắn Lesson."));
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(onSelect).toHaveBeenLastCalledWith(linked);
+
+    fireEvent.click(screen.getByText("#mobile"));
+    expect(onSelect).toHaveBeenCalledTimes(2);
+    expect(onSelect).toHaveBeenLastCalledWith(refOnly);
+
+    fireEvent.click(lessonLink);
+    expect(onSelect).toHaveBeenCalledTimes(2);
+
+    fireEvent.click(screen.getAllByLabelText("Mở nguồn gốc")[0]);
+    expect(onOpenExternal).toHaveBeenCalledWith(linked);
+    expect(onSelect).toHaveBeenCalledTimes(2);
   });
 
   it("opens Process tuần from Đã lưu, runs Abot group match, and commits batch synthesis to Lesson + Archive", async () => {

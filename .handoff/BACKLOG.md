@@ -17,6 +17,5 @@ Chỉ mục việc đang mở. Mỗi dòng trỏ tới nơi chứa chi tiết, k
 
 ## Kế hoạch Đang Chờ Duyệt & Phạm vi Tạm Hoãn
 
-- Nâng cấp PWA Welcome Splash & màn Share News chuyển mượt vào Home (`PROPOSED`, 2026-12-04 — chờ Owner duyệt trước khi thi công 4 batch): `.handoff/PLAN-pwa-welcome-and-share-polish.md`.
 - **Cris AI & Portfolio** (`/portfolio`, `components/floating-bot/**`, `hooks/use-floating-chat.ts`): giữ ngoài phạm vi theo `AGENTS.md` cho tới khi hệ sinh thái CGent/Cbot hoàn tất; chấp nhận khả năng lệch tông màu `--color-steel*` trên `/portfolio` sau khi hợp nhất token Phase 2.
 - Nhánh local cũ chưa xoá bằng `-d` (`feat/pwa-fb-brand-splash` lệch với `origin/feat/pwa-fb-brand-splash`) và các worktree riêng ngoài workspace chính: giữ nguyên cho Owner tự quyết xoá bằng `-D` hoặc `git worktree remove` khi không còn cần đối chiếu.

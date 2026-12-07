@@ -284,8 +284,11 @@
         "components/news/NewsActionsBubble.tsx",
         "components/news/NewsCard.tsx",
         "components/news/NewsCompactCard.tsx",
+        "components/news/hooks/useCardSwipeAction.ts",
         "components/news/NewsReaderPanel.tsx",
         "components/news/NewsDecisionBar.tsx",
+        "components/news/ShareTargetClient.tsx",
+        "lib/pwa/brand-assets.ts",
         "components/news/QuickPasteDialog.tsx",
         "components/news/SourcesManagerSheet.tsx",
         "components/news/NewsSourceScanHistory.tsx",
@@ -2153,7 +2156,7 @@
           "order": 1,
           "layer": "Presentation_UI",
           "component": "components/news/NewsFeedClient.tsx",
-          "action": "Đồng bộ bộ lọc view/origin/contentType/readState/tag/q/sort qua nuqs, render NewsCompactCard cho savedArchived; NewsReaderPanel hiển thị summaryMeta (signalLevel, whyItMatters, caveats, codeOrCommands) và menu preset Tóm tắt lại (giữ nguyên không thêm Đưa vào Lesson/Xoá ở toolbar desktop); NewsDecisionBar 50/50 mobile ([Lưu / Đã lưu / Đưa lại Đã lưu] + [Xoá] 2 nhịp); ở Đã lưu mở ProcessNewsSheet nén nhanh (Archive-only) sang Lưu trữ",
+          "action": "Đồng bộ bộ lọc view/origin/contentType/signalLevel/readState/topicSlug/tag/q/sort qua nuqs kèm topicCounts trên NewsTopicQuickStrip, hỗ trợ vuốt 1:1 Lưu/Bỏ qua kèm Toast Hoàn tác trên NewsCard và render NewsCompactCard cho savedArchived; NewsReaderPanel hiển thị summaryMeta (signalLevel, whyItMatters, caveats, codeOrCommands), nút 1-chạm Đưa vào Lesson khi bài đã lưu & ready, điều hướng Bài trước/Bài tiếp trên MobileNewsDrawer và menu preset Tóm tắt lại; NewsDecisionBar 50/50 mobile ([Lưu / Đã lưu / Đưa lại Đã lưu] + [Xoá] 2 nhịp); ở Đã lưu mở ProcessNewsSheet nén nhanh (Archive-only) sang Lưu trữ",
           "callsNext": "logic/news/newsService.ts#updateNewsItem",
           "dataPassed": "{ readState, isSaved, isArchived, compactSummary, reviewStatus, tags, personalNote }"
         },
@@ -2361,7 +2364,7 @@
           "layer": "OS_PWA",
           "component": "public/sw.js",
           "functionOrMethod": "handleQuickShare",
-          "action": "Tách link (url rồi text), gọi fetch POST /api/ingest kèm cookie ngay trong waitUntil, trả trang HTML tĩnh (không Next.js, không splash); trang hỏi GET /share/quick/status?id= rồi thử window.close()",
+          "action": "Tách link (url rồi text), gọi fetch POST /api/ingest kèm cookie ngay trong waitUntil, trả trang HTML tĩnh Dark Obsidian #07080C (không Next.js, không splash); trang hỏi GET /share/quick/status?id=, bật Smart Auto-Close (huỷ timer khi Owner chạm dock hoặc bấm Mở ngay chuyển trạng thái opening)",
           "callsNext": "app/api/ingest/route.ts",
           "dataPassed": "{ url, origin: 'share' }"
         },
@@ -2404,7 +2407,7 @@
           "order": 7,
           "layer": "Presentation_UI",
           "component": "components/news/ShareTargetClient.tsx",
-          "action": "Gọi ingestNewsUrl origin='share'; thành công thì sau 0.7s thử window.close(), không đóng được thì hiện gợi ý vuốt Back",
+          "action": "Gọi ingestNewsUrl origin='share' trên nền Dark Obsidian #07080C; thành công bật Smart Auto-Close 0.7s (tự huỷ nếu Owner chạm dock, mở khay gắn nhanh personalNote/#tag qua updateNewsItem hoặc bấm Mở ngay sang trạng thái opening), không đóng được thì hiện gợi ý vuốt Back cố định chiều cao (CLS=0)",
           "callsNext": "logic/news/newsService.ts#ingestNewsUrl",
           "dataPassed": "{ url, origin: 'share' }"
         }
