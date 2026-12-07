@@ -216,7 +216,7 @@ class GenerationPipeline:
         documents = reorder_documents(select_documents(req, profile)) if is_rag else []
         prompt_parts, selected_memory_ids = synthesize_prompt_parts(req, profile, documents=documents)
         known = profile.known_links() if is_rag and profile.known_links else None
-        if req.restrict_external_links:
+        if req.restrict_external_links or profile.restrict_external_links:
             allowed_external = frozenset(
                 d.href.strip() for d in documents if d.href and is_external_or_scheme_href(d.href)
             )

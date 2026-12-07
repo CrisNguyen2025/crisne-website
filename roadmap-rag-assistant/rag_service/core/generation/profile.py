@@ -48,6 +48,7 @@ class DomainProfile:
     # ── S3: links the model may emit; None disables link filtering ──
     # Returns the set of allowed link targets (a callable taking an href and returning bool, see links.py)
     known_links: Callable[[], Callable[[str], bool]] | None = None
+    restrict_external_links: bool = False
 
     # ── S2: LLM params (the model itself is built by the agent from settings) ──
     temperature: float = 0.1

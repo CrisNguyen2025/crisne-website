@@ -19,10 +19,22 @@ import math
 import re
 from typing import Any, Optional, Sequence
 
+from rag_service.core.augmentation import history as history_mod
 from rag_service.core.augmentation.context import GenerationRequest, build_prompt
-from rag_service.core.augmentation.history import HistoryStore, history_store
+from rag_service.core.augmentation.history import HistoryStore
 from rag_service.core.bounded import BoundedStore
 from rag_service.core.generation.profile import DomainProfile
+
+history_store = history_mod.history_store
+_DEFAULT_HISTORY_STORE = history_store
+
+
+def _resolve_history(store: Optional[HistoryStore]) -> HistoryStore:
+    if store is not None:
+        return store
+    if history_store is not _DEFAULT_HISTORY_STORE:
+        return history_store
+    return history_mod.history_store
 
 # Context window by model-name fragment (first match wins), shown as a reference line. A model not listed
 # gets DEFAULT_WINDOW. LLM_CONTEXT_WINDOW in the environment overrides both (config.Settings).
@@ -138,12 +150,12 @@ def conversation_context(
     *,
     model: str,
     window: Optional[int] = None,
-    history: HistoryStore = history_store,
+    history: Optional[HistoryStore] = None,
     owner_memories: Sequence[Any] = (),
     memory_scope: Optional[str] = None,
 ) -> dict[str, Any]:
     """What the next answer of `thread_id` carries, against Abot's budget."""
-    # The answer prompt with no documents and no question: exactly what is in context between turns
+    active_history = _resolve_history(history)
     texts = split_prompt(
         build_prompt(
             GenerationRequest(
@@ -154,7 +166,7 @@ def conversation_context(
                 memory_scope=memory_scope,
             ),
             profile,
-            history,
+            active_history,
         )
     )
     system = estimate_tokens(texts["system"])
@@ -186,8 +198,7 @@ def conversation_context(
     messages = estimate_tokens(texts["history"])
     history_limit = profile.history_turns * 2
     in_window = texts["history"].count("<turn ")
-    # The store keeps at most 50 messages per thread, so this reads the whole thread
-    outside = max(len(history.get_recent(thread_id, 1000)) - in_window, 0)
+    outside = max(len(active_history.get_recent(thread_id, 1000)) - in_window, 0)
 
     history_chars_cap = min(history_limit * profile.history_max_chars, profile.history_total_chars)
     history_overhead_chars = history_limit * TURN_OVERHEAD_CHARS + len(profile.history_note) + 48

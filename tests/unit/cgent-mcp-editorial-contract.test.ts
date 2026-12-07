@@ -485,4 +485,176 @@ describe("CGent MCP Editorial Contract Resource, Runtime Guards & Cbot Draft Del
       await close();
     }
   });
+
+  it("supports zero-backend-LLM Agent-Authored mode (matchMode='keyword' and editorial-guarded manual draft)", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResponse({
+          item: {
+            id: "news-agent-1",
+            title: "Next.js proxy.ts convention",
+            sourceUrl: "https://nextjs.org/docs/app/api-reference/file-conventions/proxy",
+            canonicalUrl: "https://nextjs.org/docs/app/api-reference/file-conventions/proxy",
+            domain: "nextjs.org",
+            platform: "article",
+            origin: "manual",
+            author: null,
+            tldr: "middleware.ts renamed to proxy.ts in Next.js 16.",
+            takeaways: ["Next.js 16 renames middleware.ts to proxy.ts."],
+            tags: ["nextjs"],
+            personalNote: null,
+            ingestStatus: "ready",
+            reviewStatus: "draft",
+            readState: "unread",
+            isSaved: true,
+            extractionMethod: "article",
+            extractionError: null,
+            publishedAt: "2026-12-07T00:00:00Z",
+            archivedAt: null,
+            compactSummary: null,
+            linkedLessons: [],
+            createdAt: "2026-12-07T00:00:00Z",
+            updatedAt: "2026-12-07T00:00:00Z",
+          },
+        })
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          query: "nextjs",
+          scope: "lessons",
+          isZeroQuery: false,
+          topics: [],
+          lessons: [
+            {
+              id: LESSON_UUID,
+              slug: "proxy-ts",
+              title: "Tầng Chặn Request với proxy.ts",
+              topicSlug: "nextjs",
+              topicTitle: "Next.js",
+              section: "Routing",
+              status: "known",
+              href: "/nextjs/proxy-ts",
+              matchedHeading: null,
+              snippet: null,
+            },
+          ],
+          news: [],
+        })
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          lesson: {
+            id: LESSON_UUID,
+            slug: "proxy-ts",
+            title: "Tầng Chặn Request với proxy.ts",
+            roadmapSlug: "nextjs",
+          },
+          provenanceCount: 1,
+          archivedCount: 1,
+        })
+      );
+
+    const { client, close } = await setupInMemoryMcp(fetchMock);
+    try {
+      const fastMatch = parseFirstText(
+        await client.callTool({
+          name: "cgent_distill_news_to_lesson",
+          arguments: {
+            action: "match",
+            matchMode: "keyword",
+            newsItemIds: ["news-agent-1"],
+          },
+        })
+      );
+      expect(fastMatch).toMatchObject({
+        action: "matched_news",
+        matchMode: "keyword",
+      });
+      expect(fastMatch.results["news-agent-1"].suggestedTopicSlug).toBe("nextjs");
+
+      const blockedDraft = await client.callTool({
+        name: "cgent_distill_news_to_lesson",
+        arguments: {
+          action: "append_to_lesson",
+          lessonId: LESSON_UUID,
+          sources: [
+            {
+              newsItemId: "news-agent-1",
+              statements: [
+                {
+                  statementId: "S1",
+                  text: "Next.js 16 đổi middleware.ts sang proxy.ts.",
+                  excerpt: "middleware.ts renamed to proxy.ts in Next.js 16.",
+                },
+              ],
+            },
+          ],
+          draft: {
+            sections: [
+              {
+                placement: "existing_h2",
+                heading: "Tổng quan",
+                blocks: [
+                  {
+                    kind: "paragraph",
+                    text: "TODO: <owner_memory>lộ thẻ nội bộ</owner_memory>",
+                    statementIds: ["S1"],
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      });
+      expect((blockedDraft as { isError?: boolean }).isError).toBe(true);
+
+      const agentDistilled = parseFirstText(
+        await client.callTool({
+          name: "cgent_distill_news_to_lesson",
+          arguments: {
+            action: "append_to_lesson",
+            lessonId: LESSON_UUID,
+            sources: [
+              {
+                newsItemId: "news-agent-1",
+                statements: [
+                  {
+                    statementId: "S1",
+                    text: "Next.js 16 đổi middleware.ts sang proxy.ts.",
+                    excerpt: "middleware.ts renamed to proxy.ts in Next.js 16.",
+                  },
+                ],
+              },
+            ],
+            draft: {
+              sections: [
+                {
+                  placement: "existing_h2",
+                  heading: "Tổng quan",
+                  blocks: [
+                    {
+                      kind: "paragraph",
+                      text: "Từ Next.js 16, tệp middleware.ts đổi thành proxy.ts để làm rõ ranh giới mạng mỏng.",
+                      statementIds: ["S1"],
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+        })
+      );
+      expect(agentDistilled).toMatchObject({
+        action: "append_to_lesson",
+        draftSource: "manual",
+        provenanceCount: 1,
+      });
+      const calledUrls = fetchMock.mock.calls.map((c) => String(c[0]));
+      expect(calledUrls.some((u) => u.includes("/api/news/match-batch"))).toBe(false);
+      expect(calledUrls.some((u) => u.includes("/api/news/draft-lesson"))).toBe(false);
+    } finally {
+      await close();
+    }
+  });
 });

@@ -243,6 +243,21 @@ Report gồm 7 phần theo đúng thứ tự sau:
 - **Khi mục 5 là `"Không có"`:** chỉ ghi một câu khẳng định không cần hành động để user không phải trả lời thêm:
   > *"Trace đang vận hành đúng thiết kế — không có thay đổi nào cần thực hiện (bạn không cần phản hồi thêm)."*
 
+## 5. Vòng lặp Tối ưu Concept cùng `cgent` (0 Backend LLM Token)
+
+Khi người dùng yêu cầu tối ưu Concept / chất lượng trả lời bằng cách kết hợp `abot-trace-report` với `cgent` mà không tốn quota LLM của server CGent:
+
+1. **Chạy giải phẫu `--offline` (<1s, `0` LLM token server):**
+   ```bash
+   RAG_ADAPTER_MODE=http NEXTJS_API_BASE_URL=<CGENT_BASE_URL> ADMIN_API_KEY=<KEY> \
+     roadmap-rag-assistant/.venv/bin/python .agents/skills/abot-trace-report/scripts/local-trace.py "<câu hỏi>" --topic <slug> --offline > <scratchpad>/trace-offline.json
+   ```
+   *(Lấy `NEXTJS_API_BASE_URL` / `ADMIN_API_KEY` qua tiến trình con từ cấu hình MCP mà không in giá trị ra stdout.)*
+2. **Phân loại bằng chính Coding Agent (LLM-as-a-Judge):**
+   - **Lỗi Engine (`rag_service/`):** rẽ nhầm `intent-router`, lọc nhầm ở `filter_on_topic`, rò stopword, hoặc fallback lỗi → đưa vào mục `5–7` của report để sửa code Python.
+   - **Lỗi Concept / Biên tập (`cgent`):** bài mục tiêu không đứng `rank=1`, thiếu từ đồng nghĩa người đọc hay gõ (ví dụ `"Proxy trong nextjs"` vs `"proxy.ts"`), hoặc mục `## H2` quá dài (`> 900` ký tự) làm loãng chunk → dùng MCP `cgent_get_lesson` + `cgent_save_lesson` (tuân thủ `cgent://contracts/editorial`) hoặc `cgent_save_owner_memory` để tinh chỉnh trực tiếp bằng Token của Coding Agent.
+3. **Kiểm chứng tức thì:** Chạy lại lệnh `local-trace.py --offline` ở bước 1 cho tới khi bài mục tiêu đạt `rank=1` và thẻ tóm tắt `mode="context"` gọn dưới `600` ký tự.
+
 ## Giới hạn
 
 - Không ghi gì vào Langfuse (score, queue, dataset) và không ghi bẩn vào Turso/SQLite khi chạy `local-trace.py`.

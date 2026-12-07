@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import AsyncGenerator, Optional
 
+from rag_service.auth import is_owner
 from rag_service.domains.roadmap.host import AgentHostMixin
 from rag_service.domains.roadmap.router.grounding import (
     CREATE_TOPIC_EXAMPLE,
@@ -36,6 +37,24 @@ async def _example_names() -> tuple[str, str]:
     With no data (or the API down) the examples keep <placeholders> instead of made-up names.
     """
     topic_slug, section = "<slug topic>", "<tên mục>"
+    from rag_service.domains.roadmap.retrieval.engine import rag_engine
+
+    docs_map = getattr(getattr(rag_engine, "_vector_store", None), "_docs_map", None)
+    if isinstance(docs_map, dict) and docs_map:
+        docs = list(docs_map.values())
+        topics_in_ram = [d for d in docs if getattr(d, "doc_type", None) == "topic" and getattr(d, "topic_slug", None)]
+        if topics_in_ram:
+            topic_slug = topics_in_ram[0].topic_slug or topic_slug
+            secs = [
+                d.section
+                for d in docs
+                if getattr(d, "doc_type", None) == "item"
+                and getattr(d, "topic_slug", None) == topic_slug
+                and getattr(d, "section", None)
+            ]
+            if secs:
+                section = secs[0]
+            return topic_slug, section
     try:
         adapter = get_adapter()
         topics = await adapter.list_topics()
@@ -84,6 +103,18 @@ class RoadmapAgentActions(AgentHostMixin):
 
     async def _greeting_reply(self) -> str:
         """Greeting whose examples name a topic and section that exist, so they work when copied."""
+        if not is_owner():
+            reading = [
+                _labelled("🔎 **Tra cứu**", *search_examples(), *topic_examples()),
+            ]
+            return "\n\n".join(
+                s
+                for s in [
+                    "Xin chào! Tôi là **Cbot** — trợ lý tra cứu tài liệu & lộ trình học tập. Bạn có thể hỏi tôi:",
+                    *([s for s in reading if s] or [EMPTY_ROADMAP_NOTE]),
+                ]
+                if s
+            )
         topic_slug, section = await _example_names()
         sections = [
             "Xin chào! Tôi là **Cbot** — trợ lý quản lý hệ thống tài liệu & lộ trình học tập. Bạn có thể yêu cầu tôi:",
@@ -98,11 +129,20 @@ class RoadmapAgentActions(AgentHostMixin):
 
         Fixed text, not the LLM: the commands must match what the router and extractor accept.
         """
-        topic_slug, section = await _example_names()
         reading = [
             _labelled("🔎 **Tra cứu**", *search_examples(), *topic_examples()),
             _labelled("🧭 **Gợi ý bài nên học**", *plan_examples()),
         ]
+        if not is_owner():
+            return "\n\n".join(
+                s
+                for s in [
+                    "Tôi hỗ trợ tra cứu bài học và danh mục trong roadmap học tập. Gõ câu hỏi theo mẫu:",
+                    *([s for s in reading if s] or [EMPTY_ROADMAP_NOTE]),
+                ]
+                if s
+            )
+        topic_slug, section = await _example_names()
         sections = [
             "Tôi quản lý roadmap học tập và tra cứu bài học trong đó. Gõ lệnh theo mẫu:",
             *([s for s in reading if s] or [EMPTY_ROADMAP_NOTE]),

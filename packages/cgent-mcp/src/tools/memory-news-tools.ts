@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { CgentApiError, type CgentGatewayClient } from "../client.js";
+import { validateLessonMarkdown } from "../editorial-contract.js";
 import {
   type DraftLessonSkippedDto,
   type KnowledgeRelationType,
@@ -41,6 +42,7 @@ const DISTILL_ACTIONS = [
   "append_to_lesson",
 ] as const;
 const TRIAGE_ACTIONS = ["save", "dismiss", "mark_read", "reingest"] as const;
+const MATCH_MODES = ["cbot", "keyword"] as const;
 const AUTHOR_TYPES = ["human", "ai_generated", "ai_assisted"] as const;
 const RELATION_TYPES = ["prerequisite", "contradicts", "relates"] as const;
 const DRAFT_BLOCK_KINDS = [
@@ -353,6 +355,7 @@ async function resolveRelatedLessonLinks(
 interface DistillNewsInput {
   action: (typeof DISTILL_ACTIONS)[number];
   newsItemIds?: string[];
+  matchMode?: (typeof MATCH_MODES)[number];
   triageAction?: NewsTriageAction;
   topicSlug?: string;
   newTopicTitle?: string;
@@ -419,7 +422,8 @@ async function fallbackMatchNewsViaKeyword(
 
 async function executeMatchNews(
   client: CgentGatewayClient,
-  newsItemIds: string[] | undefined
+  newsItemIds: string[] | undefined,
+  matchMode: (typeof MATCH_MODES)[number] = "cbot"
 ): Promise<ReturnType<typeof toToolText> | ReturnType<typeof toToolError>> {
   const ids = Array.from(
     new Set((newsItemIds ?? []).map((id) => id.trim()).filter(Boolean))
@@ -427,14 +431,25 @@ async function executeMatchNews(
   if (ids.length === 0) {
     return toToolError(
       new Error(
-        "Cần truyền newsItemIds (1..50 NewsItem ID) khi action='match' để Cbot đối chiếu Lesson."
+        "Cần truyền newsItemIds (1..50 NewsItem ID) khi action='match' để đối chiếu Lesson."
       )
     );
+  }
+  if (matchMode === "keyword") {
+    const keywordResults = await fallbackMatchNewsViaKeyword(client, ids);
+    return toToolText({
+      action: "matched_news",
+      matchMode: "keyword",
+      count: ids.length,
+      results: keywordResults,
+      failedIds: [],
+    });
   }
   try {
     const matched = await client.matchNewsLessonsBatch(ids);
     return toToolText({
       action: "matched_news",
+      matchMode: "cbot",
       count: ids.length,
       results: matched.results,
       failedIds: matched.failedIds,
@@ -585,6 +600,47 @@ async function resolveDraftForProcessBatch(
   }
 }
 
+function draftSectionsToMarkdown(
+  sections: ProcessBatchDraftSectionInput[]
+): string {
+  const parts: string[] = [];
+  for (const sec of sections) {
+    parts.push(`## ${sec.heading}`);
+    for (const block of sec.blocks) {
+      if (block.subheading) {
+        parts.push(`### ${block.subheading}`);
+      }
+      if (block.kind === "code") {
+        parts.push(`\`\`\`${block.language ?? ""}\n${block.text}\n\`\`\``);
+      } else if (block.items && block.items.length > 0) {
+        parts.push(block.items.map((item) => `- ${item}`).join("\n"));
+      } else {
+        parts.push(block.text);
+      }
+    }
+  }
+  return parts.join("\n\n");
+}
+
+function validateAgentDraftIfProvided(
+  draft: { sections: ProcessBatchDraftSectionInput[] } | undefined
+): { ok: true; warnings: string[] } | { ok: false; error: string } {
+  if (!draft) {
+    return { ok: true, warnings: [] };
+  }
+  const validation = validateLessonMarkdown(
+    draftSectionsToMarkdown(draft.sections),
+    { isFullBody: true }
+  );
+  if (!validation.ok) {
+    return {
+      ok: false,
+      error: validation.error ?? "Bản nháp draft không hợp lệ theo Editorial Contract.",
+    };
+  }
+  return { ok: true, warnings: validation.warnings };
+}
+
 function attachDraftFields(
   outcome: Exclude<PreparedDraftOutcome, { kind: "all_skipped" }>
 ): {
@@ -640,6 +696,51 @@ function buildCreateLessonBatchPayload(
   };
 }
 
+async function resolveAppendTargetUuid(
+  client: CgentGatewayClient,
+  mode: "create_lesson" | "append_to_lesson",
+  lessonId: string | undefined,
+  topicSlug: string | undefined
+): Promise<{ ok: true; uuid?: string } | { ok: false; error: string }> {
+  if (mode !== "append_to_lesson") {
+    return { ok: true };
+  }
+  if (!lessonId?.trim()) {
+    return {
+      ok: false,
+      error: "Cần truyền lessonId (ID hoặc slug) khi action='append_to_lesson'.",
+    };
+  }
+  const uuid = await resolveLessonUuid(client, lessonId, topicSlug);
+  return { ok: true, uuid };
+}
+
+function formatIntegrateSuccess(
+  mode: "create_lesson" | "append_to_lesson",
+  draftOutcome: Exclude<PreparedDraftOutcome, { kind: "all_skipped" }>,
+  integrated: Awaited<ReturnType<CgentGatewayClient["processNewsBatchToLesson"]>>,
+  warnings: string[]
+) {
+  return toToolText({
+    action: mode,
+    draftSource: draftOutcome.kind,
+    ...(draftOutcome.kind === "cbot"
+      ? {
+          traceId: draftOutcome.traceId,
+          skippedCount: draftOutcome.skipped.length,
+        }
+      : {}),
+    lesson: integrated.lesson,
+    href: `/${integrated.lesson.roadmapSlug}/${integrated.lesson.slug}`,
+    provenanceCount: integrated.provenanceCount,
+    archivedCount: integrated.archivedCount,
+    ...(integrated.relocatedSections?.length
+      ? { relocatedSections: integrated.relocatedSections }
+      : {}),
+    ...(warnings.length > 0 ? { editorialWarnings: warnings } : {}),
+  });
+}
+
 async function executeIntegrateNewsBatch(
   client: CgentGatewayClient,
   input: DistillNewsInput,
@@ -651,21 +752,21 @@ async function executeIntegrateNewsBatch(
     );
   }
 
-  let targetLessonUuid: string | undefined;
-  if (mode === "append_to_lesson") {
-    if (!input.lessonId?.trim()) {
-      return toToolError(
-        new Error(
-          "Cần truyền lessonId (ID hoặc slug) khi action='append_to_lesson'."
-        )
-      );
-    }
-    targetLessonUuid = await resolveLessonUuid(
-      client,
-      input.lessonId,
-      input.topicSlug
-    );
+  const agentDraftCheck = validateAgentDraftIfProvided(input.draft);
+  if (!agentDraftCheck.ok) {
+    return toToolError(new Error(agentDraftCheck.error));
   }
+
+  const targetRes = await resolveAppendTargetUuid(
+    client,
+    mode,
+    input.lessonId,
+    input.topicSlug
+  );
+  if (!targetRes.ok) {
+    return toToolError(new Error(targetRes.error));
+  }
+  const targetLessonUuid = targetRes.uuid;
 
   const hydrated = await hydrateRawSources(client, input.sources);
   if (!hydrated.ok) {
@@ -724,23 +825,12 @@ async function executeIntegrateNewsBatch(
   }
 
   const integrated = await client.processNewsBatchToLesson(payload);
-  return toToolText({
-    action: mode,
-    draftSource: draftOutcome.kind,
-    ...(draftOutcome.kind === "cbot"
-      ? {
-          traceId: draftOutcome.traceId,
-          skippedCount: draftOutcome.skipped.length,
-        }
-      : {}),
-    lesson: integrated.lesson,
-    href: `/${integrated.lesson.roadmapSlug}/${integrated.lesson.slug}`,
-    provenanceCount: integrated.provenanceCount,
-    archivedCount: integrated.archivedCount,
-    ...(integrated.relocatedSections?.length
-      ? { relocatedSections: integrated.relocatedSections }
-      : {}),
-  });
+  return formatIntegrateSuccess(
+    mode,
+    draftOutcome,
+    integrated,
+    agentDraftCheck.warnings
+  );
 }
 
 async function executeDistillNews(
@@ -748,7 +838,7 @@ async function executeDistillNews(
   input: DistillNewsInput
 ): Promise<ReturnType<typeof toToolText> | ReturnType<typeof toToolError>> {
   if (input.action === "match") {
-    return executeMatchNews(client, input.newsItemIds);
+    return executeMatchNews(client, input.newsItemIds, input.matchMode);
   }
   if (input.action === "triage") {
     return executeTriageNews(client, input.newsItemIds, input.triageAction);
@@ -962,6 +1052,13 @@ export function registerMemoryAndNewsTools(
           .max(50)
           .optional()
           .describe("Target NewsItem IDs when action='match' or 'triage'"),
+        matchMode: z
+          .enum(MATCH_MODES)
+          .optional()
+          .default("cbot")
+          .describe(
+            "Match engine when action='match': 'keyword' uses fast 0-LLM DB lookup (recommended when Coding Agent judges semantic fit itself); 'cbot' calls Cbot Linking Advisor"
+          ),
         triageAction: z
           .enum(TRIAGE_ACTIONS)
           .optional()
@@ -1032,7 +1129,7 @@ export function registerMemoryAndNewsTools(
           })
           .optional()
           .describe(
-            "Optional manual H2 sections/blocks override; leave omitted so Cbot (/api/news/draft-lesson) drafts and deduplicates automatically"
+            "Agent-authored H2 sections/blocks (0 backend LLM tokens, validated against cgent://contracts/editorial); if omitted and useCbotDraft=true, Cbot (/api/news/draft-lesson) drafts automatically"
           ),
         useCbotDraft: z
           .boolean()

@@ -433,3 +433,104 @@ async def test_open_lesson_summary_is_not_hijacked_by_history_or_sibling_lesson(
         corr_reply = "".join(e.get("delta", "") for e in corr_events if e.get("type") == "token")
         assert "chưa hiểu rõ" not in corr_reply
         assert "tháng 9/2026" in corr_reply
+
+
+@pytest.mark.asyncio
+async def test_proxy_query_on_topic_page_drops_hoi_noise_ranks_lesson_first_and_formats_compact_fallback(monkeypatch):
+    import uuid
+    import rag_service.domains.roadmap.agent as agent_module
+    from rag_service.auth import set_actor
+    from rag_service.domains.roadmap.agent import NextGenRoadmapAgent
+
+    topic_nextjs = KnowledgeDocument(
+        id="topic-nextjs",
+        doc_type="topic",
+        title="Next.js",
+        topic_slug="nextjs",
+        topic_title="Next.js",
+        description="Hệ thống tri thức toàn diện về Next.js App Router và proxy.ts.",
+        content_text="Tổng số bài: 15 bài học. Các mục: Routing & Proxy (3 bài).",
+        searchable_text="Lộ trình Next.js App Router proxy.ts",
+    )
+    lesson_proxy = KnowledgeDocument(
+        id="item-proxy",
+        doc_type="item",
+        title="Tầng Chặn Request với proxy.ts (Thay thế middleware.ts)",
+        topic_slug="nextjs",
+        topic_title="Next.js",
+        item_slug="tang-chan-request-voi-proxyts-thay-the-middlewarets",
+        section="Routing Nâng cao, Điều hướng & Proxy",
+        description="Chuyển đổi từ middleware.ts sang quy ước proxy.ts chuẩn Next.js 16.",
+        content_text="Từ Next.js 16, middleware.ts đổi tên thành proxy.ts chạy trước khi khớp route.",
+        searchable_text="Bài học Tầng Chặn Request với proxy.ts Thay thế middleware.ts Next.js",
+    )
+    chunk_proxy = KnowledgeDocument(
+        id="item-proxy::0",
+        doc_type="chunk",
+        title=lesson_proxy.title,
+        topic_slug="nextjs",
+        topic_title="Next.js",
+        item_slug=lesson_proxy.item_slug,
+        section=lesson_proxy.section,
+        content_text="Từ Next.js 16, middleware.ts được đổi tên chính thức thành proxy.ts để làm rõ ranh giới mạng mỏng.",
+        searchable_text="Tổng quan: Từ Next.js 16, middleware.ts được đổi tên chính thức thành proxy.ts.",
+        parent_id="item-proxy",
+        anchor="tong-quan",
+        heading="Tổng quan",
+    )
+    lesson_ai_noise = KnowledgeDocument(
+        id="item-ai-noise",
+        doc_type="item",
+        title="Kiến trúc AI Agent hiện đại: Vòng lặp ReAct",
+        topic_slug="ai-agent",
+        topic_title="Ai Agent",
+        item_slug="kien-truc-ai-agent-hien-dai",
+        section="Nền tảng",
+        description="Phân tích vòng lặp ReAct cho AI Agent.",
+        content_text="Một Agent chạy 8 bước có thể tốn 80k input tokens cho một câu hỏi đơn giản trên tập câu hỏi chuẩn.",
+        searchable_text="Bài học Kiến trúc AI Agent cho một câu hỏi đơn giản trên tập câu hỏi chuẩn",
+    )
+
+    engine = MiniRagEngine()
+
+    async def fake_ingest():
+        return [topic_nextjs, lesson_proxy, chunk_proxy, lesson_ai_noise]
+
+    engine._ingestion_worker.ingest_all = fake_ingest
+    engine._vector_store._get_embedder = lambda: type(
+        "FakeEmbedder",
+        (),
+        {"embed_query": lambda _self, _q: [1.0, 0.0], "embed_documents": lambda _self, texts: [[1.0, 0.0] for _ in texts]},
+    )()
+    await engine.sync_live_database()
+    engine._vector_store._vectors = {"item-ai-noise": [1.0, 0.0]}
+
+    page_ctx = {"roadmapSlug": "nextjs", "roadmapTitle": "Next.js"}
+    query = "cho tôi hỏi về Proxy trong nextjs"
+    matches = await engine.search_with_page_context(query, page_ctx, limit=4)
+    assert matches
+    assert matches[0][0].id == "item-proxy"
+
+    vocab = corpus_vocabulary(d for d in engine._vector_store._docs_map.values() if d.doc_type != "chunk")
+    kept = filter_on_topic(query, matches, vocab)
+    kept_ids = [d.id for d, _ in kept]
+    assert "item-proxy" in kept_ids
+    assert "item-ai-noise" not in kept_ids
+
+    with monkeypatch.context() as m:
+        m.setattr(agent_module, "rag_engine", engine)
+        set_actor("owner")
+        bot = NextGenRoadmapAgent(llm_model=None)
+        events = [
+            ev
+            async for ev in bot.astream_events(
+                {"messages": [{"role": "user", "content": query}], "context": page_ctx, "fast": True},
+                config={"configurable": {"thread_id": f"proxy-{uuid.uuid4()}"}},
+            )
+        ]
+
+    reply = "".join(e.get("delta", "") for e in events if e.get("type") == "token")
+    assert "proxy.ts" in reply
+    assert "Kiến trúc AI Agent" not in reply
+    assert "Thông Tin Tìm Thấy Trong Hệ Thống" not in reply
+    assert len(reply) < 600

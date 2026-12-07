@@ -78,8 +78,7 @@ class ClaimStreamFilter:
     `patterns` maps a grounding key to its regex (grounding.FAIL_PATTERNS); `dropped` lists what was removed.
     """
 
-    # A sentence ends at . ! ? or a newline; a longer run without one is let through so text keeps flowing
-    END = re.compile(r"[.!?…]+[\s)\]\"']*|\n")
+    END = re.compile(r"[.!?…]+[)\]\"']*[\s]+|\n")
     MAX_HOLD = 400
 
     def __init__(self, patterns: dict) -> None:

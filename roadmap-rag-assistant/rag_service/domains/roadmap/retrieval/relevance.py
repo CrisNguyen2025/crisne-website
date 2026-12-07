@@ -19,9 +19,16 @@ from typing import Any, Iterable, List, Optional, Set, Tuple
 # Question words and filler that say nothing about the topic
 QUESTION_WORDS = {
     "có", "không", "nào", "bài", "về", "là", "gì", "gi", "của", "và", "các", "những", "trong", "để",
-    "thế", "sao", "hãy", "cho", "tôi", "bạn", "mình", "nói", "cách", "hướng", "dẫn", "như",
+    "thế", "sao", "hãy", "cho", "tôi", "bạn", "mình", "hỏi", "xin", "nói", "cách", "hướng", "dẫn", "như",
+    "cơ", "chế", "hoạt", "động", "kiến", "trúc", "tầng",
     "roadmap", "lộ", "trình", "học", "topic", "layer", "item", "section", "mục", "lesson", "page",
     "the", "what", "is", "how", "any", "are", "there", "about", "of", "to", "in", "for", "a", "an", "do", "does",
+}
+_UMBRELLA_TECH_TERMS = {
+    "llm", "llms", "ai", "agent", "agents", "nextjs", "next", "react", "model", "models",
+    "api", "apis", "web", "website", "app", "data", "code", "python", "typescript", "javascript",
+    "fine", "tuning", "gpu", "cpu", "rtx", "architecture", "system", "framework", "server", "client",
+    "markdown", "link", "links",
 }
 WORD = re.compile(r"\w+", re.UNICODE)
 
@@ -79,7 +86,8 @@ def technical_terms(query: str) -> Set[str]:
 def _known_term(term: str, vocabulary: Set[str], long_words: List[str]) -> bool:
     if term in vocabulary or any(w.startswith(term) or term.startswith(w) for w in long_words):
         return True
-    # A typo keeps the length within one letter; "tuning" is not "tung" (folded "từng")
+    if len(term) < 6:
+        return False
     similar = [w for w in long_words if abs(len(w) - len(term)) <= 1]
     return bool(difflib.get_close_matches(term, similar, n=1, cutoff=TERM_MATCH_CUTOFF))
 
@@ -90,7 +98,9 @@ def names_unknown_topic(query: str, vocabulary: Set[str]) -> bool:
     if not terms:
         return False
     long_words = [w for w in vocabulary if len(w) >= 4]
-    return not any(_known_term(t, vocabulary, long_words) for t in terms)
+    specific = terms - _UMBRELLA_TECH_TERMS
+    probe = specific if specific else terms
+    return not any(_known_term(t, vocabulary, long_words) for t in probe)
 
 
 def filter_on_topic(

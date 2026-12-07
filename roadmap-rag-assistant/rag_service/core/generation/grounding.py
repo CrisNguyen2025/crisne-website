@@ -9,15 +9,17 @@ from __future__ import annotations
 import re
 import unicodedata
 
-BOLD = re.compile(r"\*\*([^*\n]+?)\*\*")
+BOLD = re.compile(r"\*\*([^*\n]+?)\*\*(?!\s*:)")
+NUMBERED_LABEL = re.compile(r"^\d+[\.)]\s+")
 FUTURE_PROMISE = re.compile(
     r"(sẽ (?:sớm |được )?(?:cập nhật|bổ sung|thêm|ra mắt|có)|sắp (?:có|ra mắt|cập nhật)|chúng tôi sẽ|will be (?:added|updated))",
     re.IGNORECASE,
 )
 ACTION_CLAIM = re.compile(
     r"✅\s*(?:đã\s+)?(?:tạo|lưu|thêm|xóa|xoá|cập\s+nhật|sửa)\b"
-    r"|\b(?:đã|vừa)\s+(?:được\s+)?(?:tạo|lưu|thêm|xóa|xoá|cập\s+nhật|sửa)\b"
-    r"|\bđược\s+(?:tạo|lưu)\s+(?:và|thành\s+công|xong)\b",
+    r"|\b(?:mình|tôi|chúng\s+tôi|trợ\s+lý)\s+(?:đã|vừa)\s+(?:tạo|lưu|thêm|xóa|xoá|cập\s+nhật|sửa)\b"
+    r"|(?:^|[\n.!?]\s+)(?:đã|vừa)\s+(?:tạo|lưu|thêm|xóa|xoá|cập\s+nhật|sửa)\b"
+    r"|\b(?:đã\s+)?được\s+(?:tạo|lưu|thêm|xóa|xoá|cập\s+nhật|sửa)\s+(?:và\b|thành\s+công\b|xong\b)",
     re.IGNORECASE,
 )
 
@@ -36,7 +38,9 @@ def check_grounding(answer: str, context: str, question: str) -> dict:
     names = {n.strip() for n in BOLD.findall(answer)}
     # "**Lưu ý:**"-style labels are formatting, not names
     ungrounded = sorted(
-        n for n in names if n and not n.endswith(":") and not _words(n) <= known
+        n
+        for n in names
+        if n and not n.endswith(":") and not NUMBERED_LABEL.match(n) and not _words(n) <= known
     )
     promises = [m.group(0) for m in FUTURE_PROMISE.finditer(answer)]
     # Answers never run a write: a claim of having created/saved/changed something is invented

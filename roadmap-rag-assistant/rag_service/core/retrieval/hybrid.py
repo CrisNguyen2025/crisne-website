@@ -40,7 +40,7 @@ DEFAULT_TEXT_FIELDS = ("title", "searchable_text")
 FTS_STOPWORDS = {
     "là", "gì", "của", "và", "các", "những", "cho", "có", "không", "được", "trong", "về", "với",
     "này", "đó", "thế", "nào", "sao", "làm", "như", "một", "bao", "nhiêu", "hãy", "giúp", "tôi",
-    "mình", "bạn", "ạ", "nhé", "the", "a", "an", "is", "what", "how", "of", "to", "in", "for",
+    "mình", "bạn", "hỏi", "xin", "ạ", "nhé", "the", "a", "an", "is", "what", "how", "of", "to", "in", "for",
     "hay", "hoặc", "bài", "website", "web", "trang", "any", "or", "and", "are", "there",
 }
 
@@ -541,10 +541,11 @@ class HybridVectorStore:
         if not fts_res:
             return vec_res[:limit]
 
-        # RRF Scoring: Score = 1 / (60 + rank)
+        best_fts = max((s for _, s in fts_res), default=0.0)
         rrf_scores: dict[str, float] = {}
-        for rank, (doc, _) in enumerate(fts_res):
-            rrf_scores[doc.id] = rrf_scores.get(doc.id, 0.0) + (1.0 / (60.0 + rank + 1.0))
+        for rank, (doc, fts_score) in enumerate(fts_res):
+            weight = 1.0 + (fts_score / best_fts) if doc.id not in sims and best_fts > 0 else 1.0
+            rrf_scores[doc.id] = rrf_scores.get(doc.id, 0.0) + (weight / (60.0 + rank + 1.0))
         for rank, (doc, _) in enumerate(vec_res):
             rrf_scores[doc.id] = rrf_scores.get(doc.id, 0.0) + (1.0 / (60.0 + rank + 1.0))
 

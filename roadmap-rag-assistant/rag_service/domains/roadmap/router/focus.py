@@ -35,6 +35,7 @@ LEADING_FRAME = re.compile(
     r"|co\s+the\s+"
     r"|so\s+sanh\s+"
     r"|(?:tell\s+me\s+about|what\s+(?:is|are)(?:\s+an?)?|explain|how\s+to\s+use|how\s+does)\s+"
+    r"|co\s+che\s+"
     r"|(?:cach\s+(?:dung|lam|cai|su\s+dung)\s+))"
 )
 # Spoken fillers and the determiner of "cái X ấy", anywhere a frame may start: ờ ơ ừm ờm uh hmm, thì là, cái.
@@ -43,7 +44,7 @@ SPOKEN_FILLER = re.compile(r"(?:(?:o|om|um|uhm|uh|hmm+|thi\s+la|cai)[\s,]+)+")
 TRAILING_FRAME = re.compile(
     r"(?:\s+(?:la\s+(?:gi|cai\s+gi|sao)|nghia\s+la\s+(?:gi|sao)|dung\s+(?:de\s+)?lam\s+gi|de\s+lam\s+gi"
     r"|(?:dang\s+)?noi\s+ve\s+(?:cai\s+)?gi"
-    r"|hoat\s+dong\s+(?:the\s+nao|ra\s+sao)|the\s+nao|ra\s+sao|nhu\s+the\s+nao|khac\s+nhau|khac\s+.*\s+cho\s+nao"
+    r"|hoat\s+dong\s+(?:nhu\s+)?(?:the\s+nao|ra\s+sao)|the\s+nao|ra\s+sao|nhu\s+the\s+nao|khac\s+nhau|khac\s+.*\s+cho\s+nao"
     r"|(?:co\s+)?(?:duoc\s+)?khong|ko|k|nhi|vay|the|a|ha|nhe|nha|di|giup(?:\s+(?:minh|toi|em))?"
     r"|(?:thi\s+)?sao|(?:con\s+)?(?:gi\s+)?nua"
     r"|cho\s+(?:minh|toi|em)|voi|chut))+\s*[?!.]*$"

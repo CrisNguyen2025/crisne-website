@@ -56,7 +56,7 @@ _QUIZ_START_RE = re.compile(
     r"^\s*(?:(?:(?:ban|cbot|abot|bot)\s+)?(?:hay|giup\s+(?:minh|toi|em)|vui\s+long)\s+|(?:ban|cbot|abot|bot)\s+)?"
     r"(?:"
     r"(?:tao\s+|lam\s+|cho\s+(?:minh|toi)\s+)?(?:bai\s+)?quiz\b(?:\s+(?P<n1>[1-5])\s+cau\b)?"
-    r"|(?:kiem\s+tra|test|hoi\s+dap)\b(?:\s+(?:kien\s+thuc|nhanh|lai))?(?:\s+(?:minh|toi|em)\b)?(?:\s+(?P<n2>[1-5])\s+cau\b)?"
+    r"|(?:kiem\s+tra|test|hoi\s+dap)\b(?!\s+(?:xem|thu\s+xem|co\s+bai|giup\s+(?:minh|toi)\s+xem))(?:\s+(?:kien\s+thuc|nhanh|lai))?(?:\s+(?:minh|toi|em)\b)?(?:\s+(?P<n2>[1-5])\s+cau\b)?"
     r"|do\s+(?:minh|toi|em)\b(?:\s+(?P<n5>[1-5])\s+cau\b)?"
     r"|on\s+(?:nhanh|tap\s+nhanh)\b(?:\s+(?P<n3>[1-5])\s+cau\b)?"
     r"|hoi\s+(?:minh|toi|em)\s+(?P<n4>[1-5])\s+cau\b"
@@ -272,8 +272,13 @@ def parse_quiz_request(text: str) -> Optional[QuizRequest]:
     if not m:
         return None
 
-    # Guard against questions like "bài nào cần ôn lại?" or "test gì đây?"
-    if cleaned.endswith("?") and not any(k in flat for k in ("quiz", "kiem tra minh", "kiem tra toi", "on nhanh")):
+    is_explicit_quiz = any(
+        k in flat for k in ("quiz", "kiem tra minh", "kiem tra toi", "kiem tra kien thuc", "on nhanh")
+    )
+    if not is_explicit_quiz and (
+        cleaned.endswith("?")
+        or re.search(r"\b(?:chua|khong|ko|k|sao|the\s+nao|la\s+gi)\s*[.?!]*$", flat)
+    ):
         return None
 
     num_str = m.group("n1") or m.group("n2") or m.group("n3") or m.group("n4") or m.group("n5")
@@ -762,19 +767,31 @@ class QuizCommands(AgentHostMixin):
     async def _pick_named_quiz_lesson(
         self, adapter, req: QuizRequest, content: str, page_context, session_ctx
     ) -> tuple[Optional[dict], Optional[str], Optional[str]]:
-        topic = await self._resolve_target_topic(req.topic_hint, content, page_context, session_ctx)
-        fallback_item_id = ((page_context or {}).get("itemId") or "").strip() or (session_ctx.active_lesson_id or "").strip()
-        if topic:
-            return (
-                _find_lesson_in_items(topic.get("items") or [], req.lesson, fallback_item_id),
-                topic.get("slug"),
-                topic.get("title"),
-            )
-        if req.lesson:
-            lesson = _find_lesson_in_items(await _all_owner_items(adapter), req.lesson, "")
-            if lesson:
-                return lesson, lesson.get("topic_slug") or lesson.get("roadmapSlug"), lesson.get("topic_title")
-        return None, None, None
+        from rag_service.observability import end_step, end_step_on_error, start_step
+
+        lookup_step = start_step(
+            "quiz-lookup",
+            "span",
+            input={"lesson": req.lesson, "topic_hint": req.topic_hint},
+        )
+        try:
+            topic = await self._resolve_target_topic(req.topic_hint, content, page_context, session_ctx)
+            fallback_item_id = ((page_context or {}).get("itemId") or "").strip() or (session_ctx.active_lesson_id or "").strip()
+            if topic:
+                found = _find_lesson_in_items(topic.get("items") or [], req.lesson, fallback_item_id)
+                end_step(lookup_step, output={"matched": bool(found), "topic": topic.get("slug")})
+                return found, topic.get("slug"), topic.get("title")
+            if req.lesson:
+                lesson = _find_lesson_in_items(await _all_owner_items(adapter), req.lesson, "")
+                if lesson:
+                    resolved_slug = lesson.get("topic_slug") or lesson.get("roadmapSlug")
+                    end_step(lookup_step, output={"matched": True, "topic": resolved_slug})
+                    return lesson, resolved_slug, lesson.get("topic_title")
+            end_step(lookup_step, output={"matched": False, "topic": None})
+            return None, None, None
+        except BaseException as exc:
+            end_step_on_error(lookup_step, exc)
+            raise
 
     async def _stream_topic_quiz_picker(
         self, adapter, delay: float

@@ -102,21 +102,51 @@ def is_compound(query: str) -> bool:
     return bool(COMPOUND.search(query))
 
 
+_LIST_LEAD = re.compile(
+    r"^(?:.*?\b(?:hỏi|xem|kể|nêu|tìm|biết)(?:\s+về)?\s+)?(?:(?:các|những|mấy)\s+\S+\s+)?",
+    re.IGNORECASE,
+)
+_LIST_TAIL = re.compile(
+    r"\s+(?:trong\s+\S+(?:\s+\S+){0,3}|được\s+tổng\s+hợp|lấy\s+từ|có\s+nguồn|nói\s+về).*$",
+    re.IGNORECASE,
+)
+
+
+def _trim_part(raw: str) -> str:
+    cleaned = raw.strip(" ,;?.!\"'`")
+    while cleaned.startswith("(") and cleaned.endswith(")") and len(cleaned) > 2:
+        cleaned = cleaned[1:-1].strip(" ,;?.!\"'`")
+    if cleaned.count("(") > cleaned.count(")") and cleaned.startswith("("):
+        cleaned = cleaned[1:].strip()
+    if cleaned.count(")") > cleaned.count("(") and cleaned.endswith(")"):
+        cleaned = cleaned[:-1].strip()
+    return cleaned
+
+
 def split_compound_parts(query: str, max_parts: int = 4) -> Tuple[str, ...]:
     """Split an explicit comparison query into sub-queries without calling an LLM."""
     text = query.strip().rstrip("?.! ")
-    if not text or not COMPARE_SIGNAL.search(text):
+    if not text:
         return ()
-    body = _COMPARE_LEAD.sub("", text).strip()
-    body = _COMPARE_TAIL.sub("", body).strip(" ,;?.!")
-    raw_parts = [p.strip(" ,;?.!\"'`()") for p in _COMPARE_SPLIT.split(body)]
+    is_compare = bool(COMPARE_SIGNAL.search(text))
+    has_multi_list = "," in text and bool(re.search(r"\bvà\b", text, re.IGNORECASE))
+    if not is_compare and not has_multi_list:
+        return ()
+    if is_compare:
+        body = _COMPARE_LEAD.sub("", text).strip()
+        body = _COMPARE_TAIL.sub("", body).strip(" ,;?.!")
+    else:
+        body = _LIST_LEAD.sub("", text).strip()
+        body = _LIST_TAIL.sub("", body).strip(" ,;?.!")
+    raw_parts = [_trim_part(p) for p in _COMPARE_SPLIT.split(body)]
     parts: List[str] = []
     for part in raw_parts:
         if len(part) < 2 or part.lower() == text.lower():
             continue
         if part not in parts:
             parts.append(part)
-    if len(parts) < 2:
+    min_needed = 2 if is_compare else 3
+    if len(parts) < min_needed:
         return ()
     return tuple(parts[:max_parts])
 

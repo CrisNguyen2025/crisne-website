@@ -157,6 +157,7 @@ def _isolate_stores() -> None:
     from rag_service.core.augmentation import history as history_mod
     from rag_service.core.generation import delivery as delivery_mod
     from rag_service.core.memory import owner_memory_store
+    from rag_service.core.thread_api import ThreadApi
     from rag_service.domains.roadmap import agent as agent_mod
     from rag_service.state import session_store
 
@@ -165,6 +166,8 @@ def _isolate_stores() -> None:
     delivery_mod.history_store = ram_history
     agent_mod.history_store = ram_history
     session_store._api = None
+    ThreadApi.stored = staticmethod(lambda _tid: False)  # type: ignore[method-assign]
+    ThreadApi.write_later = lambda *_a, **_kw: None  # type: ignore[method-assign]
     owner_memory_store.record_usage = lambda _ids: None  # type: ignore[method-assign]
 
 

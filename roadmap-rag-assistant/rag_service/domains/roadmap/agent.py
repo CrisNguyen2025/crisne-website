@@ -254,13 +254,21 @@ class NextGenRoadmapAgent(
         async def _plan(llm, q: str, session_id: str):
             return await _plan_queries(llm, q, session_id, page_hint=page_hint)
 
+        def _infer_scope(matches: list) -> Optional[str]:
+            slugs = [
+                str(getattr(doc, "topic_slug", "") or "").strip()
+                for doc, _ in matches[:2]
+                if getattr(doc, "topic_slug", None)
+            ]
+            return slugs[0] if slugs and len(set(slugs)) == 1 else (slugs[0] if len(slugs) == 1 else None)
+
         return SourceDeps(
             search=_search,
             accept=_accept,
             plan=_plan if use_plan else None,
             rerank=_rerank if settings.rag_rerank else None,
             rerank_needed=_rerank_needed,
-            format_context=lambda matches: rag_engine.format_knowledge_context(matches),
+            format_context=lambda matches: rag_engine.format_fallback_answer(matches),
             href_of=lesson_href,  # a lesson found through a section links that section (#anchor)
             item_fields=_item_fields,
             trace_fields=_describe_document,
@@ -270,6 +278,7 @@ class NextGenRoadmapAgent(
             pipeline=generation_pipeline,
             adapter_mode=settings.rag_adapter_mode,
             fetch_provenances=lambda ids: lesson_provenance_store.get_for_lessons(ids),
+            infer_scope=_infer_scope,
             page_hint=page_hint,
         )
 
@@ -563,6 +572,21 @@ class NextGenRoadmapAgent(
             if (trace := current_trace()) is not None:
                 trace.flags["guard"] = "mixed_intents"
             _mark_pre_route("mixed_intents")
+            if not is_owner():
+                write_steps = [s for s in mixed_steps if self.router.has_change_request(s)]
+                read_steps = [s for s in mixed_steps if not self.router.has_change_request(s)]
+                if write_steps:
+                    from rag_service.domains.roadmap.router.grounding import example_blocks
+
+                    reply = (
+                        f"Khách xem (Visitor) không có quyền thêm, sửa hay xóa bài học trong lộ trình. "
+                        f"{OWNER_ONLY_MESSAGE}"
+                    )
+                    if read_steps:
+                        reply += "\n\nBạn vẫn có thể gửi riêng phần câu hỏi tra cứu:\n\n" + example_blocks(*read_steps)
+                    async for ev in self._stream_text(reply, delay):
+                        yield ev
+                    return
             async for ev in self._stream_text(mixed_intent_reply(mixed_steps), delay):
                 yield ev
 
@@ -725,7 +749,11 @@ class NextGenRoadmapAgent(
         elif intent_res.sub_intent == KnowledgeSubIntent.LESSON_STATUS:
             _mark_dispatch("lesson_status")
             if not is_owner():
-                async for ev in self._stream_text(OWNER_ONLY_MESSAGE, delay):
+                visitor_status_msg = (
+                    "Tiến độ học tập cá nhân và gợi ý bài tiếp theo là dữ liệu riêng tư chỉ dành cho chủ sở hữu (Owner); "
+                    f"khách xem (Visitor) chỉ có thể tra cứu nội dung bài học công khai. ({OWNER_ONLY_MESSAGE})"
+                )
+                async for ev in self._stream_text(visitor_status_msg, delay):
                     yield ev
                 answered["owner_denied"] = True
                 return
@@ -805,7 +833,7 @@ class NextGenRoadmapAgent(
         try:
             params = inspect.signature(owner_memory_store.list_active).parameters
             kwargs: dict[str, Any] = {}
-            if "query" in params:
+            if "query" in params and active_topic:
                 kwargs["query"] = query
             if "touch" in params:
                 kwargs["touch"] = False

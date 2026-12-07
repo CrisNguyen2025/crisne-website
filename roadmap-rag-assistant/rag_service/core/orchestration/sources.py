@@ -45,6 +45,7 @@ class SourceDeps:
     rerank_needed: Optional[Callable[[str, list], bool]] = None
     fetch_provenances: Optional[Callable[[list[str]], Awaitable[dict]]] = None
     load_memories: Optional[Callable[[], Coroutine[Any, Any, Sequence[Any]]]] = None
+    infer_scope: Optional[Callable[[list], Optional[str]]] = None
     page_hint: str = ""
 
 
@@ -228,8 +229,9 @@ async def _stream_answer_body(
         lesson_provenances = await _fetch_lesson_provenances_safe(matches, owner, deps)
     rag_context = deps.format_context(matches)
     if owner and lesson_provenances:
-        rag_context += format_fallback_provenance_footer(matches, lesson_provenances)
+        rag_context += format_fallback_provenance_footer(matches[:1], lesson_provenances)
 
+    effective_scope = memory_scope or (deps.infer_scope(matches) if deps.infer_scope else None)
     llm_failed: bool | str = False
     if deps.pipeline.available(llm):
         try:
@@ -239,7 +241,7 @@ async def _stream_answer_body(
                 thread_id=session_id,
                 sources=matches,
                 owner_memories=owner_memories if owner else (),
-                memory_scope=memory_scope,
+                memory_scope=effective_scope,
                 lesson_provenances=lesson_provenances if owner else {},
                 page_hint=deps.page_hint,
             )

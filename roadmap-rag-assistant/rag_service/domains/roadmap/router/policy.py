@@ -104,7 +104,8 @@ SUGGESTION = re.compile(r"\b(?:gợi\s*ý|goi\s*y|prompt\s+mẫu|vài\s+prompt|v
 # Questions about what the assistant or the project can do. Matched on folded text, so unaccented input works.
 CAPABILITY_QUESTION = re.compile(
     r"\b(?:co\s+the|lam\s+duoc|dung\s+duoc|giup\s+duoc|ho\s+tro)\b.*\b(?:gi|nao)\b"
-    r"|\b(?:thao\s+tac|chuc\s+nang|tinh\s+nang)\b"
+    r"|\b(?:thao\s+tac|chuc\s+nang|tinh\s+nang)\s+(?:gi|nao)\b"
+    r"|\b(?:ban|cbot|abot|bot|tro\s+ly)\b.*\b(?:thao\s+tac|chuc\s+nang|tinh\s+nang)\b"
 )
 
 # A request for help that names no subject: the whole message is the request ("tôi cần hỗ trợ học tập",

@@ -13,7 +13,7 @@ log = logging.getLogger(__name__)
 
 CACHE_TTL_SECONDS = 30.0
 API_TIMEOUT_SECONDS = 5.0
-MAX_SOURCES_PER_DOCUMENT = 4
+MAX_SOURCES_PER_DOCUMENT = 6
 
 
 @dataclass(frozen=True)

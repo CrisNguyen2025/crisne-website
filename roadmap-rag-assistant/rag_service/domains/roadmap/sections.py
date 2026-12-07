@@ -22,14 +22,15 @@ from rag_service.tools.topic_resolver import resolve_topic, topic_named_in_messa
 
 GENERAL_SECTION = "Chung"
 _CHANGE_VERB = re.compile(r"\b(?:them|xoa|tao|doi|sua|chuyen|add|delete|create|rename)\b")
+_OPEN_SECTION_MOD = r"(?:nay|hien\s+tai|(?:(?:minh|toi|em)\s+)?dang\s+(?:xem|mo))"
 _CURRENT_SECTION_NAME = re.compile(
-    r"\b(?:section|muc)\s+(?:nay|hien\s+tai|dang\s+(?:xem|mo))\s+(?:la\s+(?:gi|cai\s+gi|nao)|ten\s+(?:la\s+)?gi)\b"
+    rf"\b(?:section|muc)\s+{_OPEN_SECTION_MOD}\s+(?:la\s+(?:gi|cai\s+gi|nao)|ten\s+(?:la\s+)?gi)\b"
 )
 _PAGE_ITEM_SECTION = re.compile(
-    r"\b(?:bai(?:\s+hoc)?|trang)\s+(?:nay|hien\s+tai|dang\s+(?:xem|mo))\s+(?:nam\s+o|o|thuoc)\s+(?:muc|section)\s+(?:nao|gi)\b"
+    rf"\b(?:bai(?:\s+hoc)?|trang)\s+{_OPEN_SECTION_MOD}\s+(?:nam\s+o|o|thuoc)\s+(?:muc|section)\s+(?:nao|gi)\b"
 )
 _WHERE_SECTION = re.compile(r"^\s*(?:toi\s+|minh\s+|em\s+)?(?:dang\s+)?(?:o|xem)\s+(?:muc|section)\s+(?:nao|gi)\b")
-_SECTION_LESSONS_ASK = re.compile(r"\b(?:bai(?:\s+hoc)?|lessons?|bao\s+nhieu|may\s+bai|co\s+nhung)\b")
+_SECTION_LESSONS_ASK = re.compile(r"\b(?:gom\s+nhung|co\s+nhung|nhung\s+bai|cac\s+bai|bao\s+nhieu\s+bai|may\s+bai)\b")
 
 # The topic the message names: "… (trong|của) topic <name>", up to "thành" or the end. Accented or not.
 _TOPIC_CLAUSE = re.compile(
@@ -285,6 +286,31 @@ class SectionCommands(AgentHostMixin):
             return f"Bạn đang xem lộ trình **{topic_title}**{slug_part} và chưa mở bài học hay mục (section) cụ thể nào."
         return "Mình chưa thấy bài học hay mục (section) nào đang mở. Bạn hãy mở một bài học hoặc nêu tên topic/bài muốn kiểm tra nhé."
 
+    async def _list_lessons_in_section(self, topic_slug: Optional[str], section: Optional[str]) -> list[str]:
+        if not topic_slug or not section:
+            return []
+        sec_key = normalize_title(section)
+        try:
+            topic = await get_adapter().get_topic(topic_slug)
+            if topic and topic.get("items"):
+                titles = [
+                    str(it.get("title")).strip()
+                    for it in topic.get("items") or []
+                    if it.get("title") and normalize_title(it.get("section") or "") == sec_key
+                ]
+                if titles:
+                    return titles
+        except Exception as exc:
+            print(f"[sections] Section lessons fallback to RAM for '{topic_slug}': {exc}")
+        from rag_service.domains.roadmap.retrieval.engine import rag_engine
+
+        docs = getattr(rag_engine._vector_store, "_docs_map", {}).values()
+        return [
+            d.title
+            for d in docs
+            if d.doc_type == "item" and d.topic_slug == topic_slug and normalize_title(d.section or "") == sec_key
+        ]
+
     async def handle_current_section(
         self, *, content: str, page_context, session_ctx, delay: float, outcome: dict
     ) -> AsyncGenerator[dict, None]:
@@ -301,6 +327,12 @@ class SectionCommands(AgentHostMixin):
             "args": {k: v for k, v in {"topic": topic_slug, "lesson": lesson_title, "section": section}.items() if v},
         }
         reply = self._format_current_section_reply(status, section, lesson_title, topic_title, topic_slug)
+        flat = fold(normalize_vietnamese(content).lower())
+        if status == "found" and section and _SECTION_LESSONS_ASK.search(flat):
+            section_lessons = await self._list_lessons_in_section(topic_slug, section)
+            if section_lessons:
+                bullets = "\n".join(f"- {title}" for title in section_lessons)
+                reply = f"{reply}\n\nCác bài học trong mục **`{section}`** ({len(section_lessons)} bài):\n{bullets}"
         yield {"type": "tool_end", "name": "get_current_section", "result": reply}
         async for ev in self._stream_text(reply, delay):
             yield ev

@@ -10,8 +10,20 @@ from __future__ import annotations
 from typing import Any, Dict, List, Optional, Sequence
 
 from rag_service.core.augmentation.documents import ContextDocument
-from rag_service.core.augmentation.history import HistoryStore, history_store
+from rag_service.core.augmentation import history as history_mod
+from rag_service.core.augmentation.history import HistoryStore
 from rag_service.pii import mask_pii
+
+history_store = history_mod.history_store
+_DEFAULT_HISTORY_STORE = history_store
+
+
+def _resolve_history(store: Optional[HistoryStore]) -> HistoryStore:
+    if store is not None:
+        return store
+    if history_store is not _DEFAULT_HISTORY_STORE:
+        return history_store
+    return history_mod.history_store
 
 
 def token_event(delta: str) -> dict:
@@ -82,10 +94,11 @@ def record_turn(
     thread_id: str,
     user: str,
     assistant: str,
-    store: HistoryStore = history_store,
+    store: Optional[HistoryStore] = None,
     *,
     user_context_meta: Optional[Dict[str, Any]] = None,
 ) -> None:
     """Store one user/assistant exchange; empty sides are skipped."""
-    store.append(thread_id, "user", mask_pii(user.strip()), context_meta=user_context_meta)
-    store.append(thread_id, "assistant", mask_pii(assistant.strip()))
+    active_store = _resolve_history(store)
+    active_store.append(thread_id, "user", mask_pii(user.strip()), context_meta=user_context_meta)
+    active_store.append(thread_id, "assistant", mask_pii(assistant.strip()))

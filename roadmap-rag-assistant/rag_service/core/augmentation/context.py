@@ -14,10 +14,22 @@ from typing import Any, Dict, List, Literal, Optional, Sequence, Tuple
 from rag_service.auth import is_owner
 from rag_service.core.augmentation.documents import ContextDocument
 from rag_service.core.generation.profile import DomainProfile
-from rag_service.core.augmentation.history import HistoryStore, Turn, history_store
+from rag_service.core.augmentation import history as history_mod
+from rag_service.core.augmentation.history import HistoryStore, Turn
 from rag_service.core.memory.store import format_owner_memory
 from rag_service.core.prompting import PromptParts, escape_prompt_data, get_prompt_spec, register_prompt, resolve_system_text
 from rag_service.core.provenance import format_lesson_provenance_lines
+
+history_store = history_mod.history_store
+_DEFAULT_HISTORY_STORE = history_store
+
+
+def _resolve_history(store: Optional[HistoryStore]) -> HistoryStore:
+    if store is not None:
+        return store
+    if history_store is not _DEFAULT_HISTORY_STORE:
+        return history_store
+    return history_mod.history_store
 
 Mode = Literal["rag", "chitchat"]
 
@@ -176,9 +188,10 @@ def _build_system_block(
 def synthesize_prompt_parts(
     req: GenerationRequest,
     profile: DomainProfile,
-    history: HistoryStore = history_store,
+    history: Optional[HistoryStore] = None,
     documents: Optional[List[ContextDocument]] = None,
 ) -> Tuple[PromptParts, List[str]]:
+    active_history = _resolve_history(history)
     docs: List[ContextDocument] = []
     if req.mode == "rag":
         docs = reorder_documents(select_documents(req, profile)) if documents is None else documents
@@ -201,7 +214,7 @@ def synthesize_prompt_parts(
     user_parts: List[str] = []
     if mem_block:
         user_parts.append(mem_block)
-    if hist := format_history(history.get_recent(req.thread_id, profile.history_turns * 2), profile):
+    if hist := format_history(active_history.get_recent(req.thread_id, profile.history_turns * 2), profile):
         user_parts.append(hist)
     if req.mode == "rag":
         user_parts.append(format_documents(docs))
@@ -222,7 +235,7 @@ def synthesize_prompt_parts(
 def synthesize_prompt(
     req: GenerationRequest,
     profile: DomainProfile,
-    history: HistoryStore = history_store,
+    history: Optional[HistoryStore] = None,
     documents: Optional[List[ContextDocument]] = None,
 ) -> Tuple[str, List[str]]:
     parts, selected_memory_ids = synthesize_prompt_parts(req, profile, history=history, documents=documents)
@@ -232,7 +245,7 @@ def synthesize_prompt(
 def build_prompt(
     req: GenerationRequest,
     profile: DomainProfile,
-    history: HistoryStore = history_store,
+    history: Optional[HistoryStore] = None,
     documents: Optional[List[ContextDocument]] = None,
 ) -> str:
     prompt, _ = synthesize_prompt(req, profile, history=history, documents=documents)

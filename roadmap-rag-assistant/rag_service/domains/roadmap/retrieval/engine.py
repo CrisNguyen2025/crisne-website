@@ -96,6 +96,7 @@ _OPEN_LESSON_FILLER_WORDS = {
     "chinh", "diem", "tong", "quan", "xem", "doc", "lai", "giup", "hien", "tai",
     "dang", "nay", "trang", "page", "day", "con", "vay", "nhung", "khong", "phai",
     "ma", "thi", "nhe", "nha", "voi", "nhi", "chut", "xiu", "ve", "muc", "section",
+    "luu", "y", "trong", "gioi", "han", "rui", "ro", "uu", "nhuoc",
 }
 _OPEN_TOPIC_SCOPE_RE = re.compile(
     r"\b(?:topic|lo\s+trinh)\s+(?:nay|hien\s+tai|dang\s+(?:xem|mo))\b"
@@ -107,10 +108,10 @@ def _is_exclusive_open_lesson_query(query: str, page_doc: KnowledgeDocument) -> 
     """True when a query on an open Lesson asks only about that lesson itself, not comparing or searching others."""
     if page_doc.doc_type != "item":
         return False
-    from rag_service.core.retrieval.transform import has_history_backref, is_compound
+    from rag_service.core.retrieval.transform import COMPARE_SIGNAL, has_history_backref
     from rag_service.domains.roadmap.retrieval.relevance import _doc_text, asks_about_current_page, content_words, fold
 
-    if not asks_about_current_page(query) or is_compound(query) or has_history_backref(query):
+    if not asks_about_current_page(query) or bool(COMPARE_SIGNAL.search(query)) or has_history_backref(query):
         return False
     if _OPEN_TOPIC_SCOPE_RE.search(fold(query)):
         return False
@@ -393,11 +394,86 @@ class HybridRagEngine:
             chosen = ordered[:MAX_PASSAGES_PER_LESSON]
         return [{"anchor": c.anchor, "heading": c.heading, "text": c.content_text or ""} for c in chosen]
 
+    def _boost_open_topic_lessons(
+        self,
+        matches: List[Tuple[KnowledgeDocument, float]],
+        topic_slug: str,
+        q_words: set[str],
+        limit: int,
+    ) -> List[Tuple[KnowledgeDocument, float]]:
+        from rag_service.domains.roadmap.retrieval.relevance import _doc_text, content_words
+
+        if not topic_slug or not q_words or not matches:
+            return matches[:limit]
+        other_topics = {
+            d.topic_slug: content_words(f"{d.topic_slug} {d.topic_title or ''}")
+            for d, _ in matches
+            if d.topic_slug and d.topic_slug != topic_slug
+        }
+        top_doc, _ = matches[0]
+        if top_doc.topic_slug != topic_slug and any(words and words <= q_words for words in other_topics.values()):
+            return matches[:limit]
+        boosted: List[Tuple[KnowledgeDocument, float]] = []
+        for doc, score in matches:
+            in_open_topic = doc.doc_type == "item" and doc.topic_slug == topic_slug
+            if in_open_topic and (q_words & content_words(_doc_text(doc))):
+                boosted.append((doc, score * 1.15))
+            else:
+                boosted.append((doc, score))
+        boosted.sort(key=lambda pair: (-pair[1], 0 if pair[0].doc_type == "item" else 1))
+        return boosted[:limit]
+
+    def _merge_page_document(
+        self,
+        matches: List[Tuple[KnowledgeDocument, float]],
+        page_doc: KnowledgeDocument,
+        query: str,
+        q_words: set[str],
+        is_deictic: bool,
+        limit: int,
+    ) -> List[Tuple[KnowledgeDocument, float]]:
+        from rag_service.domains.roadmap.retrieval.relevance import _doc_text, content_words
+
+        existing_idx = next((i for i, (doc, _) in enumerate(matches) if doc.id == page_doc.id), None)
+        if page_doc.doc_type == "topic" and not is_deictic:
+            if existing_idx is not None:
+                matched_doc, matched_score = matches[existing_idx]
+                updated = list(matches)
+                updated[existing_idx] = (matched_doc.model_copy(update={"is_current_page": True}), matched_score)
+                return updated
+            if len(matches) < limit and q_words and (q_words & content_words(_doc_text(page_doc))):
+                low_score = min((s for _, s in matches), default=1.0) * 0.9
+                return [*matches, (page_doc.model_copy(update={"is_current_page": True}), low_score)][:limit]
+            return matches
+
+        if existing_idx is not None:
+            matched_doc, matched_score = matches[existing_idx]
+            top_score = max((s for _, s in matches), default=matched_score)
+            marked = matched_doc.model_copy(update={"is_current_page": True})
+            rest = [pair for i, pair in enumerate(matches) if i != existing_idx]
+            return [(marked, top_score), *rest][:limit]
+
+        passages = self._select_page_passages(page_doc, query)
+        passage_text = " ".join(f"{p.get('heading') or ''} {p.get('text') or ''}" for p in passages)
+        shares_page_words = bool(q_words and (q_words & content_words(f"{_doc_text(page_doc)} {passage_text}")))
+        cross_topic_hit = bool(matches and matches[0][0].topic_slug and matches[0][0].topic_slug != page_doc.topic_slug)
+        if not is_deictic and (not shares_page_words or cross_topic_hit):
+            return matches
+
+        pinned_doc = page_doc.model_copy(
+            update={
+                "is_current_page": True,
+                **({"passages": passages} if passages else {}),
+            }
+        )
+        top_score = max((s for _, s in matches), default=1.0)
+        return [(pinned_doc, top_score), *matches][:limit]
+
     async def search_with_page_context(
         self, query: str, page_context: Optional[dict], limit: int = 5
     ) -> List[Tuple[KnowledgeDocument, float]]:
         """Run hybrid search and pin/mark the open Lesson or Topic when the question refers to or matches it."""
-        from rag_service.domains.roadmap.retrieval.relevance import _doc_text, asks_about_current_page, content_words
+        from rag_service.domains.roadmap.retrieval.relevance import asks_about_current_page, content_words
 
         if page_context:
             await self.ensure_fresh()
@@ -412,37 +488,23 @@ class HybridRagEngine:
             )
             return [(pinned_doc, 1.0)]
 
-        matches = await self.search_live_knowledge(query, limit=limit)
+        topic_slug = str((page_context or {}).get("roadmapSlug") or "").strip()
+        is_deictic = asks_about_current_page(query)
+        q_words = content_words(query)
+        pool_limit = max(limit * 2, 8) if topic_slug and not is_deictic else limit
+        raw_matches = await self.search_live_knowledge(query, limit=pool_limit)
+        matches = (
+            self._boost_open_topic_lessons(raw_matches, topic_slug, q_words, limit)
+            if topic_slug and not is_deictic
+            else raw_matches[:limit]
+        )
         if not page_context:
             return matches
         if page_doc is None:
             page_doc = self.find_page_document(page_context)
         if page_doc is None:
             return matches
-
-        existing_idx = next((i for i, (doc, _) in enumerate(matches) if doc.id == page_doc.id), None)
-        if existing_idx is not None:
-            matched_doc, matched_score = matches[existing_idx]
-            top_score = max((s for _, s in matches), default=matched_score)
-            marked = matched_doc.model_copy(update={"is_current_page": True})
-            rest = [pair for i, pair in enumerate(matches) if i != existing_idx]
-            return [(marked, top_score), *rest][:limit]
-
-        q_words = content_words(query)
-        passages = self._select_page_passages(page_doc, query)
-        passage_text = " ".join(f"{p.get('heading') or ''} {p.get('text') or ''}" for p in passages)
-        shares_page_words = bool(q_words and (q_words & content_words(f"{_doc_text(page_doc)} {passage_text}")))
-        if not asks_about_current_page(query) and not shares_page_words:
-            return matches
-
-        pinned_doc = page_doc.model_copy(
-            update={
-                "is_current_page": True,
-                **({"passages": passages} if passages else {}),
-            }
-        )
-        top_score = max((s for _, s in matches), default=1.0)
-        return [(pinned_doc, top_score), *matches][:limit]
+        return self._merge_page_document(matches, page_doc, query, q_words, is_deictic, limit)
 
     def known_item_ids(self) -> set[str]:
         """Ids of every item in the current index (valid targets for `&item=` links)."""
@@ -581,6 +643,55 @@ class HybridRagEngine:
                 )
 
         return "\n".join(lines)
+
+    def format_fallback_answer(self, matches: List[Tuple[KnowledgeDocument, float]]) -> str:
+        if not matches:
+            return "Không tìm thấy tài liệu phù hợp trong cơ sở dữ liệu hệ thống."
+
+        item_docs = [doc for doc, _ in matches if doc.doc_type == "item"]
+        primary_items = item_docs[:1]
+        extra_items = item_docs[1:3]
+        lines: list[str] = []
+
+        for doc in primary_items:
+            lines.append(f"### 📖 [{doc.title}]({lesson_href(doc)})")
+            lines.append(f"*{doc.topic_title} · {doc.section or 'Chung'}*")
+            if doc.description:
+                lines.append(doc.description.strip())
+            snippet = self._compact_lesson_snippet(doc)
+            if snippet:
+                lines.append(f"> {snippet}")
+            lines.append("")
+
+        if not primary_items:
+            for doc, _ in matches[:2]:
+                lines.append(f"### 🗺️ [{doc.title}]({knowledge_href(doc)})")
+                if doc.description:
+                    lines.append(doc.description.strip())
+                elif doc.content_text:
+                    lines.append(doc.content_text.strip())
+                lines.append("")
+
+        if extra_items:
+            related = ", ".join(f"[{d.title}]({lesson_href(d)})" for d in extra_items)
+            lines.append(f"**Xem thêm:** {related}")
+
+        return "\n".join(lines).strip()
+
+    @staticmethod
+    def _compact_lesson_snippet(doc: KnowledgeDocument, max_chars: int = 220) -> str:
+        raw = ""
+        if doc.passages:
+            top = doc.passages[0]
+            heading = str(top.get("heading") or "").strip()
+            body = " ".join(str(top.get("text") or "").split())
+            raw = f"**{heading}:** {body}" if heading and body else body
+        elif doc.content_text:
+            raw = " ".join(doc.content_text.split())
+        if len(raw) <= max_chars:
+            return raw
+        clipped = raw[:max_chars].rsplit(" ", 1)[0]
+        return f"{clipped}…"
 
 
 def fold_chunks(
