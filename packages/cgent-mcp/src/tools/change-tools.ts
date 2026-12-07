@@ -6,31 +6,31 @@ import {
   extractProvenanceMarkerKeys,
   markdownToLessonHtml,
 } from "../markdown.js";
-import {
-  type FsrsReviewOutcome,
-  type LessonDetailDto,
-  type LessonStatus,
-  normalizeOwnerMemoryKind,
+import type {
+  FsrsReviewOutcome,
+  KnowledgeRelationStatus,
+  KnowledgeRelationType,
+  LessonDetailDto,
+  LessonStatus,
 } from "../types.js";
 import { toToolError, toToolText } from "./read-tools.js";
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const TOPIC_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
-const MAX_MEMORY_CHARS = 300;
 
 const LESSON_STATUSES = ["target", "learning", "known"] as const;
 const FSRS_OUTCOMES = ["again", "hard", "good", "easy"] as const;
-const ACCEPTED_MEMORY_KINDS = [
-  "profile",
-  "techstack",
-  "goal",
-  "preference",
-  "learning_note",
-  "background",
-  "note",
-] as const;
 const WRITE_MODES = ["append", "replace"] as const;
+const SECTION_ACTIONS = [
+  "create",
+  "rename",
+  "dissolve",
+  "reorder_sections",
+  "reorder_lessons",
+] as const;
+const RELATION_ACTIONS = ["upsert", "update_status", "remove"] as const;
+const RELATION_TYPES = ["prerequisite", "contradicts", "relates"] as const;
+const RELATION_STATUSES = ["accepted", "dismissed", "pending_review"] as const;
 
 function resolveAppliedWriteMode(
   renderedHtml: string,
@@ -263,15 +263,16 @@ async function executeSaveTopic(
   });
 }
 
-async function resolveLessonIdForDelete(
+export async function resolveLessonUuid(
   client: CgentGatewayClient,
   idOrSlug: string,
   topicSlug?: string
 ): Promise<string> {
-  if (UUID_PATTERN.test(idOrSlug)) {
-    return idOrSlug;
+  const trimmed = idOrSlug.trim();
+  if (UUID_PATTERN.test(trimmed)) {
+    return trimmed;
   }
-  const lesson = await client.getLesson(idOrSlug, topicSlug);
+  const lesson = await client.getLesson(trimmed, topicSlug);
   return lesson.id;
 }
 
@@ -309,11 +310,7 @@ async function executeDeleteLessons(
 
   const deletedLessonIds: string[] = [];
   for (const target of targets) {
-    const resolvedId = await resolveLessonIdForDelete(
-      client,
-      target,
-      input.topicSlug
-    );
+    const resolvedId = await resolveLessonUuid(client, target, input.topicSlug);
     await client.deleteLesson(resolvedId);
     deletedLessonIds.push(resolvedId);
   }
@@ -376,47 +373,281 @@ async function executeUpdateLessonProgress(
   });
 }
 
-async function executeSaveOwnerMemory(
+function normalizeSectionKey(value: string): string {
+  return value.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+async function executeReorderSections(
   client: CgentGatewayClient,
-  input: {
-    content: string;
-    kind: (typeof ACCEPTED_MEMORY_KINDS)[number];
-    scopeTopicSlug?: string;
-    replacesMemoryId?: string;
-  }
+  topicSlug: string,
+  orderedSections: string[] | undefined
 ): Promise<ReturnType<typeof toToolText> | ReturnType<typeof toToolError>> {
-  const normalizedContent = input.content.replace(/\s+/g, " ").trim();
-  if (
-    normalizedContent.length < 3 ||
-    normalizedContent.length > MAX_MEMORY_CHARS
-  ) {
+  const entries = (orderedSections ?? []).map((s) => s.trim()).filter(Boolean);
+  if (entries.length === 0) {
     return toToolError(
       new Error(
-        `Nội dung Owner Memory phải từ 3..${MAX_MEMORY_CHARS} ký tự (hiện tại: ${normalizedContent.length}). Nếu là kiến thức chi tiết dài hơn, hãy dùng cgent_save_lesson.`
+        "Cần truyền orderedSections (danh sách Section ID hoặc tiêu đề) khi action='reorder_sections'."
       )
     );
   }
 
-  let normalizedScope: string | undefined;
-  if (input.scopeTopicSlug?.trim()) {
-    const candidate = input.scopeTopicSlug.trim().toLowerCase();
-    if (candidate.length > 120 || !TOPIC_SLUG_PATTERN.test(candidate)) {
+  const current = await client.listSections(topicSlug);
+  const records = [...(current.sectionRecords ?? [])];
+  const implicitKeys = new Set(current.sections.map(normalizeSectionKey));
+  const resolvedIds: string[] = [];
+
+  for (const entry of entries) {
+    const entryKey = normalizeSectionKey(entry);
+    let match = records.find(
+      (rec) => rec.id === entry || normalizeSectionKey(rec.title) === entryKey
+    );
+    if (!match && implicitKeys.has(entryKey)) {
+      const created = await client.createSection(topicSlug, { title: entry });
+      match = created.section;
+      records.push(match);
+    }
+    if (!match) {
       return toToolError(
         new Error(
-          `scopeTopicSlug "${input.scopeTopicSlug}" không hợp lệ (chỉ chấp nhận slug chữ thường a-z, 0-9 và dấu gạch ngang).`
+          `Không tìm thấy Section "${entry}" trong Topic "${topicSlug}".`
         )
       );
     }
-    normalizedScope = candidate;
+    if (!resolvedIds.includes(match.id)) {
+      resolvedIds.push(match.id);
+    }
   }
 
-  const saved = await client.saveOwnerMemory({
-    content: normalizedContent,
-    kind: normalizeOwnerMemoryKind(input.kind),
-    scopeTopicSlug: normalizedScope,
-    replacesMemoryId: input.replacesMemoryId?.trim() || undefined,
+  for (const rec of records) {
+    if (!resolvedIds.includes(rec.id)) {
+      resolvedIds.push(rec.id);
+    }
+  }
+
+  const result = await client.reorderSections(topicSlug, resolvedIds);
+  return toToolText({
+    action: "reordered_sections",
+    topicSlug,
+    reorderedCount: result.reordered,
+    orderedSectionIds: resolvedIds,
   });
-  return toToolText(saved);
+}
+
+async function executeReorderLessons(
+  client: CgentGatewayClient,
+  topicSlug: string,
+  orderedLessons: string[] | undefined
+): Promise<ReturnType<typeof toToolText> | ReturnType<typeof toToolError>> {
+  const entries = (orderedLessons ?? []).map((s) => s.trim()).filter(Boolean);
+  if (entries.length === 0) {
+    return toToolError(
+      new Error(
+        "Cần truyền orderedLessons (danh sách Lesson ID hoặc slug) khi action='reorder_lessons'."
+      )
+    );
+  }
+
+  const outline = await client.getTopicOutline(topicSlug);
+  const resolvedIds: string[] = [];
+
+  for (const entry of entries) {
+    const match = outline.items.find(
+      (it) => it.id === entry || it.slug === entry
+    );
+    if (!match) {
+      return toToolError(
+        new Error(
+          `Không tìm thấy Lesson "${entry}" trong Topic "${topicSlug}".`
+        )
+      );
+    }
+    if (!resolvedIds.includes(match.id)) {
+      resolvedIds.push(match.id);
+    }
+  }
+
+  for (const item of outline.items) {
+    if (!resolvedIds.includes(item.id)) {
+      resolvedIds.push(item.id);
+    }
+  }
+
+  await client.reorderLessons(resolvedIds);
+  return toToolText({
+    action: "reordered_lessons",
+    topicSlug,
+    reorderedCount: resolvedIds.length,
+    orderedLessonIds: resolvedIds,
+  });
+}
+
+async function executeManageSections(
+  client: CgentGatewayClient,
+  input: {
+    action: (typeof SECTION_ACTIONS)[number];
+    topicSlug: string;
+    title?: string;
+    description?: string;
+    from?: string;
+    to?: string;
+    orderedSections?: string[];
+    orderedLessons?: string[];
+  }
+): Promise<ReturnType<typeof toToolText> | ReturnType<typeof toToolError>> {
+  const slug = input.topicSlug.trim();
+
+  if (input.action === "create") {
+    const title = input.title?.trim();
+    if (!title) {
+      return toToolError(
+        new Error("Cần truyền title khi tạo Section mới (action='create').")
+      );
+    }
+    const created = await client.createSection(slug, {
+      title,
+      description: input.description,
+    });
+    return toToolText({
+      action: "created_section",
+      topicSlug: slug,
+      section: created.section,
+    });
+  }
+
+  if (input.action === "rename") {
+    const from = input.from?.trim();
+    const to = input.to?.trim();
+    if (!from || !to) {
+      return toToolError(
+        new Error(
+          "Cần truyền cả from và to khi đổi tên Section (action='rename')."
+        )
+      );
+    }
+    const renamed = await client.renameSection(slug, { from, to });
+    return toToolText({
+      action: "renamed_section",
+      topicSlug: slug,
+      from,
+      section: renamed.section,
+      updatedLessons: renamed.renamed,
+    });
+  }
+
+  if (input.action === "dissolve") {
+    const sectionName = (input.title ?? input.from)?.trim();
+    if (!sectionName) {
+      return toToolError(
+        new Error(
+          "Cần truyền title (tên Section cần giải tán, không xoá Lesson) khi action='dissolve'."
+        )
+      );
+    }
+    const dissolved = await client.dissolveSection(slug, sectionName);
+    return toToolText({
+      action: "dissolved_section",
+      topicSlug: slug,
+      section: sectionName,
+      unassignedLessons: dissolved.dissolved,
+    });
+  }
+
+  if (input.action === "reorder_sections") {
+    return executeReorderSections(client, slug, input.orderedSections);
+  }
+
+  return executeReorderLessons(client, slug, input.orderedLessons);
+}
+
+async function executeManageLessonRelation(
+  client: CgentGatewayClient,
+  input: {
+    action: (typeof RELATION_ACTIONS)[number];
+    lessonId: string;
+    targetLessonId: string;
+    topicSlug?: string;
+    targetTopicSlug?: string;
+    relationType?: KnowledgeRelationType;
+    status?: KnowledgeRelationStatus;
+    note?: string;
+  }
+): Promise<ReturnType<typeof toToolText> | ReturnType<typeof toToolError>> {
+  const sourceId = await resolveLessonUuid(
+    client,
+    input.lessonId,
+    input.topicSlug
+  );
+  const targetId = await resolveLessonUuid(
+    client,
+    input.targetLessonId,
+    input.targetTopicSlug ?? input.topicSlug
+  );
+
+  if (sourceId === targetId) {
+    return toToolError(
+      new Error("Không thể tạo quan hệ giữa một Lesson với chính nó.")
+    );
+  }
+
+  if (input.action === "remove") {
+    const res = await client.deleteLessonRelation(
+      sourceId,
+      targetId,
+      input.relationType
+    );
+    return toToolText({
+      action: "removed_relation",
+      lessonId: sourceId,
+      targetLessonId: targetId,
+      ...(input.relationType ? { relationType: input.relationType } : {}),
+      deleted: res.deleted,
+    });
+  }
+
+  if (!input.relationType) {
+    return toToolError(
+      new Error(
+        `Cần truyền relationType (prerequisite | contradicts | relates) khi action='${input.action}'.`
+      )
+    );
+  }
+
+  if (input.action === "update_status") {
+    if (!input.status) {
+      return toToolError(
+        new Error(
+          "Cần truyền status (accepted | dismissed | pending_review) khi action='update_status'."
+        )
+      );
+    }
+    const updated = await client.updateLessonRelation(sourceId, {
+      targetLessonId: targetId,
+      relationType: input.relationType,
+      status: input.status,
+      ...(input.note !== undefined ? { note: input.note } : {}),
+    });
+    return toToolText({
+      action: "updated_relation_status",
+      lessonId: sourceId,
+      targetLessonId: targetId,
+      relationType: input.relationType,
+      status: updated.status,
+    });
+  }
+
+  await client.upsertLessonRelation(sourceId, {
+    targetLessonId: targetId,
+    relationType: input.relationType,
+    ...(input.status !== undefined ? { status: input.status } : {}),
+    ...(input.note !== undefined ? { note: input.note } : {}),
+  });
+  return toToolText({
+    action: "upserted_relation",
+    lessonId: sourceId,
+    targetLessonId: targetId,
+    relationType: input.relationType,
+    ...(input.status ? { status: input.status } : {}),
+  });
 }
 
 export function registerChangeTools(
@@ -677,83 +908,54 @@ export function registerChangeTools(
   );
 
   server.registerTool(
-    "cgent_save_owner_memory",
+    "cgent_manage_sections",
     {
-      title: "Save CGent Owner Memory",
+      title: "Manage CGent Sections & Lesson Ordering",
       description:
-        "Record an explicit Owner Memory (profile, techstack, goal, preference, or learning_note, max 300 chars) discovered in the IDE so future coding sessions follow it.",
+        "Create, rename, dissolve (without deleting Lessons), or reorder ordered Sections ('Chương') inside a Topic, or reorder Lessons within a Topic.",
       inputSchema: {
-        content: z
-          .string()
-          .min(3)
-          .max(500)
+        action: z
+          .enum(SECTION_ACTIONS)
           .describe(
-            "Concise single-rule fact, preference, or techstack note (3..300 chars)"
+            "Operation: create | rename | dissolve | reorder_sections | reorder_lessons"
           ),
-        kind: z
-          .enum(ACCEPTED_MEMORY_KINDS)
-          .describe(
-            "Memory kind: profile | techstack | goal | preference | learning_note"
-          ),
-        scopeTopicSlug: z
+        topicSlug: z.string().min(1).max(128).describe("Target Topic slug"),
+        title: z
           .string()
           .max(120)
           .optional()
-          .describe("Optional lowercase Topic slug scope"),
-        replacesMemoryId: z
+          .describe("Section title when action='create' or action='dissolve'"),
+        description: z
           .string()
-          .max(128)
+          .max(500)
           .optional()
-          .describe("Optional existing Owner Memory ID being superseded"),
-      },
-      annotations: {
-        readOnlyHint: false,
-        destructiveHint: false,
-        idempotentHint: false,
-      },
-    },
-    async (args) => {
-      try {
-        return await executeSaveOwnerMemory(getClient(), args);
-      } catch (error) {
-        return toToolError(error);
-      }
-    }
-  );
-
-  server.registerTool(
-    "cgent_capture_news_url",
-    {
-      title: "Capture URL into CGent News Inbox",
-      description:
-        "Enqueue an external article, changelog, or documentation URL into the Owner's CGent /news inbox (saving personalNote and up to 5 lowercase tags) for background extraction, summarization, and Lesson matching.",
-      inputSchema: {
-        url: z
+          .describe("Optional Section summary when action='create'"),
+        from: z
           .string()
-          .url()
-          .max(2048)
-          .describe("Public http/https URL to capture"),
-        title: z
-          .string()
-          .max(240)
+          .max(120)
           .optional()
-          .describe("Optional initial article/release title"),
-        personalNote: z
+          .describe("Current Section title when action='rename'"),
+        to: z
           .string()
-          .max(4000)
+          .max(120)
           .optional()
-          .describe("Optional Owner note (defaults saveImmediately=true)"),
-        tags: z
-          .array(z.string().max(64))
-          .max(10)
+          .describe("New Section title when action='rename'"),
+        orderedSections: z
+          .array(z.string().min(1).max(128))
+          .min(1)
+          .max(50)
           .optional()
           .describe(
-            "Optional lowercase tags (normalized to max 5 tags x 32 chars)"
+            "Ordered Section IDs or titles when action='reorder_sections'"
           ),
-        saveImmediately: z
-          .boolean()
+        orderedLessons: z
+          .array(z.string().min(1).max(200))
+          .min(1)
+          .max(200)
           .optional()
-          .describe("Save directly to Saved/Published view"),
+          .describe(
+            "Ordered Lesson IDs or slugs when action='reorder_lessons'"
+          ),
       },
       annotations: {
         readOnlyHint: false,
@@ -763,8 +965,75 @@ export function registerChangeTools(
     },
     async (args) => {
       try {
-        const queued = await getClient().captureNewsUrl(args);
-        return toToolText(queued);
+        return await executeManageSections(getClient(), args);
+      } catch (error) {
+        return toToolError(error);
+      }
+    }
+  );
+
+  server.registerTool(
+    "cgent_manage_lesson_relation",
+    {
+      title: "Manage CGent Lesson Relations & Contradictions",
+      description:
+        "Create, update status (accepted | dismissed | pending_review), or remove KnowledgeRelation links (prerequisite | contradicts | relates) between two CGent Lessons.",
+      inputSchema: {
+        action: z
+          .enum(RELATION_ACTIONS)
+          .optional()
+          .default("upsert")
+          .describe("Operation: upsert (default) | update_status | remove"),
+        lessonId: z
+          .string()
+          .min(1)
+          .max(200)
+          .describe("Source Lesson ID or slug"),
+        targetLessonId: z
+          .string()
+          .min(1)
+          .max(200)
+          .describe("Target Lesson ID or slug"),
+        topicSlug: z
+          .string()
+          .max(128)
+          .optional()
+          .describe("Optional Topic slug hint for lessonId"),
+        targetTopicSlug: z
+          .string()
+          .max(128)
+          .optional()
+          .describe("Optional Topic slug hint for targetLessonId"),
+        relationType: z
+          .enum(RELATION_TYPES)
+          .optional()
+          .describe("Relation type: prerequisite | contradicts | relates"),
+        status: z
+          .enum(RELATION_STATUSES)
+          .optional()
+          .describe(
+            "Relation review status: accepted | dismissed | pending_review"
+          ),
+        note: z
+          .string()
+          .max(400)
+          .optional()
+          .describe(
+            "Optional context note explaining the link or contradiction"
+          ),
+      },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+      },
+    },
+    async (args) => {
+      try {
+        return await executeManageLessonRelation(getClient(), {
+          ...args,
+          action: args.action ?? "upsert",
+        });
       } catch (error) {
         return toToolError(error);
       }

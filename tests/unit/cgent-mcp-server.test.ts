@@ -132,8 +132,8 @@ describe("packages/cgent-mcp config & markdown helpers", () => {
   });
 });
 
-describe("CGent MCP Server — 12 tools over InMemoryTransport", () => {
-  it("advertises exactly 12 tools (5 readOnlyHint=true, 7 readOnlyHint=false)", async () => {
+describe("CGent MCP Server — 16 tools over InMemoryTransport", () => {
+  it("advertises exactly 16 tools (6 readOnlyHint=true, 10 readOnlyHint=false)", async () => {
     const fetchMock = vi.fn();
     const { client, close } = await setupInMemoryMcp(fetchMock);
     try {
@@ -144,13 +144,17 @@ describe("CGent MCP Server — 12 tools over InMemoryTransport", () => {
         "cgent_search_knowledge",
         "cgent_get_lesson",
         "cgent_get_action_queue",
+        "cgent_list_news",
         "cgent_save_topic",
         "cgent_delete_topic",
         "cgent_save_lesson",
         "cgent_update_lesson_status",
         "cgent_delete_lesson",
+        "cgent_manage_sections",
+        "cgent_manage_lesson_relation",
         "cgent_save_owner_memory",
         "cgent_capture_news_url",
+        "cgent_distill_news_to_lesson",
       ]);
 
       const readTools = tools.filter(
@@ -159,8 +163,8 @@ describe("CGent MCP Server — 12 tools over InMemoryTransport", () => {
       const changeTools = tools.filter(
         (t) => t.annotations?.readOnlyHint === false
       );
-      expect(readTools).toHaveLength(5);
-      expect(changeTools).toHaveLength(7);
+      expect(readTools).toHaveLength(6);
+      expect(changeTools).toHaveLength(10);
     } finally {
       await close();
     }
@@ -837,7 +841,7 @@ describe("CGent MCP compiled stdio binary smoke test", () => {
     try {
       await client.connect(transport);
       const { tools } = await client.listTools();
-      expect(tools).toHaveLength(12);
+      expect(tools).toHaveLength(16);
     } finally {
       await client.close();
     }

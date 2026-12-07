@@ -3,6 +3,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { CgentGatewayClient, type FetchLike } from "./client.js";
 import { resolveCgentConfig } from "./config.js";
 import { registerChangeTools } from "./tools/change-tools.js";
+import { registerMemoryAndNewsTools } from "./tools/memory-news-tools.js";
 import { registerReadTools } from "./tools/read-tools.js";
 
 // Prefer IPv4 so parallel Node undici fetches to Cloudflare-fronted domains do not stall on broken IPv6 routes
@@ -32,5 +33,6 @@ export function createCgentMcpServer(
 
   registerReadTools(server, getClient);
   registerChangeTools(server, getClient);
+  registerMemoryAndNewsTools(server, getClient);
   return server;
 }

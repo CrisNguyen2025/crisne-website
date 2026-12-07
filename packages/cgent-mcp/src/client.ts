@@ -1,17 +1,31 @@
 import type { CgentMcpConfig } from "./config.js";
 import type {
   ActionQueueScope,
+  CompactNewsItemDto,
   FsrsReviewOutcome,
   GlobalSearchResponseDto,
+  KnowledgeRelationStatus,
+  KnowledgeRelationType,
   LessonDetailDto,
   LessonProvenanceResponseDto,
   LessonStatus,
   McpActionLessonDto,
   McpActionQueueResponseDto,
   McpRetrieveResponseDto,
+  NewsDetailDto,
+  NewsFeedView,
+  NewsIngestStatus,
+  NewsTriageAction,
   OwnerMemoryDto,
   OwnerMemoryKind,
+  OwnerMemoryOriginFilter,
+  OwnerMemoryStatus,
+  OwnerMemoryStatusFilter,
+  ProcessBatchInputDto,
+  ProcessBatchResponseDto,
+  RawNewsItemDto,
   RoadmapDetailResponseDto,
+  RoadmapSectionRecordDto,
   RoadmapSignalsResponseDto,
   RoadmapSummaryDto,
 } from "./types.js";
@@ -41,6 +55,42 @@ function isTransientUpstreamFailure(error: unknown): boolean {
     );
   }
   return error instanceof Error;
+}
+
+function toCompactNewsItem(raw: RawNewsItemDto): CompactNewsItemDto {
+  return {
+    id: raw.id,
+    title: raw.title,
+    sourceUrl: raw.sourceUrl,
+    domain: raw.domain,
+    platform: raw.platform,
+    origin: raw.origin,
+    ingestStatus: raw.ingestStatus,
+    reviewStatus: raw.reviewStatus,
+    readState: raw.readState,
+    isSaved: raw.isSaved,
+    tldr: raw.tldr ?? null,
+    tags: raw.tags ?? [],
+    personalNote: raw.personalNote ?? null,
+    compactSummary: raw.compactSummary ?? null,
+    linkedLessons: raw.linkedLessons ?? [],
+    publishedAt: raw.publishedAt ?? null,
+    createdAt: raw.createdAt,
+  };
+}
+
+function toNewsDetail(raw: RawNewsItemDto): NewsDetailDto {
+  return {
+    ...toCompactNewsItem(raw),
+    canonicalUrl: raw.canonicalUrl,
+    author: raw.author ?? null,
+    takeaways: raw.takeaways ?? [],
+    summaryMeta: raw.summaryMeta ?? null,
+    extractionMethod: raw.extractionMethod ?? null,
+    extractionError: raw.extractionError ?? null,
+    archivedAt: raw.archivedAt ?? null,
+    updatedAt: raw.updatedAt,
+  };
 }
 
 export class CgentGatewayClient {
@@ -108,6 +158,8 @@ export class CgentGatewayClient {
   }
 
   async getOwnerMemories(params: {
+    status?: OwnerMemoryStatusFilter;
+    origin?: OwnerMemoryOriginFilter;
     kind?: OwnerMemoryKind;
     topicSlug?: string;
     q?: string;
@@ -116,7 +168,8 @@ export class CgentGatewayClient {
       "/api/v1/memories",
       {
         params: {
-          status: "active",
+          status: params.status ?? "active",
+          origin: params.origin,
           kind: params.kind,
           topic: params.topicSlug,
           q: params.q,
@@ -446,6 +499,76 @@ export class CgentGatewayClient {
     );
   }
 
+  async listSections(topicSlug: string): Promise<{
+    sections: string[];
+    sectionRecords: RoadmapSectionRecordDto[];
+  }> {
+    return this.requestJson(
+      `/api/v1/roadmaps/${encodeURIComponent(topicSlug)}/sections`
+    );
+  }
+
+  async createSection(
+    topicSlug: string,
+    payload: { title: string; description?: string | null }
+  ): Promise<{ section: RoadmapSectionRecordDto }> {
+    return this.requestJson(
+      `/api/v1/roadmaps/${encodeURIComponent(topicSlug)}/sections`,
+      {
+        method: "POST",
+        body: payload,
+      }
+    );
+  }
+
+  async renameSection(
+    topicSlug: string,
+    payload: { from: string; to: string }
+  ): Promise<{ success: boolean; renamed: number; section: string }> {
+    return this.requestJson(
+      `/api/v1/roadmaps/${encodeURIComponent(topicSlug)}/sections`,
+      {
+        method: "PATCH",
+        body: payload,
+      }
+    );
+  }
+
+  async dissolveSection(
+    topicSlug: string,
+    section: string
+  ): Promise<{ success: boolean; dissolved: number }> {
+    return this.requestJson(
+      `/api/v1/roadmaps/${encodeURIComponent(topicSlug)}/sections`,
+      {
+        method: "DELETE",
+        params: { section },
+      }
+    );
+  }
+
+  async reorderSections(
+    topicSlug: string,
+    orderedSectionIds: string[]
+  ): Promise<{ success: boolean; reordered: number }> {
+    return this.requestJson(
+      `/api/v1/roadmaps/${encodeURIComponent(topicSlug)}/sections`,
+      {
+        method: "PUT",
+        body: { orderedSectionIds },
+      }
+    );
+  }
+
+  async reorderLessons(
+    orderedItemIds: string[]
+  ): Promise<{ success: boolean }> {
+    return this.requestJson("/api/v1/roadmaps/items/reorder", {
+      method: "POST",
+      body: { orderedItemIds },
+    });
+  }
+
   async createLesson(payload: {
     roadmapSlug: string;
     title: string;
@@ -514,6 +637,59 @@ export class CgentGatewayClient {
     );
   }
 
+  async upsertLessonRelation(
+    lessonId: string,
+    payload: {
+      targetLessonId: string;
+      relationType: KnowledgeRelationType;
+      status?: KnowledgeRelationStatus;
+      note?: string;
+    }
+  ): Promise<{ created: boolean }> {
+    return this.requestJson(
+      `/api/v1/roadmaps/items/${encodeURIComponent(lessonId)}/relations`,
+      {
+        method: "POST",
+        body: payload,
+      }
+    );
+  }
+
+  async updateLessonRelation(
+    lessonId: string,
+    payload: {
+      targetLessonId: string;
+      relationType: KnowledgeRelationType;
+      status: KnowledgeRelationStatus;
+      note?: string;
+    }
+  ): Promise<{ updated: boolean; status: KnowledgeRelationStatus }> {
+    return this.requestJson(
+      `/api/v1/roadmaps/items/${encodeURIComponent(lessonId)}/relations`,
+      {
+        method: "PATCH",
+        body: payload,
+      }
+    );
+  }
+
+  async deleteLessonRelation(
+    lessonId: string,
+    targetLessonId: string,
+    relationType?: KnowledgeRelationType
+  ): Promise<{ deleted: boolean }> {
+    return this.requestJson(
+      `/api/v1/roadmaps/items/${encodeURIComponent(lessonId)}/relations`,
+      {
+        method: "DELETE",
+        params: {
+          targetLessonId,
+          relationType,
+        },
+      }
+    );
+  }
+
   async saveOwnerMemory(payload: {
     content: string;
     kind: OwnerMemoryKind;
@@ -531,6 +707,94 @@ export class CgentGatewayClient {
           ? { replacesMemoryId: payload.replacesMemoryId }
           : {}),
       },
+    });
+  }
+
+  async updateOwnerMemory(
+    memoryId: string,
+    payload: {
+      content?: string;
+      kind?: OwnerMemoryKind;
+      scopeTopicSlug?: string | null;
+      status?: OwnerMemoryStatus;
+      restoreReplacedId?: string;
+    }
+  ): Promise<{ memory: OwnerMemoryDto }> {
+    return this.requestJson(
+      `/api/v1/memories/${encodeURIComponent(memoryId)}`,
+      {
+        method: "PATCH",
+        body: payload,
+      }
+    );
+  }
+
+  async deleteOwnerMemory(memoryId: string): Promise<{ ok: boolean }> {
+    return this.requestJson(
+      `/api/v1/memories/${encodeURIComponent(memoryId)}`,
+      {
+        method: "DELETE",
+      }
+    );
+  }
+
+  async listNewsFeed(params: {
+    view?: NewsFeedView;
+    ingestStatus?: NewsIngestStatus;
+    tag?: string;
+    q?: string;
+    limit?: number;
+  }): Promise<{
+    count: number;
+    items: CompactNewsItemDto[];
+    counts?: Record<string, number>;
+    hasMore?: boolean;
+  }> {
+    const res = await this.requestJson<{
+      items?: RawNewsItemDto[];
+      counts?: Record<string, number>;
+      hasMore?: boolean;
+    }>("/api/news", {
+      params: {
+        view: params.view,
+        ingestStatus: params.ingestStatus,
+        tag: params.tag,
+        q: params.q,
+        limit: params.limit ?? 15,
+      },
+    });
+    const items = (res.items ?? []).map(toCompactNewsItem);
+    return {
+      count: items.length,
+      items,
+      ...(res.counts ? { counts: res.counts } : {}),
+      ...(res.hasMore !== undefined ? { hasMore: res.hasMore } : {}),
+    };
+  }
+
+  async getNewsItem(newsItemId: string): Promise<NewsDetailDto> {
+    const res = await this.requestJson<{ item: RawNewsItemDto }>(
+      `/api/news/${encodeURIComponent(newsItemId)}`
+    );
+    return toNewsDetail(res.item);
+  }
+
+  async bulkTriageNews(
+    ids: string[],
+    action: NewsTriageAction
+  ): Promise<Record<string, unknown>> {
+    return this.requestJson("/api/news/bulk", {
+      method: "POST",
+      body: { ids, action },
+    });
+  }
+
+  async processNewsBatchToLesson(
+    payload: ProcessBatchInputDto
+  ): Promise<ProcessBatchResponseDto> {
+    return this.requestJson("/api/news/process-batch", {
+      method: "POST",
+      body: payload,
     });
   }
 

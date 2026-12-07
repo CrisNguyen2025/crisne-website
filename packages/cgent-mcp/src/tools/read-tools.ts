@@ -19,7 +19,27 @@ const ACCEPTED_MEMORY_KINDS = [
   "background",
   "note",
 ] as const;
+const MEMORY_STATUS_FILTERS = ["active", "pending", "archived", "all"] as const;
+const MEMORY_ORIGIN_FILTERS = ["all", "explicit", "auto"] as const;
 const ACTION_SCOPES = ["all", "digest", "radar", "contradicts"] as const;
+const NEWS_VIEWS = [
+  "inbox",
+  "saved",
+  "savedArchived",
+  "dismissed",
+  "done",
+  "unread",
+  "all",
+  "draft",
+  "queue",
+] as const;
+const NEWS_INGEST_STATUSES = [
+  "queued",
+  "processing",
+  "ready",
+  "partial",
+  "failed",
+] as const;
 
 export function toToolText(payload: unknown): {
   content: Array<{ type: "text"; text: string }>;
@@ -47,8 +67,19 @@ export function registerReadTools(
     {
       title: "Get CGent Owner Memories",
       description:
-        "Read active Owner Memory entries (techstack, preferences, architecture conventions, goals) so the coding agent follows the Owner's personal standards across projects.",
+        "Read Owner Memory entries (active conventions by default, or pending Rovo suggestions / archived history) so the coding agent follows or audits the Owner's personal standards across projects.",
       inputSchema: {
+        status: z
+          .enum(MEMORY_STATUS_FILTERS)
+          .optional()
+          .default("active")
+          .describe(
+            "Lifecycle filter: active (default) | pending (Rovo suggestions awaiting approval) | archived | all"
+          ),
+        origin: z
+          .enum(MEMORY_ORIGIN_FILTERS)
+          .optional()
+          .describe("Optional source filter: all | explicit | auto"),
         kind: z
           .enum(ACCEPTED_MEMORY_KINDS)
           .optional()
@@ -64,9 +95,11 @@ export function registerReadTools(
       },
       annotations: READ_ONLY_ANNOTATIONS,
     },
-    async ({ kind, topicSlug, q }) => {
+    async ({ status, origin, kind, topicSlug, q }) => {
       try {
         const memories = await getClient().getOwnerMemories({
+          status: status ?? "active",
+          origin,
           kind: kind ? normalizeOwnerMemoryKind(kind) : undefined,
           topicSlug: topicSlug?.trim().toLowerCase() || undefined,
           q,
@@ -218,6 +251,62 @@ export function registerReadTools(
           limit,
         });
         return toToolText(queue);
+      } catch (error) {
+        return toToolError(error);
+      }
+    }
+  );
+
+  server.registerTool(
+    "cgent_list_news",
+    {
+      title: "Browse CGent News Inbox & Item Detail",
+      description:
+        "List compact items from the Owner's CGent /news inbox (filtering by view, ingestStatus, tag, or search query), or inspect full takeaways and summary of one NewsItem when newsItemId is provided.",
+      inputSchema: {
+        newsItemId: z
+          .string()
+          .max(128)
+          .optional()
+          .describe(
+            "When set, returns full tldr, takeaways, tags, and linkedLessons of that NewsItem"
+          ),
+        view: z
+          .enum(NEWS_VIEWS)
+          .optional()
+          .default("inbox")
+          .describe(
+            "Feed view filter: inbox (default) | saved | savedArchived | unread | queue | all | dismissed"
+          ),
+        ingestStatus: z
+          .enum(NEWS_INGEST_STATUSES)
+          .optional()
+          .describe("Optional ingestStatus filter (e.g. ready)"),
+        tag: z
+          .string()
+          .max(64)
+          .optional()
+          .describe("Optional lowercase tag filter"),
+        q: z.string().max(200).optional().describe("Optional keyword filter"),
+        limit: z.number().int().min(1).max(50).optional().default(15),
+      },
+      annotations: READ_ONLY_ANNOTATIONS,
+    },
+    async ({ newsItemId, view, ingestStatus, tag, q, limit }) => {
+      try {
+        const client = getClient();
+        if (newsItemId?.trim()) {
+          const item = await client.getNewsItem(newsItemId.trim());
+          return toToolText({ item });
+        }
+        const feed = await client.listNewsFeed({
+          view: view ?? "inbox",
+          ingestStatus,
+          tag: tag?.trim().toLowerCase() || undefined,
+          q: q?.trim() || undefined,
+          limit: limit ?? 15,
+        });
+        return toToolText(feed);
       } catch (error) {
         return toToolError(error);
       }

@@ -9,6 +9,12 @@ export type OwnerMemoryKind =
   | "preference"
   | "learning_note";
 
+export type OwnerMemoryStatus = "active" | "pending" | "archived";
+
+export type OwnerMemoryStatusFilter = OwnerMemoryStatus | "all";
+
+export type OwnerMemoryOriginFilter = "all" | "explicit" | "auto";
+
 export type AcceptedOwnerMemoryKind = OwnerMemoryKind | "background" | "note";
 
 export function normalizeOwnerMemoryKind(
@@ -26,6 +32,11 @@ export interface OwnerMemoryDto {
   content: string;
   source: string;
   status: string;
+  replacesMemoryId?: string | null;
+  confidence?: number | null;
+  validTo?: string | null;
+  evidenceSnippet?: string | null;
+  useCount?: number;
   updatedAt: string;
 }
 
@@ -96,13 +107,26 @@ export interface LessonDetailDto {
   updatedAt: string;
 }
 
+export type KnowledgeRelationType = "relates" | "contradicts" | "prerequisite";
+
+export type KnowledgeRelationStatus =
+  | "accepted"
+  | "dismissed"
+  | "pending_review";
+
+export type ProvenanceAuthorType = "human" | "ai_generated" | "ai_assisted";
+
 export interface ProvenanceDto {
-  id: string;
   claimRefKey: string;
+  sourceName: string;
+  sourceUrl: string;
   sourceTitle: string;
-  sourceUrl: string | null;
-  supportSnippet: string;
-  capturedAt: string;
+  excerpt: string;
+  authorType: string;
+  relationType: string;
+  collectedAt: string;
+  extractedAt: string | null;
+  hasSnapshot?: boolean;
 }
 
 export interface RelatedLessonDto {
@@ -112,7 +136,7 @@ export interface RelatedLessonDto {
   roadmapSlug: string;
   roadmapTitle: string;
   section: string | null;
-  relationType: "relates" | "contradicts" | "prerequisite";
+  relationType: KnowledgeRelationType;
   status?: string;
   note?: string;
 }
@@ -223,4 +247,162 @@ export interface RoadmapSignalsResponseDto {
   }>;
   prerequisiteIds: string[];
   pendingNewsCount: number;
+}
+
+export type NewsFeedView =
+  | "inbox"
+  | "saved"
+  | "savedArchived"
+  | "dismissed"
+  | "done"
+  | "unread"
+  | "all"
+  | "draft"
+  | "queue";
+
+export type NewsIngestStatus =
+  | "queued"
+  | "processing"
+  | "ready"
+  | "partial"
+  | "failed";
+
+export type NewsTriageAction = "save" | "dismiss" | "mark_read" | "reingest";
+
+export interface NewsLinkedLessonDto {
+  lessonId: string;
+  lessonSlug: string;
+  roadmapSlug: string;
+  title: string;
+}
+
+export interface RawNewsItemDto {
+  id: string;
+  sourceUrl: string;
+  canonicalUrl: string;
+  domain: string;
+  platform: string;
+  origin: string;
+  title: string;
+  author: string | null;
+  tldr: string | null;
+  takeaways: string[];
+  summaryMeta?: Record<string, unknown> | null;
+  tags: string[];
+  personalNote: string | null;
+  ingestStatus: NewsIngestStatus;
+  reviewStatus: string;
+  readState: string;
+  isSaved: boolean;
+  extractionMethod: string | null;
+  extractionError: string | null;
+  publishedAt: string | null;
+  archivedAt: string | null;
+  compactSummary: string | null;
+  linkedLessons?: NewsLinkedLessonDto[];
+  publicationToken?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CompactNewsItemDto {
+  id: string;
+  title: string;
+  sourceUrl: string;
+  domain: string;
+  platform: string;
+  origin: string;
+  ingestStatus: NewsIngestStatus;
+  reviewStatus: string;
+  readState: string;
+  isSaved: boolean;
+  tldr: string | null;
+  tags: string[];
+  personalNote: string | null;
+  compactSummary: string | null;
+  linkedLessons: NewsLinkedLessonDto[];
+  publishedAt: string | null;
+  createdAt: string;
+}
+
+export interface NewsDetailDto extends CompactNewsItemDto {
+  canonicalUrl: string;
+  author: string | null;
+  takeaways: string[];
+  summaryMeta: Record<string, unknown> | null;
+  extractionMethod: string | null;
+  extractionError: string | null;
+  archivedAt: string | null;
+  updatedAt: string;
+}
+
+export interface ProcessBatchStatementInput {
+  statementId?: string;
+  text: string;
+  excerpt: string;
+  authorType: ProvenanceAuthorType;
+}
+
+export interface ProcessBatchSourceInput {
+  newsItemId: string;
+  compactSummary?: string | null;
+  statements: ProcessBatchStatementInput[];
+}
+
+export interface ProcessBatchDraftBlockInput {
+  kind?: "paragraph" | "bullet_list" | "callout" | "code";
+  subheading?: string | null;
+  text: string;
+  items?: string[] | null;
+  calloutTone?: "info" | "warning" | "success" | "error" | null;
+  language?: string | null;
+  statementIds: string[];
+}
+
+export interface ProcessBatchDraftSectionInput {
+  placement: "existing_h2" | "new_h2";
+  heading: string;
+  blocks: ProcessBatchDraftBlockInput[];
+}
+
+export type ProcessBatchInputDto =
+  | {
+      mode: "create_lesson";
+      roadmapSlug?: string;
+      newTopicTitle?: string;
+      section?: string | null;
+      title: string;
+      description?: string | null;
+      status?: LessonStatus;
+      sources: ProcessBatchSourceInput[];
+      relatedLessons?: Array<{
+        lessonId: string;
+        type: KnowledgeRelationType;
+      }>;
+      draft?: {
+        sections: ProcessBatchDraftSectionInput[];
+      };
+    }
+  | {
+      mode: "append_to_lesson";
+      lessonId: string;
+      sources: ProcessBatchSourceInput[];
+      relatedLessons?: Array<{
+        lessonId: string;
+        type: KnowledgeRelationType;
+      }>;
+      draft?: {
+        sections: ProcessBatchDraftSectionInput[];
+      };
+    };
+
+export interface ProcessBatchResponseDto {
+  lesson: {
+    id: string;
+    slug: string;
+    roadmapSlug: string;
+  };
+  provenanceCount: number;
+  archivedCount: number;
+  relocatedSections?: string[];
 }

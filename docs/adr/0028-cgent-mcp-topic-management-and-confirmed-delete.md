@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded by ADR-0029
 ---
 
 # Mở rộng CGent MCP Server hỗ trợ quản trị Topic và xoá có cờ xác nhận (`confirmDelete`)
