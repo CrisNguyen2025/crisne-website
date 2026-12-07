@@ -253,6 +253,61 @@ describe("CGent MCP Server — 12 tools over InMemoryTransport", () => {
     }
   });
 
+  it("falls back to Topic outlines when both /mcp/action-queue and /signals return 404 before redeploy", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ error: "Not found" }, 404))
+      .mockResolvedValueOnce(jsonResponse({ error: "Roadmap not found" }, 404))
+      .mockResolvedValueOnce(
+        jsonResponse({
+          roadmap: {
+            id: "t-ai",
+            slug: "ai-agent",
+            title: "Ai Agent",
+            description: null,
+            isLocked: false,
+          },
+          sections: [],
+          items: [
+            {
+              id: "l-1",
+              slug: "react-loop",
+              title: "ReAct Loop",
+              description: "",
+              section: null,
+              order: 1,
+              hasContent: true,
+              status: "learning",
+            },
+            {
+              id: "l-2",
+              slug: "evals",
+              title: "Agent Evals",
+              description: "",
+              section: null,
+              order: 2,
+              hasContent: true,
+              status: "target",
+            },
+          ],
+        })
+      );
+
+    const { client, close } = await setupInMemoryMcp(fetchMock);
+    try {
+      const res = await client.callTool({
+        name: "cgent_get_action_queue",
+        arguments: { scope: "all", topicSlug: "ai-agent" },
+      });
+      const data = parseFirstText(res);
+      expect(data.degraded_signals_only).toBe(true);
+      expect(data.stale_learning[0].lesson_slug).toBe("react-loop");
+      expect(data.next_targets[0].lesson_slug).toBe("evals");
+    } finally {
+      await close();
+    }
+  });
+
   it("protects Provenance markers on cgent_save_lesson: appends by default and blocks unconfirmed replace", async () => {
     const existingLesson = {
       id: "lesson-prov",

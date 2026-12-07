@@ -6,6 +6,7 @@ import type {
   LessonDetailDto,
   LessonProvenanceResponseDto,
   LessonStatus,
+  McpActionLessonDto,
   McpActionQueueResponseDto,
   McpRetrieveResponseDto,
   OwnerMemoryDto,
@@ -32,7 +33,12 @@ export type FetchLike = (
 
 function isTransientUpstreamFailure(error: unknown): boolean {
   if (error instanceof CgentApiError) {
-    return error.status === 502 || error.status === 503 || error.status === 504;
+    return (
+      error.status === 404 ||
+      error.status === 502 ||
+      error.status === 503 ||
+      error.status === 504
+    );
   }
   return error instanceof Error;
 }
@@ -293,9 +299,19 @@ export class CgentGatewayClient {
       if (!isTransientUpstreamFailure(error)) {
         throw error;
       }
+      return this.fallbackActionQueue(scope, params.topicSlug, limit);
+    }
+  }
+
+  private async fallbackActionQueue(
+    scope: ActionQueueScope,
+    topicSlug: string | undefined,
+    limit: number
+  ): Promise<McpActionQueueResponseDto> {
+    try {
       const signals = await this.requestJson<RoadmapSignalsResponseDto>(
         "/api/v1/roadmaps/signals",
-        { params: { topicSlug: params.topicSlug, limit } }
+        { params: { topicSlug, limit } }
       );
       return {
         scope,
@@ -318,7 +334,61 @@ export class CgentGatewayClient {
         pending_news_count: signals.pendingNewsCount,
         degraded_signals_only: true,
       };
+    } catch (signalsErr) {
+      if (!(signalsErr instanceof CgentApiError) || signalsErr.status !== 404) {
+        throw signalsErr;
+      }
+      return this.outlineActionQueueFallback(scope, topicSlug, limit);
     }
+  }
+
+  private async outlineActionQueueFallback(
+    scope: ActionQueueScope,
+    topicSlug: string | undefined,
+    limit: number
+  ): Promise<McpActionQueueResponseDto> {
+    const candidateSlugs = topicSlug?.trim()
+      ? [topicSlug.trim()]
+      : (await this.listTopics()).map((t) => t.slug);
+    const staleLearning: McpActionLessonDto[] = [];
+    const nextTargets: McpActionLessonDto[] = [];
+
+    for (const slug of candidateSlugs) {
+      const outline = await this.getTopicOutline(slug);
+      for (const item of outline.items) {
+        const mapped: McpActionLessonDto = {
+          lesson_id: item.id,
+          lesson_slug: item.slug,
+          topic_slug: outline.roadmap.slug,
+          topic_title: outline.roadmap.title,
+          section: item.section,
+          title: item.title,
+          status: item.status ?? "target",
+          next_review_at: item.nextReviewAt ?? null,
+          review_interval_days: item.reviewIntervalDays ?? null,
+          status_updated_at: item.statusUpdatedAt ?? null,
+        };
+        if (item.status === "learning" && staleLearning.length < limit) {
+          staleLearning.push(mapped);
+        } else if (
+          (!item.status || item.status === "target") &&
+          nextTargets.length < limit
+        ) {
+          nextTargets.push(mapped);
+        }
+      }
+    }
+
+    return {
+      scope,
+      due_reviews: [],
+      stale_learning: staleLearning,
+      next_targets: nextTargets,
+      contradicts: [],
+      radar: null,
+      pending_news_count: 0,
+      degraded_signals_only: true,
+    };
   }
 
   async createTopic(payload: {
