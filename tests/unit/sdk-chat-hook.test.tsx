@@ -8,7 +8,8 @@ import { WELCOME_MESSAGE_ID } from "@/roadmap-rag-assistant/sdk/typescript/src/r
 const BASE = "/api/roadmap-assistant";
 const KEY = conversationKey(BASE);
 
-const sse = (event: string, data: unknown) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+const sse = (event: string, data: unknown) =>
+  `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
 const answerStream = (text: string) =>
   new Response(
     new ReadableStream({
@@ -43,8 +44,12 @@ describe("useRoadmapAssistantChat", () => {
 
   describe("retry (P0-2)", () => {
     it("re-sends the same question after a failed reply and keeps one attempt in the history", async () => {
-      fetchMock.mockResolvedValueOnce(failure(500)).mockResolvedValueOnce(answerStream("Đây là lộ trình"));
-      const { result } = renderHook(() => useRoadmapAssistantChat({ baseUrl: BASE }));
+      fetchMock
+        .mockResolvedValueOnce(failure(500))
+        .mockResolvedValueOnce(answerStream("Đây là lộ trình"));
+      const { result } = renderHook(() =>
+        useRoadmapAssistantChat({ baseUrl: BASE })
+      );
 
       await act(() => result.current.sendMessage("Có lộ trình nào?"));
       await settle(result);
@@ -60,13 +65,19 @@ describe("useRoadmapAssistantChat", () => {
 
       const sent = JSON.parse(String(fetchMock.mock.calls[1][1]!.body));
       expect(sent.message).toBe("Có lộ trình nào?");
-      const texts = result.current.messages.map((m) => `${m.role}:${m.content}`);
-      expect(texts.filter((t) => t === "user:Có lộ trình nào?")).toHaveLength(1);
+      const texts = result.current.messages.map(
+        (m) => `${m.role}:${m.content}`
+      );
+      expect(texts.filter((t) => t === "user:Có lộ trình nào?")).toHaveLength(
+        1
+      );
       expect(result.current.messages.at(-1)?.content).toBe("Đây là lộ trình");
     });
 
     it("does nothing for a message that is not an error reply", async () => {
-      const { result } = renderHook(() => useRoadmapAssistantChat({ baseUrl: BASE }));
+      const { result } = renderHook(() =>
+        useRoadmapAssistantChat({ baseUrl: BASE })
+      );
       const before = result.current.messages.length;
       act(() => result.current.retry(WELCOME_MESSAGE_ID));
       expect(result.current.messages).toHaveLength(before);
@@ -78,9 +89,13 @@ describe("useRoadmapAssistantChat", () => {
     it("stops the stream, leaves only the greeting, and gives a new conversation id", async () => {
       fetchMock.mockImplementation(async (_url: string, init?: RequestInit) => {
         init?.signal?.addEventListener("abort", () => {});
-        return new Response(new ReadableStream({ start() {} }), { status: 200 });
+        return new Response(new ReadableStream({ start() {} }), {
+          status: 200,
+        });
       });
-      const { result } = renderHook(() => useRoadmapAssistantChat({ baseUrl: BASE }));
+      const { result } = renderHook(() =>
+        useRoadmapAssistantChat({ baseUrl: BASE })
+      );
       const oldId = result.current.conversationId;
 
       act(() => {
@@ -105,28 +120,52 @@ describe("useRoadmapAssistantChat", () => {
         JSON.stringify({
           conversationId: "conv-saved",
           messages: [
-            { id: "u1", role: "user", content: "hỏi cũ", timestamp: "2026-10-17T08:00:00Z" },
-            { id: "a1", role: "assistant", content: "đáp cũ", timestamp: "2026-10-17T08:00:01Z", status: "complete" },
+            {
+              id: "u1",
+              role: "user",
+              content: "hỏi cũ",
+              timestamp: "2026-10-17T08:00:00Z",
+            },
+            {
+              id: "a1",
+              role: "assistant",
+              content: "đáp cũ",
+              timestamp: "2026-10-17T08:00:01Z",
+              status: "complete",
+            },
           ],
         })
       );
-      const { result } = renderHook(() => useRoadmapAssistantChat({ baseUrl: BASE }));
+      const { result } = renderHook(() =>
+        useRoadmapAssistantChat({ baseUrl: BASE })
+      );
       expect(result.current.conversationId).toBe("conv-saved");
-      expect(result.current.messages.map((m) => m.content)).toEqual(["hỏi cũ", "đáp cũ"]);
+      expect(result.current.messages.map((m) => m.content)).toEqual([
+        "hỏi cũ",
+        "đáp cũ",
+      ]);
     });
 
     it("saves the settled turn after the reply, without the streaming placeholder", async () => {
       fetchMock.mockResolvedValueOnce(answerStream("xong"));
-      const { result } = renderHook(() => useRoadmapAssistantChat({ baseUrl: BASE }));
+      const { result } = renderHook(() =>
+        useRoadmapAssistantChat({ baseUrl: BASE })
+      );
       await act(() => result.current.sendMessage("hỏi"));
       await settle(result);
 
       await waitFor(() => {
         const saved = JSON.parse(window.sessionStorage.getItem(KEY) ?? "{}");
-        expect(saved.messages?.map((m: { content: string }) => m.content)).toContain("xong");
+        expect(
+          saved.messages?.map((m: { content: string }) => m.content)
+        ).toContain("xong");
       });
       const saved = JSON.parse(window.sessionStorage.getItem(KEY)!);
-      expect(saved.messages.some((m: { status?: string }) => m.status === "streaming")).toBe(false);
+      expect(
+        saved.messages.some(
+          (m: { status?: string }) => m.status === "streaming"
+        )
+      ).toBe(false);
     });
 
     it("still works when sessionStorage throws", () => {
@@ -144,32 +183,41 @@ describe("useRoadmapAssistantChat", () => {
           },
         },
       });
-      const { result } = renderHook(() => useRoadmapAssistantChat({ baseUrl: BASE }));
+      const { result } = renderHook(() =>
+        useRoadmapAssistantChat({ baseUrl: BASE })
+      );
       expect(result.current.messages[0].id).toBe(WELCOME_MESSAGE_ID);
     });
   });
 
   describe("greeting follows access (P0-1)", () => {
-    it("rebuilds the untouched greeting when canWrite becomes true, still with no write chip", () => {
+    it("rebuilds the untouched greeting when canWrite becomes true, adding read-only /digest with no write chip", () => {
       const { result, rerender } = renderHook(
-        ({ canWrite }: { canWrite: boolean }) => useRoadmapAssistantChat({ baseUrl: BASE, canWrite }),
+        ({ canWrite }: { canWrite: boolean }) =>
+          useRoadmapAssistantChat({ baseUrl: BASE, canWrite }),
         { initialProps: { canWrite: false } }
       );
-      expect(result.current.messages[0].suggestions?.[0].prompt).toBe("Có những lộ trình nào trên website?");
+      expect(result.current.messages[0].suggestions?.[0].prompt).toBe(
+        "Có những lộ trình nào trên website?"
+      );
 
       rerender({ canWrite: true });
       expect(result.current.messages).toHaveLength(1);
       expect(result.current.messages[0].id).toBe(WELCOME_MESSAGE_ID);
-      expect(result.current.messages[0].suggestions?.map((s) => s.prompt)).toEqual([
+      expect(
+        result.current.messages[0].suggestions?.map((s) => s.prompt)
+      ).toEqual([
         "Có những lộ trình nào trên website?",
         "Bạn làm được gì?",
+        "/digest",
       ]);
     });
 
     it("keeps the conversation when access changes after a message was sent", async () => {
       fetchMock.mockResolvedValueOnce(answerStream("ok"));
       const { result, rerender } = renderHook(
-        ({ canWrite }: { canWrite: boolean }) => useRoadmapAssistantChat({ baseUrl: BASE, canWrite }),
+        ({ canWrite }: { canWrite: boolean }) =>
+          useRoadmapAssistantChat({ baseUrl: BASE, canWrite }),
         { initialProps: { canWrite: false } }
       );
       await act(() => result.current.sendMessage("hỏi"));
@@ -186,19 +234,31 @@ describe("useRoadmapAssistantChat", () => {
         new Response(
           new ReadableStream({
             start(c) {
-              c.enqueue(new TextEncoder().encode(sse("trace", { trace_id: "0123456789abcdef0123456789abcdef" })));
-              c.enqueue(new TextEncoder().encode(sse("token", { delta: "Đang trả lời" })));
+              c.enqueue(
+                new TextEncoder().encode(
+                  sse("trace", { trace_id: "0123456789abcdef0123456789abcdef" })
+                )
+              );
+              c.enqueue(
+                new TextEncoder().encode(
+                  sse("token", { delta: "Đang trả lời" })
+                )
+              );
               c.close();
             },
           }),
           { status: 200 }
         )
       );
-      const { result } = renderHook(() => useRoadmapAssistantChat({ baseUrl: BASE }));
+      const { result } = renderHook(() =>
+        useRoadmapAssistantChat({ baseUrl: BASE })
+      );
 
       await act(() => result.current.sendMessage("hỏi thử"));
       await waitFor(() =>
-        expect(result.current.messages.at(-1)?.traceId).toBe("0123456789abcdef0123456789abcdef")
+        expect(result.current.messages.at(-1)?.traceId).toBe(
+          "0123456789abcdef0123456789abcdef"
+        )
       );
     });
   });
@@ -212,9 +272,27 @@ describe("useRoadmapAssistantChat", () => {
             start(c) {
               const enc = new TextEncoder();
               c.enqueue(enc.encode(sse("tool_start", { name: "delete_item" })));
-              c.enqueue(enc.encode(sse("tool_end", { name: "delete_item", result: "Lỗi DB", is_error: true })));
-              c.enqueue(enc.encode(sse("tool_start", { name: "mark_lesson_reviewed" })));
-              c.enqueue(enc.encode(sse("tool_end", { name: "mark_lesson_reviewed", result: "Đã ôn xong", is_error: false })));
+              c.enqueue(
+                enc.encode(
+                  sse("tool_end", {
+                    name: "delete_item",
+                    result: "Lỗi DB",
+                    is_error: true,
+                  })
+                )
+              );
+              c.enqueue(
+                enc.encode(sse("tool_start", { name: "mark_lesson_reviewed" }))
+              );
+              c.enqueue(
+                enc.encode(
+                  sse("tool_end", {
+                    name: "mark_lesson_reviewed",
+                    result: "Đã ôn xong",
+                    is_error: false,
+                  })
+                )
+              );
               c.enqueue(enc.encode(sse("done", { message: "Xong" })));
               c.close();
             },
@@ -229,8 +307,18 @@ describe("useRoadmapAssistantChat", () => {
       await act(() => result.current.sendMessage("xoá bài"));
       await settle(result);
 
-      expect(onToolExecuted).toHaveBeenNthCalledWith(1, "delete_item", "Lỗi DB", true);
-      expect(onToolExecuted).toHaveBeenNthCalledWith(2, "mark_lesson_reviewed", "Đã ôn xong", false);
+      expect(onToolExecuted).toHaveBeenNthCalledWith(
+        1,
+        "delete_item",
+        "Lỗi DB",
+        true
+      );
+      expect(onToolExecuted).toHaveBeenNthCalledWith(
+        2,
+        "mark_lesson_reviewed",
+        "Đã ôn xong",
+        false
+      );
     });
   });
 
@@ -250,8 +338,12 @@ describe("useRoadmapAssistantChat", () => {
                   })
                 )
               );
-              c.enqueue(enc.encode(sse("token", { delta: "xác nhận thực hiện" })));
-              c.enqueue(enc.encode(sse("done", { message: "xác nhận thực hiện" })));
+              c.enqueue(
+                enc.encode(sse("token", { delta: "xác nhận thực hiện" }))
+              );
+              c.enqueue(
+                enc.encode(sse("done", { message: "xác nhận thực hiện" }))
+              );
               c.close();
             },
           }),
@@ -259,7 +351,9 @@ describe("useRoadmapAssistantChat", () => {
         )
       );
 
-      const { result } = renderHook(() => useRoadmapAssistantChat({ baseUrl: BASE, canWrite: true }));
+      const { result } = renderHook(() =>
+        useRoadmapAssistantChat({ baseUrl: BASE, canWrite: true })
+      );
       await act(() => result.current.sendMessage("đánh dấu đã nắm bài X"));
       await settle(result);
 
@@ -276,8 +370,18 @@ describe("useRoadmapAssistantChat", () => {
           JSON.stringify({
             threadId: "restored-thread-1",
             messages: [
-              { id: "restored-1", role: "user", content: "hỏi trước", timestamp: "2026-11-25T08:00:00.000Z" },
-              { id: "restored-2", role: "assistant", content: "đáp trước", timestamp: "2026-11-25T08:00:05.000Z" },
+              {
+                id: "restored-1",
+                role: "user",
+                content: "hỏi trước",
+                timestamp: "2026-11-25T08:00:00.000Z",
+              },
+              {
+                id: "restored-2",
+                role: "assistant",
+                content: "đáp trước",
+                timestamp: "2026-11-25T08:00:05.000Z",
+              },
             ],
           }),
           { status: 200 }
@@ -285,12 +389,20 @@ describe("useRoadmapAssistantChat", () => {
       );
 
       const { result } = renderHook(() =>
-        useRoadmapAssistantChat({ baseUrl: BASE, canWrite: true, restoreLatestThread: true })
+        useRoadmapAssistantChat({
+          baseUrl: BASE,
+          canWrite: true,
+          restoreLatestThread: true,
+        })
       );
 
-      await waitFor(() => expect(result.current.conversationId).toBe("restored-thread-1"));
+      await waitFor(() =>
+        expect(result.current.conversationId).toBe("restored-thread-1")
+      );
       expect(result.current.messages).toHaveLength(2);
-      expect(result.current.messages.every((m) => m.isRestored === true)).toBe(true);
+      expect(result.current.messages.every((m) => m.isRestored === true)).toBe(
+        true
+      );
       expect(result.current.messages[1].traceId).toBeUndefined();
       expect(result.current.messages[1].changes).toBeUndefined();
     });
@@ -299,15 +411,27 @@ describe("useRoadmapAssistantChat", () => {
       fetchMock
         .mockImplementationOnce(async (_url: string, init?: RequestInit) => {
           init?.signal?.addEventListener("abort", () => {});
-          return new Response(new ReadableStream({ start() {} }), { status: 200 });
+          return new Response(new ReadableStream({ start() {} }), {
+            status: 200,
+          });
         })
         .mockResolvedValueOnce(
           new Response(
             JSON.stringify({
               threadId: "history-thread-2",
               messages: [
-                { id: "restored-10", role: "user", content: "câu cũ", timestamp: "2026-11-24T10:00:00.000Z" },
-                { id: "restored-11", role: "assistant", content: "đáp cũ", timestamp: "2026-11-24T10:00:05.000Z" },
+                {
+                  id: "restored-10",
+                  role: "user",
+                  content: "câu cũ",
+                  timestamp: "2026-11-24T10:00:00.000Z",
+                },
+                {
+                  id: "restored-11",
+                  role: "assistant",
+                  content: "đáp cũ",
+                  timestamp: "2026-11-24T10:00:05.000Z",
+                },
               ],
               state: null,
             }),
@@ -315,7 +439,9 @@ describe("useRoadmapAssistantChat", () => {
           )
         );
 
-      const { result } = renderHook(() => useRoadmapAssistantChat({ baseUrl: BASE, canWrite: true }));
+      const { result } = renderHook(() =>
+        useRoadmapAssistantChat({ baseUrl: BASE, canWrite: true })
+      );
       act(() => {
         void result.current.sendMessage("đang stream");
       });
@@ -327,8 +453,13 @@ describe("useRoadmapAssistantChat", () => {
 
       expect(result.current.isLoading).toBe(false);
       expect(result.current.conversationId).toBe("history-thread-2");
-      expect(result.current.messages.map((m) => m.content)).toEqual(["câu cũ", "đáp cũ"]);
-      expect(result.current.messages.every((m) => m.isRestored === true)).toBe(true);
+      expect(result.current.messages.map((m) => m.content)).toEqual([
+        "câu cũ",
+        "đáp cũ",
+      ]);
+      expect(result.current.messages.every((m) => m.isRestored === true)).toBe(
+        true
+      );
 
       const saved = JSON.parse(window.sessionStorage.getItem(KEY) ?? "{}");
       expect(saved.conversationId).toBe("history-thread-2");
@@ -336,7 +467,11 @@ describe("useRoadmapAssistantChat", () => {
 
     it("resets to welcome only when the currently active Thread is deleted", () => {
       const { result } = renderHook(() =>
-        useRoadmapAssistantChat({ baseUrl: BASE, canWrite: true, threadId: "t-active" })
+        useRoadmapAssistantChat({
+          baseUrl: BASE,
+          canWrite: true,
+          threadId: "t-active",
+        })
       );
 
       act(() => result.current.handleThreadDeleted("t-other"));
