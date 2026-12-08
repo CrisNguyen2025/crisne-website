@@ -51,14 +51,14 @@ describe("NewsBottomStatusDock & NewsActionsBubble", () => {
     cleanup();
   });
 
-  it("renders Option A bottom pill dock with center Thêm link button, 4 icon+count items, and no Tất cả item", () => {
+  it("renders bottom tab bar with center Thêm link CTA, Đã lưu between Thêm link and rightmost Chờ xử lý", () => {
     const onSelectView = vi.fn();
     const onOpenPaste = vi.fn();
     render(
       <NewsBottomStatusDock
         isInert={false}
         view="saved"
-        counts={BASE_COUNTS}
+        counts={{ ...BASE_COUNTS, dismissed: 0 }}
         filteredCount={2}
         hasActiveFilter={true}
         onSelectView={onSelectView}
@@ -69,16 +69,27 @@ describe("NewsBottomStatusDock & NewsActionsBubble", () => {
     const nav = screen.getByRole("navigation", { name: "Trạng thái tin" });
     const buttons = within(nav).getAllByRole("button");
     expect(buttons).toHaveLength(5);
-    expect(buttons[2].getAttribute("aria-label")).toBe("Thêm link");
+    expect(buttons.map((btn) => btn.getAttribute("aria-label"))).toEqual([
+      "Lưu trữ (11)",
+      "Đã bỏ qua (0)",
+      "Thêm link",
+      "Đã lưu (2/5)",
+      "Chờ xử lý (6)",
+    ]);
     expect(within(nav).queryByRole("button", { name: /Tất cả/i })).toBeNull();
 
-    const activeBtn = within(nav).getByRole("button", { name: "Đã lưu (2/5)" });
+    const activeBtn = buttons[3];
     expect(activeBtn.getAttribute("aria-current")).toBe("page");
-    expect(activeBtn.textContent).toBe("2/5");
+    expect(activeBtn.textContent).toContain("2/5");
+    expect(activeBtn.textContent).toContain("Đã lưu");
 
-    const inboxBtn = within(nav).getByRole("button", { name: "Chờ xử lý (6)" });
+    const dismissedBtn = buttons[1];
+    expect(dismissedBtn.textContent).toBe("Đã bỏ qua");
+
+    const inboxBtn = buttons[4];
     expect(inboxBtn.getAttribute("aria-current")).toBeNull();
-    expect(inboxBtn.textContent).toBe("6");
+    expect(inboxBtn.textContent).toContain("6");
+    expect(inboxBtn.textContent).toContain("Chờ xử lý");
 
     fireEvent.click(inboxBtn);
     expect(onSelectView).toHaveBeenCalledWith("inbox");
