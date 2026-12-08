@@ -21,6 +21,9 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: path.resolve(__dirname),
   },
+  typescript: {
+    tsconfigPath: "./tsconfig.next.json",
+  },
   // Generate build ID based on timestamp to force cache invalidation
   generateBuildId: async () => {
     return `build-${Date.now()}`;

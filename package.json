@@ -94,7 +94,7 @@
     "seed": "ts-node --compiler-options {\"module\":\"CommonJS\"} prisma/seed.ts"
   },
   "devDependencies": {
-    "@modelcontextprotocol/sdk": "^1.27.1",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@next/bundle-analyzer": "16.2.4",
     "@tailwindcss/postcss": "4.2.4",
     "@testing-library/dom": "10.4.2",
@@ -124,7 +124,8 @@
     "vitest": "5.0.4"
   },
   "resolutions": {
-    "enhanced-resolve": "5.20.1"
+    "enhanced-resolve": "5.20.1",
+    "zod": "3.25.76"
   },
   "packageManager": "yarn@4.17.0+sha512.c2957de2f9025ab14d63b24d0d8be1f1655810e22c341042c27f7ecd017b180ec12db73d69ac366d71b304ef9f069349ce462de96f04f8f1da317f4f762c95ae"
 }
