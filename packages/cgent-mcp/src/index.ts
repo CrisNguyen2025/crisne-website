@@ -29,4 +29,5 @@ export {
   extractProvenanceMarkerKeys,
   htmlToMarkdown,
   markdownToLessonHtml,
+  replaceH2InLessonHtml,
 } from "./markdown.js";

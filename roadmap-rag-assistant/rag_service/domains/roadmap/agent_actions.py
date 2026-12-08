@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import AsyncGenerator, Optional
 
 from rag_service.auth import is_owner
+from rag_service.config import settings
 from rag_service.domains.roadmap.host import AgentHostMixin
 from rag_service.domains.roadmap.router.grounding import (
     CREATE_TOPIC_EXAMPLE,
@@ -24,6 +25,11 @@ from rag_service.tools import get_adapter
 ANAPHORA_TARGETS = ("CONTEXT_ACTIVE", "đó", "nó", "this", "it")
 ITEM_VERBS = {ActionType.CREATE: "thêm", ActionType.DELETE: "xóa", ActionType.UPDATE: "sửa"}
 EMPTY_ROADMAP_NOTE = "_Roadmap chưa có bài nào để tra cứu. Tạo topic và bài học trước, tôi sẽ gợi ý tra cứu từ chính chúng._"
+READONLY_WRITE_REDIRECT_REPLY = (
+    "Cbot đang chạy ở chế độ **chỉ đọc (Read-only RAG)** theo kiến trúc tách Đọc/Ghi (ADR-0031).\n\n"
+    "Các thao tác thêm/sửa/xóa `Topic`, `Section`, `Lesson`, soạn nội dung hoặc lưu `Owner Memory` "
+    "hiện được thực hiện qua **Coding Agent trên IDE (`cgent` MCP)** hoặc trực tiếp trên **giao diện Web UI**."
+)
 
 
 def _labelled(label: str, *commands: str) -> str:
@@ -103,15 +109,27 @@ class RoadmapAgentActions(AgentHostMixin):
 
     async def _greeting_reply(self) -> str:
         """Greeting whose examples name a topic and section that exist, so they work when copied."""
-        if not is_owner():
+        if not is_owner() or settings.cbot_readonly_mode:
             reading = [
                 _labelled("🔎 **Tra cứu**", *search_examples(), *topic_examples()),
+                *([_labelled("🧭 **Ôn tập & Tiến độ**", "/digest", "/quiz")] if is_owner() else []),
             ]
+            lead = (
+                "Xin chào! Tôi là **Cbot** — trợ lý tra cứu RAG & ôn tập kiến thức (chế độ chỉ đọc)."
+                if is_owner()
+                else "Xin chào! Tôi là **Cbot** — trợ lý tra cứu tài liệu & lộ trình học tập. Bạn có thể hỏi tôi:"
+            )
+            tail = (
+                ["_Chỉnh sửa Topic/Lesson, chưng cất `/news` và Owner Memory được thực hiện qua `cgent` MCP trên IDE hoặc Web UI._"]
+                if is_owner()
+                else []
+            )
             return "\n\n".join(
                 s
                 for s in [
-                    "Xin chào! Tôi là **Cbot** — trợ lý tra cứu tài liệu & lộ trình học tập. Bạn có thể hỏi tôi:",
+                    lead,
                     *([s for s in reading if s] or [EMPTY_ROADMAP_NOTE]),
+                    *tail,
                 ]
                 if s
             )
@@ -133,12 +151,23 @@ class RoadmapAgentActions(AgentHostMixin):
             _labelled("🔎 **Tra cứu**", *search_examples(), *topic_examples()),
             _labelled("🧭 **Gợi ý bài nên học**", *plan_examples()),
         ]
-        if not is_owner():
+        if not is_owner() or settings.cbot_readonly_mode:
+            head = (
+                "Tôi là **Cbot** (chế độ chỉ đọc RAG & ôn tập). Gõ câu hỏi hoặc lệnh tra cứu theo mẫu:"
+                if is_owner()
+                else "Tôi hỗ trợ tra cứu bài học và danh mục trong roadmap học tập. Gõ câu hỏi theo mẫu:"
+            )
+            tail = (
+                ["_Các thao tác ghi (`Topic`, `Lesson`, `/news -> Lesson`, `Owner Memory`) hãy chạy qua Coding Agent (`cgent` MCP) hoặc Web UI._"]
+                if is_owner()
+                else []
+            )
             return "\n\n".join(
                 s
                 for s in [
-                    "Tôi hỗ trợ tra cứu bài học và danh mục trong roadmap học tập. Gõ câu hỏi theo mẫu:",
+                    head,
                     *([s for s in reading if s] or [EMPTY_ROADMAP_NOTE]),
+                    *tail,
                 ]
                 if s
             )

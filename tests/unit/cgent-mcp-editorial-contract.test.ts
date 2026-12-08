@@ -323,6 +323,7 @@ describe("CGent MCP Editorial Contract Resource, Runtime Guards & Cbot Draft Del
             topicSlug: "nextjs",
             lessonId: LESSON_UUID,
             sources: [{ newsItemId: "news-1" }],
+            useCbotDraft: true,
           },
         })
       );
@@ -363,6 +364,7 @@ describe("CGent MCP Editorial Contract Resource, Runtime Guards & Cbot Draft Del
                 ],
               },
             ],
+            useCbotDraft: true,
           },
         })
       );
@@ -405,6 +407,7 @@ describe("CGent MCP Editorial Contract Resource, Runtime Guards & Cbot Draft Del
                 ],
               },
             ],
+            useCbotDraft: true,
           },
         })
       );
@@ -653,6 +656,209 @@ describe("CGent MCP Editorial Contract Resource, Runtime Guards & Cbot Draft Del
       const calledUrls = fetchMock.mock.calls.map((c) => String(c[0]));
       expect(calledUrls.some((u) => u.includes("/api/news/match-batch"))).toBe(false);
       expect(calledUrls.some((u) => u.includes("/api/news/draft-lesson"))).toBe(false);
+    } finally {
+      await close();
+    }
+  });
+
+  it("defaults cgent_distill_news_to_lesson to useCbotDraft=false (0 draft-lesson calls) and forwards placement replace_h2", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResponse({
+          item: {
+            id: "news-raw-1",
+            title: "Next.js Caching Baseline",
+            sourceUrl: "https://nextjs.org/docs/caching",
+            canonicalUrl: "https://nextjs.org/docs/caching",
+            domain: "nextjs.org",
+            platform: "article",
+            origin: "manual",
+            author: null,
+            tldr: "Cache baseline summary.",
+            takeaways: ["Use cacheLife profile explicitly."],
+            tags: ["nextjs"],
+            personalNote: null,
+            ingestStatus: "ready",
+            reviewStatus: "draft",
+            readState: "unread",
+            isSaved: true,
+            extractionMethod: "article",
+            extractionError: null,
+            publishedAt: "2026-12-07T00:00:00Z",
+            archivedAt: null,
+            compactSummary: null,
+            linkedLessons: [],
+            createdAt: "2026-12-07T00:00:00Z",
+            updatedAt: "2026-12-07T00:00:00Z",
+          },
+        })
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          lesson: {
+            id: LESSON_UUID,
+            slug: "proxy-ts",
+            title: "Proxy Convention",
+            roadmapSlug: "nextjs",
+          },
+          provenanceCount: 1,
+          archivedCount: 1,
+        })
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          lesson: {
+            id: LESSON_UUID,
+            slug: "proxy-ts",
+            title: "Proxy Convention",
+            roadmapSlug: "nextjs",
+          },
+          provenanceCount: 1,
+          archivedCount: 1,
+        })
+      );
+
+    const { client, close } = await setupInMemoryMcp(fetchMock);
+    try {
+      const rawByDefault = parseFirstText(
+        await client.callTool({
+          name: "cgent_distill_news_to_lesson",
+          arguments: {
+            action: "append_to_lesson",
+            lessonId: LESSON_UUID,
+            sources: [{ newsItemId: "news-raw-1" }],
+          },
+        })
+      );
+      expect(rawByDefault).toMatchObject({
+        action: "append_to_lesson",
+        draftSource: "raw_only",
+        provenanceCount: 1,
+      });
+
+      const replacedSection = parseFirstText(
+        await client.callTool({
+          name: "cgent_distill_news_to_lesson",
+          arguments: {
+            action: "append_to_lesson",
+            lessonId: LESSON_UUID,
+            sources: [
+              {
+                newsItemId: "news-raw-1",
+                statements: [
+                  {
+                    statementId: "S1",
+                    text: "proxy.ts thay middleware.ts từ Next.js 16.",
+                    excerpt: "proxy.ts replaces middleware.ts in Next.js 16.",
+                  },
+                ],
+              },
+            ],
+            draft: {
+              sections: [
+                {
+                  placement: "replace_h2",
+                  heading: "Cơ chế hoạt động",
+                  blocks: [
+                    {
+                      kind: "paragraph",
+                      text: "Từ Next.js 16, tệp proxy.ts đảm nhiệm tầng chặn request mỏng.",
+                      statementIds: ["S1"],
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+        })
+      );
+      expect(replacedSection).toMatchObject({
+        action: "append_to_lesson",
+        draftSource: "manual",
+        provenanceCount: 1,
+      });
+
+      const processCalls = fetchMock.mock.calls.filter((c) =>
+        String(c[0]).includes("/api/news/process-batch")
+      );
+      expect(processCalls).toHaveLength(2);
+      const secondBody = JSON.parse(String(processCalls[1][1]?.body));
+      expect(secondBody.draft.sections[0].placement).toBe("replace_h2");
+
+      const calledUrls = fetchMock.mock.calls.map((c) => String(c[0]));
+      expect(calledUrls.some((u) => u.includes("/api/news/draft-lesson"))).toBe(false);
+    } finally {
+      await close();
+    }
+  });
+
+  it("supports writeMode='replace_h2' on cgent_save_lesson while rejecting missing targetSectionH2 and keeping sibling Provenance", async () => {
+    const existingLesson = {
+      id: LESSON_UUID,
+      roadmapId: "rm-1",
+      roadmapSlug: "nextjs",
+      slug: "proxy-ts",
+      title: "Proxy Convention",
+      section: "Routing",
+      status: "known",
+      description: null,
+      content:
+        '<h2>Tổng quan</h2><p>Khung cũ.<span data-provenance-ref="11111111-1111-4111-8111-111111111111"></span></p><h2>Cơ chế hoạt động</h2><p>Nội dung cũ.<span data-provenance-ref="22222222-2222-4222-8222-222222222222"></span></p>',
+      order: 0,
+      createdAt: "2026-12-07T00:00:00Z",
+      updatedAt: "2026-12-07T00:00:00Z",
+    };
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ item: existingLesson }))
+      .mockResolvedValueOnce(jsonResponse({ item: existingLesson }))
+      .mockResolvedValueOnce(jsonResponse({ item: { id: LESSON_UUID } }));
+
+    const { client, close } = await setupInMemoryMcp(fetchMock);
+    try {
+      const missingHeading = await client.callTool({
+        name: "cgent_save_lesson",
+        arguments: {
+          topicSlug: "nextjs",
+          title: "Proxy Convention",
+          lessonId: LESSON_UUID,
+          writeMode: "replace_h2",
+          contentMarkdown: "## Cơ chế hoạt động\n\nNội dung mới hoàn chỉnh.",
+        },
+      });
+      expect((missingHeading as { isError?: boolean }).isError).toBe(true);
+
+      const replaced = parseFirstText(
+        await client.callTool({
+          name: "cgent_save_lesson",
+          arguments: {
+            topicSlug: "nextjs",
+            title: "Proxy Convention",
+            lessonId: LESSON_UUID,
+            writeMode: "replace_h2",
+            targetSectionH2: "Cơ chế hoạt động",
+            contentMarkdown: "## Cơ chế hoạt động\n\nNội dung mới hoàn chỉnh thay thế phần cũ.",
+          },
+        })
+      );
+      expect(replaced).toMatchObject({
+        action: "updated",
+        writeMode: "replaced_h2",
+        preservedProvenanceMarkers: 1,
+        orphanedProvenanceMarkers: 1,
+      });
+
+      const patchCall = fetchMock.mock.calls.find((c) =>
+        String(c[0]).includes(`/api/v1/roadmaps/items/${LESSON_UUID}/content`)
+      );
+      expect(patchCall).toBeDefined();
+      const patchBody = JSON.parse(String(patchCall?.[1]?.body));
+      expect(patchBody.content).toContain("11111111-1111-4111-8111-111111111111");
+      expect(patchBody.content).toContain("Nội dung mới hoàn chỉnh thay thế phần cũ.");
+      expect(patchBody.content).not.toContain("Nội dung cũ.");
+      expect(patchBody.content).not.toContain("22222222-2222-4222-8222-222222222222");
     } finally {
       await close();
     }

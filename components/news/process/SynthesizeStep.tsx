@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Check, ChevronDown, ChevronRight, Loader2, StickyNote } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Copy, Loader2, StickyNote } from "lucide-react";
 import type { NewsItemDto } from "@/lib/news/schemas";
 import type {
   KnowledgeRelationType,
@@ -73,6 +73,40 @@ export interface SynthesizeStepProps {
   onChangeRelatedType: (lessonId: string, type: KnowledgeRelationType) => void;
   onQuickSelectLesson: (candidate: MatchLessonCandidateDto) => void;
   onUpdateCompact: (itemId: string, val: string) => void;
+  onCopyCommand: () => void;
+  copiedCommand: boolean;
+}
+
+function CgentCommandBanner({
+  onCopyCommand,
+  copiedCommand,
+}: {
+  onCopyCommand: () => void;
+  copiedCommand: boolean;
+}) {
+  return (
+    <section className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-muted/40 px-3.5 py-2.5">
+      <p className="min-w-0 flex-1 text-xs leading-relaxed text-muted-foreground">
+        Cần biên tập sâu hoặc <code className="font-mono text-foreground">replace_h2</code>? Chép lệnh để{" "}
+        <strong className="text-foreground">Coding Agent</strong> xử lý qua{" "}
+        <code className="font-mono text-foreground">cgent</code> MCP (0 token server).
+      </p>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={onCopyCommand}
+        className="h-8 shrink-0 gap-1.5 rounded-full border-[var(--editorial-accent)]/40 bg-card px-3 text-xs font-semibold text-[var(--editorial-accent)] hover:bg-[var(--editorial-accent-soft)] cursor-pointer"
+      >
+        {copiedCommand ? (
+          <Check className="size-3.5" aria-hidden="true" />
+        ) : (
+          <Copy className="size-3.5" aria-hidden="true" />
+        )}
+        <span>{copiedCommand ? "Đã chép lệnh" : "Chép lệnh cgent"}</span>
+      </Button>
+    </section>
+  );
 }
 
 export function SynthesizeStep({
@@ -118,6 +152,8 @@ export function SynthesizeStep({
   onChangeRelatedType,
   onQuickSelectLesson,
   onUpdateCompact,
+  onCopyCommand,
+  copiedCommand,
 }: SynthesizeStepProps) {
   const [showCompactEditor, setShowCompactEditor] = useState(false);
 
@@ -349,6 +385,8 @@ export function SynthesizeStep({
           )}
         </div>
       </section>
+
+      <CgentCommandBanner onCopyCommand={onCopyCommand} copiedCommand={copiedCommand} />
 
       <section className="space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">

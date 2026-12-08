@@ -21,8 +21,8 @@ File liên quan: `components/news/NewsFeedClient.tsx`, `NewsCard.tsx`, `NewsComp
 | N15 | Thêm link bài ảnh TikTok `https://www.tiktok.com/@trihuynh.dev2026/photo/7712881150922247445`, sau đó chạy lại với "Đọc sâu" (`forceDeep`) | Lần đầu: `extractionMethod` là `description` (caption 1051 ký tự), có tiêu đề, TL;DR, ý chính, tag, không còn lỗi `Unsupported URL`. Đọc sâu: `vision`, nội dung có chữ đọc từ slide ("Ảnh 1: ..."). Không lấy được ảnh thì lỗi có tiền tố `[PHOTO_POST]` (TASK-tiktok-photo-post-001) |
 | N16 | Mở một bài đang lỗi (`partial`/`failed`, có dòng lỗi đỏ) trong panel đọc, bấm Thử lại | Nút nằm dưới dòng lỗi, đổi thành "Đang gửi lại" và bị khoá khi đang gửi; `POST /api/news/<id>/reingest` body `{"forceDeep":false}` trả 202; không hiện toast thành công; bài chuyển sang Trong hàng đợi → Đang tóm tắt. Bài `ready` không có lỗi thì không hiện nút |
 | N17 | Trên mobile `390×844`, mở view `Đã bỏ qua` → mở một bài, bấm `Lưu` ở bottom bar 50/50 | `PATCH /api/news/<id>` `{ isSaved: true, reviewStatus: "published" }` (xoá `dismissedAt`), bài nhảy thẳng sang `Đã lưu`; card trong `Đã bỏ qua` trước khi bấm có pill đếm ngược 14 ngày |
-| N18 | Ở view `Đã lưu`, bấm `Process tuần` → Bước 1 bấm `Abot gợi ý nhóm`, chọn 1 bài `Archive-only` → bấm `Lưu trữ (1)` → chỉnh tóm tắt → `Đẩy vào Lưu trữ` | `POST /api/news/archive` đóng dấu `archivedAt` + `compactSummary`; bài chuyển từ `Đã lưu` sang `Lưu trữ` dạng `NewsCompactCard` kèm `#tag · Tham khảo`, không tạo Lesson/KnowledgeRelation |
-| N19 | Ở view `Đã lưu`, mở `Process tuần` → chọn 2 bài `ready` → `Vào Lesson (2)` → chọn Topic/Section/Tiêu đề (hoặc Lesson cũ), chỉnh ý Provenance, gắn chip `relates`, bấm `Chốt → Lesson & Lưu trữ` | `POST /api/news/process-batch` tạo/nối Lesson + ghi Provenance cho cả 2 nguồn + gắn `KnowledgeRelation` + đóng dấu `archivedAt` + reindex Abot; sang tab `Lưu trữ` thấy 2 `NewsCompactCard` có chip `→ <Lesson>` |
+| N18 | Ở view `Đã lưu`, bấm `Process tuần` → Bước 1 bấm `Cbot gợi ý nhóm`, chọn 1 bài `Archive-only` → bấm `Lưu trữ (1)` → chỉnh tóm tắt → `Đẩy vào Lưu trữ` | `POST /api/news/archive` đóng dấu `archivedAt` + `compactSummary`; bài chuyển từ `Đã lưu` sang `Lưu trữ` dạng `NewsCompactCard` kèm `#tag · Tham khảo`, không tạo Lesson/KnowledgeRelation |
+| N19 | Ở view `Đã lưu`, mở `Process tuần` → chọn 2 bài `ready` → `Chép lệnh cgent (2)` (hoặc `Gắn bản thô vào Lesson (0 LLM)` → chọn Topic/Section/Tiêu đề, gắn chip `relates`, bấm `Chốt bản thô → Lesson`) | `Chép lệnh cgent` chép prompt kèm ID để dán Coding Agent (`cgent` MCP, `0` LLM server); luồng gắn thô gọi `POST /api/news/process-batch` tạo/nối Lesson + ghi Provenance + `KnowledgeRelation` + đóng dấu `archivedAt` mà không gọi `/api/news/draft-lesson` |
 | N20 | Mở 1 bài từ `Lưu trữ` (`savedArchived`) ở 390px, kiểm tra bottom bar | Toolbar hiện pill Lesson liên kết; bottom bar 50/50 hiện `[Đưa lại Đã lưu]` + `[Xoá]`; bấm `Đưa lại Đã lưu` gửi `{ isArchived: false }` đưa bài về lại `Đã lưu` |
 | N21 | Cron purge 14 ngày (`GET/POST /api/news/cron` với `CRON_SECRET`, không có `sourceId`) | Các bài `dismissed` có `dismissedAt <= now - 14d` bị xoá hẳn kèm ghi `NewsDismissedTombstone` 90 ngày; RSS cron chạy lại không kéo lại URL đã purge, nhưng dán link thủ công vẫn nhận lại |
 | N22 | Android thật, PWA cài qua Chrome (đã gỡ cài lại hoặc chờ Chrome cập nhật manifest): TikTok → Share → Khác → Crisne News | Không có màn chào; sheet nhỏ "Đang lưu…" → ✓ "Đã lưu" trong ~1s; cửa sổ tự đóng về TikTok, hoặc hiện "Đã xong · vuốt Back để quay lại" và 1 lần Back về đúng video; bài có ở `/news` với origin `share` |
@@ -120,16 +120,12 @@ Lỗi 3: chuyển tab đôi khi hiện danh sách của tab cũ. Nguyên nhân: 
 
 ---
 
-## Kịch bản News Factory — Bước 3 Bản nháp (mobile 375px)
+## Kịch bản News Factory — Bước 2 (`0`-LLM) & Chép lệnh `cgent` (`ADR-0031`)
 
-- **Trạng thái:** Chưa chạy
+- **Trạng thái:** Chưa chạy (các case `NF1–NF5` của Bước 3 Bản nháp cũ đã **Superseded by ADR-0031** khi bỏ `/api/news/draft-lesson` trên Web UI).
 
 | ID | Kịch bản | Kết quả | Ghi chú |
 |---|---|---|---|
-| NF1 | Chọn 3 tin → Bước 2 nối vào Lesson có 3 H2 → Xem bản nháp: mục cũ không đổi thu gọn, mục có khối mới mở sẵn, chip `N đoạn mới ↓` nhảy vòng giữa các khối | Chưa chạy | |
-| NF2 | Chọn tin → Bước 2 tạo Lesson mới → Xem bản nháp: toàn bộ mục đều mới và mở sẵn → Chốt | Chưa chạy | |
-| NF3 | Trên Bước 3 Bản nháp: mở `⋯` sửa đoạn, đổi mục, bỏ khối (kiểm `Hoàn tác`), mở `ⓘ N ý bỏ qua` và bấm `Khôi phục` → Chốt | Chưa chạy | |
-| NF4 | Tắt Abot (hoặc để timeout) → bấm Xem bản nháp: hiện banner bản thô tiếng Việt, các đoạn mới tô nền ở cuối bài → Chốt thành công | Chưa chạy | |
-| NF5 | Trường hợp mọi ý đều bị Abot skip: hiện empty state "Bài đã có đủ các ý này" và nút `Lưu trữ thay vì Tổng hợp` | Chưa chạy | |
-| NF6 | Sau khi chốt NF1/NF2, mở trang Lesson kiểm tra `On this page` có mục mới và Provenance Chip hiển thị đúng nguồn | Chưa chạy | |
-| NF7 | Reader của bài `Đã lưu`, `ready`, chưa lưu trữ: nhấn giữ nút `Đã lưu` 0,5s trên Android thật và iOS thật (iOS không có `contextmenu`), chuột phải trên desktop → menu `→ Đưa vào Lesson` / `Mở nguồn gốc`; thả tay không đổi trạng thái lưu, không hiện menu callout/chọn chữ của hệ điều hành. Chọn `→ Đưa vào Lesson` mở thẳng Bước 2 với đúng bài đó, `Quay lại` về Bước 1 bài đó đã tích. Chạm nhanh vẫn bỏ lưu như cũ; bài `processing` hoặc đã lưu trữ thì nhấn giữ không có menu | Chưa chạy | |
+| NF1–NF5 | *(Ngừng sử dụng — Superseded by ADR-0031)* Wizard Bước 3 Bản nháp AI trên server | Không còn dùng | Thay bằng `Chép lệnh cgent` (Coding Agent + `replace_h2`) hoặc `Gắn bản thô vào Lesson (0 LLM)` ở Bước 2/2 |
+| NF6 | Sau khi chốt bản thô hoặc chưng cất qua `cgent_distill_news_to_lesson`, mở trang Lesson kiểm tra `On this page` giữ nguyên `<h2>` anchor và Provenance Chip hiển thị đúng nguồn (mục cũ thay bởi `replace_h2` chuyển về *Nguồn tham khảo của bài*) | Chưa chạy | |
+| NF7 | Reader của bài `Đã lưu`, `ready`, chưa lưu trữ: nhấn giữ nút `Đã lưu` 0,5s trên Android thật và iOS thật (iOS không có `contextmenu`), chuột phải trên desktop → menu `→ Đưa vào Lesson` / `Mở nguồn gốc`; thả tay không đổi trạng thái lưu, không hiện menu callout/chọn chữ của hệ điều hành. Chọn `→ Đưa vào Lesson` mở thẳng Bước 2/2 với đúng bài đó, `Quay lại` về Bước 1/2 bài đó đã tích. Chạm nhanh vẫn bỏ lưu như cũ; bài `processing` hoặc đã lưu trữ thì nhấn giữ không có menu | Chưa chạy | |

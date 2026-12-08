@@ -225,12 +225,7 @@ describe("ProcessNewsSheet (Flow 2+) & NewsCompactCard", () => {
       items: [],
       sections: ["Retrieval"],
     });
-    const draftSpy = vi.spyOn(newsService, "draftNewsLesson").mockResolvedValue({
-      mode: "raw",
-      reason: "unavailable",
-      lessonContent: "",
-      lessonUpdatedAt: null,
-    });
+    const draftSpy = vi.spyOn(newsService, "draftNewsLesson");
     const processSpy = vi.spyOn(newsService, "processNewsBatch").mockResolvedValue({
       kind: "created",
       lesson: { id: "l-new", slug: "contextual-retrieval", roadmapSlug: "ai-arch" },
@@ -264,17 +259,14 @@ describe("ProcessNewsSheet (Flow 2+) & NewsCompactCard", () => {
     const clusterPick = await screen.findByRole("button", { name: "+ AI Architecture (2)" });
     fireEvent.click(clusterPick);
 
-    fireEvent.click(screen.getByRole("button", { name: /Vào Lesson \(2\)/ }));
-    await waitFor(() => expect(screen.getByText("Bước 2/3")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: /Gắn bản thô vào Lesson \(0 LLM\)/ }));
+    await waitFor(() => expect(screen.getByText("Bước 2/2")).toBeTruthy());
 
-    // Toggle relates Lesson chip and submit via Bước 3 Bản nháp
     fireEvent.click(await screen.findByRole("button", { name: "BM25 Search" }));
-    fireEvent.click(screen.getByRole("button", { name: /Xem bản nháp/ }));
-    await waitFor(() => expect(draftSpy).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(screen.getByText("Bước 3/3")).toBeTruthy());
-    fireEvent.click(screen.getByRole("button", { name: /Chốt → Lesson/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Chốt bản thô → Lesson/ }));
 
     await waitFor(() => expect(processSpy).toHaveBeenCalledTimes(1));
+    expect(draftSpy).not.toHaveBeenCalled();
     expect(processSpy).toHaveBeenCalledWith(
       expect.objectContaining({
         mode: "create_lesson",
@@ -283,6 +275,7 @@ describe("ProcessNewsSheet (Flow 2+) & NewsCompactCard", () => {
         relatedLessonIds: ["l-rel-1"],
       })
     );
+    expect(processSpy.mock.calls[0][0]).not.toHaveProperty("draft");
     expect(consumeRoadmapRefreshPending()).toBe(true);
   });
 
@@ -377,23 +370,19 @@ describe("ProcessNewsSheet (Flow 2+) & NewsCompactCard", () => {
       />
     );
 
-    // Selecting > 20 items warns and prevents broken Step 2 submission while keeping Lưu trữ available
     fireEvent.click(screen.getByRole("button", { name: "Chọn hết (21)" }));
     expect(screen.getByText(/Gom 1 Lesson tối đa 20 bài mỗi lượt/)).toBeTruthy();
-    expect(
-      (screen.getByRole("button", { name: /Vào Lesson \(21\)/ }) as HTMLButtonElement).disabled
-    ).toBe(true);
+    expect(screen.queryByRole("button", { name: /Gắn bản thô vào Lesson \(0 LLM\)/ })).toBeNull();
     expect(
       (screen.getByRole("button", { name: /Lưu trữ \(21\)/ }) as HTMLButtonElement).disabled
     ).toBe(false);
 
-    // Unselect all, pick 1, go to Step 2 and click Chốt without Topic -> shows dismissible alert + aria-invalid
     fireEvent.click(screen.getByRole("button", { name: "Bỏ chọn hết" }));
     fireEvent.click(screen.getByLabelText("Chọn Bài viết 1"));
-    fireEvent.click(screen.getByRole("button", { name: /Vào Lesson \(1\)/ }));
-    await waitFor(() => expect(screen.getByText("Bước 2/3")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: /Gắn bản thô vào Lesson \(0 LLM\)/ }));
+    await waitFor(() => expect(screen.getByText("Bước 2/2")).toBeTruthy());
 
-    fireEvent.click(screen.getByRole("button", { name: /Xem bản nháp/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Chốt bản thô → Lesson/ }));
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("Hãy chọn Topic đích trước khi chốt.");
     expect(screen.getByLabelText(/Topic/).getAttribute("aria-invalid")).toBe("true");
@@ -463,9 +452,10 @@ describe("ProcessNewsSheet (Flow 2+) & NewsCompactCard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cbot gợi ý nhóm" }));
     await waitFor(() =>
       expect(
-        (screen.getByRole("button", { name: /Vào Lesson \(2\)/ }) as HTMLButtonElement).disabled
+        (screen.getByRole("button", { name: /Chép lệnh cgent \(2\)/ }) as HTMLButtonElement).disabled
       ).toBe(false)
     );
+    expect(screen.getByRole("button", { name: /Gắn bản thô vào Lesson \(0 LLM\)/ })).toBeTruthy();
 
     // Top existing Topic cluster (ai-arch: 2 items) is auto-checked without mixing frontend
     expect(
@@ -521,12 +511,7 @@ describe("ProcessNewsSheet (Flow 2+) & NewsCompactCard", () => {
       failedIds: [],
     });
     vi.spyOn(roadmapService, "fetchAllRoadmaps").mockResolvedValue({ roadmaps: [] });
-    vi.spyOn(newsService, "draftNewsLesson").mockResolvedValue({
-      mode: "raw",
-      reason: "unavailable",
-      lessonContent: "",
-      lessonUpdatedAt: null,
-    });
+    const draftSpy = vi.spyOn(newsService, "draftNewsLesson");
     const processSpy = vi.spyOn(newsService, "processNewsBatch").mockResolvedValue({
       kind: "created",
       lesson: { id: "l-new", slug: "thumb-zone", roadmapSlug: "mobile-ux" },
@@ -547,28 +532,21 @@ describe("ProcessNewsSheet (Flow 2+) & NewsCompactCard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cbot gợi ý nhóm" }));
     const newGroupPill = await screen.findByRole("button", { name: "+ Mới: Mobile UX (1)" });
     expect(screen.getByText(/Topic mới: Mobile UX/)).toBeTruthy();
-    // New groups are not auto-checked; Owner explicitly clicks the pill
+    expect(screen.queryByRole("button", { name: /Gắn bản thô vào Lesson \(0 LLM\)/ })).toBeNull();
     expect(
-      (screen.getByRole("button", { name: /Vào Lesson \(0\)/ }) as HTMLButtonElement).disabled
+      (screen.getByRole("button", { name: /Chép lệnh cgent \(0\)/ }) as HTMLButtonElement).disabled
     ).toBe(true);
 
     fireEvent.click(newGroupPill);
-    fireEvent.click(screen.getByRole("button", { name: /Vào Lesson \(1\)/ }));
-    await waitFor(() => expect(screen.getByText("Bước 2/3")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: /Gắn bản thô vào Lesson \(0 LLM\)/ }));
+    await waitFor(() => expect(screen.getByText("Bước 2/2")).toBeTruthy());
 
     const topicInput = screen.getByLabelText(/Topic/) as HTMLInputElement;
     expect(topicInput.value).toBe("Mobile UX");
 
-    vi.spyOn(newsService, "draftNewsLesson").mockResolvedValue({
-      mode: "raw",
-      reason: "unavailable",
-      lessonContent: "",
-      lessonUpdatedAt: null,
-    });
-    fireEvent.click(screen.getByRole("button", { name: /Xem bản nháp/ }));
-    await waitFor(() => expect(screen.getByText("Bước 3/3")).toBeTruthy());
-    fireEvent.click(screen.getByRole("button", { name: /Chốt → Lesson/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Chốt bản thô → Lesson/ }));
     await waitFor(() => expect(processSpy).toHaveBeenCalledTimes(1));
+    expect(draftSpy).not.toHaveBeenCalled();
     expect(processSpy).toHaveBeenCalledWith(
       expect.objectContaining({
         mode: "create_lesson",
@@ -675,8 +653,8 @@ describe("ProcessNewsSheet (Flow 2+) & NewsCompactCard", () => {
     expect(refPill).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "+ Frontend (2)" }));
-    fireEvent.click(screen.getByRole("button", { name: /Vào Lesson \(2\)/ }));
-    await waitFor(() => expect(screen.getByText("Bước 2/3")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: /Gắn bản thô vào Lesson \(0 LLM\)/ }));
+    await waitFor(() => expect(screen.getByText("Bước 2/2")).toBeTruthy());
 
     expect(screen.getByText(/Đã tự bỏ chọn 2 ý trùng \/ ít giá trị/)).toBeTruthy();
     expect(screen.getByText(/Trùng ý · Next\.js 16\.2 Cache Deep Dive/)).toBeTruthy();
@@ -705,11 +683,11 @@ describe("ProcessNewsSheet (Flow 2+) & NewsCompactCard", () => {
       <ProcessNewsSheet open={true} initialItemIds={["sv-short-1"]} initialStep="synthesize" {...props} />
     );
 
-    await waitFor(() => expect(screen.getByText("Bước 2/3")).toBeTruthy());
-    expect(screen.queryByText("Bước 1/3")).toBeNull();
+    await waitFor(() => expect(screen.getByText("Bước 2/2")).toBeTruthy());
+    expect(screen.queryByText("Bước 1/2")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Quay lại" }));
-    await waitFor(() => expect(screen.getByText("Bước 1/3")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Bước 1/2")).toBeTruthy());
     expect((screen.getByLabelText("Chọn Shortcut Article") as HTMLInputElement).checked).toBe(true);
     expect((screen.getByLabelText("Chọn Other Article") as HTMLInputElement).checked).toBe(false);
   });
@@ -723,11 +701,11 @@ describe("ProcessNewsSheet (Flow 2+) & NewsCompactCard", () => {
       <ProcessNewsSheet open={true} initialItemIds={["sv-short-3"]} initialStep="synthesize" {...props} />
     );
 
-    await waitFor(() => expect(screen.getByText("Bước 1/3")).toBeTruthy());
-    expect(screen.queryByText("Bước 2/3")).toBeNull();
+    await waitFor(() => expect(screen.getByText("Bước 1/2")).toBeTruthy());
+    expect(screen.queryByText("Bước 2/2")).toBeNull();
   });
 
-  it("calls draftNewsLesson with S1..Sn, supports Quay lại, and submits draft + draftMeta on Chốt", async () => {
+  it("skips draftNewsLesson (0 server LLM calls), supports Quay lại, and submits raw synthesis on Chốt bản thô", async () => {
     const item = makeSavedItem({
       id: "sv-draft-1",
       title: "Agentic RAG",
@@ -752,22 +730,7 @@ describe("ProcessNewsSheet (Flow 2+) & NewsCompactCard", () => {
       ],
       sections: ["Retrieval"],
     });
-    const draftSpy = vi.spyOn(newsService, "draftNewsLesson").mockResolvedValue({
-      mode: "draft",
-      lessonContent: "<h2>Tổng quan</h2><p>Cũ.</p>",
-      lessonUpdatedAt: "2026-11-25T08:00:00.000Z",
-      draft: {
-        sections: [
-          {
-            placement: "existing_h2",
-            heading: "Tổng quan",
-            blocks: [{ text: "Đoạn đã gộp.", statementIds: ["S1", "S2"] }],
-          },
-        ],
-        skipped: [],
-        traceId: "trace-ui-1",
-      },
-    });
+    const draftSpy = vi.spyOn(newsService, "draftNewsLesson");
     const processSpy = vi.spyOn(newsService, "processNewsBatch").mockResolvedValue({
       kind: "created",
       lesson: { id: "l-1", slug: "rag", roadmapSlug: "ai-arch" },
@@ -786,8 +749,8 @@ describe("ProcessNewsSheet (Flow 2+) & NewsCompactCard", () => {
     );
 
     fireEvent.click(screen.getByLabelText("Chọn Agentic RAG"));
-    fireEvent.click(screen.getByRole("button", { name: /Vào Lesson \(1\)/ }));
-    await waitFor(() => expect(screen.getByText("Bước 2/3")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: /Gắn bản thô vào Lesson \(0 LLM\)/ }));
+    await waitFor(() => expect(screen.getByText("Bước 2/2")).toBeTruthy());
 
     await waitFor(() =>
       expect(screen.getByRole("option", { name: "AI Architecture" })).toBeTruthy()
@@ -801,72 +764,45 @@ describe("ProcessNewsSheet (Flow 2+) & NewsCompactCard", () => {
     fireEvent.change(screen.getByLabelText(/Lesson đích/), { target: { value: "l-1" } });
     expect((screen.getByLabelText(/Lesson đích/) as HTMLSelectElement).value).toBe("l-1");
 
-    fireEvent.click(screen.getByRole("button", { name: /Xem bản nháp/ }));
-    await waitFor(() => expect(draftSpy).toHaveBeenCalledTimes(1));
-    expect(draftSpy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        mode: "append_to_lesson",
-        lessonId: "l-1",
-        statements: [
-          expect.objectContaining({ id: "S1", newsItemId: "sv-draft-1" }),
-        ],
-      })
-    );
-
-    expect(await screen.findByText("Đoạn đã gộp.")).toBeTruthy();
-
-    // Quay lại preserves Step 2 selections
     fireEvent.click(screen.getByRole("button", { name: "Quay lại" }));
-    await waitFor(() => expect(screen.getByText("Bước 2/3")).toBeTruthy());
-    expect((screen.getByLabelText(/Lesson đích/) as HTMLSelectElement).value).toBe("l-1");
+    await waitFor(() => expect(screen.getByText("Bước 1/2")).toBeTruthy());
+    expect((screen.getByLabelText("Chọn Agentic RAG") as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: /Gắn bản thô vào Lesson \(0 LLM\)/ }));
+    await waitFor(() => expect(screen.getByText("Bước 2/2")).toBeTruthy());
+    fireEvent.change(screen.getByLabelText(/Topic/), { target: { value: "ai-arch" } });
+    fireEvent.click(screen.getByRole("radio", { name: "Nối Lesson cũ" }));
+    await waitFor(() =>
+      expect(screen.getByRole("option", { name: /RAG Core/ })).toBeTruthy()
+    );
+    fireEvent.change(screen.getByLabelText(/Lesson đích/), { target: { value: "l-1" } });
 
-    // Forward again and Chốt
-    fireEvent.click(screen.getByRole("button", { name: /Xem bản nháp/ }));
-    expect(await screen.findByText("Đoạn đã gộp.")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /Chốt → Lesson/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Chốt bản thô → Lesson/ }));
 
     await waitFor(() => expect(processSpy).toHaveBeenCalledTimes(1));
+    expect(draftSpy).not.toHaveBeenCalled();
     expect(processSpy).toHaveBeenCalledWith(
       expect.objectContaining({
         mode: "append_to_lesson",
         lessonId: "l-1",
-        draft: {
-          sections: [
-            expect.objectContaining({
-              placement: "existing_h2",
-              heading: "Tổng quan",
-            }),
-          ],
-        },
-        draftMeta: {
-          traceId: "trace-ui-1",
-          totalBlocks: 1,
-          editedBlocks: 0,
-          removedBlocks: 0,
-          restoredSkipped: 0,
-        },
       })
     );
+    expect(processSpy.mock.calls[0][0]).not.toHaveProperty("draft");
   });
 
-  it("allows switching to raw mode during loading and submits without draft", async () => {
-    const item = makeSavedItem({ id: "sv-raw-1", title: "Slow Draft Item" });
+  it("copies cgent Coding Agent prompt with item IDs to clipboard and exposes inline fallback textarea when clipboard fails", async () => {
+    const item = makeSavedItem({ id: "sv-cmd-1", title: "Proxy Convention Guide" });
     vi.spyOn(roadmapService, "fetchAllRoadmaps").mockResolvedValue({
-      roadmaps: [{ id: "t-1", slug: "ai-arch", title: "AI Architecture", order: 0, isLocked: false, _count: { items: 1 } }],
+      roadmaps: [{ id: "t-1", slug: "nextjs", title: "Next.js", order: 0, isLocked: false, _count: { items: 1 } }],
     });
     vi.spyOn(roadmapService, "fetchRoadmapBySlug").mockResolvedValue({
-      roadmap: { id: "t-1", slug: "ai-arch", title: "AI Architecture", order: 0, isLocked: false },
+      roadmap: { id: "t-1", slug: "nextjs", title: "Next.js", order: 0, isLocked: false },
       items: [],
       sections: [],
     });
-    vi.spyOn(newsService, "draftNewsLesson").mockImplementation(
-      () => new Promise(() => {})
-    );
-    const processSpy = vi.spyOn(newsService, "processNewsBatch").mockResolvedValue({
-      kind: "created",
-      lesson: { id: "l-new", slug: "slow-draft-item", roadmapSlug: "ai-arch" },
-      provenanceCount: 1,
-      archivedCount: 1,
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
     });
 
     render(
@@ -879,22 +815,20 @@ describe("ProcessNewsSheet (Flow 2+) & NewsCompactCard", () => {
       />
     );
 
-    fireEvent.click(screen.getByLabelText("Chọn Slow Draft Item"));
-    fireEvent.click(screen.getByRole("button", { name: /Vào Lesson \(1\)/ }));
-    await waitFor(() => expect(screen.getByText("Bước 2/3")).toBeTruthy());
+    fireEvent.click(screen.getByLabelText("Chọn Proxy Convention Guide"));
+    fireEvent.click(screen.getByRole("button", { name: /Chép lệnh cgent \(1\)/ }));
 
-    await waitFor(() =>
-      expect(screen.getByRole("option", { name: "AI Architecture" })).toBeTruthy()
-    );
-    fireEvent.change(screen.getByLabelText(/Topic/), { target: { value: "ai-arch" } });
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+    expect(writeText.mock.calls[0][0]).toContain("sv-cmd-1");
+    expect(writeText.mock.calls[0][0]).toContain("cgent");
 
-    fireEvent.click(screen.getByRole("button", { name: /Xem bản nháp/ }));
-    const rawBtn = await screen.findByRole("button", { name: "Dùng bản thô" });
-    fireEvent.click(rawBtn);
+    writeText.mockRejectedValueOnce(new Error("Clipboard denied"));
+    fireEvent.click(screen.getByRole("button", { name: /Gắn bản thô vào Lesson \(0 LLM\)/ }));
+    await waitFor(() => expect(screen.getByText("Bước 2/2")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: /Chép lệnh cgent|Đã chép lệnh/ }));
 
-    fireEvent.click(screen.getByRole("button", { name: /Chốt → Lesson/ }));
-    await waitFor(() => expect(processSpy).toHaveBeenCalledTimes(1));
-    expect(processSpy.mock.calls[0][0]).not.toHaveProperty("draft");
+    const fallbackTextarea = (await screen.findByLabelText("Lệnh cgent cho Coding Agent")) as HTMLTextAreaElement;
+    expect(fallbackTextarea.value).toContain("sv-cmd-1");
   });
 
   it("shows cluster cards with 1-click actions, mixed-topic warning, read-only personalNote (never sent to Abot), and contradicts relation toggle", async () => {
@@ -956,12 +890,7 @@ describe("ProcessNewsSheet (Flow 2+) & NewsCompactCard", () => {
       items: [],
       sections: ["RAG"],
     });
-    const draftSpy = vi.spyOn(newsService, "draftNewsLesson").mockResolvedValue({
-      mode: "raw",
-      reason: "unavailable",
-      lessonContent: "",
-      lessonUpdatedAt: null,
-    });
+    const draftSpy = vi.spyOn(newsService, "draftNewsLesson");
     const processSpy = vi.spyOn(newsService, "processNewsBatch").mockResolvedValue({
       kind: "created",
       lesson: { id: "l-new", slug: "rag-chunking", roadmapSlug: "ai-arch" },
@@ -982,28 +911,22 @@ describe("ProcessNewsSheet (Flow 2+) & NewsCompactCard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cbot gợi ý nhóm" }));
     expect(await screen.findByRole("button", { name: /Lưu trữ tất cả \(1\)/ })).toBeTruthy();
 
-    // Selecting across two Topics warns the Owner ("RAG Chunking Study" is already auto-checked)
     expect((screen.getByLabelText("Chọn RAG Chunking Study") as HTMLInputElement).checked).toBe(true);
     fireEvent.click(screen.getByLabelText("Chọn CSS Anchor Positioning"));
     expect(screen.getByText(/Đang chọn trộn nhiều Topic/)).toBeTruthy();
 
-    // 1-click Xử lý cụm này jumps to Bước 2 with the cluster's ready items
-    const processClusterBtns = screen.getAllByRole("button", { name: /Xử lý cụm này/ });
+    const processClusterBtns = screen.getAllByRole("button", { name: /Nối thô/ });
     fireEvent.click(processClusterBtns[0]);
-    await waitFor(() => expect(screen.getByText("Bước 2/3")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Bước 2/2")).toBeTruthy());
 
-    // personalNote is displayed read-only to Owner, caveats included in statements, and contradicts candidate auto-selected as contradicts
     expect(screen.getByText(/GHI_CHU_MAT_RIENG_CUA_OWNER/)).toBeTruthy();
     expect(screen.getByText("Lưu ý / Hạn chế")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Fixed Size Chunking.*Trái chiều\?/ }));
     expect(screen.getByRole("button", { name: "Đổi loại liên kết cho Fixed Size Chunking" }).textContent).toBe("Trái chiều");
 
-    fireEvent.click(screen.getByRole("button", { name: /Xem bản nháp/ }));
-    await waitFor(() => expect(draftSpy).toHaveBeenCalledTimes(1));
-    expect(JSON.stringify(draftSpy.mock.calls[0][0])).not.toContain("GHI_CHU_MAT_RIENG_CUA_OWNER");
-
-    fireEvent.click(screen.getByRole("button", { name: /Chốt → Lesson/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Chốt bản thô → Lesson/ }));
     await waitFor(() => expect(processSpy).toHaveBeenCalledTimes(1));
+    expect(draftSpy).not.toHaveBeenCalled();
     const submittedPayload = processSpy.mock.calls[0][0];
     expect(submittedPayload.relatedLessons).toEqual([{ lessonId: "l-contra", type: "contradicts" }]);
     expect(JSON.stringify(submittedPayload)).not.toContain("GHI_CHU_MAT_RIENG_CUA_OWNER");
@@ -1113,17 +1036,14 @@ describe("ProcessNewsSheet (Flow 2+) & NewsCompactCard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cbot gợi ý nhóm" }));
     await waitFor(() => expect(matchSpy).toHaveBeenCalledTimes(1));
 
-    const processClusterBtns = screen.getAllByRole("button", { name: /Xử lý cụm này/ });
+    const processClusterBtns = screen.getAllByRole("button", { name: /Nối thô/ });
     fireEvent.click(processClusterBtns[0]);
-    await waitFor(() => expect(screen.getByText("Bước 2/3")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Bước 2/2")).toBeTruthy());
 
     expect(screen.getByText("0 ý được chọn")).toBeTruthy();
     expect(screen.getByText(/Có 1 bài không còn ý nào được chọn/)).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: /Xem bản nháp/ }));
-    await waitFor(() => expect(screen.getByText("Bước 3/3")).toBeTruthy());
-
-    fireEvent.click(screen.getByRole("button", { name: /Chốt → Lesson/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Chốt bản thô → Lesson/ }));
     await waitFor(() => expect(processSpy).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(archiveSpy).toHaveBeenCalledTimes(1));
 

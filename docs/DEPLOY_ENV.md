@@ -38,10 +38,11 @@
 
 ### Roadmap Assistant (proxy tới Render)
 
-| ENV                |       | Ghi chú               |
-| ------------------ | ----- | --------------------- |
-| `RAG_SERVICE_URL`  | 🔴 🔗 | URL service Render    |
-| `RAG_INTERNAL_KEY` | 🔴 🔗 | Thiếu → proxy trả 503 |
+| ENV                  |       | Ghi chú                                                                                                         |
+| -------------------- | ----- | --------------------------------------------------------------------------------------------------------------- |
+| `RAG_SERVICE_URL`    | 🔴 🔗 | URL service Render                                                                                              |
+| `RAG_INTERNAL_KEY`   | 🔴 🔗 | Thiếu → proxy trả 503                                                                                           |
+| `CBOT_READONLY_MODE` | 🟡 🔗 | Mặc định `true`: khóa Cbot chỉ đọc (`ADR-0031`), `/api/news/draft-lesson` trả `mode="raw"` ngay (0 LLM server) |
 
 ### Private News Reader (`/news`, `/api/ingest`)
 
@@ -163,6 +164,7 @@ Kiểm tra tên model Groq trên console.groq.com trước khi set.
 | `SQLITE_DB_PATH`         | 🟡  | Đường dẫn SQLite khi `RAG_ADAPTER_MODE=sqlite` (mặc định `../prisma/dev.db`)                                                                                                                                              |
 | `EMBEDDING_CACHE_PATH`   | 🟡  | Trống: cache embedding nằm trong image, mất sau mỗi lần deploy (mọi đoạn bài phải embed lại). Có ổ đĩa bền thì trỏ vào đó, ví dụ `/data/embedding_cache.json` (ADR-0006)                                                  |
 | `RAG_TYPING_DELAY_MS`    | 🟡  | Độ trễ stream từng từ (ms), mặc định `5`                                                                                                                                                                                  |
+| `CBOT_READONLY_MODE`     | 🟡  | Mặc định `true` (`ADR-0031`): chạy Cbot ở chế độ Read-only RAG & `/quiz` check-in (tắt Chat CUD, `/draft`, `/remember`, auto-memory LLM extractor và `/internal/draft-news-lesson` LLM)                                    |
 
 `ADMIN_API_KEY` của service này giờ cũng là điều kiện để **đọc** roadmap: `full-export`, `GET /api/v1/roadmaps` và `index-version` chỉ trả dữ liệu cho Owner hoặc `x-admin-key` đúng (ADR-0018). Thiếu hoặc lệch thì Abot không index được gì.
 

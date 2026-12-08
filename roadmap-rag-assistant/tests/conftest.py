@@ -93,6 +93,7 @@ def no_live_llm(monkeypatch):
     monkeypatch.setattr(settings, "llm_provider", "offline")
     monkeypatch.setattr(settings, "llm_fallback_provider", "")
     monkeypatch.setattr(settings, "llm_model_router", "")
+    monkeypatch.setattr(settings, "cbot_readonly_mode", False)
     monkeypatch.setattr(routes, "_agent", None)
     yield
     routes._agent = None

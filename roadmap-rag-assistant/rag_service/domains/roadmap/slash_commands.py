@@ -11,6 +11,7 @@ import re
 from typing import Any, AsyncGenerator, Optional
 
 from rag_service.auth import OWNER_ONLY_MESSAGE, is_owner
+from rag_service.config import settings
 from rag_service.domains.roadmap.host import AgentHostMixin
 from rag_service.domains.roadmap.lesson_status import (
     LESSON_STATUS_LABEL,
@@ -18,6 +19,7 @@ from rag_service.domains.roadmap.lesson_status import (
     _status_of,
     format_digest_reply,
 )
+from rag_service.domains.roadmap.router.grounding import readonly_write_reply
 from rag_service.domains.roadmap.techstack_radar import (
     analyze_techstack_radar,
     collect_memory_techstack,
@@ -68,7 +70,7 @@ def apply_slash_rewrite(
         return raw_content, active_connectors
 
     cmd, arg = parsed
-    if cmd == "draft" and arg:
+    if cmd == "draft" and arg and not settings.cbot_readonly_mode:
         return f"tạo preview {arg}", active_connectors
     if cmd == "gmail":
         if "gmail" not in active_connectors:
@@ -112,18 +114,28 @@ def _format_slash_status_reply(items: list[dict], topic_title: Optional[str], st
 
 
 def _slash_help_text(cmd: str) -> str:
-    owner_hint = (
-        "\n- `/digest` — Bản tin tiến độ & bài đến hạn ôn FSRS-lite"
-        "\n- `/review` — Xem bài cần ôn hôm nay"
-        "\n- `/next` — Gợi ý bài học tiếp theo"
-        "\n- `/radar` — Đối chiếu techstack GitHub/Memory với lộ trình"
-        "\n- `/status [target|learning|known]` — Thống kê trạng thái bài học"
-        "\n- `/draft <chủ đề>` — Soạn Preview tạo Topic/Lesson mới"
-        "\n- `/remember <ghi chú>` — Lưu vào Owner Memory (qua duyệt)"
-        "\n- `/gmail <câu hỏi>` — Tra cứu kèm ngữ cảnh Gmail đã kết nối"
-        if is_owner()
-        else ""
-    )
+    if is_owner() and not settings.cbot_readonly_mode:
+        owner_hint = (
+            "\n- `/digest` — Bản tin tiến độ & bài đến hạn ôn FSRS-lite"
+            "\n- `/review` — Xem bài cần ôn hôm nay"
+            "\n- `/next` — Gợi ý bài học tiếp theo"
+            "\n- `/radar` — Đối chiếu techstack GitHub/Memory với lộ trình"
+            "\n- `/status [target|learning|known]` — Thống kê trạng thái bài học"
+            "\n- `/draft <chủ đề>` — Soạn Preview tạo Topic/Lesson mới"
+            "\n- `/remember <ghi chú>` — Lưu vào Owner Memory (qua duyệt)"
+            "\n- `/gmail <câu hỏi>` — Tra cứu kèm ngữ cảnh Gmail đã kết nối"
+        )
+    elif is_owner():
+        owner_hint = (
+            "\n- `/digest` — Bản tin tiến độ & bài đến hạn ôn FSRS-lite"
+            "\n- `/review` — Xem bài cần ôn hôm nay"
+            "\n- `/next` — Gợi ý bài học tiếp theo"
+            "\n- `/radar` — Đối chiếu techstack GitHub/Memory với lộ trình"
+            "\n- `/status [target|learning|known]` — Thống kê trạng thái bài học"
+            "\n- `/gmail <câu hỏi>` — Tra cứu kèm ngữ cảnh Gmail đã kết nối"
+        )
+    else:
+        owner_hint = ""
     return (
         "**Các lệnh Slash khả dụng:**\n"
         "- `/topics` — Danh sách Topic hiện có"
@@ -222,6 +234,10 @@ class SlashCommandMixin(AgentHostMixin):
             async for ev in self._stream_text(OWNER_ONLY_MESSAGE, delay):
                 yield ev
             return
+        if settings.cbot_readonly_mode:
+            async for ev in self._stream_text(readonly_write_reply(True), delay):
+                yield ev
+            return
         if not arg:
             async for ev in self._stream_text(
                 "Hãy nhập nội dung cần lưu sau lệnh `/remember`, ví dụ: `/remember Mình ưu tiên đọc ví dụ Go trước lý thuyết`.",
@@ -304,11 +320,11 @@ class SlashCommandMixin(AgentHostMixin):
 
     def _static_slash_notice(self, cmd: str) -> str:
         if cmd == "draft":
-            return (
-                OWNER_ONLY_MESSAGE
-                if not is_owner()
-                else "Hãy nhập chủ đề sau `/draft`, ví dụ: `/draft Bài học RAG Chunking trong AI Architecture`."
-            )
+            if not is_owner():
+                return OWNER_ONLY_MESSAGE
+            if settings.cbot_readonly_mode:
+                return readonly_write_reply(True)
+            return "Hãy nhập chủ đề sau `/draft`, ví dụ: `/draft Bài học RAG Chunking trong AI Architecture`."
         if cmd == "gmail":
             return OWNER_ONLY_MESSAGE
         if cmd == "webmcp":

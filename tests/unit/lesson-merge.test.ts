@@ -3,6 +3,7 @@ import {
   ensureHtml,
   insertIntoH2Section,
   mergeDraftIntoContent,
+  replaceH2Section,
 } from "@/lib/provenance/lesson-merge";
 import { buildProvenanceMarker } from "@/lib/provenance/markers";
 import { stripProvenanceMarkers } from "@/lib/publication/lesson-adapter";
@@ -196,5 +197,51 @@ describe("lesson-merge", () => {
     const stripped = stripProvenanceMarkers(result.html);
     expect(stripped).not.toContain("data-provenance-ref");
     expect(stripped).not.toContain("<p></p>");
+  });
+
+  it("replaceH2Section replaces only the target H2 body and preserves sibling sections", () => {
+    const html = [
+      `<h2>Tổng quan</h2><p>Giới thiệu.${buildProvenanceMarker(KEY_S1)}</p>`,
+      `<h2>Kiến trúc</h2><p>Nội dung cũ.${buildProvenanceMarker(KEY_S2)}</p>`,
+      `<h2>Ví dụ</h2><p>Minh hoạ.</p>`,
+    ].join("");
+
+    const result = replaceH2Section(html, "Kiến trúc", `<p>Bản viết mới sạch sẽ.</p>`);
+
+    expect(result.found).toBe(true);
+    expect(result.html).toBe(
+      [
+        `<h2>Tổng quan</h2><p>Giới thiệu.${buildProvenanceMarker(KEY_S1)}</p>`,
+        `<h2>Kiến trúc</h2><p>Bản viết mới sạch sẽ.</p>`,
+        `<h2>Ví dụ</h2><p>Minh hoạ.</p>`,
+      ].join("")
+    );
+    expect(result.html).not.toContain(KEY_S2);
+  });
+
+  it("mergeDraftIntoContent supports placement replace_h2 and relocates missing H2 to new_h2", () => {
+    const html = `<h2>Tổng quan</h2><p>Giới thiệu.</p><h2>Kiến trúc</h2><p>Cũ.${buildProvenanceMarker(KEY_S1)}</p><h2>Ví dụ</h2><p>Sau.</p>`;
+
+    const replaced = mergeDraftIntoContent(
+      html,
+      [
+        {
+          placement: "replace_h2",
+          heading: "Kiến trúc",
+          blocks: [{ text: "Kiến trúc mới.", statementIds: ["S2"] }],
+        },
+        {
+          placement: "replace_h2",
+          heading: "Mục chưa có",
+          blocks: [{ text: "Mục bổ sung.", statementIds: ["S1"] }],
+        },
+      ],
+      markerFor
+    );
+
+    expect(replaced.relocatedSections).toEqual(["Mục chưa có"]);
+    expect(replaced.html).toBe(
+      `<h2>Tổng quan</h2><p>Giới thiệu.</p><h2>Kiến trúc</h2><p>Kiến trúc mới.${buildProvenanceMarker(KEY_S2)}</p><h2>Ví dụ</h2><p>Sau.</p><h2>Mục chưa có</h2><p>Mục bổ sung.${buildProvenanceMarker(KEY_S1)}</p>`
+    );
   });
 });

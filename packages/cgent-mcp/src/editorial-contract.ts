@@ -52,10 +52,14 @@ Nguồn chuẩn duy nhất đồng bộ giữa Cbot (\`lesson_content.py\`, \`ne
 4. **Không dùng gạch ngang dài (\`—\`):** Trong văn xuôi ngoài code block, dùng dấu phẩy, dấu hai chấm hoặc tách câu bằng dấu chấm thay cho dấu \`—\`.
 5. **Mệnh đề tự đứng độc lập (Self-contained):** Gọi thẳng tên công nghệ, hàm, directive, phiên bản trong từng luận điểm; tránh đại từ mơ hồ (*"nó"*, *"công cụ này"*, *"cách trên"*).
 
-## 3. Luồng Chưng cất \`/news\` -> \`Lesson\` qua Cbot (\`ADR-0017\`, \`ADR-0030\`)
+## 3. Luồng Chưng cất \`/news\` -> \`Lesson\` bởi Coding Agent (\`ADR-0017\`, \`ADR-0031\`)
 
-1. **Đối chiếu trước bằng Cbot Vector Advisor:** Gọi \`cgent_distill_news_to_lesson({ action: "match", newsItemIds })\` (\`POST /api/news/match-batch\`) để lấy \`recommendedAction\`, \`suggestedTopicSlug\` và các cờ \`duplicateWarning\`, \`versionUpdateHint\`, \`contradictionWarning\`.
-2. **Để Cbot tự dựng \`draft\` JSON:** Khi gọi \`action: "create_lesson" | "append_to_lesson"\`, không truyền tay \`draft\` (trừ khi Owner yêu cầu bố cục riêng) để \`cgent-mcp\` tự ủy quyền sang \`POST /api/news/draft-lesson\` (\`abot-news-lesson-draft v1.1\`), tự lọc trùng \`skipped: covered_in_lesson\` và ghi \`traceId\` lên Langfuse.
+1. **Đối chiếu không tốn LLM server:** Gọi \`cgent_distill_news_to_lesson({ action: "match", newsItemIds })\` (\`matchMode="cbot"\` dùng vector cosine/deterministic clustering hoặc \`matchMode="keyword"\` đọc thẳng DB) rồi đọc bài đích bằng \`cgent_get_lesson\` để nắm dàn ý \`## H2\` và nội dung cũ.
+2. **Coding Agent tự soạn \`draft\` JSON (0 token server):** Khi gọi \`action: "create_lesson" | "append_to_lesson"\`, tự cung cấp \`sources[].statements[]\` (gắn \`statementId\` \`S1..Sn\`) và \`draft.sections[]\` chuẩn mục 1–2:
+   - Dùng \`placement: "replace_h2"\` để tổng hợp viết lại trọn vẹn một mục \`## H2\` hiện có thành tài liệu evergreen súc tích (bảo toàn thẻ \`<h2>\` gốc và chuyển các \`KnowledgeProvenance\` cũ sang *"Nguồn tham khảo của bài"* thay vì biến bài thành nhật ký nối đuôi).
+   - Dùng \`placement: "existing_h2"\` khi chỉ bổ sung một ví dụ/lưu ý độc lập vào cuối mục \`H2\`, hoặc \`placement: "new_h2"\` khi mở khía cạnh mới.
+   - Nếu 1 \`NewsItem\` chạm nhiều \`Lesson\` hoặc nhiều \`Topic\` khác nhau (\`1 News -> N Lessons\`), gọi \`cgent_distill_news_to_lesson\` lần lượt cho từng \`Lesson\` đích với đúng tập \`statements\` tương ứng.
+   - Ngoài luồng \`/news\`, có thể dùng \`cgent_save_lesson({ writeMode: "replace_h2", targetSectionH2, contentMarkdown })\` để tái cấu trúc gọn một mục \`## H2\` có sẵn.
 
 ## 4. Các Chốt chặn Cứng (\`validateLessonMarkdown\`)
 

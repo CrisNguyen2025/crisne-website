@@ -324,10 +324,19 @@ export function markdownToLessonHtml(
   }).trim();
 }
 
-function findMatchingH2EndRange(
+function escapeBasicHtmlText(input: string): string {
+  return input
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function locateMatchingH2Span(
   html: string,
   targetHeading: string
-): { sectionBodyEnd: number } | null {
+): { headingEnd: number; bodyEnd: number } | null {
   const wanted = normalizeHeadingKey(targetHeading);
   if (!wanted || !html) return null;
 
@@ -352,11 +361,25 @@ function findMatchingH2EndRange(
 
   const afterChosen = html.slice(h2Matches[chosenIdx].end);
   const nextH2 = /<h2\b[^>]*>/i.exec(afterChosen);
-  const sectionBodyEnd =
+  const bodyEnd =
     nextH2 && nextH2.index !== undefined
       ? h2Matches[chosenIdx].end + nextH2.index
       : html.length;
-  return { sectionBodyEnd };
+  return { headingEnd: h2Matches[chosenIdx].end, bodyEnd };
+}
+
+function stripLeadingMatchingH2(
+  additionHtml: string,
+  targetHeading: string
+): string {
+  const targetKey = normalizeHeadingKey(targetHeading);
+  return additionHtml
+    .replace(
+      /^\s*<h2\b[^>]*>([\s\S]*?)<\/h2>\s*/i,
+      (full, inner: string) =>
+        normalizeHeadingKey(stripTags(inner)) === targetKey ? "" : full
+    )
+    .trim();
 }
 
 export function appendOrMergeLessonHtml(
@@ -365,21 +388,17 @@ export function appendOrMergeLessonHtml(
   targetSectionH2?: string
 ): { html: string; mergedIntoH2: boolean } {
   if (targetSectionH2?.trim()) {
-    const found = findMatchingH2EndRange(existingHtml, targetSectionH2);
+    const found = locateMatchingH2Span(existingHtml, targetSectionH2);
     if (found) {
-      const targetKey = normalizeHeadingKey(targetSectionH2);
-      const strippedAddition = additionHtml
-        .replace(
-          /^\s*<h2\b[^>]*>([\s\S]*?)<\/h2>\s*/i,
-          (full, inner: string) =>
-            normalizeHeadingKey(stripTags(inner)) === targetKey ? "" : full
-        )
-        .trim();
+      const strippedAddition = stripLeadingMatchingH2(
+        additionHtml,
+        targetSectionH2
+      );
       if (!strippedAddition) {
         return { html: existingHtml, mergedIntoH2: true };
       }
-      const head = existingHtml.slice(0, found.sectionBodyEnd).trimEnd();
-      const tail = existingHtml.slice(found.sectionBodyEnd).trimStart();
+      const head = existingHtml.slice(0, found.bodyEnd).trimEnd();
+      const tail = existingHtml.slice(found.bodyEnd).trimStart();
       const merged = tail
         ? `${head}\n${strippedAddition}\n${tail}`
         : `${head}\n${strippedAddition}`;
@@ -391,5 +410,50 @@ export function appendOrMergeLessonHtml(
   return {
     html: `${existingHtml}${separator}${additionHtml}`,
     mergedIntoH2: false,
+  };
+}
+
+export function replaceH2InLessonHtml(
+  existingHtml: string,
+  replacementHtml: string,
+  targetSectionH2: string
+): {
+  html: string;
+  replacedH2: boolean;
+  preservedMarkers: number;
+  orphanedMarkers: number;
+} {
+  const found = locateMatchingH2Span(existingHtml, targetSectionH2);
+  if (found) {
+    const strippedBody = stripLeadingMatchingH2(
+      replacementHtml,
+      targetSectionH2
+    );
+    const removedSlice = existingHtml.slice(found.headingEnd, found.bodyEnd);
+    const orphanedMarkers = extractProvenanceMarkerKeys(removedSlice).length;
+    const head = existingHtml.slice(0, found.headingEnd).trimEnd();
+    const tail = existingHtml.slice(found.bodyEnd).trimStart();
+    const bodyPart = strippedBody ? `\n${strippedBody}` : "";
+    const merged = tail ? `${head}${bodyPart}\n${tail}` : `${head}${bodyPart}`;
+    return {
+      html: merged,
+      replacedH2: true,
+      preservedMarkers: extractProvenanceMarkerKeys(merged).length,
+      orphanedMarkers,
+    };
+  }
+
+  const trimmedReplacement = replacementHtml.trim();
+  const blockToAppend = /^\s*<h2\b/i.test(trimmedReplacement)
+    ? trimmedReplacement
+    : `<h2>${escapeBasicHtmlText(targetSectionH2.trim())}</h2>\n${trimmedReplacement}`;
+  const merged = existingHtml.trim()
+    ? `${existingHtml.trimEnd()}\n${blockToAppend}`
+    : blockToAppend;
+  return {
+    html: merged,
+    replacedH2: false,
+    preservedMarkers: extractProvenanceMarkerKeys(merged).length,
+    orphanedMarkers: 0,
   };
 }

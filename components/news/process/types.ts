@@ -17,7 +17,7 @@ import {
 import type { StatementDraft } from "@/lib/provenance/statement-dedupe";
 import type { LessonStatus } from "@/lib/roadmap/status";
 
-export type ProcessStep = "shortlist" | "archive" | "synthesize" | "draft";
+export type ProcessStep = "shortlist" | "archive" | "synthesize";
 export type TargetMode = ProcessBatchRequest["mode"];
 
 export interface TopicClusterPill {
@@ -35,11 +35,55 @@ export interface ClusterGroupCard extends TopicClusterPill {
 }
 
 export const STEP_META: Record<ProcessStep, { title: string; badge: string }> = {
-  shortlist: { title: "Process tuần", badge: "Bước 1/3" },
+  shortlist: { title: "Process tuần", badge: "Bước 1/2" },
   archive: { title: "Lưu trữ nhanh", badge: "Lưu trữ" },
-  synthesize: { title: "Tổng hợp & Nén", badge: "Bước 2/3" },
-  draft: { title: "Bản nháp", badge: "Bước 3/3" },
+  synthesize: { title: "Tổng hợp & Nén (0 LLM)", badge: "Bước 2/2" },
 };
+
+export interface CgentDistillPromptParams {
+  items: NewsItemDto[];
+  sources?: NewsSourceDto[];
+  matchByItemId?: Record<string, MatchLessonsResponseDto>;
+  mode?: TargetMode;
+  topicSlug?: string;
+  newTopicTitle?: string;
+  section?: string;
+  title?: string;
+  lessonId?: string;
+  lessonTitle?: string;
+}
+
+function buildDistillInstructionHeader(params: CgentDistillPromptParams): string {
+  const count = params.items.length;
+  if (params.mode === "append_to_lesson" && params.lessonId) {
+    const label = params.lessonTitle?.trim() || params.lessonId;
+    const topicPart = params.topicSlug?.trim() ? `, topic="${params.topicSlug.trim()}"` : "";
+    return `cgent chưng cất ${count} tin sau vào Lesson "${label}" (lessonId=${params.lessonId}${topicPart}; dùng replace_h2 nếu cần cập nhật mục cũ theo cgent://contracts/editorial):`;
+  }
+  const targetTopic = params.newTopicTitle?.trim() || params.topicSlug?.trim();
+  if (params.mode === "create_lesson" && targetTopic) {
+    const secPart = params.section?.trim() ? `, section="${params.section.trim()}"` : "";
+    const titlePart = params.title?.trim() ? `, title="${params.title.trim()}"` : "";
+    return `cgent chưng cất ${count} tin sau thành Lesson mới (topic="${targetTopic}"${secPart}${titlePart}; tuân thủ cgent://contracts/editorial):`;
+  }
+  return `cgent chưng cất ${count} tin đã lưu sau vào CGent Lesson (đối chiếu Topic/Lesson, hỗ trợ replace_h2 và 1 News -> N Lessons theo cgent://contracts/editorial):`;
+}
+
+export function buildCgentDistillPrompt(params: CgentDistillPromptParams): string {
+  if (params.items.length === 0) return "";
+  const sourceTopicById = new Map(
+    (params.sources ?? []).map((s) => [s.id, s.defaultTopicSlug?.trim() ?? ""])
+  );
+  const header = buildDistillInstructionHeader(params);
+  const lines = params.items.map((item) => {
+    const matchedTopic = params.matchByItemId?.[item.id]?.suggestedTopicSlug?.trim() ?? "";
+    const sourceTopic = item.sourceId ? (sourceTopicById.get(item.sourceId) ?? "") : "";
+    const topicHint = matchedTopic || sourceTopic;
+    const meta = [item.domain, topicHint ? `topic:${topicHint}` : ""].filter(Boolean).join(", ");
+    return `- [id=${item.id}] ${item.title} (${meta})`;
+  });
+  return `${header}\n${lines.join("\n")}`;
+}
 
 export function resolveDefaultTopicFromSources(
   selectedItems: NewsItemDto[],

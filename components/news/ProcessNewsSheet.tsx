@@ -1,9 +1,8 @@
 "use client";
 
 import React, { useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Archive, ArrowLeft, ArrowRight, Check, Loader2, X } from "lucide-react";
+import { Archive, ArrowLeft, ArrowRight, Check, Copy, Loader2, X } from "lucide-react";
 import type { NewsItemDto, NewsSourceDto } from "@/lib/news/schemas";
-import type { DraftSectionInput } from "@/lib/provenance/lesson-merge";
 import type {
   KnowledgeRelationType,
   MatchLessonCandidateDto,
@@ -25,11 +24,6 @@ import { Sheet } from "@/components/ui/sheet";
 import { ROADMAP_MODAL_TITLE_CLASS } from "@/components/roadmap/RoadmapFormPrimitives";
 import * as newsService from "@/logic/news/newsService";
 import * as roadmapService from "@/logic/roadmap/roadmapService";
-import {
-  type DraftChangePayload,
-  type DraftSkippedItem,
-  LessonDraftPreview,
-} from "./LessonDraftPreview";
 import { ArchiveStep } from "./process/ArchiveStep";
 import {
   ProcessErrorBanner,
@@ -40,6 +34,7 @@ import { SynthesizeStep } from "./process/SynthesizeStep";
 import {
   buildClusterCards,
   buildClusterPills,
+  buildCgentDistillPrompt,
   buildSynthesizeRequest,
   buildSynthesizeSources,
   buildUniqueRelatedCandidates,
@@ -92,13 +87,11 @@ interface ProcessSheetFooterProps {
   hasTooManyForLesson: boolean;
   isBusyRow: boolean;
   isSubmitting: boolean;
-  isLoading: boolean;
-  isDraftEmpty: boolean;
+  copiedCommand: boolean;
+  onCopySelectedCommand: () => void;
   onOpenArchive: () => void;
   onOpenSynthesize: () => void;
-  onOpenDraft: () => void;
   onBackToShortlist: () => void;
-  onBackToSynthesize: () => void;
   onConfirmArchive: () => void;
   onConfirmSynthesize: () => void;
 }
@@ -110,18 +103,18 @@ function ProcessSheetFooter({
   hasTooManyForLesson,
   isBusyRow,
   isSubmitting,
-  isLoading,
-  isDraftEmpty,
+  copiedCommand,
+  onCopySelectedCommand,
   onOpenArchive,
   onOpenSynthesize,
-  onOpenDraft,
   onBackToShortlist,
-  onBackToSynthesize,
   onConfirmArchive,
   onConfirmSynthesize,
 }: ProcessSheetFooterProps) {
   if (step === "shortlist") {
     const shortlistHint = resolveShortlistHint(hasNonReadySelected, hasTooManyForLesson);
+    const canSynthesizeRaw =
+      selectedCount > 0 && !hasNonReadySelected && !hasTooManyForLesson && !isBusyRow;
     return (
       <footer className="shrink-0 border-t border-border bg-card px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5">
         <div className="space-y-2">
@@ -138,16 +131,34 @@ function ProcessSheetFooter({
             </Button>
             <Button
               type="button"
-              disabled={
-                selectedCount === 0 || hasNonReadySelected || hasTooManyForLesson || isBusyRow
-              }
-              onClick={onOpenSynthesize}
+              disabled={selectedCount === 0 || hasNonReadySelected || isBusyRow}
+              onClick={onCopySelectedCommand}
               className="h-10 w-full gap-1.5 rounded-full text-xs font-semibold cursor-pointer sm:h-9"
             >
-              <span>Vào Lesson ({selectedCount})</span>
-              <ArrowRight className="size-3.5" aria-hidden="true" />
+              {copiedCommand ? (
+                <Check className="size-3.5" aria-hidden="true" />
+              ) : (
+                <Copy className="size-3.5" aria-hidden="true" />
+              )}
+              <span>
+                {copiedCommand ? "Đã chép lệnh cgent" : `Chép lệnh cgent (${selectedCount})`}
+              </span>
             </Button>
           </div>
+          {canSynthesizeRaw && (
+            <div className="flex justify-center">
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                onClick={onOpenSynthesize}
+                className="h-7 gap-1 rounded-full px-3 text-xs font-medium text-muted-foreground hover:text-foreground cursor-pointer"
+              >
+                <span>Gắn bản thô vào Lesson (0 LLM)</span>
+                <ArrowRight className="size-3.5" aria-hidden="true" />
+              </Button>
+            </div>
+          )}
           {shortlistHint && (
             <p className="text-center text-xs text-[var(--status-learning)]">{shortlistHint}</p>
           )}
@@ -181,32 +192,6 @@ function ProcessSheetFooter({
       </footer>
     );
   }
-  if (step === "synthesize") {
-    return (
-      <footer className="shrink-0 border-t border-border bg-card px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5">
-        <div className="grid grid-cols-2 gap-2.5">
-          <Button
-            type="button"
-            variant="outline"
-            disabled={isSubmitting}
-            onClick={onBackToShortlist}
-            className="h-10 w-full rounded-full text-xs font-semibold cursor-pointer sm:h-9"
-          >
-            Quay lại
-          </Button>
-          <Button
-            type="button"
-            disabled={isSubmitting}
-            onClick={onOpenDraft}
-            className="h-10 w-full gap-1.5 rounded-full text-xs font-semibold cursor-pointer sm:h-9"
-          >
-            <span>Xem bản nháp</span>
-            <ArrowRight className="size-3.5" aria-hidden="true" />
-          </Button>
-        </div>
-      </footer>
-    );
-  }
   return (
     <footer className="shrink-0 border-t border-border bg-card px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5">
       <div className="grid grid-cols-2 gap-2.5">
@@ -214,14 +199,14 @@ function ProcessSheetFooter({
           type="button"
           variant="outline"
           disabled={isSubmitting}
-          onClick={onBackToSynthesize}
+          onClick={onBackToShortlist}
           className="h-10 w-full rounded-full text-xs font-semibold cursor-pointer sm:h-9"
         >
           Quay lại
         </Button>
         <Button
           type="button"
-          disabled={isSubmitting || isLoading || isDraftEmpty}
+          disabled={isSubmitting}
           onClick={onConfirmSynthesize}
           className="h-10 w-full gap-1.5 rounded-full text-xs font-semibold cursor-pointer sm:h-9"
         >
@@ -230,7 +215,7 @@ function ProcessSheetFooter({
           ) : (
             <Check className="size-3.5" aria-hidden="true" />
           )}
-          <span>Chốt → Lesson</span>
+          <span>Chốt bản thô → Lesson</span>
         </Button>
       </div>
     </footer>
@@ -276,37 +261,8 @@ export function ProcessNewsSheet({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingRowId, setDeletingRowId] = useState<string | null>(null);
   const [isMatching, setIsMatching] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
-  const [draftState, setDraftState] = useState<{
-    mode: "draft" | "raw";
-    rawReason?: "unavailable" | "invalid_draft" | "timeout";
-    lessonContent: string;
-    sections: DraftSectionInput[];
-    skipped: DraftSkippedItem[];
-    traceId: string | null;
-    totalBlocks: number;
-    editedBlocks: number;
-    removedBlocks: number;
-    restoredSkipped: number;
-    originalBlockTextByKey: Record<string, string>;
-    statementTextById: Record<string, string>;
-    statementSourceById: Record<string, string>;
-    rawStatements: Array<{ id: string; text: string }>;
-  }>({
-    mode: "raw",
-    lessonContent: "",
-    sections: [],
-    skipped: [],
-    traceId: null,
-    totalBlocks: 0,
-    editedBlocks: 0,
-    removedBlocks: 0,
-    restoredSkipped: 0,
-    originalBlockTextByKey: {},
-    statementTextById: {},
-    statementSourceById: {},
-    rawStatements: [],
-  });
+  const [copiedCommand, setCopiedCommand] = useState(false);
+  const [fallbackPromptText, setFallbackPromptText] = useState<string | null>(null);
 
   const [topics, setTopics] = useState<RoadmapMeta[]>([]);
   const [isLoadingTopics, setIsLoadingTopics] = useState(false);
@@ -696,148 +652,51 @@ export function ProcessNewsSheet({
     scrollToTop();
   };
 
-  const collectFlatStatements = (
-    sourcesPayload: ReturnType<typeof buildSynthesizeSources>
+  const copyCgentPromptForItems = async (
+    targetItems: NewsItemDto[],
+    withTargetContext: boolean
   ) => {
-    const domainById = new Map(selectedItems.map((it) => [it.id, it.domain]));
-    const flatStatements: Array<{ id: string; newsItemId: string; text: string }> = [];
-    const statementTextById: Record<string, string> = {};
-    const statementSourceById: Record<string, string> = {};
-    for (const src of sourcesPayload) {
-      const sourceDomain = domainById.get(src.newsItemId) ?? "";
-      for (const st of src.statements) {
-        const id = st.statementId!;
-        flatStatements.push({ id, newsItemId: src.newsItemId, text: st.text });
-        statementTextById[id] = st.text;
-        if (sourceDomain) statementSourceById[id] = sourceDomain;
-      }
-    }
-    return { flatStatements, statementTextById, statementSourceById };
-  };
-
-  const buildOriginalBlockTextMap = (sectionsInput: DraftSectionInput[]) => {
-    const originalBlockTextByKey: Record<string, string> = {};
-    let totalBlocks = 0;
-    for (const sec of sectionsInput) {
-      for (const blk of sec.blocks) {
-        totalBlocks += 1;
-        const baseText =
-          blk.kind === "bullet_list" && blk.items && blk.items.length > 0
-            ? blk.items.join("\n")
-            : blk.text.trim();
-        originalBlockTextByKey[blk.statementIds.join(",")] = baseText;
-      }
-    }
-    return { originalBlockTextByKey, totalBlocks };
-  };
-
-  const handleOpenDraftStep = async () => {
-    const sourcesPayload = buildSynthesizeSources(
-      selectedItems,
-      draftsByItemId,
-      compactByItemId,
-      true
-    );
-    const validationError = validateSynthesisForm({
-      mode,
-      topicMode,
-      topicSlug,
-      newTopicTitle,
-      title,
-      lessonId,
-      selectedCount: selectedItems.length,
-      sources: sourcesPayload,
+    if (targetItems.length === 0) return;
+    const lessonTitle = lessons.find((l) => l.id === lessonId)?.title;
+    const prompt = buildCgentDistillPrompt({
+      items: targetItems,
+      sources,
+      matchByItemId,
+      ...(withTargetContext
+        ? {
+            mode,
+            topicSlug,
+            newTopicTitle,
+            section,
+            title,
+            lessonId,
+            lessonTitle,
+          }
+        : {}),
     });
-    if (validationError) {
-      setShowFieldErrors(true);
-      setErrorMessage(validationError);
-      return;
-    }
-
-    setShowFieldErrors(false);
+    if (!prompt) return;
     setErrorMessage(null);
-
-    const { flatStatements, statementTextById, statementSourceById } =
-      collectFlatStatements(sourcesPayload);
-
-    setStep("draft");
-    setIsLoading(true);
-    scrollToTop();
-
-    const targetTitle =
-      mode === "append_to_lesson"
-        ? lessons.find((l) => l.id === lessonId)?.title || title.trim() || "Lesson"
-        : title.trim();
-
-    const response = await newsService.draftNewsLesson({
-      mode,
-      ...(mode === "append_to_lesson" ? { lessonId } : {}),
-      ...(mode === "create_lesson" && topicMode === "new_topic"
-        ? { newTopicTitle: newTopicTitle.trim() }
-        : { roadmapSlug: topicSlug }),
-      section: section.trim() || null,
-      title: targetTitle,
-      statements: flatStatements,
-    });
-
-    setIsLoading(false);
-
-    if (response.mode === "draft") {
-      const { originalBlockTextByKey, totalBlocks } = buildOriginalBlockTextMap(
-        response.draft.sections
-      );
-      setDraftState({
-        mode: "draft",
-        lessonContent: response.lessonContent,
-        sections: response.draft.sections,
-        skipped: response.draft.skipped,
-        traceId: response.draft.traceId,
-        totalBlocks,
-        editedBlocks: 0,
-        removedBlocks: 0,
-        restoredSkipped: 0,
-        originalBlockTextByKey,
-        statementTextById,
-        statementSourceById,
-        rawStatements: flatStatements.map(({ id, text }) => ({ id, text })),
-      });
-    } else {
-      setDraftState((prev) => ({
-        mode: "raw",
-        rawReason: response.reason,
-        lessonContent: response.lessonContent || prev.lessonContent,
-        sections: [],
-        skipped: [],
-        traceId: null,
-        totalBlocks: 0,
-        editedBlocks: 0,
-        removedBlocks: 0,
-        restoredSkipped: 0,
-        originalBlockTextByKey: {},
-        statementTextById,
-        statementSourceById,
-        rawStatements: flatStatements.map(({ id, text }) => ({ id, text })),
-      }));
+    setFallbackPromptText(null);
+    try {
+      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(prompt);
+        setCopiedCommand(true);
+        setTimeout(() => setCopiedCommand(false), 2000);
+        return;
+      }
+    } catch {
+      // Fallback to inline selectable textarea below when clipboard permission is denied
     }
-  };
-
-  const handleSwitchToRaw = () => {
-    setIsLoading(false);
-    setDraftState((prev) => ({
-      ...prev,
-      mode: "raw",
-      rawReason: "unavailable",
-    }));
+    setFallbackPromptText(prompt);
   };
 
   const handleConfirmSynthesize = async () => {
     if (isSubmitting) return;
-    const isDraftMode = draftState.mode === "draft" && draftState.sections.length > 0;
     const sourcesPayload = buildSynthesizeSources(
       selectedItems,
       draftsByItemId,
       compactByItemId,
-      isDraftMode
+      false
     );
     const validationError = validateSynthesisForm({
       mode,
@@ -867,18 +726,6 @@ export function ProcessNewsSheet({
       lessonId,
       relatedLessons,
       sources: sourcesPayload,
-      ...(isDraftMode
-        ? {
-            draft: { sections: draftState.sections },
-            draftMeta: {
-              traceId: draftState.traceId,
-              totalBlocks: draftState.totalBlocks,
-              editedBlocks: draftState.editedBlocks,
-              removedBlocks: draftState.removedBlocks,
-              restoredSkipped: draftState.restoredSkipped,
-            },
-          }
-        : {}),
     });
 
     setIsSubmitting(true);
@@ -948,9 +795,10 @@ export function ProcessNewsSheet({
                 onClick={() => {
                   setErrorMessage(null);
                   setShowFieldErrors(false);
-                  setStep(step === "draft" ? "synthesize" : "shortlist");
+                  setFallbackPromptText(null);
+                  setStep("shortlist");
                 }}
-                aria-label={step === "draft" ? "Quay lại Bước 2" : "Quay lại Bước 1"}
+                aria-label="Quay lại Bước 1"
                 className="shrink-0 rounded-full text-muted-foreground hover:text-foreground cursor-pointer"
               >
                 <ArrowLeft className="size-4" aria-hidden="true" />
@@ -1006,6 +854,34 @@ export function ProcessNewsSheet({
 
         <ProcessErrorBanner message={errorMessage} onDismiss={() => setErrorMessage(null)} />
 
+        {fallbackPromptText && (
+          <div className="shrink-0 space-y-1.5 border-b border-border bg-muted/40 px-4 py-2.5 sm:px-5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-foreground">
+                Lệnh cgent (chọn &amp; chép vào IDE):
+              </span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                onClick={() => setFallbackPromptText(null)}
+                aria-label="Đóng khung lệnh cgent"
+                className="size-6 rounded-full text-muted-foreground hover:text-foreground cursor-pointer"
+              >
+                <X className="size-3.5" aria-hidden="true" />
+              </Button>
+            </div>
+            <textarea
+              readOnly
+              rows={3}
+              aria-label="Lệnh cgent cho Coding Agent"
+              value={fallbackPromptText}
+              onFocus={(e) => e.currentTarget.select()}
+              className="w-full rounded-xl border border-input bg-card p-2 font-mono text-xs leading-relaxed text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+            />
+          </div>
+        )}
+
         <div
           ref={bodyScrollRef}
           className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]"
@@ -1022,6 +898,12 @@ export function ProcessNewsSheet({
               onToggleItem={toggleItemSelection}
               onConfirmDelete={setConfirmDeleteId}
               onDeleteRow={(item) => void handleDeleteRow(item)}
+              onCopyClusterCommand={(ids) => {
+                const pickedSet = new Set(ids);
+                const clusterItems = orderedSavedItems.filter((it) => pickedSet.has(it.id));
+                setSelectedIds(ids);
+                void copyCgentPromptForItems(clusterItems, false);
+              }}
               onProcessCluster={(ids) => prepareSynthesizeStepFor(ids)}
               onArchiveCluster={(ids) => handleOpenArchiveStepFor(ids)}
             />
@@ -1109,40 +991,8 @@ export function ProcessNewsSheet({
                 setLessonId(cand.lessonId);
               }}
               onUpdateCompact={handleUpdateCompact}
-            />
-          )}
-
-          {step === "draft" && (
-            <LessonDraftPreview
-              mode={draftState.mode}
-              isLoading={isLoading}
-              rawReason={draftState.rawReason}
-              lessonMode={mode}
-              lessonContent={draftState.lessonContent}
-              sections={draftState.sections}
-              skipped={draftState.skipped}
-              statementTextById={draftState.statementTextById}
-              statementSourceById={draftState.statementSourceById}
-              rawStatements={draftState.rawStatements}
-              originalBlockTextByKey={draftState.originalBlockTextByKey}
-              editedBlocks={draftState.editedBlocks}
-              removedBlocks={draftState.removedBlocks}
-              restoredSkipped={draftState.restoredSkipped}
-              onChange={(next: DraftChangePayload) =>
-                setDraftState((prev) => ({
-                  ...prev,
-                  sections: next.sections,
-                  skipped: next.skipped,
-                  editedBlocks: next.editedBlocks,
-                  removedBlocks: next.removedBlocks,
-                  restoredSkipped: next.restoredSkipped,
-                }))
-              }
-              onSwitchToRaw={handleSwitchToRaw}
-              onArchiveInstead={() => {
-                setErrorMessage(null);
-                setStep("archive");
-              }}
+              onCopyCommand={() => void copyCgentPromptForItems(selectedItems, true)}
+              copiedCommand={copiedCommand}
             />
           )}
         </div>
@@ -1154,22 +1004,15 @@ export function ProcessNewsSheet({
           hasTooManyForLesson={hasTooManyForLesson}
           isBusyRow={Boolean(deletingRowId)}
           isSubmitting={isSubmitting}
-          isLoading={isLoading}
-          isDraftEmpty={
-            draftState.mode === "draft" &&
-            draftState.sections.reduce((sum, sec) => sum + sec.blocks.length, 0) === 0
-          }
+          copiedCommand={copiedCommand}
+          onCopySelectedCommand={() => void copyCgentPromptForItems(selectedItems, false)}
           onOpenArchive={() => handleOpenArchiveStepFor(validSelectedIds)}
           onOpenSynthesize={() => prepareSynthesizeStepFor(validSelectedIds)}
-          onOpenDraft={() => void handleOpenDraftStep()}
           onBackToShortlist={() => {
             setErrorMessage(null);
             setShowFieldErrors(false);
+            setFallbackPromptText(null);
             setStep("shortlist");
-          }}
-          onBackToSynthesize={() => {
-            setErrorMessage(null);
-            setStep("synthesize");
           }}
           onConfirmArchive={() => void handleConfirmArchiveOnly()}
           onConfirmSynthesize={() => void handleConfirmSynthesize()}

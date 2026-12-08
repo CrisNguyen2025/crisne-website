@@ -76,9 +76,10 @@ export async function POST(req: NextRequest) {
     });
     const titleById = new Map(newsRows.map((row) => [row.id, row.title]));
 
+    const isCbotReadonly = process.env.CBOT_READONLY_MODE !== "false";
     const baseUrl = process.env.RAG_SERVICE_URL;
     const internalKey = process.env.RAG_INTERNAL_KEY;
-    if (!baseUrl || !internalKey) {
+    if (isCbotReadonly || !baseUrl || !internalKey) {
       const fallback: DraftLessonApiResponse = {
         mode: "raw",
         reason: "unavailable",
@@ -108,7 +109,10 @@ export async function POST(req: NextRequest) {
       const normalizedDraft: DraftResult = {
         ...draft,
         sections: draft.sections.map((sec) => {
-          if (sec.placement === "existing_h2" && !findH2(lessonContent, sec.heading)) {
+          if (
+            (sec.placement === "existing_h2" || sec.placement === "replace_h2") &&
+            !findH2(lessonContent, sec.heading)
+          ) {
             return { ...sec, placement: "new_h2" as const };
           }
           return sec;

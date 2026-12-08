@@ -11,6 +11,7 @@ import re
 from typing import Any, AsyncGenerator, Optional
 
 from rag_service.adapters.errors import DuplicateEntityError
+from rag_service.config import settings
 from rag_service.domains.roadmap.host import AgentHostMixin
 from rag_service.domains.roadmap.retrieval.relevance import fold
 
@@ -27,6 +28,7 @@ from rag_service.domains.roadmap.router.grounding import (
     build_grounding,
     example_blocks,
     format_concept_promotion_preview,
+    readonly_write_reply,
     unresolved_entity_reply,
 )
 from rag_service.domains.roadmap.router.policy import LIST_TOPICS, WRITE_ALLOW, WRITE_CONFIRM
@@ -1001,6 +1003,10 @@ class RoadmapCommands(AgentHostMixin):
         self, *, raw_content: str, lower: str, page_context, delay: float
     ) -> AsyncGenerator[dict, None]:
         """Import the pasted lessons into the open topic (owner only), or ask for the topic first."""
+        if settings.cbot_readonly_mode:
+            async for ev in self._stream_text(readonly_write_reply(is_owner()), delay):
+                yield ev
+            return
         titles = parse_item_list(raw_content)
         topic_in_view = (page_context or {}).get("roadmapSlug")
         if not topic_in_view:

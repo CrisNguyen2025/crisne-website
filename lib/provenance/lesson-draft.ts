@@ -15,7 +15,7 @@ export class AbotDraftError extends Error {
 const UpstreamDraftResponseSchema = z.object({
   sections: z.array(
     z.object({
-      placement: z.enum(["existing_h2", "new_h2"]),
+      placement: z.enum(["existing_h2", "replace_h2", "new_h2"]),
       heading: z.string(),
       blocks: z.array(
         z.object({

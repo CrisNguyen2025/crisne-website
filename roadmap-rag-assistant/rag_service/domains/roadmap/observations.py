@@ -17,6 +17,7 @@ from typing import Any, List, Optional, Sequence
 
 from rag_service import observability
 from rag_service.auth import is_owner
+from rag_service.config import settings
 from rag_service.core.memory.extractor import (
     _extract_json_array,
     _fold_ascii,
@@ -314,6 +315,9 @@ async def synthesize_owner_observations(
     snapshot, source_hash = await _load_snapshot(store, snapshot_override)
     active_items = await store.list_active()
     archived_ids = await prune_stale_observations(store=store, active_items=active_items, now=now)
+
+    if settings.cbot_readonly_mode:
+        return {"ok": True, "skipped": "readonly_mode", "createdCount": 0, "archivedCount": len(archived_ids)}
 
     if snapshot is None:
         return {"ok": True, "skipped": "no_snapshot", "createdCount": 0, "archivedCount": len(archived_ids)}

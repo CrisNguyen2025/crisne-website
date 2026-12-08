@@ -12,11 +12,12 @@ from typing import AsyncGenerator, Optional
 
 from rag_service.adapters.errors import normalize_title
 from rag_service.auth import OWNER_ONLY_MESSAGE, is_owner
+from rag_service.config import settings
 from rag_service.domains.roadmap.host import AgentHostMixin
 from rag_service.domains.roadmap.lesson_content import matches_page_item
 from rag_service.domains.roadmap.lesson_status import parse_status_change_request
 from rag_service.domains.roadmap.retrieval.relevance import fold
-from rag_service.domains.roadmap.router.grounding import legacy_level_reply
+from rag_service.domains.roadmap.router.grounding import legacy_level_reply, readonly_write_reply
 from rag_service.domains.roadmap.router.understanding import understand
 from rag_service.domains.roadmap.router.vietnamese import clean_conversational_fillers, normalize_vietnamese
 from rag_service.domains.roadmap.sections import GENERAL_SECTION
@@ -381,6 +382,11 @@ class LessonEditCommands(AgentHostMixin):
         self, *, content: str, page_context, session_ctx, delay: float, outcome: dict
     ) -> AsyncGenerator[dict, None]:
         """Preview renaming a lesson or moving it to another section. Runs before the router."""
+        if settings.cbot_readonly_mode and parse_lesson_edit(content) is not None:
+            outcome["handled"] = True
+            async for ev in self._stream_text(readonly_write_reply(is_owner()), delay):
+                yield ev
+            return
         handled, topic, lesson, proposal, err_msg = await self._resolve_valid_lesson_edit(
             content, page_context, session_ctx
         )

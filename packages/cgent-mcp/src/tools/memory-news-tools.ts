@@ -535,7 +535,7 @@ async function resolveDraftForProcessBatch(
   if (input.draft) {
     return { kind: "manual", draft: input.draft };
   }
-  if (input.useCbotDraft === false) {
+  if (input.useCbotDraft !== true) {
     return { kind: "raw_only" };
   }
 
@@ -773,7 +773,7 @@ async function executeIntegrateNewsBatch(
     return toToolError(new Error(hydrated.error));
   }
 
-  const shouldAssignIds = Boolean(input.draft) || input.useCbotDraft !== false;
+  const shouldAssignIds = Boolean(input.draft) || input.useCbotDraft === true;
   const normalizedSources = normalizeDistillSources(
     hydrated.sources,
     shouldAssignIds
@@ -874,12 +874,12 @@ const DistillSourceInputSchema = z.object({
     .max(14)
     .optional()
     .describe(
-      "Optional statements; omit to auto-load NewsItem takeaways and let Cbot synthesize the structured draft"
+      "Optional statements (with statementId S1..Sn linked by Agent-authored draft blocks); omit to auto-load NewsItem takeaways"
     ),
 });
 
 const DistillDraftSectionSchema = z.object({
-  placement: z.enum(["existing_h2", "new_h2"]),
+  placement: z.enum(["existing_h2", "replace_h2", "new_h2"]),
   heading: z.string().min(1).max(120),
   blocks: z
     .array(
@@ -1037,9 +1037,9 @@ export function registerMemoryAndNewsTools(
   server.registerTool(
     "cgent_distill_news_to_lesson",
     {
-      title: "Match, Triage, or Distill CGent News into Lesson via Cbot",
+      title: "Match, Triage, or Distill CGent News into Lesson",
       description:
-        "Match /news items against existing Lessons via Cbot Linking Advisor (action='match'), triage items (action='triage'), or distill ready NewsItem(s) into a Lesson via Cbot's structured draft engine (/api/news/draft-lesson -> /api/news/process-batch) with statement-level Provenance and R2 snapshot.",
+        "Match /news items against existing Lessons using 0-LLM vector/keyword search (action='match'), triage items (action='triage'), or distill ready NewsItem(s) into a Lesson (/api/news/process-batch) using Agent-authored draft JSON (0 server LLM tokens, supporting existing_h2 | replace_h2 | new_h2 and 1 News -> N Lessons) with statement-level Provenance and R2 snapshot.",
       inputSchema: {
         action: z
           .enum(DISTILL_ACTIONS)
@@ -1111,7 +1111,7 @@ export function registerMemoryAndNewsTools(
           .max(20)
           .optional()
           .describe(
-            "Ready NewsItem sources (omit statements to auto-load takeaways and draft via Cbot)"
+            "Ready NewsItem sources; map statementId (S1..Sn) in draft.sections blocks or omit for auto raw takeaways"
           ),
         relatedLessons: z
           .array(
@@ -1129,14 +1129,14 @@ export function registerMemoryAndNewsTools(
           })
           .optional()
           .describe(
-            "Agent-authored H2 sections/blocks (0 backend LLM tokens, validated against cgent://contracts/editorial); if omitted and useCbotDraft=true, Cbot (/api/news/draft-lesson) drafts automatically"
+            "Agent-authored H2 sections/blocks (0 backend LLM tokens, supports existing_h2 | replace_h2 | new_h2, validated against cgent://contracts/editorial); recommended for evergreen Lessons"
           ),
         useCbotDraft: z
           .boolean()
           .optional()
-          .default(true)
+          .default(false)
           .describe(
-            "When true (default) and draft is omitted, delegates structured drafting & covered_in_lesson filtering to Cbot"
+            "Legacy opt-in (defaults false under Read/Write Separation); when true and draft is omitted, requests server /api/news/draft-lesson if server allows"
           ),
       },
       annotations: {

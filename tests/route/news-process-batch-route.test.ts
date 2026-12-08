@@ -628,4 +628,151 @@ describe("batch news processing routes (/process-batch, /archive, /match-batch)"
     expect(relations).toHaveLength(1);
     expect(relations[0].relationType).toBe("contradicts");
   });
+
+  it("replaces target H2 via placement=replace_h2 while preserving sibling markers and historical KnowledgeProvenance rows", async () => {
+    const { roadmap, itemA, itemB } = await seedTwoSavedItems();
+    const targetLesson = await prisma.roadmapItem.create({
+      data: {
+        roadmapId: roadmap.id,
+        slug: "replace-h2-target",
+        title: "Replace H2 Target",
+        status: "target",
+        content:
+          '<h2>Tổng quan</h2><p>Mở đầu.</p><h2>Kiến trúc</h2><p>Bản cũ.</p><h2>Ví dụ</h2><p>Giữ nguyên.<span data-provenance-ref="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"></span></p>',
+      },
+    });
+
+    const firstRes = await processBatchPost(
+      jsonReq("http://localhost/api/news/process-batch", {
+        mode: "append_to_lesson",
+        lessonId: targetLesson.id,
+        sources: [
+          {
+            newsItemId: itemA.id,
+            statements: [
+              {
+                statementId: "S1",
+                text: "Ý cũ nằm trong Kiến trúc.",
+                excerpt: "Ý cũ nằm trong Kiến trúc.",
+                authorType: "ai_generated",
+              },
+            ],
+          },
+        ],
+        draft: {
+          sections: [
+            {
+              placement: "existing_h2",
+              heading: "Kiến trúc",
+              blocks: [{ text: "Chèn cũ.", statementIds: ["S1"] }],
+            },
+          ],
+        },
+      })
+    );
+    expect(firstRes.status).toBe(201);
+
+    const replaceRes = await processBatchPost(
+      jsonReq("http://localhost/api/news/process-batch", {
+        mode: "append_to_lesson",
+        lessonId: targetLesson.id,
+        sources: [
+          {
+            newsItemId: itemB.id,
+            statements: [
+              {
+                statementId: "S1",
+                text: "Kiến trúc v2 sạch sẽ.",
+                excerpt: "Kiến trúc v2 sạch sẽ.",
+                authorType: "ai_generated",
+              },
+            ],
+          },
+        ],
+        draft: {
+          sections: [
+            {
+              placement: "replace_h2",
+              heading: "Kiến trúc",
+              blocks: [{ text: "Kiến trúc v2 đã chưng cất.", statementIds: ["S1"] }],
+            },
+          ],
+        },
+      })
+    );
+    expect(replaceRes.status).toBe(201);
+
+    const updated = await prisma.roadmapItem.findUniqueOrThrow({ where: { id: targetLesson.id } });
+    expect(updated.content).not.toContain("Bản cũ.");
+    expect(updated.content).not.toContain("Chèn cũ.");
+    expect(updated.content).toContain("<h2>Kiến trúc</h2><p>Kiến trúc v2 đã chưng cất.");
+    expect(updated.content).toContain("<h2>Ví dụ</h2><p>Giữ nguyên.<span data-provenance-ref=\"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb\"></span></p>");
+
+    const provs = await prisma.knowledgeProvenance.findMany({ where: { lessonId: targetLesson.id } });
+    expect(provs).toHaveLength(2);
+  });
+
+  it("allows distilling 1 NewsItem into 2 distinct Lessons across consecutive requests", async () => {
+    const { roadmap, relatedLesson, itemA } = await seedTwoSavedItems();
+    const secondLesson = await prisma.roadmapItem.create({
+      data: {
+        roadmapId: roadmap.id,
+        slug: "second-target-lesson",
+        title: "Second Target Lesson",
+        status: "target",
+        content: "<h2>Tổng quan</h2><p>Khung nền.</p>",
+      },
+    });
+
+    const firstRes = await processBatchPost(
+      jsonReq("http://localhost/api/news/process-batch", {
+        mode: "append_to_lesson",
+        lessonId: relatedLesson.id,
+        sources: [
+          {
+            newsItemId: itemA.id,
+            statements: [
+              {
+                statementId: "S1",
+                text: "Góc nhìn bảo mật.",
+                excerpt: "Góc nhìn bảo mật.",
+                authorType: "ai_generated",
+              },
+            ],
+          },
+        ],
+      })
+    );
+    expect(firstRes.status).toBe(201);
+
+    const afterFirst = await prisma.newsItem.findUniqueOrThrow({ where: { id: itemA.id } });
+    expect(afterFirst.archivedAt).not.toBeNull();
+
+    const secondRes = await processBatchPost(
+      jsonReq("http://localhost/api/news/process-batch", {
+        mode: "append_to_lesson",
+        lessonId: secondLesson.id,
+        sources: [
+          {
+            newsItemId: itemA.id,
+            statements: [
+              {
+                statementId: "S1",
+                text: "Góc nhìn hiệu năng.",
+                excerpt: "Góc nhìn hiệu năng.",
+                authorType: "ai_generated",
+              },
+            ],
+          },
+        ],
+      })
+    );
+    expect(secondRes.status).toBe(201);
+
+    const provsForItem = await prisma.knowledgeProvenance.findMany({ where: { newsItemId: itemA.id } });
+    expect(provsForItem).toHaveLength(2);
+    expect(new Set(provsForItem.map((p) => p.lessonId))).toEqual(
+      new Set([relatedLesson.id, secondLesson.id])
+    );
+  });
 });

@@ -1671,7 +1671,7 @@
           "layer": "Routing_Gateway",
           "component": "app/api/roadmap-assistant/[...path]/route.ts",
           "functionOrMethod": "forward",
-          "action": "Xác nhận actor='owner', forward lệnh tới /api/chat/stream",
+          "action": "Xác nhận actor='owner', forward lệnh tới /api/chat/stream (khi CBOT_READONLY_MODE=true ở ADR-0031, Cbot chỉ đọc RAG & FSRS /quiz check-in; các lệnh CUD/content/memory bị chặn sớm trước System 2 và điều hướng sang Coding Agent cgent MCP hoặc Web UI)",
           "callsNext": "roadmap-rag-assistant/rag_service/domains/roadmap/agent.py#NextGenRoadmapAgent",
           "dataPassed": "{ message, actor: 'owner' }"
         },
@@ -1722,7 +1722,8 @@
         }
       ],
       "invariants": [
-        "Mọi thay đổi CUD/Memory/Content/Status qua trợ lý bắt buộc qua Preview có cấu trúc và được Owner xác nhận (Human-in-the-loop)",
+        "Ở chế độ mặc định CBOT_READONLY_MODE=true (ADR-0031), Cbot chặn sớm toàn bộ CUD/Draft/Auto-Memory với 0 LLM write call và điều hướng sang Coding Agent (cgent MCP) hoặc Web UI; chỉ giữ 0-LLM FSRS status_change từ /quiz",
+        "Khi CBOT_READONLY_MODE=false (chế độ legacy/test), mọi thay đổi CUD/Memory/Content/Status qua trợ lý bắt buộc qua Preview có cấu trúc và được Owner xác nhận (Human-in-the-loop)",
         "Pending Action chỉ nằm trong RAM TTL 600s (ADR-0012); tin nhắn isRestored không hiện ConfirmActions",
         "Visitor gửi lệnh ghi hoặc gọi /chat/confirm, /chat/cancel sẽ bị chặn ngay tại Proxy và FastAPI (is_owner() + write_granted)"
       ],
@@ -2206,16 +2207,16 @@
           "order": 1,
           "layer": "Presentation_UI",
           "component": "components/news/ProcessNewsSheet.tsx",
-          "action": "Tách module UI dưới components/news/process/* (useProcessSession theo dõi staleMatches, ShortlistClusterStep, ArchiveStep, SynthesizeStep): Bước 1 nút thủ công 'Abot gợi ý nhóm' cache sessionStorage hiện Cluster Cards ('Cụm đề xuất'), nút 1 chạm 'Xử lý cụm này →' / 'Lưu trữ tất cả (N)', cảnh báo trộn Topic; Bước 2 khử trùng via statement-dedupe.ts (tối đa 14 ý/nguồn & 30 ý/batch, gồm summaryMeta.caveats, không nạp personalNote vào statement/prompt per ADR-0020/ADR-0022 — personalNote chỉ hiện chỉ-đọc), nén luôn bài 0 ý trùng lặp sang Lưu trữ qua archiveNewsItems, pre-fill Topic/Section/append_to_lesson, chọn relates/contradicts (relatedLessons) và Compact; bấm 'Xem bản nháp →'",
-          "callsNext": "logic/news/newsService.ts#draftNewsLesson",
-          "dataPassed": "DraftLessonRequest { mode, lessonId?, statements[{ id, newsItemId, text }] }"
+          "action": "Tách module UI dưới components/news/process/* (useProcessSession theo dõi staleMatches, ShortlistClusterStep, ArchiveStep, SynthesizeStep): Bước 1 nút thủ công 'Cbot gợi ý nhóm' (0 LLM vector + tag fallback) cache sessionStorage hiện Cluster Cards, 1 chạm 'Lưu trữ', 'Chép lệnh cgent' sang Coding Agent IDE hoặc 'Gắn bản thô vào Lesson (0 LLM)'; Bước 2 khử trùng via statement-dedupe.ts (tối đa 14 ý/nguồn & 30 ý/batch, giữ personalNote chỉ-đọc per ADR-0020/ADR-0022), chọn relates/contradicts (relatedLessons) và bấm 'Chốt bản thô → Lesson' trực tiếp không gọi /api/news/draft-lesson",
+          "callsNext": "logic/news/newsService.ts#processNewsBatch",
+          "dataPassed": "ProcessBatchRequest { mode, sources[], relatedLessonIds[], relatedLessons? }"
         },
         {
           "order": 2,
           "layer": "Routing_Gateway",
           "component": "app/api/news/draft-lesson/route.ts",
           "functionOrMethod": "POST",
-          "action": "requireWriteAccess, đọc content + outline Lesson đích, gọi Abot (timeout 25s); lỗi/404/timeout/sai schema thì trả mode raw; heading existing_h2 không khớp findH2 thì đổi thành new_h2",
+          "action": "Endpoint tương thích ngược (requireWriteAccess): khi CBOT_READONLY_MODE=true (mặc định ADR-0031) trả ngay mode='raw' không gọi Python/LLM; chỉ khi CBOT_READONLY_MODE=false mới gọi Abot timeout 30s",
           "callsNext": "roadmap-rag-assistant/rag_service/api/routes.py#draft_news_lesson_internal",
           "dataPassed": "{ mode: draft|raw, draft?, lessonContent, lessonUpdatedAt }"
         },
@@ -2224,15 +2225,15 @@
           "layer": "AI_Service",
           "component": "roadmap-rag-assistant/rag_service/domains/roadmap/news_lesson_draft.py",
           "functionOrMethod": "draft_news_lesson",
-          "action": "Prompt abot-news-lesson-draft v1.1: trả 4 kind DraftLessonBlock (paragraph | bullet_list | callout | code), gộp ý cùng nghĩa, ưu tiên chèn vào H2 có sẵn, bỏ ý bài đã có (skipped), validate statement_ids/heading/secret/placeholder, retry 1 lần; không ghi DB/index",
-          "callsNext": "components/news/LessonDraftPreview.tsx",
+          "action": "Legacy fallback (chỉ chạy khi CBOT_READONLY_MODE=false): trả 4 kind DraftLessonBlock; khi CBOT_READONLY_MODE=true route /internal/draft-news-lesson trả mảng rỗng 0 LLM call",
+          "callsNext": null,
           "dataPassed": "DraftNewsLessonResponse { sections[], skipped[], trace_id }"
         },
         {
           "order": 4,
           "layer": "Presentation_UI",
           "component": "components/news/LessonDraftPreview.tsx",
-          "action": "Bước 3 hiện cả bài sau khi ghép với 4 kind block cấu trúc & chip nguồn S1..Sn trên từng block (khối mới tô nền, mục cũ không đổi thu gọn, chip 'N đoạn mới ↓'); bottom sheet ⋯ Sửa đoạn / Đổi mục / Bỏ khối, khôi phục ý bị skip, 'Dùng bản thô'; bấm Chốt",
+          "action": "Component preview 4 kind block (giữ lại phục vụ unit test & chế độ legacy trước Pha 2 cleanup); luồng Web mặc định 0-LLM đi thẳng Bước 2 ProcessNewsSheet tới processNewsBatch",
           "callsNext": "logic/news/newsService.ts#processNewsBatch",
           "dataPassed": "ProcessBatchRequest { mode, sources[], relatedLessonIds[], relatedLessons?, draft?, draftMeta? }"
         },
@@ -2241,7 +2242,7 @@
           "layer": "Routing_Gateway",
           "component": "app/api/news/process-batch/route.ts",
           "functionOrMethod": "POST",
-          "action": "requireWriteAccess, validate ProcessBatchRequestSchema (draft ⊆ statementId, relatedLessons[{ lessonId, type }] song song relatedLessonIds), kiểm ready/không dismissed, sinh claimRefKey; có draft thì mergeDraftIntoContent hỗ trợ 4 block kind (block code đặt <p><span data-provenance-ref></span></p> ngay sau </pre>) chèn vào cuối đúng mục H2 (không xoá nội dung cũ, không tìm thấy H2 thì relocatedSections), không có draft thì nối buildStatementsHtml cuối bài",
+          "action": "requireWriteAccess, validate ProcessBatchRequestSchema (draft hỗ trợ existing_h2 | replace_h2 | new_h2, draft ⊆ statementId, relatedLessons song song relatedLessonIds), kiểm ready/không dismissed, sinh claimRefKey; có draft thì mergeDraftIntoContent hỗ trợ nối cuối mục (insertIntoH2Section) hoặc viết lại trọn mục giữ nguyên <h2> gốc (replaceH2Section), không tìm thấy H2 thì relocatedSections; không có draft thì nối buildStatementsHtml cuối bài",
           "callsNext": "lib/roadmap/create-lesson.ts#createLesson",
           "dataPassed": "Sources & Statements đã gắn claimRefKey"
         },
@@ -2268,8 +2269,8 @@
         "getLessonPageData và full-export không đọc KnowledgeProvenance; Visitor không gọi API provenance",
         "Marker mất do sửa bài không xoá Provenance: bản ghi hiện ở 'Nguồn tham khảo của bài'",
         "Provenance không vào index in-memory của Abot",
-        "Abot chỉ trả bản nháp JSON, không ghi DB hay index; claimRefKey chỉ sinh ở Next.js lúc chốt",
-        "Chèn bản nháp chỉ thêm vào cuối mục H2, không bao giờ thay thế nội dung cũ của Lesson"
+        "Abot chỉ trả bản nháp JSON hoặc gợi ý cụm không-LLM (CBOT_READONLY_MODE=true), không tự ghi DB hay index; claimRefKey chỉ sinh ở Next.js lúc chốt",
+        "Chế độ existing_h2 chỉ nối cuối mục H2; chế độ replace_h2 giữ nguyên thẻ <h2> gốc (anchor ADR-0014), giữ các mục H2 khác và chuyển Provenance phần cũ sang 'Nguồn tham khảo của bài' (ADR-0017)"
       ],
       "failureModes": [
         "Trùng title trong Topic (409 DUPLICATE)",
@@ -2287,7 +2288,8 @@
         "ADR-0017",
         "ADR-0019",
         "ADR-0020",
-        "ADR-0022"
+        "ADR-0022",
+        "ADR-0031"
       ]
     },
     {
@@ -3013,7 +3015,7 @@
     },
     {
       "id": "FLOW_CGENT_STDIO_MCP",
-      "name": "Cầu nối MCP cục bộ (stdio) cho Coding Agent IDE của Owner tra cứu và quản trị toàn diện CGent (ADR-0027..ADR-0030)",
+      "name": "Cầu nối MCP cục bộ (stdio) — Mặt phẳng Ghi & Chưng cất của Coding Agent IDE (ADR-0027..ADR-0031)",
       "domainId": "roadmap-assistant-abot",
       "actor": "Owner",
       "trigger": "Coding Agent trên IDE (Claude Code, Antigravity, Cursor, Codex) đọc resource cgent://contracts/editorial hoặc gọi một trong 16 công cụ trên packages/cgent-mcp qua giao thức stdio",
@@ -3027,7 +3029,7 @@
           "layer": "Presentation_UI",
           "component": "packages/cgent-mcp/src/server.ts",
           "functionOrMethod": "createCgentMcpServer",
-          "action": "Đăng ký MCP Resource cgent://contracts/editorial, 6 Read tools (readOnlyHint=true, strip publicationToken trên /news) và 10 Change tools (readOnlyHint=false), chạy runtime guard validateLessonMarkdown, khóa confirmDelete=true và ủy quyền đối chiếu/dựng nháp /news sang Cbot (/api/news/match-batch + /api/news/draft-lesson)",
+          "action": "Đăng ký MCP Resource cgent://contracts/editorial, 6 Read tools (readOnlyHint=true, strip publicationToken trên /news) và 10 Change tools (readOnlyHint=false): chạy runtime guard validateLessonMarkdown, hỗ trợ writeMode='replace_h2' (replaceH2InLessonHtml), đặt mặc định useCbotDraft=false để Coding Agent tự tổng hợp draft (existing_h2 | replace_h2 | new_h2) & phân phối 1 News -> N Lessons với 0 LLM token server, khoá confirmDelete=true",
           "callsNext": "packages/cgent-mcp/src/client.ts#CgentGatewayClient",
           "dataPassed": "Validated MCP tool arguments"
         },
@@ -3053,7 +3055,7 @@
       "invariants": [
         "Không bao giờ gọi trực tiếp cổng Python 8000 hay kết nối thẳng Turso từ MCP client (ADR-0002, ADR-0027, ADR-0029)",
         "Xoá Topic/Lesson/OwnerMemory bắt buộc confirmDelete=true tường minh; tuyệt đối strip publicationToken và không mở quản lý Publication link hay OAuth token trên MCP (ADR-0022, ADR-0029)",
-        "Ghi đè toàn văn Lesson có sẵn bắt buộc confirmOverwrite=true; mặc định append và chưng cất /news qua /api/news/process-batch để bảo toàn <span data-provenance-ref> + R2 snapshot (ADR-0017, ADR-0029)"
+        "Ghi đè toàn văn Lesson có sẵn bắt buộc confirmOverwrite=true; writeMode='replace_h2' viết lại gọn 1 mục H2 giữ nguyên các mục khác; chưng cất /news mặc định do Coding Agent tự soạn draft (0 token server) qua /api/news/process-batch để bảo toàn <span data-provenance-ref> + R2 snapshot (ADR-0017, ADR-0031)"
       ],
       "failureModes": [
         "Python Cbot cold-start hoặc 502/503/404: cgent_search_knowledge tự fallback sang /api/v1/search (fallback_used='keyword') và cgent_get_action_queue fallback sang /api/v1/roadmaps/signals hoặc dàn ý Topic (degraded_signals_only=true)"
@@ -3071,7 +3073,8 @@
         "ADR-0027",
         "ADR-0028",
         "ADR-0029",
-        "ADR-0030"
+        "ADR-0030",
+        "ADR-0031"
       ]
     }
   ],

@@ -69,7 +69,7 @@ export const RelatedLessonLinkSchema = z.object({
 export type RelatedLessonLinkInput = z.infer<typeof RelatedLessonLinkSchema>;
 
 export const DraftSectionSchema = z.object({
-  placement: z.enum(["existing_h2", "new_h2"]),
+  placement: z.enum(["existing_h2", "replace_h2", "new_h2"]),
   heading: z.string().trim().min(1).max(120),
   blocks: z.array(DraftBlockSchema).min(1).max(MAX_BLOCKS_PER_SECTION),
 });

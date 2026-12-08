@@ -4,7 +4,7 @@ Chỉ mục việc đang mở. Mỗi dòng trỏ tới nơi chứa chi tiết, k
 
 ## Deploy Steps & Cấu hình Môi trường Production (Chờ Owner chạy trên hạ tầng thật)
 
-- Biến môi trường tuỳ chọn/mới trên Vercel, Render & GitHub Actions: `CONNECTOR_ENCRYPTION_KEY` + Redirect URI `/api/v1/connectors/gmail/callback` (cho Gmail/GitHub Connectors), `R2_PRIVATE_BUCKET_NAME` (cho snapshot chống link rot & cache embedding), `CRON_SECRET` + `APP_BASE_URL` (cho `.github/workflows/news-hourly-cron.yml`), `OPENAI_COMPAT_*` (khi bật provider LLM giá rẻ): `docs/DEPLOY_ENV.md`.
+- Biến môi trường tuỳ chọn/mới trên Vercel, Render & GitHub Actions: `CONNECTOR_ENCRYPTION_KEY` + Redirect URI `/api/v1/connectors/gmail/callback` (cho Gmail/GitHub Connectors), `R2_PRIVATE_BUCKET_NAME` (cho snapshot chống link rot & cache embedding), `CRON_SECRET` + `APP_BASE_URL` (cho `.github/workflows/news-hourly-cron.yml`), `OPENAI_COMPAT_*` (khi bật provider LLM giá rẻ), `CBOT_READONLY_MODE` (mặc định `true` trên Vercel + Render, `ADR-0031`): `docs/DEPLOY_ENV.md`.
 - Thứ tự deploy hai chiều khi lên bản mới: deploy **Render `roadmap-rag-assistant` → Vercel Next.js → `news-ingest-worker`** (đảm bảo Render có `/mcp/retrieve` & `/mcp/action-queue` trước khi Next.js mở allowlist proxy theo `ADR-0027`, `ADR-0028`): `.handoff/PLAN-cgent-master-roadmap.md`, `.handoff/PLAN-cgent-mcp.md`.
 
 ## Kịch bản Manual Test trên Thiết bị & OAuth Thật
@@ -18,4 +18,5 @@ Chỉ mục việc đang mở. Mỗi dòng trỏ tới nơi chứa chi tiết, k
 ## Kế hoạch Đang Chờ Duyệt & Phạm vi Tạm Hoãn
 
 - **Cris AI & Portfolio** (`/portfolio`, `components/floating-bot/**`, `hooks/use-floating-chat.ts`): giữ ngoài phạm vi theo `AGENTS.md` cho tới khi hệ sinh thái CGent/Cbot hoàn tất; chấp nhận khả năng lệch tông màu `--color-steel*` trên `/portfolio` sau khi hợp nhất token Phase 2.
+- **Agent CQRS Pha 2 (xoá code CUD Python & wizard bản nháp sau kiểm chứng Pha 1):** giữ cờ `CBOT_READONLY_MODE` ở Pha 1 cho tới khi vận hành thực tế ổn định rồi mới gỡ các module CUD/draft dư thừa: `docs/adr/0031-agent-cqrs-readonly-cbot-and-mcp-write-plane.md`.
 - Nhánh local cũ chưa xoá bằng `-d` (`feat/pwa-fb-brand-splash` lệch với `origin/feat/pwa-fb-brand-splash`) và các worktree riêng ngoài workspace chính: giữ nguyên cho Owner tự quyết xoá bằng `-D` hoặc `git worktree remove` khi không còn cần đối chiếu.

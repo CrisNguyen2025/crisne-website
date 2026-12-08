@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from typing import Any, AsyncGenerator, Optional, Sequence
 
 from rag_service.auth import OWNER_ONLY_MESSAGE, is_owner
+from rag_service.config import settings
 from rag_service.core.memory import MAX_PENDING_MEMORIES, owner_memory_store
 from rag_service.core.prompting import PromptParts, escape_prompt_data, llm_input, register_prompt
 from rag_service.domains.roadmap.host import AgentHostMixin
@@ -627,6 +628,29 @@ class QuizCommands(AgentHostMixin):
         )
         return proposal
 
+    async def _maybe_prepare_quiz_followups(
+        self,
+        quiz: dict,
+        gaps: list[str],
+        reply_parts: list[str],
+        session_ctx,
+    ) -> Optional[dict]:
+        if settings.cbot_readonly_mode:
+            return None
+        personal_notes, concept_gaps = classify_quiz_gaps(gaps)
+        if personal_notes:
+            if await self._maybe_suggest_quiz_gap_note(quiz, personal_notes):
+                reply_parts.append(
+                    "🧠 Mình đã tạo 1 gợi ý ghi nhớ (`learning_note`) vào tab **Chờ duyệt** trong mục **Bộ nhớ** để bạn duyệt lưu."
+                )
+            else:
+                concept_gaps = [*concept_gaps, *personal_notes]
+
+        proposal = await self._prepare_quiz_concept_proposal(quiz, concept_gaps, session_ctx)
+        if proposal is not None:
+            session_ctx.pending_concept_promotion = proposal
+        return proposal
+
     async def _finish_active_quiz_turn(
         self,
         quiz: dict,
@@ -641,20 +665,9 @@ class QuizCommands(AgentHostMixin):
         passed_count = sum(1 for r in results if r.get("passed"))
         pass_threshold = max(1, math.ceil(total * 2 / 3))
         gaps = [r["gap"] for r in results if r.get("gap")]
-        personal_notes, concept_gaps = classify_quiz_gaps(gaps)
         reply_parts.append(f"\n---\n🏁 **Hoàn thành ôn tập bài `{quiz['lesson_title']}`:** **{passed_count}/{total}** câu đạt.")
 
-        if personal_notes:
-            if await self._maybe_suggest_quiz_gap_note(quiz, personal_notes):
-                reply_parts.append(
-                    "🧠 Mình đã tạo 1 gợi ý ghi nhớ (`learning_note`) vào tab **Chờ duyệt** trong mục **Bộ nhớ** để bạn duyệt lưu."
-                )
-            else:
-                concept_gaps = [*concept_gaps, *personal_notes]
-
-        proposal = await self._prepare_quiz_concept_proposal(quiz, concept_gaps, session_ctx)
-        if proposal is not None:
-            session_ctx.pending_concept_promotion = proposal
+        proposal = await self._maybe_prepare_quiz_followups(quiz, gaps, reply_parts, session_ctx)
 
         preview_payload: Optional[dict] = None
         if passed_count >= pass_threshold and quiz.get("lesson_id"):

@@ -62,6 +62,10 @@ class Settings(BaseSettings):
     langfuse_prompt_sync: bool = False
     langfuse_prompt_label: str = "production"
 
+    # ── Agent CQRS Read/Write Separation (ADR-0031) ──
+    # When True (default), Cbot acts strictly as a Read-only RAG & Study Assistant (0 server write LLM tokens).
+    cbot_readonly_mode: bool = True
+
     model_config = {"env_file": ".env", "extra": "ignore"}
 
 

@@ -16,9 +16,11 @@ from dataclasses import dataclass
 from typing import AsyncGenerator, Literal, Optional, Sequence
 
 from rag_service.auth import OWNER_ONLY_MESSAGE, is_owner
+from rag_service.config import settings
 from rag_service.core.memory import KIND_LABELS, OwnerMemoryItem, owner_memory_store
 from rag_service.domains.roadmap.host import AgentHostMixin
 from rag_service.domains.roadmap.retrieval.relevance import fold
+from rag_service.domains.roadmap.router.grounding import readonly_write_reply
 from rag_service.domains.roadmap.router.vietnamese import normalize_vietnamese
 from rag_service.pii import contains_secret, has_meaningful_text, mask_pii
 from rag_service.state.session_store import build_action_preview_event
@@ -332,6 +334,16 @@ class MemoryCommands(AgentHostMixin):
         async for ev in self._stream_text(preview_text, delay):
             yield ev
 
+    async def _handle_memory_list(self, delay: float) -> AsyncGenerator[dict, None]:
+        active = await owner_memory_store.list_active()
+        pending = await owner_memory_store.list_pending()
+        reply = format_memory_list_reply(active, len(pending))
+        yield {"type": "tool_start", "name": "list_owner_memories", "args": {}}
+        yield {"type": "tool_end", "name": "list_owner_memories", "result": f"{len(active)} active, {len(pending)} pending"}
+        yield step_event("answer", "generation", "done", mode="memory")
+        async for ev in self._stream_text(reply, delay):
+            yield ev
+
     async def handle_memory_command(
         self,
         *,
@@ -354,17 +366,16 @@ class MemoryCommands(AgentHostMixin):
             return
 
         if req.action == "list":
-            active = await owner_memory_store.list_active()
-            pending = await owner_memory_store.list_pending()
-            reply = format_memory_list_reply(active, len(pending))
-            yield {"type": "tool_start", "name": "list_owner_memories", "args": {}}
-            yield {"type": "tool_end", "name": "list_owner_memories", "result": f"{len(active)} active, {len(pending)} pending"}
-            yield step_event("answer", "generation", "done", mode="memory")
-            async for ev in self._stream_text(reply, delay):
+            gen = self._handle_memory_list(delay)
+        elif settings.cbot_readonly_mode:
+            yield step_event("answer", "generation", "done", mode="readonly")
+            async for ev in self._stream_text(readonly_write_reply(True), delay):
                 yield ev
+            return
         elif req.action == "create":
-            async for ev in self._handle_memory_create(req, page_context, session_ctx, delay):
-                yield ev
-        elif req.action == "archive":
-            async for ev in self._handle_memory_archive(req, session_ctx, delay):
-                yield ev
+            gen = self._handle_memory_create(req, page_context, session_ctx, delay)
+        else:
+            gen = self._handle_memory_archive(req, session_ctx, delay)
+
+        async for ev in gen:
+            yield ev

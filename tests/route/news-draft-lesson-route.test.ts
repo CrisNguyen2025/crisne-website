@@ -100,6 +100,7 @@ describe("POST /api/news/draft-lesson", () => {
     const { lesson, item } = await seedLessonAndItem();
     vi.stubEnv("RAG_SERVICE_URL", "http://127.0.0.1:8000");
     vi.stubEnv("RAG_INTERNAL_KEY", "test-key");
+    vi.stubEnv("CBOT_READONLY_MODE", "false");
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue(
@@ -148,6 +149,7 @@ describe("POST /api/news/draft-lesson", () => {
     const { lesson, item } = await seedLessonAndItem();
     vi.stubEnv("RAG_SERVICE_URL", "http://127.0.0.1:8000");
     vi.stubEnv("RAG_INTERNAL_KEY", "test-key");
+    vi.stubEnv("CBOT_READONLY_MODE", "false");
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue(
@@ -205,6 +207,7 @@ describe("POST /api/news/draft-lesson", () => {
     const { lesson, item } = await seedLessonAndItem();
     vi.stubEnv("RAG_SERVICE_URL", "http://127.0.0.1:8000");
     vi.stubEnv("RAG_INTERNAL_KEY", "test-key");
+    vi.stubEnv("CBOT_READONLY_MODE", "false");
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue(
@@ -244,6 +247,7 @@ describe("POST /api/news/draft-lesson", () => {
     const { lesson, item } = await seedLessonAndItem();
     vi.stubEnv("RAG_SERVICE_URL", "http://127.0.0.1:8000");
     vi.stubEnv("RAG_INTERNAL_KEY", "test-key");
+    vi.stubEnv("CBOT_READONLY_MODE", "false");
 
     const cases: Array<{ mock: ReturnType<typeof vi.fn>; expectedReason: string }> = [
       {
@@ -285,5 +289,29 @@ describe("POST /api/news/draft-lesson", () => {
       expect(json.reason).toBe(c.expectedReason);
       expect(json.lessonContent).toContain("<h2>Tổng quan</h2>");
     }
+  });
+
+  it("short-circuits to mode=raw with zero upstream fetches when CBOT_READONLY_MODE is enabled or unset", async () => {
+    const { lesson, item } = await seedLessonAndItem();
+    vi.stubEnv("RAG_SERVICE_URL", "http://127.0.0.1:8000");
+    vi.stubEnv("RAG_INTERNAL_KEY", "test-key");
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+
+    const res = await draftLessonPost(
+      jsonReq({
+        mode: "append_to_lesson",
+        lessonId: lesson.id,
+        title: lesson.title,
+        statements: [{ id: "S1", newsItemId: item.id, text: "Nội dung." }],
+      })
+    );
+
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.mode).toBe("raw");
+    expect(json.reason).toBe("unavailable");
+    expect(json.lessonContent).toContain("<h2>Tổng quan</h2>");
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 });

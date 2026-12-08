@@ -14,7 +14,7 @@ export interface DraftBlockInput {
 }
 
 export interface DraftSectionInput {
-  placement: "existing_h2" | "new_h2";
+  placement: "existing_h2" | "replace_h2" | "new_h2";
   heading: string;
   blocks: DraftBlockInput[];
 }
@@ -83,23 +83,47 @@ export function findH2(html: string, heading: string): H2Match | null {
   return null;
 }
 
+function locateH2SectionSpan(
+  html: string,
+  heading: string
+): { match: H2Match; bodyEnd: number } | null {
+  const match = findH2(html, heading);
+  if (!match) {
+    return null;
+  }
+  const tail = html.slice(match.end);
+  const nextH2 = NEXT_H2_OPEN_RE.exec(tail);
+  const bodyEnd =
+    nextH2 && nextH2.index !== undefined ? match.end + nextH2.index : html.length;
+  return { match, bodyEnd };
+}
+
 export function insertIntoH2Section(
   html: string,
   heading: string,
   sectionHtml: string
 ): { html: string; found: boolean } {
-  const match = findH2(html, heading);
-  if (!match) {
+  const span = locateH2SectionSpan(html, heading);
+  if (!span) {
     return { html, found: false };
   }
-  const tail = html.slice(match.end);
-  const nextH2 = NEXT_H2_OPEN_RE.exec(tail);
-  if (!nextH2 || nextH2.index === undefined) {
-    return { html: `${html}${sectionHtml}`, found: true };
-  }
-  const insertAt = match.end + nextH2.index;
   return {
-    html: `${html.slice(0, insertAt)}${sectionHtml}${html.slice(insertAt)}`,
+    html: `${html.slice(0, span.bodyEnd)}${sectionHtml}${html.slice(span.bodyEnd)}`,
+    found: true,
+  };
+}
+
+export function replaceH2Section(
+  html: string,
+  heading: string,
+  sectionHtml: string
+): { html: string; found: boolean } {
+  const span = locateH2SectionSpan(html, heading);
+  if (!span) {
+    return { html, found: false };
+  }
+  return {
+    html: `${html.slice(0, span.match.end)}${sectionHtml}${html.slice(span.bodyEnd)}`,
     found: true,
   };
 }
@@ -177,10 +201,13 @@ export function mergeDraftIntoContent(
 
   for (const section of sections) {
     const blocksHtml = renderDraftBlocksHtml(section.blocks, markerFor);
-    if (section.placement === "existing_h2") {
-      const inserted = insertIntoH2Section(html, section.heading, blocksHtml);
-      if (inserted.found) {
-        html = inserted.html;
+    if (section.placement === "existing_h2" || section.placement === "replace_h2") {
+      const updated =
+        section.placement === "replace_h2"
+          ? replaceH2Section(html, section.heading, blocksHtml)
+          : insertIntoH2Section(html, section.heading, blocksHtml);
+      if (updated.found) {
+        html = updated.html;
         continue;
       }
       relocatedSections.push(section.heading);

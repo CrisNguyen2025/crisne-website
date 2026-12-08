@@ -19,9 +19,21 @@ import random
 import re
 from typing import Callable, Optional
 
+from rag_service.auth import OWNER_ONLY_MESSAGE
+from rag_service.config import settings
 from rag_service.core.guards import MAX_MESSAGE_CHARS, TOO_LONG_REPLY, is_sensitive_request  # noqa: F401
 from rag_service.domains.roadmap.retrieval.relevance import content_words, fold
 from rag_service.domains.roadmap.router.vietnamese import normalize_vietnamese
+
+READONLY_WRITE_REDIRECT_REPLY = (
+    "Cbot đang chạy ở chế độ **chỉ đọc (Read-only RAG)** theo kiến trúc tách Đọc/Ghi (ADR-0031).\n\n"
+    "Các thao tác thêm/sửa/xóa `Topic`, `Section`, `Lesson`, soạn nội dung hoặc lưu `Owner Memory` "
+    "hiện được thực hiện qua **Coding Agent trên IDE (`cgent` MCP)** hoặc trực tiếp trên **giao diện Web UI**."
+)
+
+
+def readonly_write_reply(owner: bool) -> str:
+    return READONLY_WRITE_REDIRECT_REPLY if owner else OWNER_ONLY_MESSAGE
 
 def example_blocks(*commands: str) -> str:
     """Example commands, each in its own one-line ```text block.
@@ -306,8 +318,10 @@ def domain_gap_reply(topic: Optional[str], owner: bool) -> str:
         topic = None
     name = f"**{topic}**" if topic else "chủ đề này"
     reply = f"Roadmap chưa có bài học về {name}. Chủ đề này thuộc lĩnh vực của lộ trình nhưng chưa được bổ sung."
-    if owner and topic:
+    if owner and not settings.cbot_readonly_mode and topic:
         reply += "\n\nBạn có thể thêm:\n\n" + example_blocks(f"thêm bài {topic} vào topic …")
+    elif owner and settings.cbot_readonly_mode:
+        reply += "\n\nBạn có thể tạo bài học mới qua **Coding Agent (`cgent` MCP)** trên IDE hoặc trực tiếp trên **Web UI**."
     return reply
 
 

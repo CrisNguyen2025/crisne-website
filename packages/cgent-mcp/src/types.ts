@@ -364,7 +364,7 @@ export interface ProcessBatchDraftBlockInput {
 }
 
 export interface ProcessBatchDraftSectionInput {
-  placement: "existing_h2" | "new_h2";
+  placement: "existing_h2" | "replace_h2" | "new_h2";
   heading: string;
   blocks: ProcessBatchDraftBlockInput[];
 }

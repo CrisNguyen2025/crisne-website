@@ -41,6 +41,7 @@ DESCRIPTION_UNSUPPORTED = "description_unsupported"  # a topic's description is 
 QUESTION_AS_TITLE = "question_as_title"  # the extractor took the user's question as the new entry's name
 BULK_DELETE_REQUEST = "bulk_delete"      # "xóa hết": never done in one message
 TARGET_MISSING = "target_missing"        # "xóa nó", "thêm bài này": no entity named, only a pointing word
+READONLY_MODE = "readonly_mode"          # Cbot runs read-only under ADR-0031; writes belong to cgent MCP / Web UI
 
 # Words that point at something instead of naming it; the anaphora resolver fills parents, never entity names
 POINTING_WORDS = {"này", "đó", "đấy", "kia", "ấy", "nó", "cái này", "cái đó", "this", "that", "it"}

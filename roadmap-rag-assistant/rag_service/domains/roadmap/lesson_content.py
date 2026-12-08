@@ -23,7 +23,11 @@ from rag_service.core.prompting import PromptParts, ainvoke_prompt, escape_promp
 from rag_service.domains.roadmap import linking_advisor
 from rag_service.domains.roadmap.host import AgentHostMixin
 from rag_service.domains.roadmap.retrieval.relevance import fold
-from rag_service.domains.roadmap.router.grounding import example_blocks, format_concept_promotion_preview
+from rag_service.domains.roadmap.router.grounding import (
+    example_blocks,
+    format_concept_promotion_preview,
+    readonly_write_reply,
+)
 from rag_service.observability import (
     USAGE_TRACED_TAG,
     end_step,
@@ -791,6 +795,10 @@ class LessonContentCommands(AgentHostMixin):
         if request is None:
             return
         outcome["handled"] = True
+        if settings.cbot_readonly_mode:
+            async for ev in self._stream_text(readonly_write_reply(is_owner()), delay):
+                yield ev
+            return
         topic, lesson, err_msg = await self._resolve_content_target(request, content, page_context, session_ctx)
         if err_msg is not None or topic is None or lesson is None:
             async for ev in self._stream_text(err_msg or "", delay):
@@ -1112,6 +1120,10 @@ class LessonContentCommands(AgentHostMixin):
         if request is None:
             return
         outcome["handled"] = True
+        if settings.cbot_readonly_mode:
+            async for ev in self._stream_text(readonly_write_reply(is_owner()), delay):
+                yield ev
+            return
         proposal, err_msg = await self.build_concept_promotion_proposal(
             concept=request.concept,
             summary=request.summary,

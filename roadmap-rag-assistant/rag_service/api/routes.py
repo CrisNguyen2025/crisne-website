@@ -268,7 +268,8 @@ def _maybe_schedule_memory_extraction(
         tools.extend(str(t.get("name") or "") for t in state.executed_tools)
     skip_connectors = bool(state.used_connectors or state.metadata.get("connectors")) if state is not None else False
     if (
-        not is_owner()
+        settings.cbot_readonly_mode
+        or not is_owner()
         or skip_preview
         or skip_changes
         or skip_connectors
@@ -659,7 +660,7 @@ async def suggest_news_groups_internal(
     from rag_service.observability import internal_trace_scope
 
     agent = _get_agent()
-    llm = getattr(agent, "router_llm", None) or getattr(agent, "llm", None)
+    llm = None if settings.cbot_readonly_mode else (getattr(agent, "router_llm", None) or getattr(agent, "llm", None))
     async with internal_trace_scope("suggest-news-groups", input={"item_count": len(req.items)}):
         groups = await suggest_news_groups(req.items, llm=llm)
     return SuggestNewsGroupsResponse(groups_by_item_id=groups)
@@ -673,7 +674,7 @@ async def match_lessons_batch_internal(
     from rag_service.observability import internal_trace_scope
 
     agent = _get_agent()
-    llm = getattr(agent, "router_llm", None) or getattr(agent, "llm", None)
+    llm = None if settings.cbot_readonly_mode else (getattr(agent, "router_llm", None) or getattr(agent, "llm", None))
     async with internal_trace_scope("match-lessons-batch", input={"item_count": len(req.items), "limit": req.limit}):
         payload = await match_news_batch(req.items, limit=req.limit, llm=llm)
     return MatchLessonsBatchResponse(**payload)
@@ -683,6 +684,9 @@ async def match_lessons_batch_internal(
 async def draft_news_lesson_internal(
     req: DraftNewsLessonRequest,
 ) -> DraftNewsLessonResponse:
+    if settings.cbot_readonly_mode:
+        return DraftNewsLessonResponse(sections=[], skipped=[], trace_id=None)
+
     from rag_service.domains.roadmap.news_lesson_draft import (
         DraftValidationError,
         draft_news_lesson,
@@ -735,10 +739,19 @@ async def confirm_action(req: ActionConfirmRequest, request: Request) -> ActionC
 
     tid = req.action_id or req.thread_id
     ctx = session_store.get_or_create(tid)
-    if ctx.active_pending() is None:
+    active = ctx.active_pending()
+    if active is None:
         return ActionConfirmResponse(
             success=False,
             message="Không có thao tác nào đang chờ xác nhận (hoặc thao tác đã hết hạn sau 10 phút).",
+        )
+    if settings.cbot_readonly_mode and active[1] != "status_change":
+        from rag_service.domains.roadmap.router.grounding import READONLY_WRITE_REDIRECT_REPLY
+
+        return ActionConfirmResponse(
+            success=False,
+            message=READONLY_WRITE_REDIRECT_REPLY,
+            kind=active[1],
         )
 
     agent = _get_agent()

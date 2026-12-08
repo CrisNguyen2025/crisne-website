@@ -79,11 +79,17 @@ from rag_service.domains.roadmap.router.route_decision import decide_route
 from rag_service.domains.roadmap.router.focus import focus_written
 from rag_service.domains.roadmap.router.scope import Scope, classify_for_routing
 from rag_service.domains.roadmap.router.understanding import instruction_part
-from rag_service.domains.roadmap.router.write_gate import BLOCKED_CHANGE, CONTENT_UNCLEAR, DESCRIPTION_UNSUPPORTED
+from rag_service.domains.roadmap.router.write_gate import (
+    BLOCKED_CHANGE,
+    CONTENT_UNCLEAR,
+    DESCRIPTION_UNSUPPORTED,
+    READONLY_MODE,
+)
 from rag_service.domains.roadmap.router.policy import TOPIC_REFERENCE, TOPIC_REFERENCE_FOLDED
 from rag_service.domains.roadmap.router.grounding import (
     build_grounding,
     mixed_intent_reply,
+    readonly_write_reply,
     RETRIEVAL_ERROR_REPLY,
     TOO_LONG_REPLY,
     BLOCKED_CHANGE_REPLY,
@@ -529,7 +535,10 @@ class NextGenRoadmapAgent(
         if (unnamed := unnamed_create_reply(content)) is not None:
             outcome["handled"] = True
             _mark_pre_route("syntax_guard:unnamed_create")
-            async for ev in self._stream_text(unnamed if is_owner() else OWNER_ONLY_MESSAGE, delay):
+            reply = readonly_write_reply(is_owner()) if settings.cbot_readonly_mode else (
+                unnamed if is_owner() else OWNER_ONLY_MESSAGE
+            )
+            async for ev in self._stream_text(reply, delay):
                 yield ev
             return
 
@@ -674,6 +683,21 @@ class NextGenRoadmapAgent(
                     _mark_pre_route(flag_name)
                 return
 
+    async def _resolve_blocked_gate_reply(
+        self, route_gate, page_context: dict | None, session_ctx
+    ) -> tuple[str, str, Optional[str]]:
+        if route_gate.reason == READONLY_MODE:
+            return readonly_write_reply(is_owner()), "readonly", "readonly"
+        blocked = route_gate.reason == BLOCKED_CHANGE
+        guard_flag = ("cud_blocked" if blocked else "cud_unconfirmed") if route_gate.denied else None
+        if route_gate.reason == CONTENT_UNCLEAR:
+            topic_title = await self._page_topic_title(page_context) or session_ctx.active_topic_title or ""
+            return content_unclear_reply(topic_title), "unclear", guard_flag
+        if route_gate.reason == DESCRIPTION_UNSUPPORTED:
+            return DESCRIPTION_UNSUPPORTED_REPLY, "unclear", guard_flag
+        reply = BLOCKED_CHANGE_REPLY if blocked else unclear_reply(is_owner())
+        return reply, ("blocked" if blocked else "unclear"), guard_flag
+
     async def _handle_route_gate_blocks(
         self,
         *,
@@ -695,17 +719,10 @@ class NextGenRoadmapAgent(
         if intent_res.intent == IntentType.UNCLEAR or route_gate.denied:
             outcome["handled"] = True
             _mark_dispatch("route_gate_blocked")
-            blocked = route_gate.reason == BLOCKED_CHANGE
-            if (trace := current_trace()) is not None and route_gate.denied:
-                trace.flags["guard"] = "cud_blocked" if blocked else "cud_unconfirmed"
-            if route_gate.reason == CONTENT_UNCLEAR:
-                # The page the user is on names the topic before the thread's last one (trace 860725dc…)
-                reply = content_unclear_reply(await self._page_topic_title(page_context) or session_ctx.active_topic_title or "")
-            elif route_gate.reason == DESCRIPTION_UNSUPPORTED:
-                reply = DESCRIPTION_UNSUPPORTED_REPLY
-            else:
-                reply = BLOCKED_CHANGE_REPLY if blocked else unclear_reply(is_owner())
-            yield step_event("answer", "generation", "done", mode="blocked" if blocked else "unclear", fallback_reason=None)
+            reply, step_mode, guard_flag = await self._resolve_blocked_gate_reply(route_gate, page_context, session_ctx)
+            if guard_flag and (trace := current_trace()) is not None:
+                trace.flags["guard"] = guard_flag
+            yield step_event("answer", "generation", "done", mode=step_mode, fallback_reason=None)
             async for ev in self._stream_text(reply, delay):
                 yield ev
             return
@@ -907,7 +924,7 @@ class NextGenRoadmapAgent(
             if ev.get("type") == "step" and ev.get("id") == "answer" and ev.get("mode") == "no_match":
                 saw_no_match = True
             yield ev
-        if is_domain_gap and saw_no_match and owner and looks_like_title(focus_topic):
+        if not settings.cbot_readonly_mode and is_domain_gap and saw_no_match and owner and looks_like_title(focus_topic):
             async for ev in self._maybe_emit_domain_gap_promotion_preview(
                 concept=focus_topic or "",
                 page_slug=page_slug,
@@ -1031,6 +1048,7 @@ class NextGenRoadmapAgent(
                 page_context=page_context,
                 owner=is_owner(),
                 scope_fn=_scope_for_turn,
+                readonly=settings.cbot_readonly_mode,
             )
         except BaseException as exc:
             end_step_on_error(router_step, exc)
@@ -1075,6 +1093,12 @@ class NextGenRoadmapAgent(
         delay: float,
     ) -> AsyncGenerator[dict, None]:
         if route_gate.mode != WRITE_NONE:
+            if settings.cbot_readonly_mode:
+                _mark_dispatch("readonly_blocked")
+                yield step_event("answer", "generation", "done", mode="readonly", fallback_reason=None)
+                async for ev in self._stream_text(readonly_write_reply(is_owner()), delay):
+                    yield ev
+                return
             _mark_dispatch("cud")
             async for ev in self.handle_cud(
                 content=content,

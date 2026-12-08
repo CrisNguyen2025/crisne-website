@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded by ADR-0031
 ---
 
 # Hợp đồng Biên tập CGent qua MCP Resource (`cgent://contracts/editorial`), Runtime Guard và Ủy quyền Cbot Draft

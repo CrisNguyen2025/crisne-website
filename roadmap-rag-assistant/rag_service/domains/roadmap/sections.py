@@ -12,9 +12,10 @@ from typing import AsyncGenerator, Optional
 
 from rag_service.adapters.errors import normalize_title
 from rag_service.auth import OWNER_ONLY_MESSAGE, is_owner
+from rag_service.config import settings
 from rag_service.domains.roadmap.host import AgentHostMixin
 from rag_service.domains.roadmap.retrieval.relevance import fold
-from rag_service.domains.roadmap.router.grounding import example_blocks
+from rag_service.domains.roadmap.router.grounding import example_blocks, readonly_write_reply
 from rag_service.domains.roadmap.router.policy import LIST_SECTIONS
 from rag_service.domains.roadmap.router.vietnamese import normalize_vietnamese
 from rag_service.tools import get_adapter
@@ -385,6 +386,10 @@ class SectionCommands(AgentHostMixin):
 
         if not is_owner():
             async for ev in self._stream_text(OWNER_ONLY_MESSAGE, delay):
+                yield ev
+            return
+        if settings.cbot_readonly_mode:
+            async for ev in self._stream_text(readonly_write_reply(True), delay):
                 yield ev
             return
         topic = await self._section_topic(rename["topic"], content, page_context, session_ctx)

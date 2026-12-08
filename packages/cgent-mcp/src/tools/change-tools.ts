@@ -6,6 +6,7 @@ import {
   appendOrMergeLessonHtml,
   extractProvenanceMarkerKeys,
   markdownToLessonHtml,
+  replaceH2InLessonHtml,
 } from "../markdown.js";
 import type {
   FsrsReviewOutcome,
@@ -21,7 +22,7 @@ const UUID_PATTERN =
 
 const LESSON_STATUSES = ["target", "learning", "known"] as const;
 const FSRS_OUTCOMES = ["again", "hard", "good", "easy"] as const;
-const WRITE_MODES = ["append", "replace"] as const;
+const WRITE_MODES = ["append", "replace_h2", "replace"] as const;
 const SECTION_ACTIONS = [
   "create",
   "rename",
@@ -33,14 +34,18 @@ const RELATION_ACTIONS = ["upsert", "update_status", "remove"] as const;
 const RELATION_TYPES = ["prerequisite", "contradicts", "relates"] as const;
 const RELATION_STATUSES = ["accepted", "dismissed", "pending_review"] as const;
 
+type WriteMode = (typeof WRITE_MODES)[number];
+
 function resolveAppliedWriteMode(
   renderedHtml: string,
   mergedIntoH2: boolean,
-  writeMode: "append" | "replace"
-): "merged_h2" | "append" | "replace" | "metadata_only" {
+  replacedH2: boolean,
+  writeMode: WriteMode
+): "merged_h2" | "replaced_h2" | "append" | "replace" | "metadata_only" {
   if (!renderedHtml) return "metadata_only";
+  if (replacedH2) return "replaced_h2";
   if (mergedIntoH2) return "merged_h2";
-  return writeMode;
+  return writeMode === "replace_h2" ? "append" : writeMode;
 }
 
 interface SaveLessonInput {
@@ -52,14 +57,14 @@ interface SaveLessonInput {
   targetSectionH2?: string;
   status?: LessonStatus;
   lessonId?: string;
-  writeMode: "append" | "replace";
+  writeMode: WriteMode;
   confirmOverwrite: boolean;
 }
 
 function buildUpdatedHtml(
   existingHtml: string | null,
   renderedHtml: string,
-  writeMode: "append" | "replace",
+  writeMode: WriteMode,
   confirmOverwrite: boolean,
   lessonTitle: string,
   targetSectionH2?: string
@@ -68,7 +73,9 @@ function buildUpdatedHtml(
       ok: true;
       html: string;
       preservedMarkers: number;
+      orphanedMarkers: number;
       mergedIntoH2: boolean;
+      replacedH2: boolean;
     }
   | { ok: false; reason: string } {
   const current = (existingHtml ?? "").trim();
@@ -81,7 +88,37 @@ function buildUpdatedHtml(
         : "";
     return {
       ok: false,
-      reason: `Từ chối ghi đè toàn bài "${lessonTitle}"${provNote}. Hãy giữ mặc định writeMode="append" để nối nội dung an toàn, hoặc truyền confirmOverwrite=true sau khi Owner xác nhận.`,
+      reason: `Từ chối ghi đè toàn bài "${lessonTitle}"${provNote}. Hãy dùng writeMode="append" / "replace_h2", hoặc truyền confirmOverwrite=true sau khi Owner xác nhận.`,
+    };
+  }
+
+  if (writeMode === "replace_h2") {
+    const heading = targetSectionH2?.trim();
+    if (!heading) {
+      return {
+        ok: false,
+        reason:
+          'Cần truyền targetSectionH2 (tiêu đề mục ## H2 cần viết lại) khi dùng writeMode="replace_h2".',
+      };
+    }
+    if (!current) {
+      return {
+        ok: true,
+        html: renderedHtml,
+        preservedMarkers: 0,
+        orphanedMarkers: 0,
+        mergedIntoH2: false,
+        replacedH2: false,
+      };
+    }
+    const replaced = replaceH2InLessonHtml(current, renderedHtml, heading);
+    return {
+      ok: true,
+      html: replaced.html,
+      preservedMarkers: replaced.preservedMarkers,
+      orphanedMarkers: replaced.orphanedMarkers,
+      mergedIntoH2: false,
+      replacedH2: replaced.replacedH2,
     };
   }
 
@@ -95,7 +132,9 @@ function buildUpdatedHtml(
       ok: true,
       html: merged.html,
       preservedMarkers: markerKeys.length,
+      orphanedMarkers: 0,
       mergedIntoH2: merged.mergedIntoH2,
+      replacedH2: false,
     };
   }
 
@@ -103,7 +142,9 @@ function buildUpdatedHtml(
     ok: true,
     html: renderedHtml,
     preservedMarkers: 0,
+    orphanedMarkers: markerKeys.length,
     mergedIntoH2: false,
+    replacedH2: false,
   };
 }
 
@@ -185,7 +226,9 @@ async function executeSaveLesson(
     input.topicSlug.trim()
   );
   let preservedMarkers = extractProvenanceMarkerKeys(existing.content).length;
+  let orphanedMarkers = 0;
   let mergedIntoH2 = false;
+  let replacedH2 = false;
 
   if (renderedHtml) {
     const built = buildUpdatedHtml(
@@ -200,7 +243,9 @@ async function executeSaveLesson(
       return toToolError(new Error(built.reason));
     }
     preservedMarkers = built.preservedMarkers;
+    orphanedMarkers = built.orphanedMarkers;
     mergedIntoH2 = built.mergedIntoH2;
+    replacedH2 = built.replacedH2;
     await client.updateLessonContent(existing.id, built.html);
   }
 
@@ -214,11 +259,13 @@ async function executeSaveLesson(
     writeMode: resolveAppliedWriteMode(
       renderedHtml,
       mergedIntoH2,
+      replacedH2,
       input.writeMode
     ),
     lessonId: existing.id,
     slug: existing.slug,
     preservedProvenanceMarkers: preservedMarkers,
+    ...(orphanedMarkers > 0 ? { orphanedProvenanceMarkers: orphanedMarkers } : {}),
     href: `/${finalTopicSlug}/${existing.slug}`,
     ...warningFields,
   });
@@ -766,7 +813,7 @@ export function registerChangeTools(
     {
       title: "Create or Update CGent Lesson",
       description:
-        "Save engineering findings from the IDE into a CGent Lesson. Creates a new Lesson when lessonId is omitted; appends safely to the end by default when updating an existing Lesson so Provenance markers remain intact.",
+        "Save engineering findings from the IDE into a CGent Lesson. Creates a new Lesson when lessonId is omitted; appends safely by default, rewrites one section cleanly with writeMode='replace_h2' + targetSectionH2, or overwrites the full body with writeMode='replace' + confirmOverwrite=true.",
       inputSchema: {
         topicSlug: z.string().min(1).max(128).describe("Target Topic slug"),
         title: z.string().min(1).max(200).describe("Lesson title"),
@@ -790,7 +837,7 @@ export function registerChangeTools(
           .max(200)
           .optional()
           .describe(
-            "Optional existing H2 heading title to insert into when writeMode='append'"
+            "Existing H2 heading title to insert into (writeMode='append') or rewrite in-place (writeMode='replace_h2')"
           ),
         status: z
           .enum(LESSON_STATUSES)
@@ -806,7 +853,7 @@ export function registerChangeTools(
           .optional()
           .default("append")
           .describe(
-            "append preserves existing Provenance; replace overwrites body"
+            "append inserts safely; replace_h2 rewrites targetSectionH2 while keeping other H2s & Provenance; replace overwrites full body"
           ),
         confirmOverwrite: z
           .boolean()

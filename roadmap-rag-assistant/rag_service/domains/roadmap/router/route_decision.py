@@ -33,6 +33,7 @@ from rag_service.domains.roadmap.router.write_gate import (
     BLOCKED_CHANGE,
     CONTENT_UNCLEAR,
     DESCRIPTION_UNSUPPORTED,
+    READONLY_MODE,
     UNCONFIRMED_GUESS,
     WriteGate,
     gate_route,
@@ -237,6 +238,7 @@ async def decide_route(
     page_context: Optional[dict] = None,
     owner: bool = True,
     scope_fn: Optional[Callable[[str], Awaitable[ScopeResult]]] = None,
+    readonly: bool = False,
 ) -> RouteOutcome:
     if catalog is not None:
         router.known_place = catalog.has_place
@@ -245,6 +247,9 @@ async def decide_route(
         declined = IntentClassificationResult(intent=IntentType.ROADMAP_CUD, confidence=0.9, needs_cud_extraction=False)
         return RouteOutcome(declined, "heuristic", decision, WriteGate(WRITE_DENY, BLOCKED_CHANGE))
     if (unsupported := _unsupported_change(decision.understanding)) is not None:
+        if readonly:
+            ro = IntentClassificationResult(intent=IntentType.ROADMAP_CUD, confidence=0.9, needs_cud_extraction=False)
+            return RouteOutcome(ro, "heuristic+readonly", decision, WriteGate(WRITE_DENY, READONLY_MODE))
         ask = IntentClassificationResult(intent=IntentType.ROADMAP_CUD, confidence=0.9, needs_cud_extraction=False)
         return RouteOutcome(ask, "heuristic", decision, WriteGate(WRITE_DENY, unsupported))
 
@@ -274,6 +279,14 @@ async def decide_route(
     gate = gate_route(
         intent_res, method, router.has_change_request(content, follow_up=bool(history)), decision.write
     )
+    if readonly and is_write_candidate(gate):
+        return RouteOutcome(
+            intent_res,
+            f"{method}+readonly",
+            decision,
+            WriteGate(WRITE_DENY, READONLY_MODE),
+            scope=scope,
+        )
     if not is_write_candidate(gate) or not owner:
         return RouteOutcome(intent_res, method, decision, gate, scope=scope)
 

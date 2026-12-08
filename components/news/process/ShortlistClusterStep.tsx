@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   Archive,
   ArrowRight,
+  Copy,
   LayoutGrid,
   List,
   Loader2,
@@ -363,6 +364,7 @@ export interface ShortlistClusterStepProps {
   onToggleItem: (id: string) => void;
   onConfirmDelete: (id: string) => void;
   onDeleteRow: (item: NewsItemDto) => void;
+  onCopyClusterCommand: (itemIds: string[]) => void;
   onProcessCluster: (itemIds: string[]) => void;
   onArchiveCluster: (itemIds: string[]) => void;
 }
@@ -378,6 +380,7 @@ export function ShortlistClusterStep({
   onToggleItem,
   onConfirmDelete,
   onDeleteRow,
+  onCopyClusterCommand,
   onProcessCluster,
   onArchiveCluster,
 }: ShortlistClusterStepProps) {
@@ -455,17 +458,30 @@ export function ShortlistClusterStep({
                   <span>Lưu trữ tất cả ({card.items.length})</span>
                 </Button>
               ) : (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={readySlice.length === 0 || Boolean(deletingRowId)}
-                  onClick={() => onProcessCluster(readySlice)}
-                  className="h-8 shrink-0 gap-1.5 rounded-full border-[var(--editorial-accent)]/40 bg-[var(--editorial-accent-soft)] px-3 text-xs font-semibold text-[var(--editorial-accent)] hover:opacity-90 cursor-pointer"
-                >
-                  <span>Xử lý cụm này</span>
-                  <ArrowRight className="size-3.5" aria-hidden="true" />
-                </Button>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={readySlice.length === 0 || Boolean(deletingRowId)}
+                    onClick={() => onCopyClusterCommand(readySlice)}
+                    className="h-8 shrink-0 gap-1.5 rounded-full border-[var(--editorial-accent)]/40 bg-[var(--editorial-accent-soft)] px-3 text-xs font-semibold text-[var(--editorial-accent)] hover:opacity-90 cursor-pointer"
+                  >
+                    <Copy className="size-3.5" aria-hidden="true" />
+                    <span>Chép lệnh cgent</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={readySlice.length === 0 || Boolean(deletingRowId)}
+                    onClick={() => onProcessCluster(readySlice)}
+                    className="h-8 shrink-0 gap-1 rounded-full px-2.5 text-xs font-medium text-muted-foreground hover:text-foreground cursor-pointer"
+                  >
+                    <span>Nối thô</span>
+                    <ArrowRight className="size-3.5" aria-hidden="true" />
+                  </Button>
+                </div>
               )}
             </div>
 
