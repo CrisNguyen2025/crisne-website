@@ -51,7 +51,7 @@ describe("NewsBottomStatusDock & NewsActionsBubble", () => {
     cleanup();
   });
 
-  it("renders bottom tab bar with center Thêm link CTA, Đã lưu between Thêm link and rightmost Chờ xử lý", () => {
+  it("renders icon+count bottom tab bar without text labels, center Thêm link CTA, and rightmost Chờ xử lý", () => {
     const onSelectView = vi.fn();
     const onOpenPaste = vi.fn();
     render(
@@ -78,18 +78,17 @@ describe("NewsBottomStatusDock & NewsActionsBubble", () => {
     ]);
     expect(within(nav).queryByRole("button", { name: /Tất cả/i })).toBeNull();
 
+    expect(buttons[0].textContent).toBe("11");
+    expect(buttons[1].textContent).toBe("0");
+    expect(buttons[2].textContent).toBe("");
+
     const activeBtn = buttons[3];
     expect(activeBtn.getAttribute("aria-current")).toBe("page");
-    expect(activeBtn.textContent).toContain("2/5");
-    expect(activeBtn.textContent).toContain("Đã lưu");
-
-    const dismissedBtn = buttons[1];
-    expect(dismissedBtn.textContent).toBe("Đã bỏ qua");
+    expect(activeBtn.textContent).toBe("2/5");
 
     const inboxBtn = buttons[4];
     expect(inboxBtn.getAttribute("aria-current")).toBeNull();
-    expect(inboxBtn.textContent).toContain("6");
-    expect(inboxBtn.textContent).toContain("Chờ xử lý");
+    expect(inboxBtn.textContent).toBe("6");
 
     fireEvent.click(inboxBtn);
     expect(onSelectView).toHaveBeenCalledWith("inbox");
