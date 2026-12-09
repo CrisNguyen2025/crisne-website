@@ -36,7 +36,8 @@ import { SwipeBackNavigator } from "@/components/ui/swipe-back-navigator";
 import { FloatingMenuBubble } from "@/components/ui/floating-menu-bubble";
 import { NAV_BACK, NAV_FORWARD } from "@/lib/navigation/transition-types";
 import { DesignMenu } from "@/components/design-menu";
-import { NEWS_BRAND_ICON_SRC } from "@/components/news/NewsLogo";
+import { CGentLogo } from "@/components/ui/cgent-logo";
+import { NEWS_BRAND_ICON_SRC, NEWS_BRAND_ICON_SRCSET } from "@/lib/pwa/brand-assets";
 import { useCollapseLeftNav, useIsAbotSidebarOpen } from "@/hooks/use-abot-sidebar";
 import { NEWS_PATH } from "@/lib/news/paths";
 import { ENABLE_SEARCH_FEATURES } from "@/lib/search/feature-flag";
@@ -686,6 +687,7 @@ export function LectureShell({
             {/* eslint-disable-next-line @next/next/no-img-element -- static PWA icon */}
             <img
               src={NEWS_BRAND_ICON_SRC}
+              srcSet={NEWS_BRAND_ICON_SRCSET}
               alt=""
               aria-hidden="true"
               width={24}
@@ -693,7 +695,7 @@ export function LectureShell({
               decoding="async"
               className="size-6 shrink-0 rounded-full object-contain"
             />
-            <span className="hidden sm:inline">CGent</span>
+            <CGentLogo size="sm" className="hidden sm:inline-flex" />
           </Link>
 
           <span

@@ -1,7 +1,8 @@
 import { signIn } from "@/auth";
 import { ShieldAlert } from "lucide-react";
-import { NEWS_BRAND_ICON_SRC } from "@/components/news/NewsLogo";
+import { NEWS_BRAND_ICON_SRC, NEWS_BRAND_ICON_SRCSET } from "@/lib/pwa/brand-assets";
 import { Button } from "@/components/ui/button";
+import { CGentLogo } from "@/components/ui/cgent-logo";
 
 interface LoginPageProps {
   searchParams: Promise<{
@@ -53,6 +54,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
         {/* eslint-disable-next-line @next/next/no-img-element -- static small PWA icon rendered inside login card */}
         <img
           src={NEWS_BRAND_ICON_SRC}
+          srcSet={NEWS_BRAND_ICON_SRCSET}
           alt=""
           aria-hidden="true"
           width={56}
@@ -61,8 +63,8 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
           className="mx-auto mb-5 size-14 rounded-full object-contain shadow-sm"
         />
 
-        <h1 className="font-sans text-2xl font-bold tracking-tight text-foreground">
-          CGent
+        <h1 className="leading-none">
+          <CGentLogo size="lg" />
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">
           Workspace cá nhân riêng tư. Vui lòng đăng nhập bằng tài khoản Google của Owner để tiếp tục.

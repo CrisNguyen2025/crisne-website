@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { NewsItemDto, NewsSourceDto, NewsSourcePreviewDto } from "@/lib/news/schemas";
 import { NEWS_CRON_SCHEDULE } from "@/lib/news/cron-schedule";
+import { NEWS_BRAND_ICON_SRC } from "@/lib/pwa/brand-assets";
 import * as newsService from "@/logic/news/newsService";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { ToastProvider } from "@/components/ui/toast";
@@ -1765,7 +1766,7 @@ describe("news feed UI components", () => {
     const brandLink = screen.getByRole("link", { name: "Về CGent" });
     const markImg = brandLink.querySelector("img[data-splash-target]");
     expect(markImg).toBeTruthy();
-    expect(markImg?.getAttribute("src")).toBe("/pwa-icon-192.png?v=6");
+    expect(markImg?.getAttribute("src")).toBe(NEWS_BRAND_ICON_SRC);
     const wordmark = within(brandLink).getByText("News");
     expect(wordmark.className).toContain("font-news-brand");
     expect(wordmark.textContent).not.toContain("md");

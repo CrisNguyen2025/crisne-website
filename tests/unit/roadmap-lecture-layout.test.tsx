@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { withHeadingIds } from "@/lib/roadmap/content-utils";
 import { DEFAULT_LESSON_TEMPLATE_HTML } from "@/lib/roadmap/lesson-template";
 import { groupBySection } from "@/lib/roadmap/sections";
+import { NEWS_BRAND_ICON_SRC } from "@/lib/pwa/brand-assets";
 import type {
   ChecklistItem,
   RoadmapMeta,
@@ -410,7 +411,7 @@ describe("LectureShell & editorial pages", () => {
     const header = container.querySelector("header");
     const brandEmblem = header?.querySelector("img[aria-hidden='true']");
     expect(brandEmblem).toBeTruthy();
-    expect(brandEmblem?.getAttribute("src")).toBe("/pwa-icon-192.png?v=6");
+    expect(brandEmblem?.getAttribute("src")).toBe(NEWS_BRAND_ICON_SRC);
     expect(
       Boolean(
         brandEmblem &&

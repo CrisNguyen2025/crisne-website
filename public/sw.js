@@ -193,15 +193,33 @@ function trackShare(id, job) {
   }
 }
 
+function stripPlatformTitleSuffix(text) {
+  const suffixes = ["youtube", "tiktok", "facebook", "instagram"];
+  const seps = { "-": 1, "|": 1, "•": 1, "·": 1 };
+  const lower = text.toLowerCase();
+  for (const suffix of suffixes) {
+    if (!lower.endsWith(suffix)) continue;
+    let i = text.length - suffix.length - 1;
+    while (i >= 0 && text[i] === " ") i -= 1;
+    if (i >= 0 && seps[text[i]]) {
+      i -= 1;
+      while (i >= 0 && text[i] === " ") i -= 1;
+      if (i >= 0) return text.slice(0, i + 1);
+    }
+  }
+  return text;
+}
+
 function extractCaption(title, text) {
   const candidates = [title, text];
   for (const candidate of candidates) {
     if (typeof candidate !== "string") continue;
-    const cleaned = candidate
+    const joined = candidate
       .split(/\s+/)
       .filter((token) => token.length > 0 && !/^https?:\/\//i.test(token))
       .join(" ")
       .trim();
+    const cleaned = stripPlatformTitleSuffix(joined);
     if (cleaned.length < 3) continue;
     return cleaned.length > 120 ? `${cleaned.slice(0, 119).trimEnd()}…` : cleaned;
   }
@@ -292,14 +310,21 @@ const SHARE_PAGE_HTML = `<!doctype html>
     --danger: #f87171;
     --danger-soft: rgba(248, 113, 113, 0.15);
   }
-  * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: var(--bg);
+    color: var(--ink);
+    overscroll-behavior: none;
+  }
   body {
     font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     min-height: 100dvh;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
+    touch-action: manipulation;
   }
   .stage {
     position: relative;
@@ -310,6 +335,7 @@ const SHARE_PAGE_HTML = `<!doctype html>
     justify-content: center;
     padding: max(24px, env(safe-area-inset-top)) 20px 20px;
     overflow: hidden;
+    user-select: none;
   }
   .dots {
     position: absolute;
@@ -333,11 +359,27 @@ const SHARE_PAGE_HTML = `<!doctype html>
     border-radius: 50%;
     pointer-events: none;
     border: 1.5px solid rgba(56, 189, 248, 0.34);
-    animation: sonar 2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+    animation: sonar 1.9s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+    transition: opacity 220ms ease-out;
   }
   .sonar-2 {
     border-color: rgba(14, 165, 233, 0.28);
-    animation-delay: 1s;
+    animation-delay: 0.95s;
+  }
+  .confirm-ring {
+    position: absolute;
+    width: 96px;
+    height: 96px;
+    border-radius: 50%;
+    pointer-events: none;
+    border: 2px solid var(--ok);
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  body[data-state="saved"] .confirm-ring,
+  body[data-state="duplicate"] .confirm-ring,
+  body[data-state="unknown"] .confirm-ring {
+    animation: confirmBurst 480ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
   }
   .medallion {
     position: relative;
@@ -349,10 +391,14 @@ const SHARE_PAGE_HTML = `<!doctype html>
     border: 1px solid var(--line);
     background: radial-gradient(circle, rgba(56, 189, 248, 0.14) 0%, var(--card) 72%);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 16px 36px -14px rgba(14, 165, 233, 0.3);
+    transition: border-color 240ms ease-out, box-shadow 260ms ease-out;
   }
   body[data-state="saved"] .medallion,
   body[data-state="duplicate"] .medallion,
-  body[data-state="unknown"] .medallion { border-color: var(--ok-border); }
+  body[data-state="unknown"] .medallion {
+    border-color: var(--ok-border);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 16px 36px -14px rgba(16, 185, 129, 0.32);
+  }
   body[data-state="queued"] .medallion { border-color: rgba(245, 158, 11, 0.42); }
   body[data-state="auth"] .medallion,
   body[data-state="rejected"] .medallion,
@@ -366,27 +412,53 @@ const SHARE_PAGE_HTML = `<!doctype html>
     inset: -4px;
     border-radius: 50%;
     pointer-events: none;
-    background: conic-gradient(from 0deg, transparent 0deg, transparent 230deg, rgba(14, 165, 233, 0.78) 320deg, #38bdf8 360deg);
+    background: conic-gradient(from 0deg, transparent 0deg, transparent 225deg, rgba(14, 165, 233, 0.82) 320deg, #38bdf8 360deg);
     -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
     mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
-    animation: turn 1.25s linear infinite;
+    animation: turn 1.15s linear infinite;
+    transition: opacity 220ms ease-out;
   }
-  .medallion .mark, .medallion .ok, .medallion .wait, .medallion .bad {
+  .medallion .mark-slot, .medallion .ok, .medallion .wait, .medallion .bad {
     grid-area: 1 / 1;
-    transition: opacity .26s cubic-bezier(0.22, 1, 0.36, 1), transform .26s cubic-bezier(0.22, 1, 0.36, 1);
+    transition: opacity 240ms cubic-bezier(0.22, 1, 0.36, 1), transform 280ms cubic-bezier(0.34, 1.56, 0.64, 1);
   }
-  .medallion .mark { width: 76px; height: 76px; border-radius: 50%; object-fit: contain; display: block; opacity: 1; transform: scale(1); }
+  .medallion .mark-slot {
+    width: 76px;
+    height: 76px;
+    border-radius: 50%;
+    overflow: hidden;
+    display: block;
+    opacity: 1;
+    transform: scale(1);
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128' fill='none'%3E%3Ccircle cx='64' cy='64' r='64' fill='%2307080C'/%3E%3Ccircle cx='64' cy='64' r='63.25' stroke='%2338BDF8' stroke-opacity='0.38' stroke-width='1.5'/%3E%3Cpath d='M92.47 36.57A41 41 0 1 0 92.47 91.43L80.95 81.06A25.5 25.5 0 1 1 80.95 46.94Z' fill='%23E2E8F0' fill-opacity='0.88'/%3E%3Cpath d='M96 59L103 68C101.6 76.2 97.6 83.2 91.8 88.2L85.4 81.8C89.4 77.8 92.1 73.2 93.2 68Z' fill='%230284C7'/%3E%3Cpath d='M64 59H96L103 68H73Z' fill='%2338BDF8'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+  .medallion .mark {
+    width: 76px;
+    height: 76px;
+    border-radius: 50%;
+    object-fit: contain;
+    display: block;
+  }
   .medallion svg { width: 36px; height: 36px; }
-  .medallion .ok, .medallion .wait, .medallion .bad { width: 40px; height: 40px; opacity: 0; transform: scale(0.75); pointer-events: none; }
+  .medallion .ok, .medallion .wait, .medallion .bad { width: 40px; height: 40px; opacity: 0; transform: scale(0.82); pointer-events: none; }
+  .medallion .ok path { stroke-dasharray: 28; stroke-dashoffset: 28; }
+  body[data-state="saved"] .medallion .ok path,
+  body[data-state="duplicate"] .medallion .ok path,
+  body[data-state="unknown"] .medallion .ok path {
+    animation: checkDraw 280ms cubic-bezier(0.22, 1, 0.36, 1) 40ms forwards;
+  }
   body:not([data-state="sending"]):not([data-state="opening"]) .orbit-beam,
-  body:not([data-state="sending"]):not([data-state="opening"]) .sonar { display: none; }
-  body[data-state="saved"] .mark,
-  body[data-state="duplicate"] .mark,
-  body[data-state="unknown"] .mark,
-  body[data-state="queued"] .mark,
-  body[data-state="auth"] .mark,
-  body[data-state="rejected"] .mark,
-  body[data-state="nolink"] .mark { opacity: 0; transform: scale(0.75); }
+  body:not([data-state="sending"]):not([data-state="opening"]) .sonar {
+    opacity: 0;
+    animation-play-state: paused;
+  }
+  body[data-state="saved"] .mark-slot,
+  body[data-state="duplicate"] .mark-slot,
+  body[data-state="unknown"] .mark-slot,
+  body[data-state="queued"] .mark-slot,
+  body[data-state="auth"] .mark-slot,
+  body[data-state="rejected"] .mark-slot,
+  body[data-state="nolink"] .mark-slot { opacity: 0; transform: scale(0.84); }
   body[data-state="saved"] .ok,
   body[data-state="duplicate"] .ok,
   body[data-state="unknown"] .ok { opacity: 1; transform: scale(1); }
@@ -449,14 +521,14 @@ const SHARE_PAGE_HTML = `<!doctype html>
     -webkit-backdrop-filter: blur(12px);
     padding: 16px;
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 18px 40px -18px rgba(0, 0, 0, 0.55);
-    animation: rise .22s ease-out;
+    animation: rise 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
   .hairline {
     position: absolute;
     top: 0;
     left: 0;
     right: 0;
-    height: 2px;
+    height: 2.5px;
     overflow: hidden;
     background: rgba(56, 189, 248, 0.14);
   }
@@ -466,13 +538,35 @@ const SHARE_PAGE_HTML = `<!doctype html>
     inset: 0;
     width: 45%;
     background: linear-gradient(90deg, transparent, var(--brand-bright), var(--brand-sky), transparent);
-    animation: beam 1.1s ease-in-out infinite;
+    animation: beam 1.05s ease-in-out infinite;
   }
   body:not([data-state="sending"]):not([data-state="opening"]) .hairline::after { display: none; }
-  body[data-state="saved"] .hairline,
-  body[data-state="duplicate"] .hairline,
-  body[data-state="unknown"] .hairline { background: linear-gradient(90deg, var(--brand), var(--brand-sky)); }
-  body[data-state="queued"] .hairline { background: var(--warn); }
+  .hairline-fill {
+    position: absolute;
+    inset: 0;
+    transform-origin: left center;
+    transform: scaleX(0);
+    opacity: 0;
+  }
+  body[data-state="saved"] .hairline-fill,
+  body[data-state="duplicate"] .hairline-fill,
+  body[data-state="unknown"] .hairline-fill {
+    background: linear-gradient(90deg, var(--ok), var(--brand-sky));
+    opacity: 1;
+    transform: scaleX(1);
+    animation: drain var(--close-ms, 700ms) linear forwards;
+  }
+  body[data-state="queued"] .hairline-fill {
+    background: var(--warn);
+    opacity: 1;
+    transform: scaleX(1);
+    animation: drain var(--close-ms, 1400ms) linear forwards;
+  }
+  body[data-close-cancelled="true"] .hairline-fill {
+    animation: none;
+    transform: scaleX(1);
+    transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
   body[data-state="auth"] .hairline,
   body[data-state="rejected"] .hairline,
   body[data-state="nolink"] .hairline { background: var(--danger); }
@@ -539,7 +633,7 @@ const SHARE_PAGE_HTML = `<!doctype html>
     display: flex;
     align-items: center;
     justify-content: center;
-    height: 42px;
+    height: 44px;
     border-radius: 14px;
     font-weight: 600;
     font-size: 13px;
@@ -547,8 +641,9 @@ const SHARE_PAGE_HTML = `<!doctype html>
     background: var(--btn-muted);
     border: 1px solid var(--line);
     color: var(--ink);
-    transition: opacity .15s ease;
+    transition: opacity 160ms ease, transform 140ms cubic-bezier(0.22, 1, 0.36, 1), background-color 160ms ease;
   }
+  .actions a:active { transform: scale(0.97); }
   .actions a.primary { background: var(--brand); border-color: var(--brand); color: #07080c; }
   .actions a.dimmed { opacity: 0.45; }
   .actions a[hidden] { display: none; }
@@ -557,13 +652,18 @@ const SHARE_PAGE_HTML = `<!doctype html>
   .hint[hidden] { display: block; visibility: hidden; opacity: 0; }
 
   @keyframes turn { to { transform: rotate(360deg); } }
-  @keyframes sonar { 0% { transform: scale(0.78); opacity: 0.55; } 100% { transform: scale(1.75); opacity: 0; } }
+  @keyframes sonar { 0% { transform: scale(0.8); opacity: 0.5; } 100% { transform: scale(1.7); opacity: 0; } }
+  @keyframes confirmBurst { 0% { transform: scale(0.92); opacity: 0.65; } 100% { transform: scale(1.42); opacity: 0; } }
+  @keyframes checkDraw { to { stroke-dashoffset: 0; } }
+  @keyframes drain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
   @keyframes eq { 0%, 100% { transform: scaleY(0.32); } 50% { transform: scaleY(1); } }
   @keyframes beam { 0% { transform: translateX(-60%); } 100% { transform: translateX(160%); } }
-  @keyframes pop { 0% { transform: scale(0.55); opacity: 0; } 70% { transform: scale(1.08); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
-  @keyframes rise { from { transform: translateY(18px); opacity: 0; } }
+  @keyframes rise { from { transform: translate3d(0, 14px, 0) scale(0.985); opacity: 0; } to { transform: translate3d(0, 0, 0) scale(1); opacity: 1; } }
   @media (prefers-reduced-motion: reduce) {
-    .dock, .orbit-beam, .sonar, .hairline::after, .eq span, .medallion svg { animation: none !important; }
+    .dock, .orbit-beam, .sonar, .confirm-ring, .hairline::after, .hairline-fill, .eq span, .medallion svg, .medallion .ok path {
+      animation: none !important;
+      stroke-dashoffset: 0 !important;
+    }
   }
 </style>
 </head>
@@ -573,9 +673,10 @@ const SHARE_PAGE_HTML = `<!doctype html>
   <div class="orbit-wrap">
     <span class="sonar" aria-hidden="true"></span>
     <span class="sonar sonar-2" aria-hidden="true"></span>
+    <span class="confirm-ring" aria-hidden="true"></span>
     <span class="medallion" aria-hidden="true">
       <span class="orbit-beam"></span>
-      <img class="mark" src="/pwa-icon-192.png?v=6" srcset="/pwa-icon-192.png?v=6 1x, /pwa-icon-512.png?v=6 2x" alt="" width="76" height="76">
+      <span class="mark-slot"><img class="mark" src="/pwa-icon-192.png?v=7" srcset="/pwa-icon-192.png?v=7 1x, /pwa-icon-512.png?v=7 2x" alt="" width="76" height="76" decoding="sync" onerror="this.style.opacity='0'"></span>
       <svg class="ok" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
       <svg class="wait" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
       <svg class="bad" viewBox="0 0 24 24" fill="none" stroke="#f87171" stroke-width="2.6" stroke-linecap="round"><path d="M12 7v6M12 17h.01"/></svg>
@@ -589,7 +690,7 @@ const SHARE_PAGE_HTML = `<!doctype html>
 </div>
 <main class="dock-wrap">
   <section class="dock">
-    <div class="hairline" aria-hidden="true"></div>
+    <div class="hairline" aria-hidden="true"><span class="hairline-fill"></span></div>
     <div class="capture-row" id="preview" hidden>
       <span class="capture-badge" aria-hidden="true">
         <span class="eq"><span></span><span></span><span></span><span></span></span>
@@ -631,32 +732,67 @@ const SHARE_PAGE_HTML = `<!doctype html>
 
   function cancelClose() {
     closeCancelled = true;
+    body.setAttribute("data-close-cancelled", "true");
     if (closeTimer) { clearTimeout(closeTimer); closeTimer = null; }
     if (hintTimer) { clearTimeout(hintTimer); hintTimer = null; }
   }
 
+  function triggerHaptic(pattern) {
+    try {
+      if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      if (navigator && typeof navigator.vibrate === "function") navigator.vibrate(pattern);
+    } catch (e) {}
+  }
+
+  function formatDisplayUrl(raw) {
+    try {
+      var u = new URL(raw);
+      var drop = { si: 1, feature: 1, fbclid: 1, igshid: 1, is_from_webapp: 1, sender_device: 1, _r: 1, _t: 1, share_app_id: 1, ref: 1, ref_src: 1, s: 1 };
+      var keys = [];
+      u.searchParams.forEach(function (_, k) { keys.push(k); });
+      for (var i = 0; i < keys.length; i++) {
+        var kl = keys[i].toLowerCase();
+        if (drop[kl] || kl.indexOf("utm_") === 0) u.searchParams.delete(keys[i]);
+      }
+      var h = u.hostname.replace(/^(?:www|m)\\./i, "");
+      var p = u.pathname === "/" ? "" : u.pathname;
+      while (p.length > 0 && p.charAt(p.length - 1) === "/") p = p.slice(0, -1);
+      return h + p + u.search;
+    } catch (e) {
+      return raw || "";
+    }
+  }
+
   function describeLink(raw) {
-    var out = { label: "Liên kết", platform: "", host: raw || "", handle: "" };
+    var out = { label: "Liên kết", platform: "", host: raw || "", displayUrl: raw || "", handle: "" };
     if (!raw) return out;
+    out.displayUrl = formatDisplayUrl(raw);
     try {
       var u = new URL(raw);
       var host = u.hostname.replace(/^www\\./, "");
       out.host = host;
-      var seg = u.pathname.split("/").filter(Boolean)[0] || "";
+      var parts = u.pathname.split("/").filter(Boolean);
+      var seg = parts[0] || "";
+      var lowerPath = u.pathname.toLowerCase();
       if (host === "tiktok.com" || host.endsWith(".tiktok.com")) {
         out.platform = "TikTok";
-        out.label = u.pathname.toLowerCase().indexOf("/photo/") !== -1 ? "Bài ảnh TikTok" : "Video TikTok";
+        out.label = lowerPath.indexOf("/photo/") !== -1 ? "Bài ảnh TikTok" : "Video TikTok";
         if (seg.charAt(0) === "@" && seg.length > 1) out.handle = seg;
       } else if (host === "youtube.com" || host.endsWith(".youtube.com") || host === "youtu.be") {
         out.platform = "YouTube";
-        out.label = "Video YouTube";
+        out.label = lowerPath.indexOf("/shorts/") === 0 ? "YouTube Shorts" : lowerPath.indexOf("/live/") === 0 ? "YouTube Live" : "Video YouTube";
         if (seg.charAt(0) === "@" && seg.length > 1) out.handle = seg;
       } else if (host === "facebook.com" || host.endsWith(".facebook.com") || host === "fb.watch") {
         out.platform = "Facebook";
-        out.label = "Video Facebook";
+        var isReel = lowerPath.indexOf("/reel/") === 0 || lowerPath.indexOf("/reels/") === 0 || lowerPath.indexOf("/share/r/") === 0;
+        out.label = isReel ? "Facebook Reel" : "Video Facebook";
+        var fbReserved = { watch: 1, share: 1, reel: 1, reels: 1, videos: 1, groups: 1, stories: 1, events: 1, photo: 1 };
+        if (parts[1] && parts[1].toLowerCase() === "videos" && seg && !fbReserved[seg.toLowerCase()]) {
+          out.handle = seg;
+        }
       } else if (host === "instagram.com" || host.endsWith(".instagram.com")) {
         out.platform = "Instagram";
-        out.label = "Bài Instagram";
+        out.label = (lowerPath.indexOf("/reel/") === 0 || lowerPath.indexOf("/reels/") === 0) ? "Instagram Reel" : "Bài Instagram";
       } else {
         out.label = "Bài viết";
       }
@@ -669,7 +805,15 @@ const SHARE_PAGE_HTML = `<!doctype html>
   function show(state, message) {
     var safeState = COPY[state] ? state : "unknown";
     var copy = COPY[safeState];
+    if (CLOSE_AFTER[safeState]) {
+      body.style.setProperty("--close-ms", CLOSE_AFTER[safeState] + "ms");
+    }
     body.setAttribute("data-state", safeState);
+    if (safeState === "saved" || safeState === "duplicate") {
+      triggerHaptic(14);
+    } else if (safeState === "auth" || safeState === "rejected" || safeState === "nolink") {
+      triggerHaptic([12, 45, 12]);
+    }
     document.getElementById("title").textContent = copy[0];
     var detail =
       safeState === "queued" && message === "server" ? "Server đang bận, sẽ tự gửi lại sau" :
@@ -732,7 +876,7 @@ const SHARE_PAGE_HTML = `<!doctype html>
     var labelWithHandle = info.handle ? info.label + " · " + info.handle : info.label;
     document.getElementById("preview").hidden = false;
     document.getElementById("preview-title").textContent = boot.caption || labelWithHandle;
-    document.getElementById("link").textContent = boot.link;
+    document.getElementById("link").textContent = info.displayUrl || boot.link;
   }
 
   document.getElementById("open").href = boot.newsPath;

@@ -3,6 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import manifest from "@/app/manifest";
 import { WELCOME_THEME_COLOR } from "@/components/pwa/pwa-welcome-init";
+import { PWA_ICON_VERSION } from "@/lib/pwa/brand-assets";
 
 function publicPathFromUrl(url: string): string {
   const pathname = url.split("?")[0] ?? "";
@@ -10,7 +11,7 @@ function publicPathFromUrl(url: string): string {
 }
 
 describe("PWA manifest & icon assets", () => {
-  it("declares CGent dark standalone metadata, workspace shortcuts, and ?v=6 icons backed by real files", () => {
+  it("declares CGent dark standalone metadata, workspace shortcuts, and versioned icons backed by real files", () => {
     const m = manifest();
     expect(m.name).toBe("CGent");
     expect(m.short_name).toBe("CGent");
@@ -28,7 +29,7 @@ describe("PWA manifest & icon assets", () => {
     expect(icons.some((icon) => icon.purpose === "maskable" && icon.sizes === "512x512")).toBe(true);
 
     for (const icon of icons) {
-      expect(icon.src).toContain("?v=6");
+      expect(icon.src).toContain(`?v=${PWA_ICON_VERSION}`);
       expect(existsSync(publicPathFromUrl(icon.src))).toBe(true);
     }
 
@@ -36,7 +37,7 @@ describe("PWA manifest & icon assets", () => {
     expect(shortcuts.map((s) => s.url)).toEqual(["/", "/news", "/news/sources"]);
     for (const shortcut of shortcuts) {
       for (const icon of shortcut.icons ?? []) {
-        expect(icon.src).toContain("?v=6");
+        expect(icon.src).toContain(`?v=${PWA_ICON_VERSION}`);
         expect(existsSync(publicPathFromUrl(icon.src))).toBe(true);
       }
     }

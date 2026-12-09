@@ -57,7 +57,10 @@ describe("useDrawerMotion Mobile Gesture & Animation", () => {
     target: EventTarget = panel
   ) => {
     const touch = { clientX, clientY, identifier: 1, target } as unknown as Touch;
-    const event = new Event(type, { bubbles: true, cancelable: true }) as any;
+    const event = new Event(type, { bubbles: true, cancelable: true }) as Event & {
+      touches: Touch[];
+      changedTouches: Touch[];
+    };
     event.touches = type === "touchend" || type === "touchcancel" ? [] : [touch];
     event.changedTouches = [touch];
     return event;
@@ -154,5 +157,93 @@ describe("useDrawerMotion Mobile Gesture & Animation", () => {
     panel.dispatchEvent(createTouchEvent("touchmove", 115, 160));
 
     expect(panel.style.transform).toBe("");
+  });
+
+  it("caches panel width on touchstart so touchmove never triggers forced layout reads", () => {
+    const onSwipeClose = vi.fn();
+    const rectSpy = vi.mocked(panel.getBoundingClientRect);
+    renderHook(() => useDrawerMotion(panelRef, scrimRef, true, onSwipeClose));
+    rectSpy.mockClear();
+
+    panel.dispatchEvent(createTouchEvent("touchstart", 10, 100));
+    expect(rectSpy).toHaveBeenCalledTimes(1);
+
+    for (const x of [30, 60, 90, 120, 140]) {
+      panel.dispatchEvent(createTouchEvent("touchmove", x, 100));
+    }
+    expect(rectSpy).toHaveBeenCalledTimes(1);
+    expect(panel.style.transform).toBe("translateX(120px)");
+  });
+
+  it("snaps back when user flicks back toward open even past the close ratio", () => {
+    const onSwipeClose = vi.fn();
+    renderHook(() => useDrawerMotion(panelRef, scrimRef, true, onSwipeClose));
+
+    let now = 2000;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+
+    panel.dispatchEvent(createTouchEvent("touchstart", 10, 100));
+    now += 40;
+    panel.dispatchEvent(createTouchEvent("touchmove", 170, 100)); // dragX = 150px (> 28%)
+    now += 20;
+    panel.dispatchEvent(createTouchEvent("touchmove", 140, 100)); // reverse flick: -30px / 20ms = -1.5 px/ms
+    panel.dispatchEvent(createTouchEvent("touchend", 140, 100));
+
+    expect(panel.style.transform).toBe("translateX(0px)");
+    expect(scrim.style.opacity).toBe("1");
+    expect(onSwipeClose).not.toHaveBeenCalled();
+  });
+
+  it("runs GPU enter slide once on open and does not replay when sub-modal toggles enabled", () => {
+    vi.useFakeTimers();
+    const rafQueue: FrameRequestCallback[] = [];
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+      rafQueue.push(cb);
+      return rafQueue.length;
+    });
+
+    const onSwipeClose = vi.fn();
+    const { rerender } = renderHook(
+      ({ enabled, isOpen }) =>
+        useDrawerMotion(panelRef, scrimRef, enabled, onSwipeClose, {
+          animateEnter: true,
+          isOpen,
+        }),
+      { initialProps: { enabled: true, isOpen: true } }
+    );
+
+    expect(panel.style.transform).toBe("translateX(100%)");
+    expect(scrim.style.opacity).toBe("0");
+
+    // First frame commits slide-in to 0px
+    rafQueue.shift()?.(16);
+    expect(panel.style.transform).toBe("translateX(0px)");
+    expect(scrim.style.opacity).toBe("1");
+
+    // After enter settles, inline styles are cleaned up
+    vi.advanceTimersByTime(340);
+    expect(panel.style.transform).toBe("");
+
+    // Closing an internal modal toggles `enabled` false -> true while `isOpen` stays true: no replay
+    rerender({ enabled: false, isOpen: true });
+    rerender({ enabled: true, isOpen: true });
+    expect(panel.style.transform).toBe("");
+
+    vi.useRealTimers();
+  });
+
+  it("guards against duplicate close calls while exit transition is already in flight", () => {
+    vi.useFakeTimers();
+    const done = vi.fn();
+    const { result } = renderHook(() =>
+      useDrawerMotion(panelRef, scrimRef, true, vi.fn())
+    );
+
+    result.current.close(done);
+    result.current.close(done);
+    vi.advanceTimersByTime(300);
+
+    expect(done).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
   });
 });

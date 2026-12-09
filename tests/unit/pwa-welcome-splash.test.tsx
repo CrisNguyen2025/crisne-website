@@ -145,6 +145,11 @@ describe("PwaWelcomeSplash", () => {
 
     const emblem = splash.querySelector("svg.welcome-splash-emblem");
     expect(emblem).toBeTruthy();
+    const raster = splash.querySelector("img.welcome-splash-raster");
+    expect(raster).toBeTruthy();
+    expect(raster?.getAttribute("data-ready")).toBe("false");
+    fireEvent.load(raster!);
+    expect(raster?.getAttribute("data-ready")).toBe("true");
     expect(splash.querySelector(".welcome-splash-aura")).toBeTruthy();
     expect(screen.getByText("from")).toBeTruthy();
     expect(screen.getByText("CGent")).toBeTruthy();

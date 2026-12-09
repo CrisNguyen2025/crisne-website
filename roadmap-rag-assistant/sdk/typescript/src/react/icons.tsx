@@ -30,11 +30,26 @@ function Icon({
 
 export function SparklesIcon({ className }: IconProps) {
   return (
-    <Icon className={className}>
-      <path d="M9.94 15.5A2 2 0 0 0 8.5 14.06l-6.13-1.58a.5.5 0 0 1 0-.96L8.5 9.94A2 2 0 0 0 9.94 8.5l1.58-6.13a.5.5 0 0 1 .96 0l1.58 6.13a2 2 0 0 0 1.44 1.44l6.13 1.58a.5.5 0 0 1 0 .96l-6.13 1.58a2 2 0 0 0-1.44 1.44l-1.58 6.13a.5.5 0 0 1-.96 0z" />
-      <path d="M20 3v4" />
-      <path d="M22 5h-4" />
-    </Icon>
+    <span className={`inline-flex shrink-0 items-center ${className ?? ""}`} aria-hidden="true">
+      <svg
+        viewBox="0 0 160 160"
+        width="13"
+        height="13"
+        fill="currentColor"
+        className="cbot-lens-spark-1 shrink-0"
+      >
+        <path d="M80 0C80 0 84.2846 41.2925 101.496 58.504C118.707 75.7154 160 80 160 80C160 80 118.707 84.2846 101.496 101.496C84.2846 118.707 80 160 80 160C80 160 75.7154 118.707 58.504 101.496C41.2925 84.2846 0 80 0 80C0 80 41.2925 75.7154 58.504 58.504C75.7154 41.2925 80 0 80 0Z" />
+      </svg>
+      <svg
+        viewBox="0 0 160 160"
+        width="8"
+        height="8"
+        fill="currentColor"
+        className="cbot-lens-spark-2 -ml-0.5 -mt-2 shrink-0"
+      >
+        <path d="M80 0C80 0 84.2846 41.2925 101.496 58.504C118.707 75.7154 160 80 160 80C160 80 118.707 84.2846 101.496 101.496C84.2846 118.707 80 160 80 160C80 160 75.7154 118.707 58.504 101.496C41.2925 84.2846 0 80 0 80C0 80 41.2925 75.7154 58.504 58.504C75.7154 41.2925 80 0 80 0Z" />
+      </svg>
+    </span>
   );
 }
 

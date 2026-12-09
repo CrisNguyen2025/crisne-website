@@ -3,6 +3,12 @@ import { Suspense } from "react";
 import Script from "next/script";
 import { Inter, JetBrains_Mono, Fraunces } from "next/font/google";
 import { BRAND_TOKENS } from "@/lib/design/brand-tokens";
+import {
+  APPLE_ICON_SRC,
+  NEWS_BRAND_ICON_512_SRC,
+  NEWS_BRAND_ICON_SRC,
+  OG_IMAGE_SRC,
+} from "@/lib/pwa/brand-assets";
 import { ThemeProvider } from "@/components/theme-provider";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { JsonLd } from "@/components/json-ld";
@@ -107,11 +113,11 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: [
-      { url: "/pwa-icon-192.png?v=6", sizes: "192x192", type: "image/png" },
-      { url: "/pwa-icon-512.png?v=6", sizes: "512x512", type: "image/png" },
+      { url: NEWS_BRAND_ICON_SRC, sizes: "192x192", type: "image/png" },
+      { url: NEWS_BRAND_ICON_512_SRC, sizes: "512x512", type: "image/png" },
     ],
-    shortcut: [{ url: "/pwa-icon-192.png?v=6", type: "image/png" }],
-    apple: [{ url: "/apple-icon.png?v=6", type: "image/png" }],
+    shortcut: [{ url: NEWS_BRAND_ICON_SRC, type: "image/png" }],
+    apple: [{ url: APPLE_ICON_SRC, type: "image/png" }],
   },
   openGraph: {
     type: "website",
@@ -123,7 +129,7 @@ export const metadata: Metadata = {
       "Không gian tri thức kỹ thuật, tổng hợp tin tức và ghi chú học tập chọn lọc tại CGent.",
     images: [
       {
-        url: "/og-image.png?v=6",
+        url: OG_IMAGE_SRC,
         width: 1200,
         height: 630,
         alt: "CGent",
@@ -136,7 +142,7 @@ export const metadata: Metadata = {
     title: "CGent",
     description:
       "Không gian tri thức kỹ thuật, tổng hợp tin tức và ghi chú học tập chọn lọc tại CGent.",
-    images: ["/og-image.png?v=6"],
+    images: [OG_IMAGE_SRC],
     creator: "@crisne",
   },
   alternates: {

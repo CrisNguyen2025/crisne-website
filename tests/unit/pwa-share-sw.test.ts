@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { NEWS_BRAND_ICON_512_SRC, NEWS_BRAND_ICON_SRC } from "@/lib/pwa/brand-assets";
 
 const ORIGIN = "https://crisne.test";
 const SW_SOURCE = readFileSync(path.join(process.cwd(), "public", "sw.js"), "utf8");
@@ -140,9 +141,12 @@ describe("public/sw.js quick share", () => {
     expect(html).toContain("<title>Lưu vào CGent</title>");
     expect(html).toContain("Đang lưu");
     expect(html).toContain('<meta name="theme-color" content="#07080C">');
-    expect(html).toContain('/pwa-icon-192.png?v=6');
-    expect(html).toContain('/pwa-icon-512.png?v=6 2x');
+    expect(html).toContain(NEWS_BRAND_ICON_SRC);
+    expect(html).toContain(`${NEWS_BRAND_ICON_512_SRC} 2x`);
     expect(html).toContain("orbit-beam");
+    expect(html).toContain("confirm-ring");
+    expect(html).toContain("hairline-fill");
+    expect(html).toContain("mark-slot");
     expect(html).toContain("Đã thêm vào hàng đợi · Quay lại TikTok được ngay");
     expect(html).toContain("function cancelClose()");
     expect(html).toContain('body.setAttribute("data-state", "opening")');
@@ -170,6 +174,14 @@ describe("public/sw.js quick share", () => {
     );
     expect(boot.link).toBe("https://vt.tiktok.com/ZSabc/");
     expect(boot.caption).toBe("Xem video này nhé");
+
+    const yt = await sw.bootOf(
+      await sw.share({
+        url: "https://youtube.com/shorts/abc123?si=xyz",
+        title: "React Compiler Deep Dive - YouTube",
+      })
+    );
+    expect(yt.boot.caption).toBe("React Compiler Deep Dive");
   });
 
   it("reports duplicates", async () => {

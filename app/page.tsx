@@ -30,7 +30,7 @@ async function canReadOwnerMetrics(): Promise<boolean> {
 }
 
 export const metadata: Metadata = {
-  title: 'CGent — Knowledge Based',
+  title: 'CGent — Knowledge Base',
   description:
     'Tổng hợp các Topic và bài học kỹ thuật tại CGent.',
   alternates: {
@@ -39,7 +39,7 @@ export const metadata: Metadata = {
   openGraph: {
     type: 'website',
     url: SITE_URL,
-    title: 'CGent — Knowledge Based',
+    title: 'CGent — Knowledge Base',
     description:
       'Tổng hợp các Topic và bài học kỹ thuật tại CGent.',
   },
@@ -100,7 +100,7 @@ export default async function Home({ searchParams }: PageProps) {
   const jsonLd = {
     '@context': 'https://schema.org',
     '@type': 'CollectionPage',
-    name: 'CGent — Knowledge Based',
+    name: 'CGent — Knowledge Base',
     url: SITE_URL,
     description: 'Tổng hợp các Topic và bài học kỹ thuật tại CGent.',
     mainEntity: {

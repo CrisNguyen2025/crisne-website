@@ -4,8 +4,6 @@ import {
 } from "@/lib/pwa/brand-assets";
 import { cn } from "@/lib/utils";
 
-export { NEWS_BRAND_ICON_SRC };
-
 interface NewsLogoProps {
   className?: string;
 }

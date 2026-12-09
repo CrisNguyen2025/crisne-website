@@ -32,6 +32,23 @@ interface ShareTargetClientProps {
   text?: string;
 }
 
+function triggerShareHaptic(pattern: number | number[]) {
+  try {
+    if (
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      return;
+    }
+    if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+      navigator.vibrate(pattern);
+    }
+  } catch {
+    // Ignore vibration unsupported or restricted contexts
+  }
+}
+
 function ShareBrandMark({ visible }: { visible: boolean }) {
   return (
     /* eslint-disable-next-line @next/next/no-img-element -- static small PWA icon rendered inside share medallion */
@@ -42,10 +59,10 @@ function ShareBrandMark({ visible }: { visible: boolean }) {
       aria-hidden="true"
       width={76}
       height={76}
-      decoding="async"
+      decoding="sync"
       className={cn(
         "share-medallion-layer size-19 rounded-full object-contain",
-        visible ? "scale-100 opacity-100" : "pointer-events-none scale-75 opacity-0"
+        visible ? "scale-100 opacity-100" : "pointer-events-none scale-90 opacity-0"
       )}
     />
   );
@@ -116,36 +133,53 @@ function ShareOrbitStage({
       <div aria-hidden="true" className="share-dot-matrix pointer-events-none absolute inset-0" />
 
       <div className="relative flex items-center justify-center">
-        {isLoading && (
-          <>
-            <span aria-hidden="true" className="share-sonar-1 pointer-events-none absolute size-24 rounded-full" />
-            <span aria-hidden="true" className="share-sonar-2 pointer-events-none absolute size-24 rounded-full" />
-          </>
+        <span
+          aria-hidden="true"
+          className={cn(
+            "share-sonar-1 pointer-events-none absolute size-24 rounded-full",
+            !isLoading && "share-wave-muted"
+          )}
+        />
+        <span
+          aria-hidden="true"
+          className={cn(
+            "share-sonar-2 pointer-events-none absolute size-24 rounded-full",
+            !isLoading && "share-wave-muted"
+          )}
+        />
+        {isSuccess && (
+          <span
+            aria-hidden="true"
+            className="share-confirm-ring pointer-events-none absolute size-24 rounded-full"
+          />
         )}
 
         <div
           aria-hidden="true"
           className={cn(
             "share-medallion relative flex size-24 items-center justify-center rounded-full border border-border",
-            isSuccess && "border-[var(--status-known-border)]",
+            isSuccess && "share-medallion-success border-[var(--status-known-border)]",
             isError && "share-medallion-error border-destructive/40"
           )}
         >
-          {isLoading && (
-            <span className="share-orbit-beam pointer-events-none absolute -inset-1 rounded-full" />
-          )}
+          <span
+            className={cn(
+              "share-orbit-beam pointer-events-none absolute -inset-1 rounded-full",
+              !isLoading && "share-wave-muted"
+            )}
+          />
           <ShareBrandMark visible={isLoading} />
           <Check
             className={cn(
-              "share-medallion-layer absolute size-10 text-[var(--status-known)]",
-              isSuccess ? "scale-100 opacity-100" : "pointer-events-none scale-75 opacity-0"
+              "share-medallion-layer share-check-pop absolute size-10 text-[var(--status-known)]",
+              isSuccess ? "scale-100 opacity-100" : "pointer-events-none scale-90 opacity-0"
             )}
             strokeWidth={2.75}
           />
           <AlertCircle
             className={cn(
               "share-medallion-layer absolute size-10 text-destructive",
-              isError ? "scale-100 opacity-100" : "pointer-events-none scale-75 opacity-0"
+              isError ? "scale-100 opacity-100" : "pointer-events-none scale-90 opacity-0"
             )}
           />
         </div>
@@ -225,9 +259,10 @@ function ShareQuickNoteComposer({
   };
 
   return (
-    <div className="mt-3 space-y-2.5 rounded-2xl border border-border bg-secondary/60 p-3">
+    <div className="mt-3 space-y-2.5 rounded-2xl border border-border bg-secondary/60 p-3 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-1 duration-200">
       <input
         type="text"
+        autoFocus
         value={note}
         maxLength={500}
         onChange={(e) => {
@@ -321,6 +356,7 @@ function ShareQuickNoteComposer({
 export function ShareTargetClient({ url, title, text }: ShareTargetClientProps) {
   const [state, setState] = useState<ShareState>({ status: "loading" });
   const [isCloseBlocked, setIsCloseBlocked] = useState(false);
+  const [isCloseCancelled, setIsCloseCancelled] = useState(false);
   const [isOpening, setIsOpening] = useState(false);
   const [isNoteOpen, setIsNoteOpen] = useState(false);
   const hasFired = useRef(false);
@@ -330,6 +366,7 @@ export function ShareTargetClient({ url, title, text }: ShareTargetClientProps) 
 
   const cancelAutoClose = useCallback(() => {
     autoCloseCancelledRef.current = true;
+    setIsCloseCancelled(true);
     closeTimers.current.forEach(clearTimeout);
     closeTimers.current = [];
   }, []);
@@ -353,6 +390,7 @@ export function ShareTargetClient({ url, title, text }: ShareTargetClientProps) 
 
   const submit = useCallback(() => {
     autoCloseCancelledRef.current = false;
+    setIsCloseCancelled(false);
     setState({ status: "loading" });
     ingestNewsUrl({ url, origin: "share" })
       .then((result) => {
@@ -363,11 +401,13 @@ export function ShareTargetClient({ url, title, text }: ShareTargetClientProps) 
           itemId: savedItem?.id ?? null,
           initialTags: savedItem?.tags ?? [],
         });
+        triggerShareHaptic(14);
         closeWindowSoon();
       })
       .catch((err: unknown) => {
         const message = err instanceof Error ? err.message : "Không thêm được vào hàng đợi.";
         setState({ status: "error", message });
+        triggerShareHaptic([12, 45, 12]);
       });
   }, [url, closeWindowSoon]);
 
@@ -406,14 +446,16 @@ export function ShareTargetClient({ url, title, text }: ShareTargetClientProps) 
           onPointerDown={cancelAutoClose}
           onKeyDown={cancelAutoClose}
           onFocus={cancelAutoClose}
-          className="share-glass-dock relative overflow-hidden rounded-3xl border border-border p-4 backdrop-blur-md motion-safe:animate-in motion-safe:slide-in-from-bottom-6 motion-safe:fade-in duration-300"
+          className="share-glass-dock relative overflow-hidden rounded-3xl border border-border p-4 backdrop-blur-md motion-safe:animate-in motion-safe:slide-in-from-bottom-4 motion-safe:fade-in duration-300"
         >
           <div
             aria-hidden="true"
             className={cn(
               "share-dock-hairline",
               (state.status === "loading" || isOpening) && "share-dock-hairline-active",
-              state.status === "success" && !isOpening && "share-dock-hairline-done",
+              state.status === "success" &&
+                !isOpening &&
+                (isCloseCancelled ? "share-dock-hairline-done" : "share-dock-hairline-drain"),
               state.status === "error" && !isOpening && "share-dock-hairline-error"
             )}
           />
@@ -422,7 +464,7 @@ export function ShareTargetClient({ url, title, text }: ShareTargetClientProps) 
             <span
               aria-hidden="true"
               className={cn(
-                "flex size-10 shrink-0 items-center justify-center rounded-2xl bg-[var(--editorial-accent-soft)] text-[var(--editorial-accent)]",
+                "flex size-10 shrink-0 items-center justify-center rounded-2xl bg-[var(--editorial-accent-soft)] text-[var(--editorial-accent)] transition-colors duration-200",
                 state.status === "success" && !isOpening && "bg-[var(--status-known-bg)] text-[var(--status-known)]",
                 state.status === "error" && !isOpening && "bg-destructive/15 text-destructive"
               )}
@@ -433,7 +475,9 @@ export function ShareTargetClient({ url, title, text }: ShareTargetClientProps) 
             </span>
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium text-foreground">{primaryTitle}</p>
-              <p className="mt-0.5 truncate font-mono text-xs text-muted-foreground">{url}</p>
+              <p className="mt-0.5 truncate font-mono text-xs text-muted-foreground">
+                {preview.displayUrl}
+              </p>
             </div>
           </div>
 

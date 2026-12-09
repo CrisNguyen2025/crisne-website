@@ -17,6 +17,10 @@ import { Button } from "@/components/ui/button";
 import { CGentMark } from "@/components/ui/cgent-logo";
 import { useReducedMotion } from "@/hooks/use-reduced-motion";
 import { SHARE_PATH } from "@/lib/news/paths";
+import {
+  NEWS_BRAND_ICON_SRC,
+  NEWS_BRAND_ICON_SRCSET,
+} from "@/lib/pwa/brand-assets";
 
 const WELCOME_AUTO_EXIT_MS = 650;
 const WELCOME_EXIT_DURATION_MS = 540;
@@ -258,6 +262,12 @@ export function PwaWelcomeSplash() {
 
   const isVisible = shouldShowOnLaunch && !dismissed;
 
+  const handleRasterRef = useCallback((node: HTMLImageElement | null) => {
+    if (node && node.complete && node.naturalWidth > 0) {
+      node.dataset.ready = "true";
+    }
+  }, []);
+
   const startExit = useCallback(() => {
     if (hasStartedExitRef.current) return;
     hasStartedExitRef.current = true;
@@ -402,6 +412,22 @@ export function PwaWelcomeSplash() {
         <CGentMark
           size={DEFAULT_EMBLEM_SIZE}
           className="welcome-splash-emblem"
+        />
+        {/* eslint-disable-next-line @next/next/no-img-element -- layered 3B Liquid Glass emblem for pixel-exact FLIP handoff to header */}
+        <img
+          ref={handleRasterRef}
+          src={NEWS_BRAND_ICON_SRC}
+          srcSet={NEWS_BRAND_ICON_SRCSET}
+          alt=""
+          width={DEFAULT_EMBLEM_SIZE}
+          height={DEFAULT_EMBLEM_SIZE}
+          decoding="sync"
+          fetchPriority="high"
+          onLoad={(e) => {
+            e.currentTarget.dataset.ready = "true";
+          }}
+          className="welcome-splash-raster"
+          data-ready="false"
         />
       </div>
 

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { EnqueueNewsResult } from "@/lib/news/ingest";
 import type { NewsItemDto } from "@/lib/news/schemas";
+import { NEWS_BRAND_ICON_SRC } from "@/lib/pwa/brand-assets";
 import * as newsService from "@/logic/news/newsService";
 import { ShareTargetClient } from "@/components/news/ShareTargetClient";
 
@@ -142,7 +143,7 @@ describe("ShareTargetClient", () => {
     );
     expect(container.querySelector(".share-brand-surface")).toBeTruthy();
     expect(container.querySelector(".share-orbit-beam")).toBeTruthy();
-    expect(container.querySelector("img[src='/pwa-icon-192.png?v=6']")).toBeTruthy();
+    expect(container.querySelector(`img[src='${NEWS_BRAND_ICON_SRC}']`)).toBeTruthy();
     expect(container.querySelector(".share-eq")).toBeTruthy();
     expect(screen.getByText("TikTok · @hudesign")).toBeTruthy();
     expect(screen.getByText("Mẹo thiết kế UI tối giản")).toBeTruthy();
@@ -225,5 +226,38 @@ describe("ShareTargetClient", () => {
     openLink.addEventListener("click", (ev) => ev.preventDefault());
     fireEvent.click(openLink);
     expect(screen.getByRole("heading", { name: "Đang mở News…" })).toBeTruthy();
+  });
+
+  it("recognizes YouTube Shorts, channel handles, Facebook/Instagram Reels, and strips share tracking params", async () => {
+    vi.spyOn(newsService, "ingestNewsUrl").mockResolvedValue(makeResult());
+
+    const { container, unmount } = render(
+      <ShareTargetClient
+        url="https://www.youtube.com/shorts/dQw4w9WgXcQ?si=track123&feature=share"
+        title="React Compiler in 60s - YouTube"
+      />
+    );
+
+    expect(screen.getByText("Lưu từ YouTube")).toBeTruthy();
+    expect(screen.getByText("React Compiler in 60s")).toBeTruthy();
+    expect(screen.getByText("youtube.com/shorts/dQw4w9WgXcQ")).toBeTruthy();
+
+    await waitFor(() =>
+      expect(container.querySelector(".share-dock-hairline-drain")).toBeTruthy()
+    );
+    expect(container.querySelector(".share-confirm-ring")).toBeTruthy();
+
+    fireEvent.pointerDown(container.querySelector(".share-glass-dock")!);
+    expect(container.querySelector(".share-dock-hairline-done")).toBeTruthy();
+    unmount();
+
+    render(
+      <ShareTargetClient
+        url="https://www.facebook.com/reel/987654321?fbclid=IwAR0abc&utm_source=fb"
+      />
+    );
+    expect(screen.getByText("Lưu từ Facebook")).toBeTruthy();
+    expect(screen.getByText("Facebook Reel")).toBeTruthy();
+    expect(screen.getByText("facebook.com/reel/987654321")).toBeTruthy();
   });
 });

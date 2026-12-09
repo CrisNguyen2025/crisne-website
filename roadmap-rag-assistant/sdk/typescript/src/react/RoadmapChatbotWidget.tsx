@@ -256,8 +256,31 @@ export function RoadmapChatbotWidget({
     containerRef,
     scrimRef,
     isOpen && !activeFeedbackMsgId && !isModalOpen,
-    dismiss
+    dismiss,
+    { animateEnter: true, isOpen }
   );
+
+  // Lock background page scroll while the full-screen mobile drawer is open so
+  // overscroll inside Cbot never rubber-bands or scrolls the article underneath.
+  useEffect(() => {
+    if (
+      !isOpen ||
+      typeof window === "undefined" ||
+      typeof window.matchMedia !== "function" ||
+      !window.matchMedia("(max-width: 767px)").matches
+    ) {
+      return;
+    }
+    const html = document.documentElement;
+    const prevOverflow = html.style.overflow;
+    const prevOverscroll = html.style.overscrollBehavior;
+    html.style.overflow = "hidden";
+    html.style.overscrollBehavior = "none";
+    return () => {
+      html.style.overflow = prevOverflow;
+      html.style.overscrollBehavior = prevOverscroll;
+    };
+  }, [isOpen]);
   const closeDrawer = useCallback(
     () => animateClose(dismiss),
     [animateClose, dismiss]
@@ -526,7 +549,7 @@ export function RoadmapChatbotWidget({
             ref={scrimRef}
             aria-hidden="true"
             onClick={closeDrawer}
-            className="pointer-events-auto fixed inset-0 z-40 bg-black/40 opacity-100 animate-in fade-in duration-300 motion-reduce:animate-none md:hidden"
+            className="pointer-events-auto fixed inset-0 z-40 bg-black/40 opacity-100 backdrop-blur-[2px] md:hidden"
           />
         )}
         {isOpen && (
@@ -535,7 +558,7 @@ export function RoadmapChatbotWidget({
             data-abot-overlay-root=""
             data-abot-view-mode={viewMode}
             style={{ ...widgetThemeVars, ...keyboardBox }}
-            className={`pointer-events-auto fixed inset-0 z-50 flex h-[100dvh] max-h-[100dvh] w-full flex-col overflow-hidden bg-[var(--abot-bg)] text-[var(--abot-text)] max-md:shadow-[-8px_0_28px_rgba(0,0,0,0.15)] transition-none animate-in fade-in animation-duration-200 max-md:slide-in-from-right max-md:animation-duration-300 motion-reduce:animate-none rounded-none border-0 md:relative md:inset-auto md:z-auto md:w-[25rem] ${
+            className={`pointer-events-auto fixed inset-0 z-50 flex h-[100dvh] max-h-[100dvh] w-full flex-col overflow-hidden bg-[var(--abot-bg)] text-[var(--abot-text)] max-md:touch-pan-y max-md:overscroll-contain max-md:will-change-transform max-md:[contain:layout_style] max-md:shadow-[-8px_0_28px_rgba(0,0,0,0.18)] rounded-none border-0 md:relative md:inset-auto md:z-auto md:w-[25rem] md:animate-in md:fade-in md:duration-200 motion-reduce:animate-none ${
               viewMode === "sidebar"
                 ? "md:h-dvh md:max-h-dvh md:max-w-none md:rounded-none md:border-l md:border-[var(--abot-border)] md:shadow-none"
                 : "md:h-[40.625rem] md:max-h-[calc(100dvh-3rem)] md:max-w-[calc(100vw-2rem)] md:rounded-2xl md:border md:border-[var(--abot-border)] md:shadow-[0_1px_2px_rgb(0_0_0_/_0.06)] md:zoom-in-95"
@@ -709,13 +732,13 @@ export function RoadmapChatbotWidget({
             onMouseEnter={() => setIsHovered(true)}
             onMouseLeave={() => setIsHovered(false)}
             aria-label="Mở Cbot"
-            className="pointer-events-auto group flex h-11 items-center gap-2 rounded-full border border-white/25 bg-[#181A20] pl-2.5 pr-4 text-[14px] font-medium tracking-normal text-white shadow-[0_10px_25px_-5px_rgba(0,0,0,0.35),0_0_0_1px_rgba(255,255,255,0.08),inset_0_1px_0_0_rgba(255,255,255,0.2)] transition-all duration-200 hover:bg-[#22252D] hover:border-white/40 hover:scale-[1.03] active:scale-[0.97] select-none cursor-pointer"
+            className="cbot-launcher-lens pointer-events-auto group flex h-11.5 items-center gap-2 rounded-full pl-2.5 pr-4 text-sm font-semibold tracking-tight select-none cursor-pointer"
           >
-            <AbotMascot size={30} state={isHovered ? "happy" : activityState} />
-            <span className="text-white/95 transition-colors group-hover:text-white">
-              Cbot
+            <span className="relative z-10 inline-flex items-center gap-2">
+              <AbotMascot size={30} state={isHovered ? "happy" : activityState} />
+              <span>Cbot</span>
+              <SparklesIcon className="transition-transform duration-300 group-hover:rotate-12" />
             </span>
-            <SparklesIcon className="h-3.5 w-3.5 text-[#8BB5D9]/80 transition-transform duration-300 group-hover:rotate-12 group-hover:text-[#C4E4FF]" />
           </button>
         )}
       </div>

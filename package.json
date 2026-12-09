@@ -34,6 +34,7 @@
     "setup:langfuse-review": "ts-node --compiler-options '{\"module\":\"CommonJS\"}' scripts/setup-langfuse-review.ts",
     "test:schema-sql": "ts-node --compiler-options '{\"module\":\"CommonJS\"}' scripts/export-test-schema.ts",
     "agents:sync": "ts-node --compiler-options '{\"module\":\"CommonJS\"}' scripts/agent-adapter/cli.ts",
+    "brand:assets": "node scripts/generate-brand-assets.mjs",
     "mcp:build": "mkdir -p packages/cgent-mcp/dist && printf '{\"type\":\"module\"}\\n' > packages/cgent-mcp/dist/package.json && tsc -p packages/cgent-mcp/tsconfig.json",
     "preflight": "node scripts/preflight.js",
     "postinstall": "prisma generate"

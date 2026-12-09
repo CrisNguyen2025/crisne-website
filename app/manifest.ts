@@ -5,7 +5,7 @@ import {
   NEWS_BRAND_ICON_512_SRC,
   NEWS_BRAND_ICON_SRC,
   NEWS_BRAND_MASKABLE_SRC,
-  PWA_ICON_VERSION,
+  OG_IMAGE_SRC,
 } from "@/lib/pwa/brand-assets";
 
 const pwaIcon192 = NEWS_BRAND_ICON_SRC;
@@ -54,7 +54,7 @@ export default function manifest(): MetadataRoute.Manifest {
     categories: ["news", "productivity", "education", "technology"],
     screenshots: [
       {
-        src: `/og-image.png?v=${PWA_ICON_VERSION}`,
+        src: OG_IMAGE_SRC,
         sizes: "1200x630",
         type: "image/png",
         form_factor: "wide",
