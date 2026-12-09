@@ -1,14 +1,14 @@
 "use client";
 
-import { useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { prefersReducedMotion } from "@/lib/utils";
 
 const AXIS_LOCK_PX = 10;
-const COMMIT_DISTANCE_PX = 80;
-const FLICK_MIN_DISTANCE_PX = 32;
-const FLICK_VELOCITY_PX_PER_MS = 0.55;
-const RUBBER_BAND_LIMIT_PX = 108;
-const RUBBER_BAND_FACTOR = 0.28;
+const COMMIT_DISTANCE_PX = 64;
+const FLICK_MIN_DISTANCE_PX = 28;
+const FLICK_VELOCITY_PX_PER_MS = 0.38;
+const RUBBER_BAND_LIMIT_PX = 96;
+const RUBBER_BAND_FACTOR = 0.26;
 const SNAP_TRANSITION = "transform 220ms cubic-bezier(0.22, 1, 0.36, 1)";
 const SECONDARY_CONTROL_SELECTOR =
   'button:not([data-card-primary-trigger]), a, input, label, select, textarea, [role="button"]:not([data-card-primary-trigger])';
@@ -21,6 +21,8 @@ export interface UseCardSwipeActionOptions {
   onSwipeLeft?: () => void;
 }
 
+type SwipeDirection = "left" | "right" | null;
+
 interface ActiveSwipeSession {
   touchId: number;
   startX: number;
@@ -29,6 +31,17 @@ interface ActiveSwipeSession {
   lastTime: number;
   velocityX: number;
   axis: "pending" | "x" | "y";
+  armed: SwipeDirection;
+}
+
+function resolveArmedDirection(
+  rawDx: number,
+  canSwipeRight: boolean,
+  canSwipeLeft: boolean
+): SwipeDirection {
+  if (canSwipeRight && rawDx >= COMMIT_DISTANCE_PX) return "right";
+  if (canSwipeLeft && rawDx <= -COMMIT_DISTANCE_PX) return "left";
+  return null;
 }
 
 function findTouchById(touches: React.TouchList | undefined, touchId: number): React.Touch | null {
@@ -54,7 +67,7 @@ function resolveSwipeCommit(
   vx: number,
   canSwipeRight: boolean,
   canSwipeLeft: boolean
-): "right" | "left" | null {
+): SwipeDirection {
   const commitRight =
     canSwipeRight &&
     (rawDx >= COMMIT_DISTANCE_PX ||
@@ -80,17 +93,20 @@ function dampHorizontalOffset(dx: number, canRight: boolean, canLeft: boolean): 
 function paintSwipeRails(
   dx: number,
   leftRail: HTMLDivElement | null,
-  rightRail: HTMLDivElement | null
+  rightRail: HTMLDivElement | null,
+  armed: SwipeDirection = null
 ): void {
   if (leftRail) {
     const progress = dx > 0 ? Math.min(1, dx / COMMIT_DISTANCE_PX) : 0;
+    const scale = armed === "right" ? 1.04 : 0.88 + progress * 0.12;
     leftRail.style.opacity = progress > 0.02 ? progress.toFixed(3) : "0";
-    leftRail.style.transform = `scale(${(0.88 + progress * 0.12).toFixed(3)})`;
+    leftRail.style.transform = `scale(${scale.toFixed(3)})`;
   }
   if (rightRail) {
     const progress = dx < 0 ? Math.min(1, -dx / COMMIT_DISTANCE_PX) : 0;
+    const scale = armed === "left" ? 1.04 : 0.88 + progress * 0.12;
     rightRail.style.opacity = progress > 0.02 ? progress.toFixed(3) : "0";
-    rightRail.style.transform = `scale(${(0.88 + progress * 0.12).toFixed(3)})`;
+    rightRail.style.transform = `scale(${scale.toFixed(3)})`;
   }
 }
 
@@ -126,6 +142,36 @@ export function useCardSwipeAction({
     return active;
   }, []);
 
+  useEffect(() => {
+    const surface = surfaceRef.current;
+    if (!enabled || !surface || (!canSwipeRight && !canSwipeLeft)) return;
+
+    // Prevent vertical scroll containers from cancelling a locked horizontal card swipe
+    const handleNativeTouchMove = (e: TouchEvent) => {
+      const session = sessionRef.current;
+      if (!session || e.touches.length !== 1) return;
+      if (session.axis === "x") {
+        if (e.cancelable) e.preventDefault();
+        return;
+      }
+      if (session.axis !== "pending") return;
+      const touch = e.touches[0];
+      if (!touch) return;
+      const nextAxis = resolveInitialAxis(
+        touch.clientX - session.startX,
+        touch.clientY - session.startY
+      );
+      if (nextAxis === "x" && e.cancelable) {
+        e.preventDefault();
+      }
+    };
+
+    surface.addEventListener("touchmove", handleNativeTouchMove, { passive: false });
+    return () => {
+      surface.removeEventListener("touchmove", handleNativeTouchMove);
+    };
+  }, [canSwipeLeft, canSwipeRight, enabled]);
+
   const onTouchStart = useCallback(
     (e: React.TouchEvent<HTMLElement>) => {
       if (!enabled || (!canSwipeRight && !canSwipeLeft)) return;
@@ -146,6 +192,7 @@ export function useCardSwipeAction({
         lastTime: now,
         velocityX: 0,
         axis: "pending",
+        armed: null,
       };
     },
     [canSwipeLeft, canSwipeRight, enabled]
@@ -188,10 +235,16 @@ export function useCardSwipeAction({
       session.lastTime = now;
 
       const damped = dampHorizontalOffset(rawDx, canSwipeRight, canSwipeLeft);
+      const nextArmed = resolveArmedDirection(rawDx, canSwipeRight, canSwipeLeft);
+      if (nextArmed && nextArmed !== session.armed) {
+        navigator.vibrate?.(8);
+      }
+      session.armed = nextArmed;
+
       if (surfaceRef.current) {
         surfaceRef.current.style.transform = `translate3d(${damped.toFixed(1)}px, 0, 0)`;
       }
-      paintSwipeRails(damped, leftRailRef.current, rightRailRef.current);
+      paintSwipeRails(damped, leftRailRef.current, rightRailRef.current, nextArmed);
     },
     [canSwipeLeft, canSwipeRight]
   );

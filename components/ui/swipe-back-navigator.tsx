@@ -152,7 +152,7 @@ function isBlockedStartTarget(
   if (isEditableElement(target)) return true;
   if (
     target instanceof Element &&
-    target.closest(`${BLOCKED_OVERLAY_SELECTOR}, [data-floating-bubble]`)
+    target.closest(`${BLOCKED_OVERLAY_SELECTOR}, [data-floating-bubble], [data-swipe-card="true"]`)
   ) {
     return true;
   }

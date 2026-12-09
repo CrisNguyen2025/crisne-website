@@ -587,6 +587,7 @@ export const NewsCard = React.memo(function NewsCard({
       <article
         ref={surfaceRef}
         data-news-card-id={item.id}
+        data-swipe-card={flags.hasSwipe ? "true" : undefined}
         data-news-fresh={isFresh || undefined}
         data-news-ready={justReady || undefined}
         {...swipeHandlers}

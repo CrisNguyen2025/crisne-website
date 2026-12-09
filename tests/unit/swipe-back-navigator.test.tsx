@@ -206,4 +206,28 @@ describe("SwipeBackNavigator", () => {
     const layer = container.querySelector("[data-ready]") as HTMLDivElement;
     expect(layer.style.visibility).toBe("hidden");
   });
+
+  it("yields right-swipe gestures inside [data-swipe-card='true'] so NewsCard swipe-to-save works without navigating back", () => {
+    const { container } = render(<SwipeBackNavigator href="/" label="Về CGent" />);
+    const link = container.querySelector('a[href="/"]') as HTMLAnchorElement;
+    const onLinkClick = vi.fn((e: MouseEvent) => e.preventDefault());
+    link.addEventListener("click", onLinkClick);
+
+    const card = document.createElement("article");
+    card.dataset.swipeCard = "true";
+    const title = document.createElement("span");
+    card.appendChild(title);
+    document.body.appendChild(card);
+
+    dispatchTouch(title, "touchstart", [makeTouch(title, 60, 300)]);
+    perfTime += 24;
+    dispatchTouch(title, "touchmove", [makeTouch(title, 150, 302)]);
+    perfTime += 24;
+    dispatchTouch(title, "touchend", [], [makeTouch(title, 150, 302)]);
+
+    expect(onLinkClick).not.toHaveBeenCalled();
+    const layer = container.querySelector("[data-ready]") as HTMLDivElement;
+    expect(layer.dataset.ready).toBe("false");
+    card.remove();
+  });
 });
