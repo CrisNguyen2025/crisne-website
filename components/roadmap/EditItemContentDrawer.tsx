@@ -29,28 +29,28 @@ function EditorContentSkeleton() {
   return (
     <div
       aria-hidden="true"
-      className="flex flex-1 flex-col gap-5 py-2 motion-safe:animate-pulse"
+      className="flex flex-1 flex-col gap-5 py-2"
     >
       <div className="flex items-center gap-2 border-b border-border/60 pb-3">
-        <div className="h-6 w-14 rounded-md bg-muted/80" />
-        <div className="h-6 w-6 rounded-md bg-muted/70" />
-        <div className="h-6 w-6 rounded-md bg-muted/70" />
-        <div className="h-6 w-6 rounded-md bg-muted/70" />
+        <div className="skeleton-shimmer h-6 w-14 rounded-md" />
+        <div className="skeleton-shimmer h-6 w-6 rounded-md" />
+        <div className="skeleton-shimmer h-6 w-6 rounded-md" />
+        <div className="skeleton-shimmer h-6 w-6 rounded-md" />
         <div className="mx-1 h-4 w-px bg-border/60" />
-        <div className="h-6 w-6 rounded-md bg-muted/70" />
-        <div className="h-6 w-6 rounded-md bg-muted/70" />
+        <div className="skeleton-shimmer h-6 w-6 rounded-md" />
+        <div className="skeleton-shimmer h-6 w-6 rounded-md" />
       </div>
       <div className="max-w-[65ch] space-y-4 pt-1">
-        <div className="h-6 w-2/5 rounded-md bg-muted/85" />
+        <div className="skeleton-shimmer h-5 w-2/5 rounded-full" />
         <div className="space-y-2.5">
-          <div className="h-3.5 w-full rounded bg-muted/65" />
-          <div className="h-3.5 w-11/12 rounded bg-muted/65" />
-          <div className="h-3.5 w-4/5 rounded bg-muted/65" />
+          <div className="skeleton-shimmer h-3.5 w-full rounded-full" />
+          <div className="skeleton-shimmer h-3.5 w-11/12 rounded-full" />
+          <div className="skeleton-shimmer h-3.5 w-4/5 rounded-full" />
         </div>
         <div className="space-y-2.5 pt-2">
-          <div className="h-3.5 w-full rounded bg-muted/55" />
-          <div className="h-3.5 w-5/6 rounded bg-muted/55" />
-          <div className="h-3.5 w-3/5 rounded bg-muted/55" />
+          <div className="skeleton-shimmer h-3.5 w-full rounded-full" />
+          <div className="skeleton-shimmer h-3.5 w-5/6 rounded-full" />
+          <div className="skeleton-shimmer h-3.5 w-3/5 rounded-full" />
         </div>
       </div>
     </div>

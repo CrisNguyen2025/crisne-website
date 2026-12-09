@@ -47,6 +47,7 @@ import type {
 import { cn } from "@/lib/utils";
 import { useAnimatedPresence } from "@/hooks/use-animated-presence";
 import { useCanWrite } from "@/hooks/use-can-write";
+import { MOBILE_VIEWPORT_QUERY, useMediaQuery } from "@/hooks/use-media-query";
 import { Button } from "@/components/ui/button";
 import { ImagePreview } from "@/components/ui/image-preview";
 import { useToast } from "@/components/ui/toast";
@@ -62,6 +63,7 @@ import {
 import { LectureShell } from "./LectureShell";
 import { LessonSources } from "./LessonSources";
 import {
+  LessonStatusBadge,
   LessonStatusPicker,
   STATUS_ICON,
   STATUS_TRIGGER_TONE,
@@ -307,25 +309,25 @@ function LessonMoreMenu({
 }
 
 interface EmptyLessonPlaceholderProps {
-  canWrite: boolean;
+  canMutate: boolean;
   onStartTemplate: () => void;
   onStartBlank: () => void;
 }
 
 function EmptyLessonPlaceholder({
-  canWrite,
+  canMutate,
   onStartTemplate,
   onStartBlank,
 }: EmptyLessonPlaceholderProps) {
   return (
     <div className="rounded-xl border border-dashed border-border bg-card px-6 py-10 text-center">
       <p className="text-sm text-muted-foreground">
-        {canWrite
+        {canMutate
           ? "Chưa có nội dung chi tiết."
           : "Nội dung cho bài học này đang được cập nhật."}
       </p>
-      {canWrite && (
-        <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+      {canMutate && (
+        <div className="mt-4 hidden flex-wrap items-center justify-center gap-2 md:flex">
           <Button
             type="button"
             size="lg"
@@ -358,9 +360,11 @@ function EmptyLessonPlaceholder({
 function ContradictionReviewBanner({
   lessonId,
   contradictions,
+  canMutate,
 }: {
   lessonId: string;
   contradictions: RelatedLessonDto[];
+  canMutate: boolean;
 }) {
   const { toast } = useToast();
   const [busyTargetId, setBusyTargetId] = useState<string | null>(null);
@@ -426,30 +430,32 @@ function ContradictionReviewBanner({
                       <p className="mt-0.5 text-muted-foreground">{rel.note}</p>
                     )}
                   </div>
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="xs"
-                      disabled={isBusy}
-                      onClick={() => void handleResolve(rel.lessonId, "accepted")}
-                      className="h-7 gap-1 bg-card px-2 text-xs cursor-pointer"
-                    >
-                      <Check className="size-3" aria-hidden="true" />
-                      <span>Đã rà soát</span>
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="xs"
-                      disabled={isBusy}
-                      onClick={() => void handleResolve(rel.lessonId, "dismissed")}
-                      className="h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
-                    >
-                      <X className="size-3" aria-hidden="true" />
-                      <span>Bỏ qua</span>
-                    </Button>
-                  </div>
+                  {canMutate && (
+                    <div className="hidden shrink-0 items-center gap-1.5 md:flex">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="xs"
+                        disabled={isBusy}
+                        onClick={() => void handleResolve(rel.lessonId, "accepted")}
+                        className="h-7 gap-1 bg-card px-2 text-xs cursor-pointer"
+                      >
+                        <Check className="size-3" aria-hidden="true" />
+                        <span>Đã rà soát</span>
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        disabled={isBusy}
+                        onClick={() => void handleResolve(rel.lessonId, "dismissed")}
+                        className="h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+                      >
+                        <X className="size-3" aria-hidden="true" />
+                        <span>Bỏ qua</span>
+                      </Button>
+                    </div>
+                  )}
                 </li>
               );
             })}
@@ -488,6 +494,8 @@ export function LessonEditorialReader({
   const router = useRouter();
   const { toast } = useToast();
   const canWrite = useCanWrite(initialCanWrite);
+  const isMobile = useMediaQuery(MOBILE_VIEWPORT_QUERY);
+  const canMutate = canWrite && !isMobile;
   usePendingRoadmapRefresh(lessonPath(topic.slug, lesson.slug));
   const { ownerStatusById, setOptimisticStatus, invalidateStatuses } =
     useTopicOwnerStatuses(topic.slug, canWrite, lesson.id, initialOwnerStatusById);
@@ -721,6 +729,7 @@ export function LessonEditorialReader({
         siblingGroups={siblingGroups}
         activeView="lesson"
         activeLessonId={activeItemId}
+        activeLessonTitle={lesson.title}
         defaultOpenSectionKey={activeSectionKey}
         canWrite={canWrite}
         ownerStatusById={ownerStatusById}
@@ -792,14 +801,16 @@ export function LessonEditorialReader({
               )}
             </nav>
 
-            {canWrite && (
-              <LessonMoreMenu
-                contentActionLabel={contentActionLabel}
-                onOpenContent={openContentEditor}
-                onPreloadContent={preloadLessonContentEditor}
-                onOpenInfo={() => setIsInfoOpen(true)}
-                onDelete={handleDeleteLesson}
-              />
+            {canMutate && (
+              <div className="hidden shrink-0 md:block">
+                <LessonMoreMenu
+                  contentActionLabel={contentActionLabel}
+                  onOpenContent={openContentEditor}
+                  onPreloadContent={preloadLessonContentEditor}
+                  onOpenInfo={() => setIsInfoOpen(true)}
+                  onDelete={handleDeleteLesson}
+                />
+              </div>
             )}
           </div>
 
@@ -814,8 +825,8 @@ export function LessonEditorialReader({
           )}
 
           <div className="mt-5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border pb-4 text-xs text-muted-foreground">
-            {canWrite && (
-              <div className="flex flex-wrap items-center gap-2">
+            {canWrite && canMutate && (
+              <div className="hidden flex-wrap items-center gap-2 md:flex">
                 <LessonStatusMenu
                   currentStatus={currentStatus}
                   onChangeStatus={handleChangeStatus}
@@ -826,6 +837,9 @@ export function LessonEditorialReader({
                   initialToken={provenance.publicationToken}
                 />
               </div>
+            )}
+            {canWrite && !canMutate && (
+              <LessonStatusBadge status={currentStatus} />
             )}
 
             <span className="tabular-nums">
@@ -840,6 +854,7 @@ export function LessonEditorialReader({
           {canWrite && (
             <ContradictionReviewBanner
               lessonId={lesson.id}
+              canMutate={canMutate}
               contradictions={(provenance.relations ?? []).filter(
                 (rel) =>
                   rel.relationType === "contradicts" &&
@@ -856,7 +871,7 @@ export function LessonEditorialReader({
             />
           ) : (
             <EmptyLessonPlaceholder
-              canWrite={canWrite}
+              canMutate={canMutate}
               onStartTemplate={() => {
                 setDraftSeed(DEFAULT_LESSON_TEMPLATE_HTML);
                 setIsContentOpen(true);
@@ -885,7 +900,7 @@ export function LessonEditorialReader({
       </LectureShell>
 
       <EditItemInfoDrawer
-        isOpen={isInfoOpen}
+        isOpen={canMutate && isInfoOpen}
         item={lesson}
         sections={sectionNames}
         topics={allTopics}
@@ -895,7 +910,7 @@ export function LessonEditorialReader({
       />
 
       <EditItemContentDrawer
-        isOpen={isContentOpen}
+        isOpen={canMutate && isContentOpen}
         item={{ ...lesson, content: rendered.rawContent }}
         initialDraftContent={draftSeed}
         onClose={() => {

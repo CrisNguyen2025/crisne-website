@@ -269,3 +269,23 @@ html:has(.roadmap-theme) {
 .roadmap-theme .editorial-prose ol {
   list-style-type: decimal;
 }
+
+@media (max-width: 639px) {
+  .roadmap-theme .editorial-prose pre,
+  .roadmap-theme .editorial-prose code.block {
+    margin-inline: -1rem;
+    border-radius: 0;
+    border-inline: 0;
+    padding-inline: 1rem;
+    white-space: pre;
+  }
+
+  .roadmap-theme .editorial-prose table {
+    display: block;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    margin-inline: -1rem;
+    width: calc(100% + 2rem);
+    padding-inline: 1rem;
+  }
+}

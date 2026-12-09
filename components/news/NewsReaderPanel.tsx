@@ -23,6 +23,7 @@ import {
   X,
 } from "lucide-react";
 import { useTinderSwipe } from "@/hooks/use-tinder-swipe";
+import { MOBILE_VIEWPORT_QUERY, useMediaQuery } from "@/hooks/use-media-query";
 import {
   MAX_TAKEAWAY_LENGTH,
   type AnalysisPassType,
@@ -1373,10 +1374,12 @@ function ReaderSummaryEditor({
 function ReaderPersonalNote({
   item,
   isActionBusy,
+  readOnly = false,
   onUpdateNote,
 }: {
   item: NewsItemDto;
   isActionBusy: boolean;
+  readOnly?: boolean;
   onUpdateNote: (item: NewsItemDto, personalNote: string | null) => Promise<void>;
 }) {
   const [noteDraft, setNoteDraft] = useState(item.personalNote ?? "");
@@ -1384,6 +1387,21 @@ function ReaderPersonalNote({
   const normalizedCurrent = (item.personalNote ?? "").trim();
   const normalizedDraft = noteDraft.trim();
   const isDirty = normalizedDraft !== normalizedCurrent;
+
+  if (readOnly) {
+    if (!normalizedCurrent) return null;
+    return (
+      <section className="mt-6 border-t border-border pt-5 sm:mt-5 sm:pt-4">
+        <div className="flex items-center gap-1.5">
+          <StickyNote className="size-3.5 text-muted-foreground" aria-hidden="true" />
+          <h2 className={SECTION_LABEL}>Ghi chú cá nhân</h2>
+        </div>
+        <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-foreground">
+          {normalizedCurrent}
+        </p>
+      </section>
+    );
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1449,13 +1467,36 @@ function ReaderPersonalNote({
 function ReaderTagsAside({
   item,
   isActionBusy,
+  readOnly = false,
   onUpdateTags,
 }: {
   item: NewsItemDto;
   isActionBusy: boolean;
+  readOnly?: boolean;
   onUpdateTags: (item: NewsItemDto, tags: string[]) => Promise<void>;
 }) {
   const [tagInput, setTagInput] = useState("");
+
+  if (readOnly) {
+    if (item.tags.length === 0) return null;
+    return (
+      <aside aria-label="Tag" className="mt-6 border-t border-border pb-4 pt-5 sm:mt-5 sm:pb-2 sm:pt-4">
+        <section>
+          <h2 className={SECTION_LABEL}>Tag</h2>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {item.tags.map((tag) => (
+              <span
+                key={tag}
+                className="inline-flex items-center rounded-md bg-muted px-2 py-0.5 text-xs text-foreground"
+              >
+                #{tag}
+              </span>
+            ))}
+          </div>
+        </section>
+      </aside>
+    );
+  }
 
   const handleAddTag = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1646,6 +1687,7 @@ export function NewsReaderPanel({
 }: NewsReaderPanelProps) {
   const [thumbFailed, setThumbFailed] = useState(false);
   const [thumbLoaded, setThumbLoaded] = useState(false);
+  const isMobile = useMediaQuery(MOBILE_VIEWPORT_QUERY);
   const [hasSavedTransition, setHasSavedTransition] = useState(false);
   const [isEditingSummary, setIsEditingSummary] = useState(false);
   const [isAskAbotOpen, setIsAskAbotOpen] = useState(false);
@@ -1849,6 +1891,7 @@ export function NewsReaderPanel({
               <ReaderPersonalNote
                 item={item}
                 isActionBusy={flags.isActionBusy}
+                readOnly={isMobile}
                 onUpdateNote={onUpdateNote}
               />
             )}
@@ -1856,6 +1899,7 @@ export function NewsReaderPanel({
             <ReaderTagsAside
               item={item}
               isActionBusy={flags.isActionBusy}
+              readOnly={isMobile}
               onUpdateTags={onUpdateTags}
             />
           </div>

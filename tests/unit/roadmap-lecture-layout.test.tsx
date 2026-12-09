@@ -930,4 +930,178 @@ describe("LectureShell & editorial pages", () => {
     expect(toggleBtn.getAttribute("aria-expanded")).toBe("true");
     expect(lessonLink?.closest('[aria-hidden="true"]')).toBeNull();
   });
+
+  it("defaults mobile TopicEditorialPage to expanding only the active learning section with expand-all and filter chips", () => {
+    mockUseCanWrite.mockReturnValue(true);
+    mockUseMediaQuery.mockImplementation((query?: string) => query === "(max-width: 767px)");
+
+    const mobileItems: ChecklistItem[] = [
+      { ...ITEMS[0], status: "known" },
+      { ...ITEMS[1], status: "learning" },
+    ];
+
+    render(
+      <TopicEditorialPage
+        topic={TOPIC}
+        initialItems={mobileItems}
+        initialSections={["Nền tảng", "Thực hành"]}
+        initialCanWrite={true}
+        initialOwnerStatusById={{
+          [ITEMS[0].id]: "known",
+          [ITEMS[1].id]: "learning",
+        }}
+      />
+    );
+
+    const curriculumHeading = screen.getByRole("heading", { level: 2, name: "Danh sách bài" });
+    const curriculumSection = curriculumHeading.closest("section") as HTMLElement;
+
+    const firstSectionBtn = within(curriculumSection).getByRole("button", { name: /^Nền tảng/i });
+    const learningSectionBtn = within(curriculumSection).getByRole("button", { name: /^Thực hành/i });
+
+    // On mobile, only the section with an active `learning` lesson is expanded by default
+    expect(firstSectionBtn.getAttribute("aria-expanded")).toBe("false");
+    expect(learningSectionBtn.getAttribute("aria-expanded")).toBe("true");
+
+    // Expand all -> both open -> collapse all -> both closed
+    const expandAllBtn = within(curriculumSection).getByRole("button", { name: "Mở tất cả" });
+    fireEvent.click(expandAllBtn);
+    expect(firstSectionBtn.getAttribute("aria-expanded")).toBe("true");
+    expect(learningSectionBtn.getAttribute("aria-expanded")).toBe("true");
+
+    const collapseAllBtn = within(curriculumSection).getByRole("button", { name: "Thu gọn hết" });
+    fireEvent.click(collapseAllBtn);
+    expect(firstSectionBtn.getAttribute("aria-expanded")).toBe("false");
+    expect(learningSectionBtn.getAttribute("aria-expanded")).toBe("false");
+
+    // Selecting mobile status chip expands matching section immediately
+    const filterGroup = within(curriculumSection).getByRole("group", {
+      name: "Lọc bài học theo trạng thái",
+    });
+    fireEvent.click(within(filterGroup).getByRole("button", { name: "Đã nắm (1)" }));
+    expect(
+      within(curriculumSection)
+        .getByRole("button", { name: /^Nền tảng/i })
+        .getAttribute("aria-expanded")
+    ).toBe("true");
+  });
+
+  it("removes all create/edit/delete actions on mobile across Home, Topic, and Lesson views", () => {
+    mockUseCanWrite.mockReturnValue(true);
+    mockUseMediaQuery.mockImplementation((query?: string) => query === "(max-width: 767px)");
+
+    const mobileTopic = { ...TOPIC, id: "topic-mobile", slug: "mobile-readonly-topic" };
+    const mobileLesson = { ...ITEMS[0], id: "l-mobile-1", content: undefined, hasContent: false };
+
+    // 1. PublicationHome: no "Tạo topic", keeps read/study actions
+    const homeView = render(
+      <PublicationHome
+        topics={[
+          {
+            ...mobileTopic,
+            lessonCount: 2,
+            sectionNames: ["Nền tảng", "Thực hành"],
+          },
+        ]}
+        recentLessons={[]}
+        totalLessons={2}
+        initialCanWrite={true}
+      />
+    );
+    expect(screen.queryByRole("button", { name: "Tạo topic" })).toBeNull();
+    expect(screen.getByTestId("home-digest-btn")).toBeTruthy();
+    homeView.unmount();
+
+    // 2. TopicEditorialPage (with items): no topic/section CUD menus
+    const topicView = render(
+      <TopicEditorialPage
+        topic={mobileTopic}
+        initialItems={ITEMS}
+        initialSections={["Nền tảng", "Thực hành"]}
+        initialCanWrite={true}
+      />
+    );
+    expect(screen.queryByRole("button", { name: "Thao tác topic" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Thao tác mục/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Thêm bài vào/i })).toBeNull();
+    topicView.unmount();
+
+    // 3. TopicEditorialPage (empty): no "Thêm bài đầu tiên"
+    const emptyTopicView = render(
+      <TopicEditorialPage
+        topic={mobileTopic}
+        initialItems={[]}
+        initialSections={[]}
+        initialCanWrite={true}
+      />
+    );
+    expect(screen.queryByRole("button", { name: "Thêm bài đầu tiên" })).toBeNull();
+    emptyTopicView.unmount();
+
+    // 4. LessonEditorialReader (empty lesson): no edit menu, no status button, no publish, no template/blank buttons
+    const groups = groupBySection([mobileLesson, ITEMS[1]], ["Nền tảng", "Thực hành"]);
+    render(
+      <LessonEditorialReader
+        lesson={mobileLesson}
+        processedHtml=""
+        headings={[]}
+        topic={mobileTopic}
+        siblingGroups={groups}
+        allTopics={[mobileTopic]}
+        initialCanWrite={true}
+        initialOwnerStatusById={{ [mobileLesson.id]: "learning" }}
+      />
+    );
+    expect(screen.queryByRole("button", { name: "Thao tác bài học" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Trạng thái:/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Publish" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Soạn từ mẫu chuẩn" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Soạn tự do" })).toBeNull();
+    expect(screen.getByText("Đang học")).toBeTruthy();
+    expect(screen.getByText("Nội dung cho bài học này đang được cập nhật.")).toBeTruthy();
+  });
+
+  it("shows unified mobile top bar without TOC button on Topic and with Bottom Sheet outline TOC on Lesson", () => {
+    mockUseCanWrite.mockReturnValue(true);
+    mockUseMediaQuery.mockImplementation((query?: string) => query === "(max-width: 767px)");
+
+    const topicView = render(
+      <TopicEditorialPage
+        topic={TOPIC}
+        initialItems={ITEMS}
+        initialSections={["Nền tảng", "Thực hành"]}
+      />
+    );
+    const topicBar = screen.getByLabelText("Thanh điều hướng bài học");
+    expect(within(topicBar).getByRole("link", { name: "Về danh sách Topics" })).toBeTruthy();
+    expect(within(topicBar).queryByRole("button", { name: "Mở mục lục bài học" })).toBeNull();
+    topicView.unmount();
+
+    const groups = groupBySection(ITEMS, ["Nền tảng", "Thực hành"]);
+    const headings = [
+      { id: "h-intro", text: "Tổng quan", level: 2 as const },
+      { id: "h-arch", text: "Kiến trúc", level: 2 as const },
+    ];
+    render(
+      <LessonEditorialReader
+        lesson={ITEMS[0]}
+        processedHtml='<h2 id="h-intro">Tổng quan</h2><h2 id="h-arch">Kiến trúc</h2>'
+        headings={headings}
+        topic={TOPIC}
+        siblingGroups={groups}
+        allTopics={[TOPIC]}
+      />
+    );
+
+    const lessonBar = screen.getByLabelText("Thanh điều hướng bài học");
+    expect(within(lessonBar).getByRole("link", { name: `Về ${TOPIC.title}` })).toBeTruthy();
+
+    fireEvent.click(within(lessonBar).getByRole("button", { name: "Mở mục lục bài học" }));
+    const sheet = screen.getByRole("dialog", { name: "Mục lục bài học" });
+    expect(within(sheet).getByRole("tab", { name: "Trong bài này" }).getAttribute("aria-selected")).toBe("true");
+    expect(within(sheet).getByRole("link", { name: "Tổng quan" })).toBeTruthy();
+
+    fireEvent.click(within(sheet).getByRole("tab", { name: "Danh sách bài" }));
+    expect(within(sheet).getByRole("navigation", { name: "Bài học trong topic" })).toBeTruthy();
+  });
 });

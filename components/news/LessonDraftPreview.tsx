@@ -620,10 +620,10 @@ export function LessonDraftPreview({
           </Button>
         </div>
         <div className="space-y-3">
-          <div className="h-6 w-48 animate-pulse rounded bg-muted" />
-          <div className="h-20 w-full animate-pulse rounded-xl bg-muted/70" />
-          <div className="h-20 w-full animate-pulse rounded-xl bg-muted/70" />
-          <div className="h-16 w-full animate-pulse rounded-xl bg-muted/70" />
+          <div className="skeleton-shimmer h-5 w-44 rounded-full" />
+          <div className="skeleton-shimmer h-20 w-full rounded-xl" />
+          <div className="skeleton-shimmer h-20 w-full rounded-xl" />
+          <div className="skeleton-shimmer h-16 w-full rounded-xl" />
         </div>
       </div>
     );

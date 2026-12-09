@@ -193,7 +193,7 @@ export function useDrawerMotion(
       enterRaf = 0;
       if (isDraggingRef.current || isClosingRef.current) return;
       panel.style.transition = `transform ${ENTER_MS}ms ${SHEET_EASING}`;
-      panel.style.transform = "translateX(0px)";
+      panel.style.transform = "";
       if (scrimRef.current) {
         scrimRef.current.style.transition = `opacity ${Math.round(ENTER_MS * 0.8)}ms ease-out`;
         scrimRef.current.style.opacity = "1";

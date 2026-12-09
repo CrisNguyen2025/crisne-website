@@ -45,7 +45,6 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { SwipeBackNavigator } from "@/components/ui/swipe-back-navigator";
 import { MobileNewsDrawer } from "./MobileNewsDrawer";
-import { NewsActionsBubble } from "./NewsActionsBubble";
 import { NewsBottomStatusDock } from "./NewsBottomStatusDock";
 import { NewsBulkActionBar } from "./NewsBulkActionBar";
 import { NewsCard, type NewsCardTopicBadge } from "./NewsCard";
@@ -2833,15 +2832,6 @@ export function NewsFeedClient({
         enabled={!isOverlayOpen}
         label="Về CGent"
       />
-      <NewsActionsBubble
-        visible={!isOverlayOpen}
-        sourcesCount={sources.length}
-        activeFilterCount={activeFilterCount}
-        isFilterOpen={isFilterOpen}
-        isSourcesOpen={isSourcesOpen}
-        onToggleFilterOpen={() => setIsFilterOpen((open) => !open)}
-        onOpenSources={handleOpenSources}
-      />
       <NewsFeedHeader
         isInert={isNarrowDrawerOpen}
         view={view}
@@ -2849,12 +2839,15 @@ export function NewsFeedClient({
         fallbackCount={displayData.items.length}
         filteredCount={displayData.items.length}
         hasActiveFilter={activeFilterCount > 0 || Boolean(q.trim())}
+        activeFilterCount={activeFilterCount}
+        isFilterOpen={isFilterOpen}
         q={q}
         searchInputRef={searchInputRef}
         workerStatus={workerStatus}
         isCheckingWorker={isCheckingWorker}
         activeJobsCount={activeJobsCount}
         onCheckWorkerHealth={() => void handleCheckWorkerHealth()}
+        onToggleFilterOpen={() => setIsFilterOpen((open) => !open)}
         onSelectView={handleSelectView}
         onSearchChange={handleSearchChange}
       />

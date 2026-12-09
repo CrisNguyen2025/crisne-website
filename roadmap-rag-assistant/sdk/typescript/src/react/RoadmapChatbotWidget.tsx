@@ -721,14 +721,10 @@ export function RoadmapChatbotWidget({
             />
           </div>
         )}
-
         {!isOpen && (
           <button
             type="button"
-            onClick={() => {
-              setIsHovered(false);
-              setIsOpen(true);
-            }}
+            onClick={() => { setIsHovered(false); setIsOpen(true); }}
             onMouseEnter={() => setIsHovered(true)}
             onMouseLeave={() => setIsHovered(false)}
             aria-label="Mở Cbot"
@@ -745,5 +741,4 @@ export function RoadmapChatbotWidget({
     </ChatNavigationContext.Provider>
   );
 }
-
 export { formatTime };

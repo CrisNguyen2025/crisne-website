@@ -7,6 +7,9 @@ export const MOBILE_VIEWPORT_QUERY = "(max-width: 767px)";
 export function useMediaQuery(query: string): boolean {
   const subscribe = useCallback(
     (callback: () => void) => {
+      if (typeof globalThis.matchMedia !== "function") {
+        return () => {};
+      }
       const mediaQuery = globalThis.matchMedia(query);
       mediaQuery.addEventListener("change", callback);
       return () => mediaQuery.removeEventListener("change", callback);
@@ -15,7 +18,10 @@ export function useMediaQuery(query: string): boolean {
   );
 
   const getSnapshot = useCallback(
-    () => globalThis.matchMedia(query).matches,
+    () =>
+      typeof globalThis.matchMedia === "function"
+        ? globalThis.matchMedia(query).matches
+        : false,
     [query]
   );
 

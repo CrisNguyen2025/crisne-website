@@ -86,7 +86,7 @@ export function ThemeToggle({
   }, [resolvedTheme, setTheme, duration]);
 
   if (!mounted) {
-    return <div className="w-10 h-10 rounded-full bg-muted animate-pulse" />;
+    return <div className="skeleton-shimmer size-10 rounded-full" />;
   }
 
   return (

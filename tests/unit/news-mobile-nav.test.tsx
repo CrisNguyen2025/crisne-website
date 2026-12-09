@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { ToastProvider } from "@/components/ui/toast";
-import { NewsActionsBubble } from "@/components/news/NewsActionsBubble";
 import { NewsBottomStatusDock } from "@/components/news/NewsBottomStatusDock";
 import { NewsFeedClient } from "@/components/news/NewsFeedClient";
+import { NewsReaderPanel } from "@/components/news/NewsReaderPanel";
+import type { NewsItemDto } from "@/lib/news/schemas";
 
 const BASE_COUNTS = {
   total: 25,
@@ -25,27 +26,45 @@ const BASE_COUNTS = {
   done: 0,
 };
 
-class MockPointerEvent extends MouseEvent {
-  readonly pointerId: number;
-  readonly pointerType: string;
+const SAMPLE_ITEM: NewsItemDto = {
+  id: "news-mobile-1",
+  slug: null,
+  sourceUrl: "https://example.com/article",
+  canonicalUrl: "https://example.com/article",
+  domain: "example.com",
+  platform: "article",
+  origin: "share",
+  sourceId: null,
+  title: "Mobile Clean Reader Article",
+  author: "Example",
+  thumbnailUrl: null,
+  tldr: "Tóm tắt ngắn gọn cho mobile.",
+  takeaways: ["Ý chính 1"],
+  tags: [],
+  personalNote: null,
+  ingestStatus: "ready",
+  reviewStatus: "published",
+  readState: "unread",
+  isSaved: false,
+  extractionMethod: "captions",
+  extractionError: null,
+  possibleDuplicateOfId: null,
+  publishedAt: "2026-12-09T00:00:00.000Z",
+  dismissedAt: null,
+  archivedAt: null,
+  compactSummary: null,
+  createdAt: "2026-12-09T00:00:00.000Z",
+  updatedAt: "2026-12-09T00:00:00.000Z",
+};
 
-  constructor(type: string, params: PointerEventInit = {}) {
-    super(type, params);
-    this.pointerId = params.pointerId ?? 1;
-    this.pointerType = params.pointerType ?? "touch";
-  }
-}
-
-describe("NewsBottomStatusDock & NewsActionsBubble", () => {
+describe("News mobile navigation and view-only reader cleanup", () => {
   beforeEach(() => {
     window.localStorage.clear();
-    vi.stubGlobal("PointerEvent", MockPointerEvent);
     Object.defineProperty(window, "innerWidth", { writable: true, configurable: true, value: 390 });
     Object.defineProperty(window, "innerHeight", { writable: true, configurable: true, value: 844 });
   });
 
   afterEach(() => {
-    vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
     cleanup();
@@ -97,146 +116,15 @@ describe("NewsBottomStatusDock & NewsActionsBubble", () => {
     expect(onOpenPaste).toHaveBeenCalledTimes(1);
   });
 
-  it("docks NewsActionsBubble on right edge and ignores mobile address-bar height changes", () => {
-    const { container } = render(
-      <NewsActionsBubble
-        sourcesCount={3}
-        activeFilterCount={1}
-        isFilterOpen={false}
-        isSourcesOpen={false}
-        onToggleFilterOpen={vi.fn()}
-        onOpenSources={vi.fn()}
-      />
-    );
-
-    const bubble = container.querySelector("[data-floating-bubble]") as HTMLDivElement;
-    expect(bubble.style.right).toBe("12px");
-    expect(bubble.style.bottom).toContain("calc(84px");
-
-    Object.defineProperty(window, "innerHeight", { writable: true, configurable: true, value: 740 });
-    fireEvent(window, new Event("resize"));
-    expect(bubble.style.bottom).toContain("calc(84px");
-  });
-
-  it("expands vertical action stack on press-and-hold and triggers glided option on pointerup", () => {
-    vi.useFakeTimers();
-    const onToggleFilterOpen = vi.fn();
-    const onOpenSources = vi.fn();
-
-    const { container } = render(
-      <NewsActionsBubble
-        sourcesCount={4}
-        activeFilterCount={2}
-        isFilterOpen={false}
-        isSourcesOpen={false}
-        onToggleFilterOpen={onToggleFilterOpen}
-        onOpenSources={onOpenSources}
-      />
-    );
-
-    const bubble = container.querySelector("[data-floating-bubble]") as HTMLDivElement;
-    expect(screen.queryByRole("menu", { name: "Tác vụ nhanh News" })).toBeNull();
-
-    // Press and hold >= 180ms
-    fireEvent.pointerDown(bubble, { pointerId: 1, clientX: 350, clientY: 720, button: 0 });
-    act(() => {
-      vi.advanceTimersByTime(200);
-    });
-
-    const menu = screen.getByRole("menu", { name: "Tác vụ nhanh News" });
-    expect(menu).toBeTruthy();
-    expect(within(menu).queryByRole("menuitem", { name: /Thêm link/i })).toBeNull();
-
-    const rssItem = within(menu).getByRole("menuitem", { name: /RSS & Cron/i });
-    vi.spyOn(rssItem, "getBoundingClientRect").mockReturnValue({
-      x: 260,
-      y: 610,
-      left: 260,
-      right: 378,
-      top: 610,
-      bottom: 650,
-      width: 118,
-      height: 40,
-      toJSON: () => ({}),
-    });
-
-    // Glide finger over RSS & Cron and release
-    fireEvent.pointerMove(bubble, { pointerId: 1, clientX: 320, clientY: 630 });
-    fireEvent.pointerUp(bubble, { pointerId: 1, clientX: 320, clientY: 630 });
-
-    expect(onOpenSources).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole("menu", { name: "Tác vụ nhanh News" })).toBeNull();
-  });
-
-  it("renders only filter and RSS actions in bubble menu (worker moved to header) and closes on Escape", () => {
-    render(
-      <NewsActionsBubble
-        sourcesCount={2}
-        activeFilterCount={0}
-        isFilterOpen={false}
-        isSourcesOpen={false}
-        onToggleFilterOpen={vi.fn()}
-        onOpenSources={vi.fn()}
-      />
-    );
-
-    const trigger = screen.getByRole("button", { name: "Công cụ News" });
-    fireEvent.click(trigger);
-
-    const menu = screen.getByRole("menu", { name: "Tác vụ nhanh News" });
-    expect(within(menu).getByRole("menuitem", { name: /Bộ lọc/i })).toBeTruthy();
-    expect(within(menu).getByRole("menuitem", { name: /RSS & Cron/i })).toBeTruthy();
-    expect(within(menu).queryByRole("menuitem", { name: /worker/i })).toBeNull();
-
-    fireEvent.keyDown(window, { key: "Escape" });
-    expect(screen.queryByRole("menu", { name: "Tác vụ nhanh News" })).toBeNull();
-  });
-
-  it("flips action stack downward when bubble is docked near top edge", () => {
-    window.localStorage.setItem(
-      "crisne:news-actions-bubble-pos",
-      JSON.stringify({ side: "left", edge: "top", offsetY: 64 })
-    );
-
-    const { container } = render(
-      <NewsActionsBubble
-        sourcesCount={1}
-        activeFilterCount={0}
-        isFilterOpen={false}
-        isSourcesOpen={false}
-        onToggleFilterOpen={vi.fn()}
-        onOpenSources={vi.fn()}
-      />
-    );
-
-    const bubble = container.querySelector("[data-floating-bubble]") as HTMLDivElement;
-    vi.spyOn(bubble, "getBoundingClientRect").mockReturnValue({
-      x: 12,
-      y: 64,
-      left: 12,
-      right: 120,
-      top: 64,
-      bottom: 108,
-      width: 108,
-      height: 44,
-      toJSON: () => ({}),
-    });
-
-    fireEvent.click(screen.getByRole("button", { name: "Công cụ News" }));
-    const menu = screen.getByRole("menu", { name: "Tác vụ nhanh News" });
-    expect(menu.className).toContain("top-full");
-    expect(menu.className).toContain("left-0");
-  });
-
-  it("integrates bottom status dock (+ Thêm link center) and actions bubble inside NewsFeedClient", async () => {
+  it("replaces floating actions bubble with a clean header filter button and keeps bottom dock inside NewsFeedClient", async () => {
     vi.stubGlobal("matchMedia", (query: string) => ({
-      matches: false,
+      matches: query === "(max-width: 767px)",
       media: query,
       addEventListener: vi.fn(),
       removeEventListener: vi.fn(),
     }));
 
-    render(
+    const { container } = render(
       <NuqsTestingAdapter hasMemory>
         <ToastProvider>
           <NewsFeedClient
@@ -248,10 +136,71 @@ describe("NewsBottomStatusDock & NewsActionsBubble", () => {
       </NuqsTestingAdapter>
     );
 
+    // No floating bubble overlay on mobile news feed
+    expect(container.querySelector("[data-floating-bubble]")).toBeNull();
+
+    // Idle healthy worker button is hidden on mobile via lg:inline-flex
+    const workerBtn = screen.getByRole("button", { name: "Worker OK" });
+    expect(workerBtn.className).toContain("hidden");
+    expect(workerBtn.className).toContain("lg:inline-flex");
+
+    // Header filter button opens the filter sheet cleanly
+    const filterBtn = screen.getByRole("button", { name: "Bộ lọc" });
+    fireEvent.click(filterBtn);
+    expect(await screen.findByRole("dialog", { name: "Bộ lọc tin" })).toBeTruthy();
+
+    // Bottom status dock still navigates and opens Quick Paste
     const bottomDock = screen.getByRole("navigation", { name: "Trạng thái tin" });
     expect(within(bottomDock).getByRole("button", { name: "Chờ xử lý (6)" }).getAttribute("aria-current")).toBe("page");
-
     fireEvent.click(within(bottomDock).getByRole("button", { name: "Thêm link" }));
     expect(await screen.findByLabelText("Danh sách URL")).toBeTruthy();
+  });
+
+  it("hides empty note/tag forms on mobile NewsReaderPanel and renders existing note/tags read-only", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(max-width: 767px)",
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+
+    const emptyView = render(
+      <NewsReaderPanel
+        item={SAMPLE_ITEM}
+        onToggleRead={vi.fn()}
+        onToggleSave={vi.fn()}
+        onDismiss={vi.fn()}
+        onDelete={vi.fn()}
+        onUpdateTags={vi.fn().mockResolvedValue(undefined)}
+        onUpdateNote={vi.fn().mockResolvedValue(undefined)}
+        onOpenExternal={vi.fn()}
+      />
+    );
+    expect(screen.queryByText("Ghi chú cá nhân")).toBeNull();
+    expect(screen.queryByPlaceholderText(/Thêm tag/i)).toBeNull();
+    emptyView.unmount();
+
+    render(
+      <NewsReaderPanel
+        item={{
+          ...SAMPLE_ITEM,
+          personalNote: "Ý hay để áp dụng cho CGent",
+          tags: ["ai", "ux"],
+        }}
+        onToggleRead={vi.fn()}
+        onToggleSave={vi.fn()}
+        onDismiss={vi.fn()}
+        onDelete={vi.fn()}
+        onUpdateTags={vi.fn().mockResolvedValue(undefined)}
+        onUpdateNote={vi.fn().mockResolvedValue(undefined)}
+        onOpenExternal={vi.fn()}
+      />
+    );
+    expect(screen.getByText("Ý hay để áp dụng cho CGent")).toBeTruthy();
+    expect(screen.getByText("#ai")).toBeTruthy();
+    expect(screen.getByText("#ux")).toBeTruthy();
+    expect(screen.queryByPlaceholderText(/Thêm tag/i)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Xoá tag ai" })).toBeNull();
+    expect(screen.queryByRole("textbox")).toBeNull();
   });
 });

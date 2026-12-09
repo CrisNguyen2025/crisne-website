@@ -8,6 +8,7 @@ import {
   Layers,
   Loader2,
   Search,
+  SlidersHorizontal,
   X,
 } from "lucide-react";
 import { DesignMenu } from "@/components/design-menu";
@@ -120,6 +121,7 @@ function NewsWorkerJobStatus({
       title={`${workerStatus.label} · Bấm để kiểm tra lại`}
       className={cn(
         "relative size-9 rounded-full text-muted-foreground transition-colors duration-150 cursor-pointer",
+        workerStatus.key !== "offline" && "hidden lg:inline-flex",
         WORKER_IDLE_SURFACE[workerStatus.key]
       )}
     >
@@ -305,7 +307,10 @@ interface NewsFeedHeaderProps {
   };
   isCheckingWorker?: boolean;
   activeJobsCount?: number;
+  activeFilterCount?: number;
+  isFilterOpen?: boolean;
   onCheckWorkerHealth?: () => void;
+  onToggleFilterOpen?: () => void;
   onSelectView: (view: NewsFeedView) => void;
   onSearchChange: (next: string) => void;
 }
@@ -322,7 +327,10 @@ export function NewsFeedHeader({
   workerStatus = WORKER_STATUS_META.unknown,
   isCheckingWorker = false,
   activeJobsCount = 0,
+  activeFilterCount = 0,
+  isFilterOpen = false,
   onCheckWorkerHealth,
+  onToggleFilterOpen,
   onSelectView,
   onSearchChange,
 }: NewsFeedHeaderProps) {
@@ -378,6 +386,35 @@ export function NewsFeedHeader({
             onCheckWorkerHealth={onCheckWorkerHealth}
             onSelectView={onSelectView}
           />
+          {onToggleFilterOpen && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-lg"
+              onClick={onToggleFilterOpen}
+              aria-pressed={isFilterOpen}
+              aria-label={
+                activeFilterCount > 0 ? `Bộ lọc (${activeFilterCount})` : "Bộ lọc"
+              }
+              title={
+                activeFilterCount > 0 ? `Bộ lọc (${activeFilterCount})` : "Bộ lọc"
+              }
+              className={cn(
+                "relative size-9 rounded-full cursor-pointer lg:hidden",
+                isFilterOpen || activeFilterCount > 0
+                  ? "bg-[var(--editorial-accent-soft)] text-[var(--editorial-accent)] hover:bg-[var(--editorial-accent-soft)]/80"
+                  : "text-muted-foreground hover:bg-muted hover:text-foreground"
+              )}
+            >
+              <SlidersHorizontal className="size-4" aria-hidden="true" />
+              {activeFilterCount > 0 && (
+                <span
+                  aria-hidden="true"
+                  className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-[var(--editorial-accent)]"
+                />
+              )}
+            </Button>
+          )}
           <div className="hidden lg:block">
             <ActionMenu
               label={`Đang xem: ${viewLabel} (${countLabel})`}

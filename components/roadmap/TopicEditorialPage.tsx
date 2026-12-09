@@ -35,6 +35,7 @@ import type {
   SectionGroup,
 } from "@/lib/roadmap/types";
 import { useCanWrite } from "@/hooks/use-can-write";
+import { MOBILE_VIEWPORT_QUERY, useMediaQuery } from "@/hooks/use-media-query";
 import { ActionMenu } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
@@ -135,6 +136,204 @@ function CurriculumLessonList({
   );
 }
 
+function getModuleBadgeTone(isMastered: boolean, learningCount: number): string {
+  if (isMastered) return "bg-[var(--status-known-bg)] text-[var(--status-known)]";
+  if (learningCount > 0) return "bg-[var(--status-learning-bg)] text-[var(--status-learning)]";
+  return "bg-secondary text-muted-foreground";
+}
+
+interface SectionModuleCardProps {
+  group: SectionGroup;
+  index: number;
+  topicSlug: string;
+  canWrite: boolean;
+  canMutate: boolean;
+  isExpanded: boolean;
+  onToggle: () => void;
+  onAddLesson: () => void;
+  onRenameSection: (section: string) => void;
+  onDissolveSection: (section: string) => void;
+}
+
+function SectionModuleCard({
+  group,
+  index,
+  topicSlug,
+  canWrite,
+  canMutate,
+  isExpanded,
+  onToggle,
+  onAddLesson,
+  onRenameSection,
+  onDissolveSection,
+}: SectionModuleCardProps) {
+  const { primary, sub } = splitSectionLabel(group.section);
+  const total = group.items.length;
+  const known = canWrite
+    ? group.items.filter((it) => it.status === "known").length
+    : 0;
+  const learning = canWrite
+    ? group.items.filter((it) => it.status === "learning").length
+    : 0;
+  const progressPct = total > 0 ? Math.round((known / total) * 100) : 0;
+  const isMastered = canWrite && total > 0 && known === total;
+  const badgeNumber = String(index + 1).padStart(2, "0");
+  const showSectionMenu = canMutate && SECTIONS_ENABLED && group.section !== null;
+
+  return (
+    <section
+      aria-labelledby={`sec-${index + 1}`}
+      className={cn(
+        "overflow-hidden rounded-2xl border bg-card transition-colors duration-150",
+        isExpanded ? "border-border shadow-2xs" : "border-border/75"
+      )}
+    >
+      <div className="flex items-center justify-between gap-2 px-3 py-2.5 sm:px-4 sm:py-3">
+        <Button
+          type="button"
+          variant="ghost"
+          aria-expanded={isExpanded}
+          onClick={onToggle}
+          className="h-auto min-h-10 min-w-0 flex-1 justify-start gap-3 rounded-xl px-0 py-0.5 text-left whitespace-normal hover:bg-transparent aria-expanded:bg-transparent cursor-pointer"
+        >
+          <span
+            aria-hidden="true"
+            className={cn(
+              "inline-flex size-8 shrink-0 items-center justify-center rounded-xl text-xs font-bold tabular-nums",
+              getModuleBadgeTone(isMastered, learning)
+            )}
+          >
+            {badgeNumber}
+          </span>
+
+          <div className="min-w-0 flex-1">
+            <div className="flex items-baseline justify-between gap-2">
+              <h3
+                id={`sec-${index + 1}`}
+                className="scroll-mt-16 min-w-0 truncate text-sm font-semibold tracking-tight text-foreground sm:text-base"
+              >
+                <span>{primary}</span>
+                {sub && (
+                  <span className="ml-1.5 text-xs font-normal text-muted-foreground">
+                    · {sub}
+                  </span>
+                )}
+              </h3>
+              <span
+                className={cn(
+                  "shrink-0 text-xs font-medium tabular-nums",
+                  isMastered ? "text-[var(--status-known)]" : "text-muted-foreground"
+                )}
+              >
+                {canWrite ? `${known}/${total}` : `${total} bài`}
+              </span>
+            </div>
+
+            {canWrite && (
+              <div className="mt-1.5 flex items-center gap-2">
+                <div
+                  aria-hidden="true"
+                  className="h-1 flex-1 overflow-hidden rounded-full bg-secondary"
+                >
+                  <div
+                    className={cn(
+                      "h-full rounded-full transition-all duration-300",
+                      isMastered
+                        ? "bg-[var(--status-known)]"
+                        : "bg-[var(--editorial-accent)]"
+                    )}
+                    style={{ width: `${progressPct}%` }}
+                  />
+                </div>
+                {learning > 0 && (
+                  <span className="shrink-0 text-xs font-medium tabular-nums text-[var(--status-learning)]">
+                    {learning} đang học
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+
+          <ChevronDown
+            className={cn(
+              "size-4 shrink-0 text-muted-foreground transition-transform duration-200 ease-out",
+              !isExpanded && "-rotate-90"
+            )}
+            aria-hidden="true"
+          />
+        </Button>
+
+        {showSectionMenu && (
+          <div className="hidden shrink-0 md:inline-flex">
+            <ActionMenu
+              label={`Thao tác mục ${primary}`}
+              triggerClassName="size-8 rounded-full"
+              items={[
+                {
+                  label: "Thêm bài vào mục",
+                  icon: Plus,
+                  onSelect: onAddLesson,
+                },
+                {
+                  label: "Đổi tên mục",
+                  icon: Pencil,
+                  onSelect: () => onRenameSection(group.section as string),
+                },
+                {
+                  label: "Bỏ mục (về Chung)",
+                  icon: Ungroup,
+                  confirm: {
+                    title: `Bỏ mục "${primary}"?`,
+                    description: `${total} bài học sẽ chuyển về Chung.`,
+                    confirmLabel: "Bỏ mục",
+                  },
+                  onSelect: () => onDissolveSection(group.section as string),
+                },
+              ]}
+            />
+          </div>
+        )}
+
+        {canMutate && !showSectionMenu && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            onClick={onAddLesson}
+            aria-label={`Thêm bài vào ${primary}`}
+            title={`Thêm bài vào ${primary}`}
+            className="hidden size-8 shrink-0 cursor-pointer rounded-full text-muted-foreground hover:bg-muted hover:text-foreground md:inline-flex"
+          >
+            <Plus className="size-4" aria-hidden="true" />
+          </Button>
+        )}
+      </div>
+
+      <div
+        aria-hidden={!isExpanded}
+        inert={!isExpanded ? true : undefined}
+        className={cn(
+          "grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none",
+          isExpanded
+            ? "grid-rows-[1fr] opacity-100"
+            : "grid-rows-[0fr] opacity-0 pointer-events-none"
+        )}
+      >
+        <div className="min-h-0 overflow-hidden">
+          <div className="border-t border-border/60 px-2.5 pb-2 pt-0.5 sm:px-3.5">
+            <CurriculumLessonList
+              items={group.items}
+              topicSlug={topicSlug}
+              canWrite={canWrite}
+              isHidden={!isExpanded}
+            />
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export function TopicEditorialPage({
   topic,
   initialItems,
@@ -146,6 +345,8 @@ export function TopicEditorialPage({
   const router = useRouter();
   const { toast } = useToast();
   const canWrite = useCanWrite(initialCanWrite);
+  const isMobile = useMediaQuery(MOBILE_VIEWPORT_QUERY);
+  const canMutate = canWrite && !isMobile;
   const { ownerStatusById, invalidateStatuses } = useTopicOwnerStatuses(
     topic.slug,
     canWrite,
@@ -190,18 +391,12 @@ export function TopicEditorialPage({
   const [isEditTopicOpen, setIsEditTopicOpen] = useState(false);
   const [renamingSection, setRenamingSection] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<"all" | LessonStatus>("all");
-  const [collapsedSections, setCollapsedSections] = useState<Set<string>>(
-    () => new Set()
+  const [sectionToggles, setSectionToggles] = useState<Record<string, boolean>>(
+    () => ({})
   );
-
-  const toggleSection = (key: string) => {
-    setCollapsedSections((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  };
+  const [expandAllMode, setExpandAllMode] = useState<"all" | "none" | null>(
+    null
+  );
 
   const baseKey = useMemo(
     () =>
@@ -292,6 +487,42 @@ export function TopicEditorialPage({
     }
     return siblingGroups[0]?.section ?? "__none__";
   }, [initialSelectedSection, namedSections, siblingGroups]);
+
+  const mobileDefaultExpandedKey = useMemo(() => {
+    if (initialSelectedSection && initialSelectedSection !== "all") {
+      return initialSelectedSection;
+    }
+    if (canWrite) {
+      const learningGroup = siblingGroups.find((g) =>
+        g.items.some((it) => it.status === "learning")
+      );
+      if (learningGroup) return learningGroup.section ?? "__none__";
+    }
+    return siblingGroups[0]?.section ?? "__none__";
+  }, [initialSelectedSection, canWrite, siblingGroups]);
+
+  const isGroupExpanded = (sectionKey: string): boolean => {
+    if (statusFilter !== "all") return true;
+    if (sectionKey in sectionToggles) return Boolean(sectionToggles[sectionKey]);
+    if (expandAllMode === "all") return true;
+    if (expandAllMode === "none") return false;
+    if (isMobile) return sectionKey === mobileDefaultExpandedKey;
+    return true;
+  };
+
+  const toggleSection = (key: string) => {
+    const currentlyExpanded = isGroupExpanded(key);
+    setSectionToggles((prev) => ({ ...prev, [key]: !currentlyExpanded }));
+  };
+
+  const allFilteredExpanded =
+    filteredGroups.length > 0 &&
+    filteredGroups.every((g) => isGroupExpanded(g.section ?? "__none__"));
+
+  const handleToggleAllSections = () => {
+    setSectionToggles({});
+    setExpandAllMode(allFilteredExpanded ? "none" : "all");
+  };
 
   const handleCreateItem = async (
     section: string | null,
@@ -389,7 +620,7 @@ export function TopicEditorialPage({
     }
   };
 
-  const topicActionsMenu = canWrite ? (
+  const topicActionsMenu = canMutate ? (
     <ActionMenu
       label="Thao tác topic"
       triggerClassName="size-8 rounded-full"
@@ -479,7 +710,7 @@ export function TopicEditorialPage({
               {topic.title}
             </h1>
             {topicActionsMenu && (
-              <div className="shrink-0 pt-0.5 sm:pt-1.5">
+              <div className="hidden shrink-0 pt-0.5 sm:pt-1.5 md:block">
                 {topicActionsMenu}
               </div>
             )}
@@ -499,6 +730,14 @@ export function TopicEditorialPage({
                 <span>{namedSections.length} mục</span>
               </>
             )}
+            {canWrite && items.length > 0 && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="text-[var(--status-known)]">
+                  {ownerTotals.known}/{items.length} đã nắm
+                </span>
+              </>
+            )}
             {canWrite && ownerTotals.learning > 0 && (
               <>
                 <span aria-hidden="true">·</span>
@@ -516,6 +755,32 @@ export function TopicEditorialPage({
               </>
             )}
           </div>
+
+          {canWrite && items.length > 0 && (
+            <div
+              aria-hidden="true"
+              className="mt-2.5 flex h-1.5 w-full overflow-hidden rounded-full bg-secondary"
+            >
+              {ownerTotals.known > 0 && (
+                <div
+                  className="h-full bg-[var(--status-known)] transition-all duration-300"
+                  style={{ width: `${(ownerTotals.known / items.length) * 100}%` }}
+                />
+              )}
+              {ownerTotals.learning > 0 && (
+                <div
+                  className="h-full bg-[var(--status-learning)] transition-all duration-300"
+                  style={{ width: `${(ownerTotals.learning / items.length) * 100}%` }}
+                />
+              )}
+              {ownerTotals.target > 0 && (
+                <div
+                  className="h-full bg-[var(--status-target)]/35 transition-all duration-300"
+                  style={{ width: `${(ownerTotals.target / items.length) * 100}%` }}
+                />
+              )}
+            </div>
+          )}
         </header>
 
         {items.length === 0 && (
@@ -523,7 +788,7 @@ export function TopicEditorialPage({
             <p className="text-sm text-muted-foreground">
               Topic này chưa có bài học nào.
             </p>
-            {canWrite && (
+            {canMutate && (
               <Button
                 type="button"
                 size="sm"
@@ -531,7 +796,7 @@ export function TopicEditorialPage({
                   setTargetSection(null);
                   setIsCreateItemOpen(true);
                 }}
-                className="mt-4 h-8 cursor-pointer gap-1.5 px-3.5 text-xs"
+                className="mt-4 hidden h-8 cursor-pointer gap-1.5 px-3.5 text-xs md:inline-flex"
               >
                 <Plus className="size-3.5" aria-hidden="true" />
                 <span>Thêm bài đầu tiên</span>
@@ -540,7 +805,7 @@ export function TopicEditorialPage({
           </div>
         )}
 
-        {items.length > 0 && isReorderMode && canWrite && (
+        {items.length > 0 && isReorderMode && canMutate && (
           <div className="mt-8 space-y-4 motion-safe:animate-in motion-safe:fade-in duration-150">
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-muted/40 px-4 py-2 text-xs text-muted-foreground">
               <span>Kéo thả để đổi thứ tự bài học trong mục</span>
@@ -570,79 +835,128 @@ export function TopicEditorialPage({
           </div>
         )}
 
-        {items.length > 0 && !(isReorderMode && canWrite) && (
+        {items.length > 0 && !(isReorderMode && canMutate) && (
           <div className="mt-8 space-y-8">
             <section aria-labelledby="h-curriculum">
-              <div className="flex items-center justify-between gap-3 border-t border-border pt-6">
+              <div className="flex items-center justify-between gap-2 border-t border-border pt-6">
                 <h2
                   id="h-curriculum"
                   className="scroll-mt-16 font-display text-xl font-semibold leading-snug tracking-tight text-foreground sm:text-2xl"
                 >
                   Danh sách bài
                 </h2>
-                {canWrite && (() => {
-                  const FilterIcon =
-                    statusFilter === "all" ? ListFilter : STATUS_ICON[statusFilter];
-                  return (
-                    <ActionMenu
-                      label="Lọc bài học theo trạng thái"
-                      align="end"
-                      triggerClassName="h-8 w-auto gap-1.5 rounded-lg border border-border bg-card px-2.5 text-xs font-medium text-foreground shadow-2xs hover:bg-muted/70"
-                      icon={
-                        <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                          <FilterIcon
-                            className={cn(
-                              "size-3.5 shrink-0",
-                              statusFilter === "all"
-                                ? "text-muted-foreground"
-                                : STATUS_ICON_TONE[statusFilter]
-                            )}
-                            aria-hidden={true}
-                          />
-                          <span>
-                            {statusFilter === "all"
-                              ? "Lọc"
-                              : LESSON_STATUS_LABEL[statusFilter]}
-                          </span>
-                          <ChevronDown
-                            className="size-3.5 shrink-0 text-muted-foreground"
-                            aria-hidden={true}
-                          />
-                        </span>
-                      }
-                      items={[
-                        {
-                          label: `Tất cả (${items.length})`,
-                          icon: ListFilter,
-                          active: statusFilter === "all",
-                          onSelect: () => setStatusFilter("all"),
-                        },
-                        {
-                          label: `Đang học (${ownerTotals.learning})`,
-                          icon: STATUS_ICON.learning,
-                          iconClassName: STATUS_ICON_TONE.learning,
-                          active: statusFilter === "learning",
-                          onSelect: () => setStatusFilter("learning"),
-                        },
-                        {
-                          label: `Mục tiêu (${ownerTotals.target})`,
-                          icon: STATUS_ICON.target,
-                          iconClassName: STATUS_ICON_TONE.target,
-                          active: statusFilter === "target",
-                          onSelect: () => setStatusFilter("target"),
-                        },
-                        {
-                          label: `Đã nắm (${ownerTotals.known})`,
-                          icon: STATUS_ICON.known,
-                          iconClassName: STATUS_ICON_TONE.known,
-                          active: statusFilter === "known",
-                          onSelect: () => setStatusFilter("known"),
-                        },
-                      ]}
-                    />
-                  );
-                })()}
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {!isSingleUnscopedGroup &&
+                    statusFilter === "all" &&
+                    filteredGroups.length > 1 && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="xs"
+                        onClick={handleToggleAllSections}
+                        className="h-8 cursor-pointer rounded-full px-3 text-xs font-medium"
+                      >
+                        {allFilteredExpanded ? "Thu gọn hết" : "Mở tất cả"}
+                      </Button>
+                    )}
+                  {canWrite && (() => {
+                    const FilterIcon =
+                      statusFilter === "all" ? ListFilter : STATUS_ICON[statusFilter];
+                    return (
+                      <div className="hidden sm:inline-flex">
+                        <ActionMenu
+                          label="Lọc bài học theo trạng thái"
+                          align="end"
+                          triggerClassName="h-8 w-auto gap-1.5 rounded-lg border border-border bg-card px-2.5 text-xs font-medium text-foreground shadow-2xs hover:bg-muted/70"
+                          icon={
+                            <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                              <FilterIcon
+                                className={cn(
+                                  "size-3.5 shrink-0",
+                                  statusFilter === "all"
+                                    ? "text-muted-foreground"
+                                    : STATUS_ICON_TONE[statusFilter]
+                                )}
+                                aria-hidden={true}
+                              />
+                              <span>
+                                {statusFilter === "all"
+                                  ? "Lọc"
+                                  : LESSON_STATUS_LABEL[statusFilter]}
+                              </span>
+                              <ChevronDown
+                                className="size-3.5 shrink-0 text-muted-foreground"
+                                aria-hidden={true}
+                              />
+                            </span>
+                          }
+                          items={[
+                            {
+                              label: `Tất cả (${items.length})`,
+                              icon: ListFilter,
+                              active: statusFilter === "all",
+                              onSelect: () => setStatusFilter("all"),
+                            },
+                            {
+                              label: `Đang học (${ownerTotals.learning})`,
+                              icon: STATUS_ICON.learning,
+                              iconClassName: STATUS_ICON_TONE.learning,
+                              active: statusFilter === "learning",
+                              onSelect: () => setStatusFilter("learning"),
+                            },
+                            {
+                              label: `Mục tiêu (${ownerTotals.target})`,
+                              icon: STATUS_ICON.target,
+                              iconClassName: STATUS_ICON_TONE.target,
+                              active: statusFilter === "target",
+                              onSelect: () => setStatusFilter("target"),
+                            },
+                            {
+                              label: `Đã nắm (${ownerTotals.known})`,
+                              icon: STATUS_ICON.known,
+                              iconClassName: STATUS_ICON_TONE.known,
+                              active: statusFilter === "known",
+                              onSelect: () => setStatusFilter("known"),
+                            },
+                          ]}
+                        />
+                      </div>
+                    );
+                  })()}
+                </div>
               </div>
+
+              {canWrite && (
+                <div
+                  role="group"
+                  aria-label="Lọc bài học theo trạng thái"
+                  className="mt-3 flex gap-1.5 overflow-x-auto pb-1 sm:hidden"
+                >
+                  {(
+                    [
+                      { key: "all", label: `Tất cả (${items.length})` },
+                      { key: "learning", label: `Đang học (${ownerTotals.learning})` },
+                      { key: "target", label: `Mục tiêu (${ownerTotals.target})` },
+                      { key: "known", label: `Đã nắm (${ownerTotals.known})` },
+                    ] as const
+                  ).map((chip) => {
+                    const active = statusFilter === chip.key;
+                    return (
+                      <Button
+                        key={chip.key}
+                        type="button"
+                        size="xs"
+                        variant={active ? "default" : "outline"}
+                        aria-pressed={active}
+                        onClick={() => setStatusFilter(chip.key)}
+                        className="h-7 shrink-0 cursor-pointer rounded-full px-3 text-xs font-medium"
+                      >
+                        {chip.label}
+                      </Button>
+                    );
+                  })}
+                </div>
+              )}
 
               {filteredGroups.length === 0 && (
                 <p className="mt-6 rounded-xl border border-dashed border-border bg-muted/40 px-4 py-6 text-center text-sm text-muted-foreground">
@@ -659,118 +973,26 @@ export function TopicEditorialPage({
                 </div>
               )}
               {filteredGroups.length > 0 && !isSingleUnscopedGroup && (
-                <div className="mt-5 space-y-5">
+                <div className="mt-4 space-y-2.5 sm:mt-5 sm:space-y-3.5">
                   {filteredGroups.map((group, idx) => {
                     const sectionKey = group.section ?? "__none__";
-                    const isExpanded =
-                      statusFilter !== "all" || !collapsedSections.has(sectionKey);
-                    const { primary, sub } = splitSectionLabel(group.section);
                     return (
-                      <section
+                      <SectionModuleCard
                         key={sectionKey}
-                        aria-labelledby={`sec-${idx + 1}`}
-                      >
-                        <div className="flex min-h-10 items-center justify-between gap-2 border-b border-border/80 pb-1">
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            aria-expanded={isExpanded}
-                            onClick={() => toggleSection(sectionKey)}
-                            className="h-auto min-h-9 min-w-0 flex-1 justify-start gap-2 rounded-lg px-0 py-1 text-left hover:bg-transparent aria-expanded:bg-transparent cursor-pointer"
-                          >
-                            <ChevronDown
-                              className={cn(
-                                "size-4 shrink-0 text-muted-foreground transition-transform duration-200 ease-out",
-                                !isExpanded && "-rotate-90"
-                              )}
-                              aria-hidden="true"
-                            />
-                            <h3
-                              id={`sec-${idx + 1}`}
-                              className="scroll-mt-16 min-w-0 truncate text-sm font-semibold tracking-tight text-foreground sm:text-base"
-                            >
-                              <span>{primary}</span>
-                              {sub && (
-                                <span className="ml-1.5 text-xs font-normal text-muted-foreground">
-                                  · {sub}
-                                </span>
-                              )}
-                            </h3>
-                            <span className="shrink-0 text-xs font-normal tabular-nums text-muted-foreground">
-                              ({group.items.length})
-                            </span>
-                          </Button>
-
-                          {canWrite && (
-                            SECTIONS_ENABLED && group.section !== null ? (
-                              <ActionMenu
-                                label={`Thao tác mục ${primary}`}
-                                triggerClassName="size-8 rounded-full"
-                                items={[
-                                  {
-                                    label: "Thêm bài vào mục",
-                                    icon: Plus,
-                                    onSelect: () => {
-                                      setTargetSection(group.section);
-                                      setIsCreateItemOpen(true);
-                                    },
-                                  },
-                                  {
-                                    label: "Đổi tên mục",
-                                    icon: Pencil,
-                                    onSelect: () => setRenamingSection(group.section as string),
-                                  },
-                                  {
-                                    label: "Bỏ mục (về Chung)",
-                                    icon: Ungroup,
-                                    confirm: {
-                                      title: `Bỏ mục "${primary}"?`,
-                                      description: `${group.items.length} bài học sẽ chuyển về Chung.`,
-                                      confirmLabel: "Bỏ mục",
-                                    },
-                                    onSelect: () => void handleDissolveSection(group.section as string),
-                                  },
-                                ]}
-                              />
-                            ) : (
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon-sm"
-                                onClick={() => {
-                                  setTargetSection(group.section);
-                                  setIsCreateItemOpen(true);
-                                }}
-                                aria-label={`Thêm bài vào ${primary}`}
-                                title={`Thêm bài vào ${primary}`}
-                                className="size-8 shrink-0 cursor-pointer rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
-                              >
-                                <Plus className="size-4" aria-hidden="true" />
-                              </Button>
-                            )
-                          )}
-                        </div>
-
-                        <div
-                          aria-hidden={!isExpanded}
-                          inert={!isExpanded ? true : undefined}
-                          className={cn(
-                            "grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none",
-                            isExpanded
-                              ? "grid-rows-[1fr] opacity-100"
-                              : "grid-rows-[0fr] opacity-0 pointer-events-none"
-                          )}
-                        >
-                          <div className="min-h-0 overflow-hidden">
-                            <CurriculumLessonList
-                              items={group.items}
-                              topicSlug={topic.slug}
-                              canWrite={canWrite}
-                              isHidden={!isExpanded}
-                            />
-                          </div>
-                        </div>
-                      </section>
+                        group={group}
+                        index={idx}
+                        topicSlug={topic.slug}
+                        canWrite={canWrite}
+                        canMutate={canMutate}
+                        isExpanded={isGroupExpanded(sectionKey)}
+                        onToggle={() => toggleSection(sectionKey)}
+                        onAddLesson={() => {
+                          setTargetSection(group.section);
+                          setIsCreateItemOpen(true);
+                        }}
+                        onRenameSection={(sec) => setRenamingSection(sec)}
+                        onDissolveSection={(sec) => void handleDissolveSection(sec)}
+                      />
                     );
                   })}
                 </div>
@@ -781,7 +1003,7 @@ export function TopicEditorialPage({
       </LectureShell>
 
       <CreateItemModal
-        isOpen={isCreateItemOpen}
+        isOpen={canMutate && isCreateItemOpen}
         sections={namedSections}
         targetSection={targetSection}
         onClose={() => setIsCreateItemOpen(false)}
@@ -789,14 +1011,14 @@ export function TopicEditorialPage({
       />
 
       <EditTopicModal
-        isOpen={isEditTopicOpen}
+        isOpen={canMutate && isEditTopicOpen}
         topic={topic}
         onClose={() => setIsEditTopicOpen(false)}
         onSubmit={handleEditTopic}
       />
 
       <EditSectionModal
-        isOpen={renamingSection !== null}
+        isOpen={canMutate && renamingSection !== null}
         section={renamingSection}
         existingSections={namedSections}
         onClose={() => setRenamingSection(null)}

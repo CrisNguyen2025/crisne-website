@@ -21,6 +21,7 @@ import type {
 import { formatFriendlyTime } from "@/lib/roadmap/date-utils";
 import type { CreateRoadmapDto } from "@/lib/roadmap/types";
 import { useCanWrite } from "@/hooks/use-can-write";
+import { MOBILE_VIEWPORT_QUERY, useMediaQuery } from "@/hooks/use-media-query";
 import { NEWS_PATH } from "@/lib/news/paths";
 import { NAV_FORWARD } from "@/lib/navigation/transition-types";
 import { triggerAbotPrompt } from "@/lib/roadmap/abot-trigger";
@@ -111,6 +112,8 @@ export function PublicationHome({
 }: PublicationHomeProps) {
   const router = useRouter();
   const canWrite = useCanWrite(initialCanWrite);
+  const isMobile = useMediaQuery(MOBILE_VIEWPORT_QUERY);
+  const canMutate = canWrite && !isMobile;
   const [isCreateTopicOpen, setIsCreateTopicOpen] = useState(false);
 
   usePendingRoadmapRefresh("/");
@@ -262,16 +265,18 @@ export function PublicationHome({
                     </kbd>
                   </Button>
                 )}
-                <Button
-                  type="button"
-                  size="lg"
-                  onClick={() => setIsCreateTopicOpen(true)}
-                  aria-label="Tạo topic"
-                  className="size-9 cursor-pointer px-0 text-xs sm:w-auto sm:px-3"
-                >
-                  <Plus className="size-4 sm:size-3.5" />
-                  <span className="hidden sm:inline">Tạo topic</span>
-                </Button>
+                {canMutate && (
+                  <Button
+                    type="button"
+                    size="lg"
+                    onClick={() => setIsCreateTopicOpen(true)}
+                    aria-label="Tạo topic"
+                    className="hidden h-9 cursor-pointer px-3 text-xs md:inline-flex"
+                  >
+                    <Plus className="size-3.5" />
+                    <span>Tạo topic</span>
+                  </Button>
+                )}
               </>
             )}
             <DesignMenu triggerClassName="size-9" />
@@ -281,13 +286,44 @@ export function PublicationHome({
 
       <main
         id="main-content"
-        className="mx-auto w-full max-w-5xl flex-1 px-4 pt-5 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-8 sm:pt-7 lg:pb-20"
+        className="mx-auto w-full max-w-5xl flex-1 px-4 pt-3.5 pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:px-8 sm:pt-7 lg:pb-20"
       >
+        {canWrite && (
+          <div className="sm:hidden">
+            <Link
+              href={NEWS_PATH}
+              prefetch={true}
+              transitionTypes={NAV_FORWARD}
+              className="group flex items-center justify-between gap-3 rounded-xl border border-border bg-secondary/70 px-3.5 py-2.5 transition-[border-color,background-color,transform] duration-150 ease-out hover:border-foreground/20 hover:bg-secondary active:scale-[0.99]"
+            >
+              <div className="flex min-w-0 items-center gap-2 text-xs">
+                <Newspaper
+                  className="size-4 shrink-0 text-[var(--editorial-accent)]"
+                  aria-hidden="true"
+                />
+                <span className="font-semibold text-foreground">News</span>
+                <span aria-hidden="true" className="text-muted-foreground">
+                  ·
+                </span>
+                <span className="truncate tabular-nums text-muted-foreground">
+                  {newsMetrics
+                    ? `${newsMetrics.inbox} chờ xử lý · ${newsMetrics.saved} đã lưu`
+                    : "Mở hộp tin"}
+                </span>
+              </div>
+              <ArrowUpRight
+                className="size-3.5 shrink-0 text-muted-foreground"
+                aria-hidden="true"
+              />
+            </Link>
+          </div>
+        )}
+
         <section
           aria-label="Tổng quan"
           className={cn(
-            "grid gap-3 sm:gap-4",
-            canWrite ? "grid-cols-2" : "grid-cols-1"
+            "hidden sm:grid sm:gap-4",
+            canWrite ? "sm:grid-cols-2" : "sm:grid-cols-1"
           )}
         >
           <div className="flex min-w-0 flex-col justify-between rounded-2xl border border-border bg-secondary/70 p-3.5 sm:p-5">
@@ -350,7 +386,7 @@ export function PublicationHome({
         </section>
 
         {visibleRecentLessons.length > 0 && (
-          <section className="mt-5 sm:mt-7" aria-label="Tiếp tục đọc">
+          <section className="mt-3.5 sm:mt-7" aria-label="Tiếp tục đọc">
             <Link
               href={lessonPath(
                 visibleRecentLessons[0].topicSlug,
@@ -358,7 +394,7 @@ export function PublicationHome({
               )}
               prefetch={true}
               transitionTypes={NAV_FORWARD}
-              className="group flex flex-col gap-2 rounded-2xl border border-border bg-card px-4 py-3.5 shadow-2xs transition-[border-color,background-color,transform] duration-150 ease-out hover:border-foreground/20 hover:bg-secondary/30 active:scale-[0.995] sm:gap-2.5 sm:px-5 sm:py-4"
+              className="group flex flex-col gap-1.5 rounded-2xl border border-border bg-card px-3.5 py-3 shadow-2xs transition-[border-color,background-color,transform] duration-150 ease-out hover:border-foreground/20 hover:bg-secondary/30 active:scale-[0.995] sm:gap-2.5 sm:px-5 sm:py-4"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">
@@ -395,13 +431,18 @@ export function PublicationHome({
           </section>
         )}
 
-        <section className="mt-10" aria-labelledby="topics-heading">
-          <h2
-            id="topics-heading"
-            className="scroll-mt-6 text-xs font-semibold uppercase tracking-wider text-muted-foreground"
-          >
-            Topics
-          </h2>
+        <section className="mt-6 sm:mt-10" aria-labelledby="topics-heading">
+          <div className="flex items-baseline justify-between gap-2">
+            <h2
+              id="topics-heading"
+              className="scroll-mt-6 text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+            >
+              Topics
+            </h2>
+            <span className="text-xs tabular-nums text-muted-foreground sm:hidden">
+              {visibleTopics.length} topics · {visibleTotalLessons} bài
+            </span>
+          </div>
 
           {visibleTopics.length === 0 ? (
             <div className="mt-4 rounded-2xl border border-dashed border-border bg-card px-6 py-12 text-center">
@@ -439,7 +480,7 @@ export function PublicationHome({
 
         {visibleRecentLessons.length > 1 && (
           <section
-            className="mt-10"
+            className="mt-7 sm:mt-10"
             aria-labelledby="recent-lessons-heading"
           >
             <h2
@@ -478,7 +519,7 @@ export function PublicationHome({
       </main>
 
       <CreateTopicModal
-        isOpen={isCreateTopicOpen}
+        isOpen={canMutate && isCreateTopicOpen}
         onClose={() => setIsCreateTopicOpen(false)}
         onSubmit={handleCreateTopic}
       />

@@ -215,9 +215,10 @@ describe("useDrawerMotion Mobile Gesture & Animation", () => {
     expect(panel.style.transform).toBe("translateX(100%)");
     expect(scrim.style.opacity).toBe("0");
 
-    // First frame commits slide-in to 0px
+    // First frame commits GPU slide-in toward resting transform
     rafQueue.shift()?.(16);
-    expect(panel.style.transform).toBe("translateX(0px)");
+    expect(panel.style.transition).toContain("transform 300ms");
+    expect(panel.style.transform).toBe("");
     expect(scrim.style.opacity).toBe("1");
 
     // After enter settles, inline styles are cleaned up
