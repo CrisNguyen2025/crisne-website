@@ -74,7 +74,7 @@ function LessonStatusIcon({ status, className }: LessonStatusIconProps) {
   return (
     <span title={label} className="inline-flex shrink-0 items-center">
       <Icon
-        className={cn("size-4 shrink-0", STATUS_ICON_TONE[status], className)}
+        className={cn("size-3 shrink-0 sm:size-3.5", STATUS_ICON_TONE[status], className)}
         aria-label={label}
       />
     </span>
@@ -107,14 +107,14 @@ function CurriculumLessonList({
             prefetch={true}
             transitionTypes={NAV_FORWARD}
             tabIndex={isHidden ? -1 : undefined}
-            className="group flex min-h-11 items-center gap-3 rounded-lg px-1.5 py-2.5 text-sm transition-[background-color,color,transform] duration-150 ease-out hover:bg-secondary/50 active:scale-[0.995] active:bg-secondary"
+            className="group flex min-h-11 items-center gap-2.5 rounded-lg px-1.5 py-2.5 text-sm transition-[background-color,color,transform] duration-150 ease-out hover:bg-secondary/50 active:scale-[0.995] active:bg-secondary sm:gap-3"
           >
             {canWrite && item.status ? (
               <LessonStatusIcon status={item.status} />
             ) : (
               <span
                 aria-hidden="true"
-                className="inline-flex size-4 shrink-0 items-center justify-center"
+                className="inline-flex size-3 shrink-0 items-center justify-center sm:size-3.5"
               >
                 <span className="size-1.5 rounded-full bg-muted-foreground/45" />
               </span>
@@ -141,6 +141,38 @@ function getModuleBadgeTone(isMastered: boolean, learningCount: number): string 
   if (learningCount > 0) return "bg-[var(--status-learning-bg)] text-[var(--status-learning)]";
   return "bg-secondary text-muted-foreground";
 }
+
+type TopicStatusFilter = "all" | LessonStatus;
+
+const MOBILE_STATUS_CHIP_TONE: Record<
+  TopicStatusFilter,
+  { active: string; inactive: string }
+> = {
+  all: {
+    active:
+      "border-foreground bg-foreground text-background hover:bg-foreground/90 hover:text-background",
+    inactive:
+      "border-border bg-secondary/70 text-foreground hover:bg-secondary",
+  },
+  learning: {
+    active:
+      "border-[var(--status-learning)] bg-[var(--status-learning-bg)] text-[var(--status-learning)] ring-1 ring-[var(--status-learning)]/25 hover:bg-[var(--status-learning-bg)] hover:text-[var(--status-learning)]",
+    inactive:
+      "border-[var(--status-learning-border)]/70 bg-[var(--status-learning-bg)]/45 text-[var(--status-learning)] hover:bg-[var(--status-learning-bg)] hover:text-[var(--status-learning)]",
+  },
+  target: {
+    active:
+      "border-[var(--status-target)] bg-[var(--status-target-bg)] text-[var(--status-target)] ring-1 ring-[var(--status-target)]/25 hover:bg-[var(--status-target-bg)] hover:text-[var(--status-target)]",
+    inactive:
+      "border-[var(--status-target-border)]/70 bg-[var(--status-target-bg)]/45 text-[var(--status-target)] hover:bg-[var(--status-target-bg)] hover:text-[var(--status-target)]",
+  },
+  known: {
+    active:
+      "border-[var(--status-known)] bg-[var(--status-known-bg)] text-[var(--status-known)] ring-1 ring-[var(--status-known)]/25 hover:bg-[var(--status-known-bg)] hover:text-[var(--status-known)]",
+    inactive:
+      "border-[var(--status-known-border)]/70 bg-[var(--status-known-bg)]/45 text-[var(--status-known)] hover:bg-[var(--status-known-bg)] hover:text-[var(--status-known)]",
+  },
+};
 
 interface SectionModuleCardProps {
   group: SectionGroup;
@@ -184,22 +216,22 @@ function SectionModuleCard({
     <section
       aria-labelledby={`sec-${index + 1}`}
       className={cn(
-        "overflow-hidden rounded-2xl border bg-card transition-colors duration-150",
-        isExpanded ? "border-border shadow-2xs" : "border-border/75"
+        "transition-colors duration-150 sm:overflow-hidden sm:rounded-2xl sm:border sm:bg-card",
+        isExpanded ? "sm:border-border sm:shadow-2xs" : "sm:border-border/75"
       )}
     >
-      <div className="flex items-center justify-between gap-2 px-3 py-2.5 sm:px-4 sm:py-3">
+      <div className="flex items-center justify-between gap-2 py-1 sm:px-4 sm:py-3">
         <Button
           type="button"
           variant="ghost"
           aria-expanded={isExpanded}
           onClick={onToggle}
-          className="h-auto min-h-10 min-w-0 flex-1 justify-start gap-3 rounded-xl px-0 py-0.5 text-left whitespace-normal hover:bg-transparent aria-expanded:bg-transparent cursor-pointer"
+          className="h-auto min-h-10 min-w-0 flex-1 justify-start gap-2.5 rounded-xl px-0 py-1 text-left whitespace-normal hover:bg-transparent aria-expanded:bg-transparent cursor-pointer sm:gap-3 sm:py-0.5"
         >
           <span
             aria-hidden="true"
             className={cn(
-              "inline-flex size-8 shrink-0 items-center justify-center rounded-xl text-xs font-bold tabular-nums",
+              "hidden size-8 shrink-0 items-center justify-center rounded-xl text-xs font-bold tabular-nums sm:inline-flex",
               getModuleBadgeTone(isMastered, learning)
             )}
           >
@@ -219,9 +251,12 @@ function SectionModuleCard({
                   </span>
                 )}
               </h3>
+              <span className="shrink-0 text-xs font-medium tabular-nums text-muted-foreground sm:hidden">
+                {total}
+              </span>
               <span
                 className={cn(
-                  "shrink-0 text-xs font-medium tabular-nums",
+                  "hidden shrink-0 text-xs font-medium tabular-nums sm:inline",
                   isMastered ? "text-[var(--status-known)]" : "text-muted-foreground"
                 )}
               >
@@ -230,7 +265,7 @@ function SectionModuleCard({
             </div>
 
             {canWrite && (
-              <div className="mt-1.5 flex items-center gap-2">
+              <div className="mt-1.5 hidden items-center gap-2 sm:flex">
                 <div
                   aria-hidden="true"
                   className="h-1 flex-1 overflow-hidden rounded-full bg-secondary"
@@ -320,7 +355,7 @@ function SectionModuleCard({
         )}
       >
         <div className="min-h-0 overflow-hidden">
-          <div className="border-t border-border/60 px-2.5 pb-2 pt-0.5 sm:px-3.5">
+          <div className="pb-2 pt-0 sm:border-t sm:border-border/60 sm:px-3.5 sm:pt-0.5">
             <CurriculumLessonList
               items={group.items}
               topicSlug={topicSlug}
@@ -331,6 +366,34 @@ function SectionModuleCard({
         </div>
       </div>
     </section>
+  );
+}
+
+function resolveGroupExpanded(params: {
+  sectionKey: string;
+  statusFilter: TopicStatusFilter;
+  sectionToggles: Record<string, boolean>;
+  expandAllMode: "all" | "none" | null;
+  isMobile: boolean;
+  initialSelectedSection: string | null | "all";
+}): boolean {
+  const {
+    sectionKey,
+    statusFilter,
+    sectionToggles,
+    expandAllMode,
+    isMobile,
+    initialSelectedSection,
+  } = params;
+  if (statusFilter !== "all") return true;
+  if (sectionKey in sectionToggles) return Boolean(sectionToggles[sectionKey]);
+  if (expandAllMode === "all") return true;
+  if (expandAllMode === "none") return false;
+  if (!isMobile) return true;
+  return Boolean(
+    initialSelectedSection &&
+      initialSelectedSection !== "all" &&
+      sectionKey === initialSelectedSection
   );
 }
 
@@ -488,27 +551,15 @@ export function TopicEditorialPage({
     return siblingGroups[0]?.section ?? "__none__";
   }, [initialSelectedSection, namedSections, siblingGroups]);
 
-  const mobileDefaultExpandedKey = useMemo(() => {
-    if (initialSelectedSection && initialSelectedSection !== "all") {
-      return initialSelectedSection;
-    }
-    if (canWrite) {
-      const learningGroup = siblingGroups.find((g) =>
-        g.items.some((it) => it.status === "learning")
-      );
-      if (learningGroup) return learningGroup.section ?? "__none__";
-    }
-    return siblingGroups[0]?.section ?? "__none__";
-  }, [initialSelectedSection, canWrite, siblingGroups]);
-
-  const isGroupExpanded = (sectionKey: string): boolean => {
-    if (statusFilter !== "all") return true;
-    if (sectionKey in sectionToggles) return Boolean(sectionToggles[sectionKey]);
-    if (expandAllMode === "all") return true;
-    if (expandAllMode === "none") return false;
-    if (isMobile) return sectionKey === mobileDefaultExpandedKey;
-    return true;
-  };
+  const isGroupExpanded = (sectionKey: string): boolean =>
+    resolveGroupExpanded({
+      sectionKey,
+      statusFilter,
+      sectionToggles,
+      expandAllMode,
+      isMobile,
+      initialSelectedSection,
+    });
 
   const toggleSection = (key: string) => {
     const currentlyExpanded = isGroupExpanded(key);
@@ -678,7 +729,7 @@ export function TopicEditorialPage({
           "data-roadmap-title": topic.title,
         }}
         nextLink={
-          !isReorderMode && firstLesson
+          !isMobile && !isReorderMode && firstLesson
             ? {
                 href: lessonPath(
                   topic.slug,
@@ -705,10 +756,17 @@ export function TopicEditorialPage({
             </Link>
           </nav>
 
-          <div className="flex items-start justify-between gap-3">
+          <div className="flex items-baseline justify-between gap-3 sm:items-start">
             <h1 className="min-w-0 font-display text-2xl font-semibold leading-tight tracking-tight text-foreground text-balance sm:text-4xl lg:text-5xl">
               {topic.title}
             </h1>
+            {items.length > 0 && (
+              <span className="shrink-0 text-xs tabular-nums text-muted-foreground sm:hidden">
+                {canWrite
+                  ? `${ownerTotals.known}/${items.length} đã nắm`
+                  : `${items.length} bài`}
+              </span>
+            )}
             {topicActionsMenu && (
               <div className="hidden shrink-0 pt-0.5 sm:pt-1.5 md:block">
                 {topicActionsMenu}
@@ -717,12 +775,12 @@ export function TopicEditorialPage({
           </div>
 
           {topic.description && (
-            <p className="mt-3 text-base leading-relaxed text-muted-foreground sm:text-lg">
+            <p className="mt-2 text-sm leading-relaxed text-muted-foreground sm:mt-3 sm:text-lg">
               {topic.description}
             </p>
           )}
 
-          <div className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs tabular-nums text-muted-foreground">
+          <div className="mt-4 hidden flex-wrap items-center gap-x-2 gap-y-1 text-xs tabular-nums text-muted-foreground sm:flex">
             <span>{items.length} bài học</span>
             {SECTIONS_ENABLED && namedSections.length > 0 && (
               <>
@@ -759,7 +817,7 @@ export function TopicEditorialPage({
           {canWrite && items.length > 0 && (
             <div
               aria-hidden="true"
-              className="mt-2.5 flex h-1.5 w-full overflow-hidden rounded-full bg-secondary"
+              className="mt-2.5 hidden h-1.5 w-full overflow-hidden rounded-full bg-secondary sm:flex"
             >
               {ownerTotals.known > 0 && (
                 <div
@@ -836,16 +894,16 @@ export function TopicEditorialPage({
         )}
 
         {items.length > 0 && !(isReorderMode && canMutate) && (
-          <div className="mt-8 space-y-8">
+          <div className="mt-3.5 space-y-6 sm:mt-8 sm:space-y-8">
             <section aria-labelledby="h-curriculum">
-              <div className="flex items-center justify-between gap-2 border-t border-border pt-6">
+              <div className="sm:flex sm:items-center sm:justify-between sm:gap-2 sm:border-t sm:border-border sm:pt-6">
                 <h2
                   id="h-curriculum"
-                  className="scroll-mt-16 font-display text-xl font-semibold leading-snug tracking-tight text-foreground sm:text-2xl"
+                  className="sr-only sm:not-sr-only sm:scroll-mt-16 sm:font-display sm:text-2xl sm:font-semibold sm:leading-snug sm:tracking-tight sm:text-foreground"
                 >
                   Danh sách bài
                 </h2>
-                <div className="flex shrink-0 items-center gap-1.5">
+                <div className="hidden shrink-0 items-center gap-1.5 sm:flex">
                   {!isSingleUnscopedGroup &&
                     statusFilter === "all" &&
                     filteredGroups.length > 1 && (
@@ -930,28 +988,40 @@ export function TopicEditorialPage({
                 <div
                   role="group"
                   aria-label="Lọc bài học theo trạng thái"
-                  className="mt-3 flex gap-1.5 overflow-x-auto pb-1 sm:hidden"
+                  className="flex flex-wrap items-center gap-1.5 sm:hidden"
                 >
                   {(
                     [
-                      { key: "all", label: `Tất cả (${items.length})` },
-                      { key: "learning", label: `Đang học (${ownerTotals.learning})` },
-                      { key: "target", label: `Mục tiêu (${ownerTotals.target})` },
-                      { key: "known", label: `Đã nắm (${ownerTotals.known})` },
+                      { key: "all", label: "Tất cả", count: items.length },
+                      { key: "learning", label: "Đang học", count: ownerTotals.learning },
+                      { key: "target", label: "Mục tiêu", count: ownerTotals.target },
+                      { key: "known", label: "Đã nắm", count: ownerTotals.known },
                     ] as const
                   ).map((chip) => {
                     const active = statusFilter === chip.key;
+                    const StatusChipIcon = chip.key === "all" ? null : STATUS_ICON[chip.key];
+                    const tone = MOBILE_STATUS_CHIP_TONE[chip.key];
                     return (
                       <Button
                         key={chip.key}
                         type="button"
                         size="xs"
-                        variant={active ? "default" : "outline"}
+                        variant="ghost"
                         aria-pressed={active}
                         onClick={() => setStatusFilter(chip.key)}
-                        className="h-7 shrink-0 cursor-pointer rounded-full px-3 text-xs font-medium"
+                        className={cn(
+                          "h-7 shrink-0 cursor-pointer gap-1 rounded-full border px-2.5 text-xs font-medium transition-[background-color,border-color,color,box-shadow] duration-150",
+                          active ? tone.active : tone.inactive
+                        )}
                       >
-                        {chip.label}
+                        {StatusChipIcon && (
+                          <StatusChipIcon
+                            className="size-3 shrink-0"
+                            aria-hidden={true}
+                          />
+                        )}
+                        <span>{chip.label}</span>
+                        <span className="tabular-nums opacity-75">{chip.count}</span>
                       </Button>
                     );
                   })}
@@ -973,7 +1043,7 @@ export function TopicEditorialPage({
                 </div>
               )}
               {filteredGroups.length > 0 && !isSingleUnscopedGroup && (
-                <div className="mt-4 space-y-2.5 sm:mt-5 sm:space-y-3.5">
+                <div className="mt-4 divide-y divide-border/70 sm:mt-5 sm:space-y-3.5 sm:divide-y-0">
                   {filteredGroups.map((group, idx) => {
                     const sectionKey = group.section ?? "__none__";
                     return (

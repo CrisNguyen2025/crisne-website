@@ -729,7 +729,6 @@ export function LessonEditorialReader({
         siblingGroups={siblingGroups}
         activeView="lesson"
         activeLessonId={activeItemId}
-        activeLessonTitle={lesson.title}
         defaultOpenSectionKey={activeSectionKey}
         canWrite={canWrite}
         ownerStatusById={ownerStatusById}
@@ -770,7 +769,7 @@ export function LessonEditorialReader({
         }
       >
         <header>
-          <div className="mb-3 flex items-center justify-between gap-2">
+          <div className="mb-3 hidden items-center justify-between gap-2 md:flex">
             <nav
               aria-label="Breadcrumb"
               className="flex min-w-0 flex-1 flex-wrap items-center gap-1 text-xs text-muted-foreground"

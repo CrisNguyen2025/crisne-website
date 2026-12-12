@@ -422,15 +422,12 @@ input[type="search"]::-webkit-search-cancel-button {
 }
 
 ::view-transition-group(lecture-top-header),
-::view-transition-group(lecture-mobile-top-bar),
 ::view-transition-group(lecture-left-sidebar) {
   animation: none;
 }
 
 ::view-transition-old(lecture-top-header),
 ::view-transition-new(lecture-top-header),
-::view-transition-old(lecture-mobile-top-bar),
-::view-transition-new(lecture-mobile-top-bar),
 ::view-transition-old(lecture-left-sidebar),
 ::view-transition-new(lecture-left-sidebar) {
   animation: none;
@@ -474,6 +471,15 @@ input[type="search"]::-webkit-search-cancel-button {
   font-size: 0.9375rem;
   line-height: 1.65;
   box-sizing: border-box;
+}
+
+@media (max-width: 639px) {
+  .callout {
+    margin: 0.75rem 0;
+    padding: 0.625rem 0.875rem;
+    font-size: 0.875rem;
+    line-height: 1.6;
+  }
 }
 
 .callout .callout-content,
@@ -667,6 +673,14 @@ input[type="search"]::-webkit-search-cancel-button {
 .post-content-view td p,
 .post-content-view th p {
   margin: 0;
+}
+
+@media (max-width: 639px) {
+  .post-content-view th,
+  .post-content-view td {
+    min-width: 6.75rem;
+    padding: 0.5rem 0.625rem !important;
+  }
 }
 
 /* Scrollbar on left side for master panels */

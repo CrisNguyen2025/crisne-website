@@ -13,27 +13,13 @@ const BADGE = "skeleton-shimmer rounded-xl";
 
 function LectureShellSkeletonFrame({
   ariaLabel,
-  showMobileTocSlot = false,
   children,
 }: {
   ariaLabel: string;
-  showMobileTocSlot?: boolean;
   children: ReactNode;
 }) {
   return (
     <div role="status" aria-label={ariaLabel} className="flex min-h-dvh w-full flex-col">
-      <div
-        aria-hidden="true"
-        className="sticky top-0 z-30 flex h-12 w-full items-center justify-between gap-2 bg-background/85 px-4 backdrop-blur-md lg:hidden max-lg:[view-transition-name:lecture-mobile-top-bar]"
-      >
-        <div className={`h-4 w-20 ${PILL}`} />
-        {showMobileTocSlot ? (
-          <div className={`h-7 w-18 ${PILL}`} />
-        ) : (
-          <span className="w-8 shrink-0" />
-        )}
-      </div>
-
       <header className="sticky top-0 z-30 hidden h-14 w-full border-b border-border/60 bg-background lg:block lg:[view-transition-name:lecture-top-header]">
         <div className="mx-auto flex h-full w-full items-center gap-3 px-8">
           <div className="flex shrink-0 items-center gap-2">
@@ -79,7 +65,7 @@ function LectureShellSkeletonFrame({
           </aside>
 
           <div className="relative flex min-w-0 flex-1 flex-col">
-            <main className="flex w-full flex-1 justify-center gap-10 px-4 pt-4 pb-20 sm:px-6 lg:px-10 lg:pt-8">
+            <main className="flex w-full flex-1 justify-center gap-10 px-4 pt-[max(1.25rem,env(safe-area-inset-top))] pb-20 sm:px-6 lg:px-10 lg:pt-8">
               <div className="roadmap-skeleton-delayed min-w-0 w-full max-w-180">{children}</div>
             </main>
           </div>
@@ -96,48 +82,51 @@ export function TopicPageSkeleton() {
         <div className="mb-3 hidden items-center lg:flex">
           <div className={`h-4 w-14 ${PILL}`} />
         </div>
-        <div className={`h-8 w-3/5 sm:h-10 lg:h-12 ${HEADING}`} />
-        <div className="mt-3 space-y-2">
+        <div className="flex items-baseline justify-between gap-3">
+          <div className={`h-8 w-3/5 sm:h-10 lg:h-12 ${HEADING}`} />
+          <div className={`h-3.5 w-16 sm:hidden ${PILL}`} />
+        </div>
+        <div className="mt-2 space-y-2 sm:mt-3">
           <div className={`h-4 w-11/12 sm:h-5 ${PILL}`} />
           <div className={`h-4 w-3/5 sm:h-5 ${PILL}`} />
         </div>
-        <div className={`mt-4 h-4 w-48 ${PILL}`} />
-        <div className={`mt-2.5 h-1.5 w-full ${PILL}`} />
+        <div className={`mt-4 hidden h-4 w-48 sm:block ${PILL}`} />
+        <div className={`mt-2.5 hidden h-1.5 w-full sm:block ${PILL}`} />
       </header>
 
-      <div className="mt-8 space-y-8">
+      <div className="mt-3.5 space-y-6 sm:mt-8 sm:space-y-8">
         <section>
-          <div className="flex items-center justify-between gap-2 pt-6">
+          <div className="hidden items-center justify-between gap-2 pt-6 sm:flex">
             <div className={`h-7 w-36 sm:h-8 ${HEADING}`} />
             <div className={`h-8 w-24 ${PILL}`} />
           </div>
 
-          <div className="mt-3 flex gap-1.5 pb-1 sm:hidden">
-            <div className={`h-7 w-20 ${PILL}`} />
+          <div className="flex flex-wrap gap-1.5 sm:hidden">
+            <div className={`h-7 w-18 ${PILL}`} />
             <div className={`h-7 w-24 ${PILL}`} />
             <div className={`h-7 w-22 ${PILL}`} />
             <div className={`h-7 w-20 ${PILL}`} />
           </div>
 
-          <div className="mt-4 space-y-2.5 sm:mt-5 sm:space-y-3.5">
-            <div className="rounded-2xl bg-secondary/55">
-              <div className="flex items-center gap-3 px-3 py-3 sm:px-4 sm:py-3.5">
-                <div className={`size-8 shrink-0 ${BADGE}`} />
+          <div className="mt-4 divide-y divide-border/60 sm:mt-5 sm:space-y-3.5 sm:divide-y-0">
+            <div className="sm:rounded-2xl sm:bg-secondary/55">
+              <div className="flex items-center gap-3 py-3 sm:px-4 sm:py-3.5">
+                <div className={`hidden size-8 shrink-0 sm:block ${BADGE}`} />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2">
                     <div className={`h-5 w-40 ${PILL}`} />
                     <div className={`h-4 w-8 ${PILL}`} />
                   </div>
-                  <div className="mt-2 flex items-center gap-2">
+                  <div className="mt-2 hidden items-center gap-2 sm:flex">
                     <div className={`h-1 flex-1 ${PILL}`} />
                     <div className={`h-3.5 w-16 ${PILL}`} />
                   </div>
                 </div>
               </div>
-              <ul className="px-3 pb-2 pt-1.5 sm:px-4">
+              <ul className="hidden pb-2 pt-0.5 sm:block sm:px-4 sm:pt-1.5">
                 {TOPIC_CARD_ROWS.map((widthClass, idx) => (
-                  <li key={idx} className="flex min-h-11 items-center gap-3 px-1.5 py-2.5">
-                    <span className={`size-4 shrink-0 ${PILL}`} />
+                  <li key={idx} className="flex min-h-11 items-center gap-2.5 px-1.5 py-2.5 sm:gap-3">
+                    <span className={`size-3 shrink-0 sm:size-3.5 ${PILL}`} />
                     <div className={`h-4 ${widthClass} ${PILL}`} />
                   </li>
                 ))}
@@ -147,15 +136,15 @@ export function TopicPageSkeleton() {
             {[0, 1, 2].map((idx) => (
               <div
                 key={idx}
-                className="flex items-center gap-3 rounded-2xl bg-secondary/55 px-3 py-3 sm:px-4 sm:py-3.5"
+                className="flex items-center gap-3 py-3 sm:rounded-2xl sm:bg-secondary/55 sm:px-4 sm:py-3.5"
               >
-                <div className={`size-8 shrink-0 ${BADGE}`} />
+                <div className={`hidden size-8 shrink-0 sm:block ${BADGE}`} />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2">
                     <div className={`h-5 ${idx === 1 ? "w-44" : "w-36"} ${PILL}`} />
                     <div className={`h-4 w-8 ${PILL}`} />
                   </div>
-                  <div className="mt-2 flex items-center gap-2">
+                  <div className="mt-2 hidden items-center gap-2 sm:flex">
                     <div className={`h-1 flex-1 ${PILL}`} />
                   </div>
                 </div>
@@ -170,9 +159,9 @@ export function TopicPageSkeleton() {
 
 export function LessonPageSkeleton() {
   return (
-    <LectureShellSkeletonFrame ariaLabel="Đang tải bài học" showMobileTocSlot>
+    <LectureShellSkeletonFrame ariaLabel="Đang tải bài học">
       <header>
-        <div className="mb-3 flex h-4 items-center gap-2 md:h-8">
+        <div className="mb-3 hidden h-8 items-center gap-2 md:flex">
           <div className={`h-3.5 w-20 ${PILL}`} />
           <div className={`h-3.5 w-28 ${PILL}`} />
         </div>

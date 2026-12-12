@@ -33,6 +33,7 @@ import type {
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import { SwipeBackNavigator } from "@/components/ui/swipe-back-navigator";
+import { FloatingMenuBubble } from "@/components/ui/floating-menu-bubble";
 import { NAV_BACK, NAV_FORWARD } from "@/lib/navigation/transition-types";
 import { DesignMenu } from "@/components/design-menu";
 import { CGentLogo } from "@/components/ui/cgent-logo";
@@ -46,7 +47,6 @@ import { cn, getScrollBehavior } from "@/lib/utils";
 import { lessonPath, topicPath } from "@/lib/roadmap/paths";
 import { SidebarLessonToc, useActiveHeading } from "./LectureToc";
 import { STATUS_ICON, STATUS_ICON_TONE } from "./LessonStatus";
-import { MobileLectureTopBar } from "./MobileLectureTopBar";
 
 export interface SectionOverride {
   open: boolean;
@@ -241,6 +241,7 @@ function scheduleButtonScrollIntoView(
 }
 
 interface MobileSheetHeaderProps {
+  topicSlug: string;
   topicTitle: string;
   activeTab: "outline" | "lessons";
   hasOutlineTab: boolean;
@@ -249,6 +250,7 @@ interface MobileSheetHeaderProps {
 }
 
 function MobileSheetHeader({
+  topicSlug,
   topicTitle,
   activeTab,
   hasOutlineTab,
@@ -258,9 +260,21 @@ function MobileSheetHeader({
   return (
     <div className="shrink-0 border-b border-border px-4 pb-2.5 pt-1">
       <div className="flex items-center justify-between gap-2">
-        <span className="min-w-0 flex-1 truncate text-sm font-semibold tracking-tight text-foreground">
-          {activeTab === "outline" ? "Trong bài này" : topicTitle}
-        </span>
+        {activeTab === "outline" ? (
+          <span className="min-w-0 flex-1 truncate text-sm font-semibold tracking-tight text-foreground">
+            Trong bài này
+          </span>
+        ) : (
+          <Link
+            href={topicPath(topicSlug)}
+            prefetch={true}
+            transitionTypes={NAV_BACK}
+            onClick={onClose}
+            className="min-w-0 flex-1 truncate text-sm font-semibold tracking-tight text-foreground transition-colors hover:text-[var(--editorial-accent)]"
+          >
+            {topicTitle}
+          </Link>
+        )}
         <Button
           type="button"
           variant="ghost"
@@ -332,6 +346,7 @@ interface LectureSyllabusNavProps {
   onSelectLesson: (lessonId: string, sectionKey: string) => void;
   onAfterNavigate?: () => void;
   density?: "default" | "comfortable";
+  showInlineToc?: boolean;
 }
 
 function LectureSyllabusNav({
@@ -350,6 +365,7 @@ function LectureSyllabusNav({
   onSelectLesson,
   onAfterNavigate,
   density = "default",
+  showInlineToc = true,
 }: LectureSyllabusNavProps) {
   const isSingleUnscopedGroup =
     siblingGroups.length === 1 && siblingGroups[0].section === null;
@@ -394,14 +410,14 @@ function LectureSyllabusNav({
                   role="img"
                   aria-label={LESSON_STATUS_LABEL[sibStatus]}
                   className={cn(
-                    "size-3.5 shrink-0",
+                    "size-3 shrink-0 sm:size-3.5",
                     STATUS_ICON_TONE[sibStatus]
                   )}
                 />
               )}
               <span className="line-clamp-2 min-w-0 flex-1">{sib.title}</span>
             </Link>
-            {isActive && (
+            {isActive && showInlineToc && (
               <SidebarLessonToc
                 headings={headings}
                 activeHeadingId={activeHeadingId}
@@ -666,7 +682,6 @@ interface LectureShellProps {
   siblingGroups: SectionGroup[];
   activeView: "summary" | "lesson";
   activeLessonId?: string;
-  activeLessonTitle?: string;
   defaultOpenSectionKey: string | null;
   canWrite: boolean;
   ownerStatusById: Record<string, LessonStatus>;
@@ -692,7 +707,6 @@ export function LectureShell({
   siblingGroups,
   activeView,
   activeLessonId,
-  activeLessonTitle,
   defaultOpenSectionKey,
   canWrite,
   ownerStatusById,
@@ -882,17 +896,16 @@ export function LectureShell({
         enabled={!isDrawerOpen}
         label={activeView === "lesson" ? `Về ${topic.title}` : "Về CGent"}
       />
-      <MobileLectureTopBar
-        activeView={activeView}
-        topicSlug={topic.slug}
-        topicTitle={topic.title}
-        activeLessonTitle={activeLessonTitle}
-        isSheetOpen={isDrawerOpen}
-        onOpenToc={() => {
-          setMobileSheetTab(headings.length > 0 ? "outline" : "lessons");
-          setIsDrawerOpen(true);
-        }}
-      />
+      {activeView === "lesson" && (
+        <FloatingMenuBubble
+          visible={!isDrawerOpen}
+          onOpen={() => {
+            setMobileSheetTab(headings.length > 0 ? "outline" : "lessons");
+            setIsDrawerOpen(true);
+          }}
+          label="Mở mục lục bài học"
+        />
+      )}
       <LectureDesktopHeader
         topic={topic}
         activeView={activeView}
@@ -935,7 +948,7 @@ export function LectureShell({
             <main
               id="main-content"
               className={cn(
-                "flex w-full flex-1 justify-center gap-10 pt-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pt-8 lg:pb-20 xl:gap-12",
+                "flex w-full flex-1 justify-center gap-10 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[calc(6.5rem+env(safe-area-inset-bottom))] lg:pt-8 lg:pb-20 xl:gap-12",
                 isAbotSidebarOpen
                   ? "px-4 sm:px-6 lg:px-8"
                   : "px-4 sm:px-6 lg:px-10"
@@ -995,6 +1008,7 @@ export function LectureShell({
       >
         {isMobile ? (
           <MobileSheetHeader
+            topicSlug={topic.slug}
             topicTitle={topic.title}
             activeTab={activeSheetTab}
             hasOutlineTab={hasOutlineTab}
@@ -1033,6 +1047,7 @@ export function LectureShell({
               onSelectLesson={handleSelectLesson}
               onAfterNavigate={() => setIsDrawerOpen(false)}
               density="comfortable"
+              showInlineToc={!hasOutlineTab}
             />
           )}
         </div>

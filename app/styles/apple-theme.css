@@ -142,6 +142,26 @@ html[data-design="apple"] .roadmap-theme .editorial-prose :is(h3, h4) {
   letter-spacing: -0.015em;
 }
 
+@media (max-width: 639px) {
+  html[data-design="apple"] .roadmap-theme .editorial-prose {
+    font-size: 1rem;
+    line-height: 1.58;
+    letter-spacing: -0.01em;
+  }
+
+  html[data-design="apple"] .roadmap-theme .editorial-prose :is(p, li) {
+    line-height: 1.58;
+  }
+
+  html[data-design="apple"] .roadmap-theme .editorial-prose h2 {
+    letter-spacing: -0.015em;
+  }
+
+  html[data-design="apple"] .roadmap-theme .editorial-prose :is(h3, h4) {
+    letter-spacing: -0.01em;
+  }
+}
+
 html[data-design="apple"] .roadmap-theme .font-display {
   letter-spacing: -0.02em;
 }
