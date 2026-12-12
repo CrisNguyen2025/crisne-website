@@ -45,11 +45,47 @@ function createFakeIndexedDB() {
   };
 }
 
-function loadServiceWorker({ withIndexedDB = true } = {}) {
+function createFakeCaches() {
+  const buckets = new Map<string, Map<string, Response>>();
+  const keyOf = (req: Request | string) => (typeof req === "string" ? req : req.url);
+  return {
+    buckets,
+    async open(name: string) {
+      let bucket = buckets.get(name);
+      if (!bucket) {
+        bucket = new Map();
+        buckets.set(name, bucket);
+      }
+      return {
+        async match(req: Request | string) {
+          return bucket!.get(keyOf(req));
+        },
+        async put(req: Request | string, res: Response) {
+          bucket!.set(keyOf(req), res);
+        },
+        async keys() {
+          return [...bucket!.keys()].map((url) => new Request(url));
+        },
+        async delete(req: Request | string) {
+          return bucket!.delete(keyOf(req));
+        },
+      };
+    },
+    async keys() {
+      return [...buckets.keys()];
+    },
+    async delete(name: string) {
+      return buckets.delete(name);
+    },
+  };
+}
+
+function loadServiceWorker({ withIndexedDB = true, withCaches = false } = {}) {
   const listeners = new Map<string, Listener>();
   const fetchMock = vi.fn<(input: string, init?: RequestInit) => Promise<Response>>();
   const syncRegister = vi.fn(async () => {});
   const indexedDB = createFakeIndexedDB();
+  const fakeCaches = createFakeCaches();
 
   const self = {
     location: { origin: ORIGIN },
@@ -70,6 +106,7 @@ function loadServiceWorker({ withIndexedDB = true } = {}) {
     JSON,
     setTimeout,
     ...(withIndexedDB ? { indexedDB } : {}),
+    ...(withCaches ? { caches: fakeCaches } : {}),
   });
   vm.runInContext(SW_SOURCE, context);
 
@@ -118,7 +155,24 @@ function loadServiceWorker({ withIndexedDB = true } = {}) {
     return done;
   };
 
-  return { fetchMock, syncRegister, indexedDB, dispatchFetch, share, bootOf, statusOf, runSync };
+  const runActivate = async () => {
+    let done: Promise<unknown> = Promise.resolve();
+    listeners.get("activate")!({ waitUntil: (p: Promise<unknown>) => (done = p) });
+    return done;
+  };
+
+  return {
+    fetchMock,
+    syncRegister,
+    indexedDB,
+    caches: fakeCaches,
+    dispatchFetch,
+    share,
+    bootOf,
+    statusOf,
+    runSync,
+    runActivate,
+  };
 }
 
 const json = (body: unknown, status: number) =>
@@ -284,5 +338,46 @@ describe("public/sw.js quick share", () => {
     expect(html).toContain("function renderTikTokSourceChoice(profile)");
     expect((boot as Record<string, unknown>).sourcesPath).toBe("/api/news/sources");
     expect(await sw.statusOf(boot.id!)).toEqual({ state: "saved", tiktokProfile });
+  });
+
+  it("caches external image requests cache-first with bounded 80-entry LRU and prunes old versions on activate", async () => {
+    const cachedSw = loadServiceWorker({ withCaches: true });
+    await cachedSw.caches.open("cgent-news-thumb-v0");
+
+    await cachedSw.runActivate();
+    expect(cachedSw.caches.buckets.has("cgent-news-thumb-v0")).toBe(false);
+
+    const makeImageReq = (url: string) => {
+      const req = new Request(url, { method: "GET" });
+      Object.defineProperty(req, "destination", { value: "image" });
+      return req;
+    };
+
+    cachedSw.fetchMock.mockResolvedValue(
+      new Response("img-bytes", { status: 200, headers: { "Content-Type": "image/jpeg" } })
+    );
+
+    const imgUrl = "https://i.ytimg.com/vi/abc/hqdefault.jpg";
+    const firstRes = await cachedSw.dispatchFetch(makeImageReq(imgUrl));
+    expect(firstRes?.status).toBe(200);
+    expect(cachedSw.fetchMock).toHaveBeenCalledTimes(1);
+
+    // Second request serves directly from Cache API without hitting network
+    const secondRes = await cachedSw.dispatchFetch(makeImageReq(imgUrl));
+    expect(secondRes?.status).toBe(200);
+    expect(cachedSw.fetchMock).toHaveBeenCalledTimes(1);
+
+    // Non-image external GET still bypasses SW cache
+    expect(await cachedSw.dispatchFetch(new Request("https://cdn.example.com/feed.json"))).toBeUndefined();
+
+    // Filling past 80 images evicts the oldest entries to stay capped at 80
+    for (let i = 0; i < 82; i += 1) {
+      cachedSw.fetchMock.mockResolvedValueOnce(new Response(`bytes-${i}`, { status: 200 }));
+      await cachedSw.dispatchFetch(makeImageReq(`https://cdn.example.com/cover-${i}.jpg`));
+    }
+    const bucket = cachedSw.caches.buckets.get("cgent-news-thumb-v1")!;
+    expect(bucket.size).toBe(80);
+    expect(bucket.has(imgUrl)).toBe(false);
+    expect(bucket.has("https://cdn.example.com/cover-81.jpg")).toBe(true);
   });
 });

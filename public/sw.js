@@ -1,7 +1,9 @@
 // CGent service worker.
 // 1. Pass-through fetch handler so Android Chrome treats the app as a full PWA with share_target,
 //    while never caching private /news pages or authenticated API responses.
-// 2. Quick share: answers the share_target POST (/share/quick) itself. It sends the link to /api/ingest
+// 2. Bounded Cache API (LRU, max 80 entries) for external news cover images (`destination === "image"`)
+//    so covers stay instant across PWA reloads without filling device storage.
+// 3. Quick share: answers the share_target POST (/share/quick) itself. It sends the link to /api/ingest
 //    right away (kept alive with waitUntil, so closing the window early does not lose it), and returns a
 //    tiny static page instead of booting the Next.js app. Links that fail on network/5xx wait in
 //    IndexedDB and are retried with Background Sync.
@@ -17,6 +19,9 @@ const QUEUE_DB_NAME = "crisne-share";
 const QUEUE_STORE = "queue";
 const RETRY_SYNC_TAG = "crisne-share-retry";
 const MAX_TRACKED_SHARES = 20;
+const THUMB_CACHE_PREFIX = "cgent-news-thumb-";
+const THUMB_CACHE_NAME = "cgent-news-thumb-v1";
+const MAX_CACHED_THUMBS = 80;
 
 /** share id -> Promise<ShareResult>, read by the status endpoint the share page polls once. */
 const pendingShares = new Map();
@@ -26,12 +31,17 @@ self.addEventListener("install", () => {
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil(Promise.all([self.clients.claim(), pruneStaleThumbCaches()]));
 });
 
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
-  if (url.origin !== self.location.origin) return;
+  if (url.origin !== self.location.origin) {
+    if (isCacheableExternalImage(event.request, url)) {
+      event.respondWith(handleExternalImageCache(event));
+    }
+    return;
+  }
 
   if (event.request.method === "POST" && url.pathname === SHARE_QUICK_PATH) {
     event.respondWith(handleQuickShare(event));
@@ -45,6 +55,61 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname.startsWith("/api/") || url.pathname === SHARE_PAGE_PATH) return;
   event.respondWith(fetch(event.request));
 });
+
+function isCacheableExternalImage(request, url) {
+  return (
+    request.method === "GET" &&
+    request.destination === "image" &&
+    (url.protocol === "https:" || url.protocol === "http:")
+  );
+}
+
+async function handleExternalImageCache(event) {
+  if (typeof caches === "undefined") {
+    return fetch(event.request);
+  }
+  let cache = null;
+  try {
+    cache = await caches.open(THUMB_CACHE_NAME);
+    const cached = await cache.match(event.request);
+    if (cached) return cached;
+  } catch {
+    cache = null;
+  }
+
+  const response = await fetch(event.request);
+  if (cache && response && (response.ok || response.type === "opaque")) {
+    event.waitUntil(putThumbWithLru(cache, event.request, response.clone()));
+  }
+  return response;
+}
+
+async function putThumbWithLru(cache, request, response) {
+  try {
+    await cache.put(request, response);
+    const keys = await cache.keys();
+    if (keys.length > MAX_CACHED_THUMBS) {
+      const excess = keys.length - MAX_CACHED_THUMBS;
+      await Promise.all(keys.slice(0, excess).map((key) => cache.delete(key)));
+    }
+  } catch {
+    // Ignore storage quota errors on constrained mobile devices
+  }
+}
+
+async function pruneStaleThumbCaches() {
+  if (typeof caches === "undefined") return;
+  try {
+    const names = await caches.keys();
+    await Promise.all(
+      names
+        .filter((name) => name.startsWith(THUMB_CACHE_PREFIX) && name !== THUMB_CACHE_NAME)
+        .map((name) => caches.delete(name))
+    );
+  } catch {
+    // Ignore cache cleanup errors
+  }
+}
 
 self.addEventListener("sync", (event) => {
   if (event.tag === RETRY_SYNC_TAG) {

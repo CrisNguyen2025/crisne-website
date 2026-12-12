@@ -7,6 +7,7 @@ import { MobileNewsDrawer } from "@/components/news/MobileNewsDrawer";
 import { NewsFeedClient } from "@/components/news/NewsFeedClient";
 import { ToastProvider } from "@/components/ui/toast";
 import { useSwipeDrawer } from "@/hooks/use-swipe-drawer";
+import { markThumbLoaded, resetThumbnailCacheForTest } from "@/lib/news/thumbnail-cache";
 import type { NewsItemDto } from "@/lib/news/schemas";
 import * as newsService from "@/logic/news/newsService";
 
@@ -225,11 +226,16 @@ describe("useSwipeDrawer", () => {
 });
 
 describe("MobileNewsDrawer & NewsFeedClient mobile swipe UX", () => {
+  beforeEach(() => {
+    resetThumbnailCacheForTest();
+  });
+
   afterEach(() => {
     vi.useRealTimers();
     cleanup();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+    resetThumbnailCacheForTest();
   });
 
   it("keeps drawer content mounted during exit animation and drops dialog role right away", () => {
@@ -703,10 +709,13 @@ describe("MobileNewsDrawer & NewsFeedClient mobile swipe UX", () => {
       expect(firstCard.querySelector(".news-dismiss-hairline")).toBeTruthy();
       expect(firstBody.style.transform).toBe("");
 
-      // While API is pending past delay: shows status pill inside bottom decision bar & stays pinned on `first`
+      // Mobile drawer hides bottom Save/Delete action bar in favor of swipe gestures
+      expect(screen.queryByRole("button", { name: "Lưu" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Xoá" })).toBeNull();
+
+      // While API is pending past delay: shows floating status pill & stays pinned on `first`
       const loadingText = await screen.findByText("Đang bỏ qua...");
       expect(loadingText.closest('[role="status"]')).toBeTruthy();
-      expect((screen.getByRole("button", { name: "Lưu" }) as HTMLButtonElement).disabled).toBe(true);
       expect(screen.getByRole("dialog", { name: first.title })).toBeTruthy();
       expect(screen.queryByRole("dialog", { name: second.title })).toBeNull();
 
@@ -747,7 +756,7 @@ describe("MobileNewsDrawer & NewsFeedClient mobile swipe UX", () => {
       expect(await screen.findByText("Mất kết nối máy chủ")).toBeTruthy();
       expect(screen.getByRole("dialog", { name: second.title })).toBeTruthy();
       expect(secondCard.getAttribute("data-dismiss-stage")).toBeNull();
-      expect((screen.getByRole("button", { name: "Lưu" }) as HTMLButtonElement).disabled).toBe(false);
+      expect(screen.queryByText("Đang bỏ qua...")).toBeNull();
     } finally {
       vi.stubGlobal("Image", OrigImage);
     }
@@ -826,5 +835,185 @@ describe("MobileNewsDrawer & NewsFeedClient mobile swipe UX", () => {
     expect(thirdCard.dataset.tinderReady).toBe("false");
     expect(Number(thirdCard.style.getPropertyValue("--tinder-p"))).toBe(0);
     expect(updateSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("hides Save/Delete actions on mobile drawer and advances to next news on TikTok pull-up only when scrolled to bottom", async () => {
+    mockMobileViewport();
+
+    const first = makeItem({ id: "tiktok-1", title: "Bài TikTok 1" });
+    const second = makeItem({ id: "tiktok-2", title: "Bài TikTok 2" });
+    const counts = {
+      total: 2, queued: 0, processing: 0, ready: 2, partial: 0, failed: 0,
+      draft: 0, unread: 2, saved: 0, savedArchived: 0, dismissed: 0, queue: 0, inbox: 2, done: 0,
+    };
+
+    render(
+      <NuqsTestingAdapter hasMemory>
+        <ToastProvider>
+          <NewsFeedClient
+            initialData={{ items: [first, second], counts, tags: [], duplicateTitles: {}, hasMore: false }}
+            initialParams={{ view: "inbox", sort: "latest" }}
+          />
+        </ToastProvider>
+      </NuqsTestingAdapter>
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: first.title }));
+    const firstDialog = screen.getByRole("dialog", { name: first.title });
+    expect(screen.queryByRole("button", { name: "Lưu" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Xoá" })).toBeNull();
+    expect(firstDialog.querySelector("[data-pull-next-cue]")).toBeNull();
+
+    const scrollBody = firstDialog.querySelector(".news-reader-scroll-body") as HTMLElement;
+    const nextSheet = firstDialog.querySelector('[data-pull-next-sheet="true"]') as HTMLElement;
+    expect(scrollBody).toBeTruthy();
+    expect(nextSheet).toBeTruthy();
+    expect(nextSheet.textContent).toContain(second.title);
+
+    // Not at bottom yet: pull-up must be ignored so normal scrolling is unaffected
+    Object.defineProperty(scrollBody, "scrollHeight", { configurable: true, value: 1400 });
+    Object.defineProperty(scrollBody, "clientHeight", { configurable: true, value: 700 });
+    Object.defineProperty(scrollBody, "scrollTop", { configurable: true, writable: true, value: 200 });
+
+    act(() => {
+      scrollBody.dispatchEvent(createTouchEvent("touchstart", 195, 560, scrollBody));
+      scrollBody.dispatchEvent(createTouchEvent("touchmove", 195, 420, scrollBody));
+      scrollBody.dispatchEvent(createTouchEvent("touchend", 195, 420, scrollBody));
+    });
+    expect(nextSheet.dataset.pullReady).toBe("false");
+    expect(screen.getByRole("dialog", { name: first.title })).toBeTruthy();
+
+    // Scroll to bottom and do a shallow pull (22px up -> 16px < flick/distance thresholds): tracks 1:1 then snaps back
+    scrollBody.scrollTop = 700;
+    act(() => {
+      scrollBody.dispatchEvent(createTouchEvent("touchstart", 195, 560, scrollBody));
+      scrollBody.dispatchEvent(createTouchEvent("touchmove", 195, 538, scrollBody));
+    });
+    expect(scrollBody.style.transform).toBe("translate3d(0, -16.0px, 0)");
+    expect(nextSheet.style.visibility).toBe("visible");
+    expect(nextSheet.style.transform).toBe("translate3d(0, 684.0px, 0)");
+    expect(nextSheet.dataset.pullReady).toBe("false");
+    act(() => {
+      scrollBody.dispatchEvent(createTouchEvent("touchend", 195, 538, scrollBody));
+    });
+    expect(screen.getByRole("dialog", { name: first.title })).toBeTruthy();
+
+    // Pull up past 16% threshold from bottom (140px up -> 134px >= 112px): next sheet rises 1:1 & seamlessly hands off to `second`
+    act(() => {
+      scrollBody.dispatchEvent(createTouchEvent("touchstart", 195, 560, scrollBody));
+      scrollBody.dispatchEvent(createTouchEvent("touchmove", 195, 420, scrollBody));
+    });
+    expect(nextSheet.dataset.pullReady).toBe("true");
+    expect(scrollBody.style.transform).toBe("translate3d(0, -134.0px, 0)");
+    expect(nextSheet.style.transform).toBe("translate3d(0, 566.0px, 0)");
+    act(() => {
+      scrollBody.dispatchEvent(createTouchEvent("touchend", 195, 420, scrollBody));
+    });
+
+    const secondDialog = await screen.findByRole(
+      "dialog",
+      { name: second.title },
+      { timeout: 2000 }
+    );
+    expect(secondDialog.querySelector('[data-pull-next-sheet="true"]')).toBeNull();
+    const secondScroll = secondDialog.querySelector(".news-reader-scroll-body") as HTMLElement;
+    const prevSheet = secondDialog.querySelector('[data-pull-prev-sheet="true"]') as HTMLElement;
+    expect(prevSheet).toBeTruthy();
+    expect(prevSheet.textContent).toContain(first.title);
+
+    // Not at top: pull-down must be ignored so scrolling back up works normally
+    Object.defineProperty(secondScroll, "scrollHeight", { configurable: true, value: 1400 });
+    Object.defineProperty(secondScroll, "clientHeight", { configurable: true, value: 700 });
+    Object.defineProperty(secondScroll, "scrollTop", { configurable: true, writable: true, value: 200 });
+    act(() => {
+      secondScroll.dispatchEvent(createTouchEvent("touchstart", 195, 220, secondScroll));
+      secondScroll.dispatchEvent(createTouchEvent("touchmove", 195, 380, secondScroll));
+      secondScroll.dispatchEvent(createTouchEvent("touchend", 195, 380, secondScroll));
+    });
+    expect(prevSheet.dataset.pullReady).toBe("false");
+    expect(screen.getByRole("dialog", { name: second.title })).toBeTruthy();
+
+    // At top (scrollTop = 0): pull down 140px tracks 1:1 and seamlessly returns to `first`
+    secondScroll.scrollTop = 0;
+    act(() => {
+      secondScroll.dispatchEvent(createTouchEvent("touchstart", 195, 220, secondScroll));
+      secondScroll.dispatchEvent(createTouchEvent("touchmove", 195, 360, secondScroll));
+    });
+    expect(prevSheet.dataset.pullReady).toBe("true");
+    expect(secondScroll.style.transform).toBe("translate3d(0, 134.0px, 0)");
+    expect(prevSheet.style.transform).toBe("translate3d(0, -566.0px, 0)");
+    act(() => {
+      secondScroll.dispatchEvent(createTouchEvent("touchend", 195, 360, secondScroll));
+    });
+
+    expect(
+      await screen.findByRole("dialog", { name: first.title }, { timeout: 2000 })
+    ).toBeTruthy();
+  });
+
+  it("renders pre-decoded covers without opacity-0 flash, includes covers in TikTok sheets, and auto-prefetches next page near the end", async () => {
+    mockMobileViewport();
+
+    const cachedCover = "https://cdn.example.com/cached-1.jpg";
+    const nextCover = "https://cdn.example.com/next-2.jpg";
+    markThumbLoaded(cachedCover);
+
+    const items = [
+      makeItem({ id: "page-1", title: "Bài Cache 1", thumbnailUrl: cachedCover }),
+      makeItem({ id: "page-2", title: "Bài Cache 2", thumbnailUrl: nextCover }),
+    ];
+    const extraItem = makeItem({ id: "page-3", title: "Bài Trang Sau 3" });
+    const counts = {
+      total: 3, queued: 0, processing: 0, ready: 3, partial: 0, failed: 0,
+      draft: 0, unread: 3, saved: 0, savedArchived: 0, dismissed: 0, queue: 0, inbox: 3, done: 0,
+    };
+
+    const fetchFeedSpy = vi.spyOn(newsService, "fetchNewsFeed").mockResolvedValue({
+      items: [extraItem],
+      counts,
+      tags: [],
+      duplicateTitles: {},
+      hasMore: false,
+      nextCursor: null,
+    });
+
+    render(
+      <NuqsTestingAdapter hasMemory>
+        <ToastProvider>
+          <NewsFeedClient
+            initialData={{
+              items,
+              counts,
+              tags: [],
+              duplicateTitles: {},
+              hasMore: true,
+              nextCursor: "cursor-page-2",
+            }}
+            initialParams={{ view: "inbox", sort: "latest" }}
+          />
+        </ToastProvider>
+      </NuqsTestingAdapter>
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: items[0].title }));
+    const dialog = screen.getByRole("dialog", { name: items[0].title });
+
+    // Pre-decoded cover paints immediately with zero opacity-0 fade and eager high priority
+    const activeCoverImg = dialog.querySelector(`img[src="${cachedCover}"]`) as HTMLImageElement;
+    expect(activeCoverImg).toBeTruthy();
+    expect(activeCoverImg.className).not.toContain("opacity-0");
+    expect(activeCoverImg.getAttribute("loading")).toBe("eager");
+    expect(activeCoverImg.getAttribute("referrerpolicy")).toBe("no-referrer");
+
+    // Incoming TikTok next sheet includes the next article's cover so swap causes zero layout shift
+    const nextSheet = dialog.querySelector('[data-pull-next-sheet="true"]') as HTMLElement;
+    expect(nextSheet.querySelector(`img[src="${nextCover}"]`)).toBeTruthy();
+
+    // Since item 0 of 2 is within the last 5 loaded items and hasMore=true, next page prefetches automatically
+    await waitFor(() => {
+      expect(fetchFeedSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ cursor: "cursor-page-2" })
+      );
+    });
   });
 });

@@ -22,6 +22,7 @@ import {
   StickyNote,
   X,
 } from "lucide-react";
+import { usePullUpNext } from "@/hooks/use-pull-up-next";
 import { useTinderSwipe } from "@/hooks/use-tinder-swipe";
 import { MOBILE_VIEWPORT_QUERY, useMediaQuery } from "@/hooks/use-media-query";
 import {
@@ -31,6 +32,12 @@ import {
   type NewsItemDto,
   type SummarizePreset,
 } from "@/lib/news/schemas";
+import {
+  isThumbFailed,
+  isThumbReady,
+  markThumbFailed,
+  markThumbLoaded,
+} from "@/lib/news/thumbnail-cache";
 import { dayjs } from "@/lib/roadmap/date-utils";
 import { lessonPath } from "@/lib/roadmap/paths";
 import { cn, prefersReducedMotion } from "@/lib/utils";
@@ -94,6 +101,20 @@ interface NewsReaderPanelProps {
   onDoubleTapSave?: (item: NewsItemDto) => void;
   /** Right-to-left horizontal swipe inside the mobile reader to dismiss and advance to next post. */
   onSwipeDismiss?: (item: NewsItemDto) => void;
+  /** Pull-up gesture at the bottom of the mobile reader to advance to the next post (TikTok-style). */
+  onSwipeNext?: (item: NewsItemDto) => void;
+  /** Pull-down gesture at the top of the mobile reader to return to the previous post (TikTok-style). */
+  onSwipePrev?: (item: NewsItemDto) => void;
+  /** Next item in the queue rendered seamlessly beneath the current post during pull-up slide. */
+  nextItem?: NewsItemDto | null;
+  /** Source display name for `nextItem` so the incoming TikTok sheet matches pixel-for-pixel. */
+  nextItemSourceName?: string | null;
+  /** Previous item in the queue rendered seamlessly above the current post during pull-down slide. */
+  prevItem?: NewsItemDto | null;
+  /** Source display name for `prevItem` so the incoming TikTok sheet matches pixel-for-pixel. */
+  prevItemSourceName?: string | null;
+  /** Hide the bottom save/delete decision bar (used in mobile gesture-driven drawer). */
+  hideDecisionBar?: boolean;
 }
 
 const STAGE_LABELS: Record<string, string> = {
@@ -213,11 +234,108 @@ function useDoubleTapSave(
   return { burst, handleMouseDown, handleClick, handleDoubleClick };
 }
 
+function ReaderAdjacentSheetPreview({
+  sheetRef,
+  side,
+  item,
+  sourceName,
+  navigationMeta,
+}: {
+  sheetRef: React.RefObject<HTMLDivElement | null>;
+  side: "next" | "prev";
+  item: NewsItemDto;
+  sourceName?: string | null;
+  navigationMeta?: ReaderNavigationMeta;
+}) {
+  const safeCoverUrl = item.thumbnailUrl ? toSafeHttpHref(item.thumbnailUrl) : undefined;
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const showCover =
+    Boolean(safeCoverUrl) &&
+    failedUrl !== safeCoverUrl &&
+    !isThumbFailed(safeCoverUrl);
+
+  return (
+    <div
+      ref={sheetRef}
+      data-pull-next-sheet={side === "next" ? "true" : undefined}
+      data-pull-prev-sheet={side === "prev" ? "true" : undefined}
+      data-pull-ready="false"
+      aria-hidden="true"
+      className={cn(
+        "invisible pointer-events-none absolute inset-0 z-20 overflow-hidden bg-card",
+        side === "next" ? "border-t border-border/60" : "border-b border-border/60"
+      )}
+    >
+      <div className="mx-auto w-full min-w-0 max-w-2xl px-4 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(2.5rem,env(safe-area-inset-bottom))] sm:px-7 sm:py-5">
+        <ReaderMetaBar
+          item={item}
+          sourceName={sourceName}
+          navigationMeta={navigationMeta}
+        />
+        <h2
+          className={`mt-2.5 [overflow-wrap:anywhere] sm:mt-2 ${
+            isPendingIngest(item)
+              ? "break-all font-mono text-base text-muted-foreground"
+              : "font-sans text-2xl font-semibold leading-snug tracking-tight text-foreground text-balance"
+          }`}
+        >
+          {formatNewsTitle(item)}
+        </h2>
+        <div className="mt-3 h-8" />
+        {showCover && safeCoverUrl && (
+          <div className="mt-5 aspect-video max-h-60 w-full overflow-hidden rounded-xl border border-border bg-muted sm:mt-4 sm:max-h-48">
+            <Image
+              src={safeCoverUrl}
+              alt=""
+              width={960}
+              height={540}
+              unoptimized
+              loading="eager"
+              decoding="async"
+              fetchPriority="low"
+              referrerPolicy="no-referrer"
+              onLoad={(e) => markThumbLoaded(safeCoverUrl, e.currentTarget)}
+              onError={() => {
+                markThumbFailed(safeCoverUrl);
+                setFailedUrl(safeCoverUrl);
+              }}
+              className="h-full w-full object-cover"
+            />
+          </div>
+        )}
+        {item.tldr && (
+          <p className="mt-5 [overflow-wrap:anywhere] text-base leading-relaxed text-foreground sm:text-sm">
+            {item.tldr}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function ReaderGestureOverlays({
   dismissStampRef,
+  nextSheetRef,
+  prevSheetRef,
+  nextItem,
+  nextItemSourceName,
+  nextNavigationMeta,
+  prevItem,
+  prevItemSourceName,
+  prevNavigationMeta,
+  showFloatingDismissStatus,
   saveBurst,
 }: {
   dismissStampRef: React.RefObject<HTMLDivElement | null>;
+  nextSheetRef: React.RefObject<HTMLDivElement | null>;
+  prevSheetRef: React.RefObject<HTMLDivElement | null>;
+  nextItem?: NewsItemDto | null;
+  nextItemSourceName?: string | null;
+  nextNavigationMeta?: ReaderNavigationMeta;
+  prevItem?: NewsItemDto | null;
+  prevItemSourceName?: string | null;
+  prevNavigationMeta?: ReaderNavigationMeta;
+  showFloatingDismissStatus?: boolean;
   saveBurst: { id: number; x: number; y: number } | null;
 }) {
   return (
@@ -255,6 +373,36 @@ function ReaderGestureOverlays({
           </span>
         </div>
       </div>
+      {nextItem && (
+        <ReaderAdjacentSheetPreview
+          sheetRef={nextSheetRef}
+          side="next"
+          item={nextItem}
+          sourceName={nextItemSourceName}
+          navigationMeta={nextNavigationMeta}
+        />
+      )}
+      {prevItem && (
+        <ReaderAdjacentSheetPreview
+          sheetRef={prevSheetRef}
+          side="prev"
+          item={prevItem}
+          sourceName={prevItemSourceName}
+          navigationMeta={prevNavigationMeta}
+        />
+      )}
+      {showFloatingDismissStatus && (
+        <div className="pointer-events-none absolute inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 flex justify-center">
+          <span
+            role="status"
+            aria-live="polite"
+            className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card/95 px-3 py-1.5 text-xs font-medium text-muted-foreground shadow-md backdrop-blur-md motion-safe:animate-in motion-safe:fade-in duration-150"
+          >
+            <Loader2 className="size-3.5 animate-spin text-destructive" aria-hidden="true" />
+            <span>Đang bỏ qua...</span>
+          </span>
+        </div>
+      )}
       {saveBurst && (
         <div key={saveBurst.id} aria-hidden="true" className="pointer-events-none">
           <div
@@ -1075,11 +1223,18 @@ function ReaderAnalysisTabs({
   );
 }
 
+function resolveThumbClassName(skipThumbFade: boolean, thumbLoaded: boolean): string {
+  if (skipThumbFade) return "h-full w-full object-cover";
+  const opacityClass = thumbLoaded ? "opacity-100" : "opacity-0";
+  return `h-full w-full object-cover transition-opacity duration-200 ${opacityClass}`;
+}
+
 function ReaderArticleBody({
   item,
   safeThumbnailUrl,
   thumbFailed,
   thumbLoaded,
+  skipThumbFade,
   possibleDuplicateOfId,
   duplicateTitle,
   reviewStatus,
@@ -1100,6 +1255,7 @@ function ReaderArticleBody({
   safeThumbnailUrl?: string;
   thumbFailed: boolean;
   thumbLoaded: boolean;
+  skipThumbFade: boolean;
   possibleDuplicateOfId: string | null;
   duplicateTitle?: string;
   reviewStatus: NewsItemDto["reviewStatus"];
@@ -1109,7 +1265,7 @@ function ReaderArticleBody({
   isRetrying: boolean;
   isWorking: boolean;
   canRetry: boolean;
-  onThumbLoad: () => void;
+  onThumbLoad: (img: HTMLImageElement) => void;
   onThumbError: () => void;
   onOpenItem?: (itemId: string) => void;
   onDismiss: (item: NewsItemDto) => void;
@@ -1117,6 +1273,7 @@ function ReaderArticleBody({
   onAnalyzePass?: (item: NewsItemDto, passType: AnalysisPassType) => void;
 }) {
   const summaryMeta = item.summaryMeta;
+  const thumbClassName = resolveThumbClassName(skipThumbFade, thumbLoaded);
   return (
     <div className="news-article-body-blocks min-w-0">
       {safeThumbnailUrl && !thumbFailed && (
@@ -1127,11 +1284,13 @@ function ReaderArticleBody({
             width={960}
             height={540}
             unoptimized
-            onLoad={onThumbLoad}
+            loading="eager"
+            decoding="async"
+            fetchPriority="high"
+            referrerPolicy="no-referrer"
+            onLoad={(e) => onThumbLoad(e.currentTarget)}
             onError={onThumbError}
-            className={`h-full w-full object-cover transition-opacity duration-200 ${
-              thumbLoaded ? "opacity-100" : "opacity-0"
-            }`}
+            className={thumbClassName}
           />
         </div>
       )}
@@ -1600,6 +1759,22 @@ function resolveHairlineVariant(
   return null;
 }
 
+function resolveDisplayedItem(
+  item: NewsItemDto,
+  selectedAnalysisId: string
+): NewsItemDto {
+  const viewedAnalysis = item.analyses?.find((a) => a.id === selectedAnalysisId) ?? null;
+  if (!viewedAnalysis) return item;
+  return {
+    ...item,
+    title: viewedAnalysis.title,
+    tldr: viewedAnalysis.tldr,
+    takeaways: viewedAnalysis.takeaways,
+    summaryMeta: viewedAnalysis.summaryMeta,
+    extractionMethod: viewedAnalysis.extractionMethod,
+  };
+}
+
 function resolveReaderPanelFlags({
   item,
   saveStage,
@@ -1610,6 +1785,13 @@ function resolveReaderPanelFlags({
   hasSavedTransition,
   shouldFadeMount,
   hasSwipeDismiss,
+  hasSwipeNext,
+  hasNextItem,
+  hasSwipePrev,
+  hasPrevItem,
+  isEditingSummary,
+  isAskAbotOpen,
+  hasUpdateSummary,
   hasRetry,
 }: {
   item: NewsItemDto;
@@ -1621,6 +1803,13 @@ function resolveReaderPanelFlags({
   hasSavedTransition: boolean;
   shouldFadeMount: boolean;
   hasSwipeDismiss: boolean;
+  hasSwipeNext: boolean;
+  hasNextItem: boolean;
+  hasSwipePrev: boolean;
+  hasPrevItem: boolean;
+  isEditingSummary: boolean;
+  isAskAbotOpen: boolean;
+  hasUpdateSummary: boolean;
   hasRetry: boolean;
 }) {
   const isDismissed = item.reviewStatus === "dismissed";
@@ -1629,29 +1818,122 @@ function resolveReaderPanelFlags({
   const isDismissInFlight = isDismissing || Boolean(effectiveDismissStage);
   const isActionBusy =
     isUpdating || isDeleting || isDismissInFlight || Boolean(saveStage);
+  const canVerticalPage = !isEditingSummary && !isAskAbotOpen && !isActionBusy;
   const canTinderDismiss =
     hasSwipeDismiss && !isDismissed && !hasSavedTransition && !isActionBusy;
+  const canPullUpNext = hasSwipeNext && hasNextItem && canVerticalPage;
+  const canPullDownPrev = hasSwipePrev && hasPrevItem && canVerticalPage;
+  const canEditSummary =
+    hasUpdateSummary &&
+    (item.ingestStatus === "ready" || item.ingestStatus === "partial");
   const baseArticleClass =
     "@container relative z-10 flex min-h-0 min-w-0 flex-1 flex-col bg-card shadow-sm";
   const hairlineVariant = resolveHairlineVariant(saveStage, effectiveDismissStage);
+  const titleClassName = isPendingIngest(item)
+    ? "mt-2.5 [overflow-wrap:anywhere] sm:mt-2 break-all font-mono text-base text-muted-foreground"
+    : "mt-2.5 [overflow-wrap:anywhere] sm:mt-2 font-sans text-2xl font-semibold leading-snug tracking-tight text-foreground text-balance";
 
   return {
     isSavedActive,
     isActionBusy,
     isDismissInFlight,
     canTinderDismiss,
+    canPullUpNext,
+    canPullDownPrev,
+    canEditSummary,
     isWorking: item.ingestStatus === "queued" || item.ingestStatus === "processing",
     canRetry:
       hasRetry && (item.ingestStatus === "failed" || item.ingestStatus === "partial"),
     effectiveDismissStage,
     hairlineVariant,
+    titleClassName,
     articleClassName: shouldFadeMount
       ? `${baseArticleClass} motion-safe:animate-in motion-safe:fade-in duration-150 ease-out`
       : baseArticleClass,
   };
 }
 
+function buildAdjacentOverlayProps(params: {
+  navigationMeta?: ReaderNavigationMeta;
+  canPullUpNext: boolean;
+  canPullDownPrev: boolean;
+  nextItem?: NewsItemDto | null;
+  prevItem?: NewsItemDto | null;
+  hideDecisionBar: boolean;
+  showDismissStatus: boolean;
+}) {
+  const {
+    navigationMeta,
+    canPullUpNext,
+    canPullDownPrev,
+    nextItem,
+    prevItem,
+    hideDecisionBar,
+    showDismissStatus,
+  } = params;
+  return {
+    nextItem: canPullUpNext ? (nextItem ?? null) : null,
+    prevItem: canPullDownPrev ? (prevItem ?? null) : null,
+    nextNavigationMeta: navigationMeta
+      ? {
+          currentIndex: navigationMeta.currentIndex + 1,
+          totalCount: navigationMeta.totalCount,
+        }
+      : undefined,
+    prevNavigationMeta: navigationMeta
+      ? {
+          currentIndex: Math.max(0, navigationMeta.currentIndex - 1),
+          totalCount: navigationMeta.totalCount,
+        }
+      : undefined,
+    showFloatingDismissStatus: hideDecisionBar && showDismissStatus,
+    contentStackBottomPadding: hideDecisionBar
+      ? "pb-[max(2.5rem,env(safe-area-inset-bottom))]"
+      : "pb-6",
+  };
+}
+
+function buildArticleDataAttrs(
+  saveStage: NewsSaveStage | null,
+  animateSaveEnter: boolean,
+  effectiveDismissStage: NewsDismissStage | null,
+  animateDismissEnter: boolean
+) {
+  return {
+    "data-save-stage": saveStage ?? undefined,
+    "data-save-enter": animateSaveEnter ? "true" : undefined,
+    "data-dismiss-stage": effectiveDismissStage ?? undefined,
+    "data-dismiss-enter": animateDismissEnter ? "true" : undefined,
+  };
+}
+
 /** Inline reader for the selected item; remount it per item (`key={item.id}`) to reset drafts. */
+function useCoverImageState(safeThumbnailUrl: string | undefined) {
+  const [prevUrl, setPrevUrl] = useState(safeThumbnailUrl);
+  const [skipFade, setSkipFade] = useState(() => isThumbReady(safeThumbnailUrl));
+  const [failed, setFailed] = useState(() => isThumbFailed(safeThumbnailUrl));
+  const [loaded, setLoaded] = useState(skipFade);
+
+  if (safeThumbnailUrl !== prevUrl) {
+    const ready = isThumbReady(safeThumbnailUrl);
+    setPrevUrl(safeThumbnailUrl);
+    setSkipFade(ready);
+    setFailed(isThumbFailed(safeThumbnailUrl));
+    setLoaded(ready);
+  }
+
+  const handleLoad = (img: HTMLImageElement) => {
+    markThumbLoaded(safeThumbnailUrl, img);
+    setLoaded(true);
+  };
+  const handleError = () => {
+    markThumbFailed(safeThumbnailUrl);
+    setFailed(true);
+  };
+
+  return { skipFade, failed, loaded, handleLoad, handleError };
+}
+
 export function NewsReaderPanel({
   item,
   sourceName,
@@ -1684,9 +1966,16 @@ export function NewsReaderPanel({
   animateMount = true,
   onDoubleTapSave,
   onSwipeDismiss,
+  onSwipeNext,
+  onSwipePrev,
+  nextItem,
+  nextItemSourceName,
+  prevItem,
+  prevItemSourceName,
+  hideDecisionBar = false,
 }: NewsReaderPanelProps) {
-  const [thumbFailed, setThumbFailed] = useState(false);
-  const [thumbLoaded, setThumbLoaded] = useState(false);
+  const safeThumbnailUrl = item.thumbnailUrl ? toSafeHttpHref(item.thumbnailUrl) : undefined;
+  const coverState = useCoverImageState(safeThumbnailUrl);
   const isMobile = useMediaQuery(MOBILE_VIEWPORT_QUERY);
   const [hasSavedTransition, setHasSavedTransition] = useState(false);
   const [isEditingSummary, setIsEditingSummary] = useState(false);
@@ -1699,17 +1988,7 @@ export function NewsReaderPanel({
     setPrevActiveRunId(activeRunId);
     setSelectedAnalysisId(activeRunId);
   }
-  const viewedAnalysis = item.analyses?.find((a) => a.id === selectedAnalysisId) ?? null;
-  const displayedItem: NewsItemDto = viewedAnalysis
-    ? {
-        ...item,
-        title: viewedAnalysis.title,
-        tldr: viewedAnalysis.tldr,
-        takeaways: viewedAnalysis.takeaways,
-        summaryMeta: viewedAnalysis.summaryMeta,
-        extractionMethod: viewedAnalysis.extractionMethod,
-      }
-    : item;
+  const displayedItem = resolveDisplayedItem(item, selectedAnalysisId);
   // Lock fade-on-mount at initial mount so clearing animateSaveEnter/animateDismissEnter later never re-triggers animate-in
   const [shouldFadeMount] = useState(
     () => animateMount && !animateSaveEnter && !animateDismissEnter
@@ -1717,6 +1996,8 @@ export function NewsReaderPanel({
   const articleRef = useRef<HTMLElement>(null);
   const scrollBodyRef = useRef<HTMLDivElement>(null);
   const dismissStampRef = useRef<HTMLDivElement>(null);
+  const nextSheetRef = useRef<HTMLDivElement>(null);
+  const prevSheetRef = useRef<HTMLDivElement>(null);
 
   const flags = resolveReaderPanelFlags({
     item,
@@ -1728,6 +2009,13 @@ export function NewsReaderPanel({
     hasSavedTransition,
     shouldFadeMount,
     hasSwipeDismiss: Boolean(onSwipeDismiss),
+    hasSwipeNext: Boolean(onSwipeNext),
+    hasNextItem: Boolean(nextItem),
+    hasSwipePrev: Boolean(onSwipePrev),
+    hasPrevItem: Boolean(prevItem),
+    isEditingSummary,
+    isAskAbotOpen,
+    hasUpdateSummary: Boolean(onUpdateSummary),
     hasRetry: Boolean(onRetry),
   });
 
@@ -1744,6 +2032,16 @@ export function NewsReaderPanel({
     () => onSwipeDismiss?.(item),
     flags.isDismissInFlight
   );
+
+  usePullUpNext({
+    scrollRef: scrollBodyRef,
+    nextSheetRef,
+    prevSheetRef,
+    canNext: flags.canPullUpNext,
+    canPrev: flags.canPullDownPrev,
+    onNext: () => onSwipeNext?.(item),
+    onPrev: () => onSwipePrev?.(item),
+  });
 
   const triggerDoubleTapSave = () => {
     if (onDoubleTapSave) {
@@ -1782,16 +2080,27 @@ export function NewsReaderPanel({
     return () => window.clearTimeout(timer);
   }, [itemId, reviewStatus, readState]);
 
-  const safeThumbnailUrl = item.thumbnailUrl ? toSafeHttpHref(item.thumbnailUrl) : undefined;
+  const articleDataAttrs = buildArticleDataAttrs(
+    saveStage,
+    animateSaveEnter,
+    flags.effectiveDismissStage,
+    animateDismissEnter
+  );
+  const overlayProps = buildAdjacentOverlayProps({
+    navigationMeta,
+    canPullUpNext: flags.canPullUpNext,
+    canPullDownPrev: flags.canPullDownPrev,
+    nextItem,
+    prevItem,
+    hideDecisionBar,
+    showDismissStatus,
+  });
 
   return (
     <article
       ref={articleRef}
       aria-label={item.title}
-      data-save-stage={saveStage ?? undefined}
-      data-save-enter={animateSaveEnter ? "true" : undefined}
-      data-dismiss-stage={flags.effectiveDismissStage ?? undefined}
-      data-dismiss-enter={animateDismissEnter ? "true" : undefined}
+      {...articleDataAttrs}
       className={flags.articleClassName}
     >
       <ReaderProgressHairline variant={flags.hairlineVariant} />
@@ -1803,29 +2112,25 @@ export function NewsReaderPanel({
           onDoubleClick={handleDoubleClick}
           className="news-reader-scroll-body min-h-0 flex-1 touch-manipulation overflow-y-auto overflow-x-hidden overscroll-contain"
         >
-          <div className="news-reader-content-stack mx-auto w-full min-w-0 max-w-2xl px-4 pt-[max(1.5rem,env(safe-area-inset-top))] pb-6 sm:px-7 sm:py-5">
+          <div
+            className={cn(
+              "news-reader-content-stack mx-auto w-full min-w-0 max-w-2xl px-4 pt-[max(1.5rem,env(safe-area-inset-top))] sm:px-7 sm:py-5",
+              overlayProps.contentStackBottomPadding
+            )}
+          >
             <ReaderMetaBar
               item={displayedItem}
               sourceName={sourceName}
               navigationMeta={navigationMeta}
             />
 
-            <h1
-              className={`mt-2.5 [overflow-wrap:anywhere] sm:mt-2 ${
-                isPendingIngest(item)
-                  ? "break-all font-mono text-base text-muted-foreground"
-                  : "font-sans text-2xl font-semibold leading-snug tracking-tight text-foreground text-balance"
-              }`}
-            >
+            <h1 className={flags.titleClassName}>
               {formatNewsTitle(displayedItem)}
             </h1>
 
             <ReaderActionToolbar
               item={item}
-              canEditSummary={
-                Boolean(onUpdateSummary) &&
-                (item.ingestStatus === "ready" || item.ingestStatus === "partial")
-              }
+              canEditSummary={flags.canEditSummary}
               isEditingSummary={isEditingSummary}
               isActionBusy={flags.isActionBusy}
               isRetrying={isRetrying}
@@ -1865,8 +2170,9 @@ export function NewsReaderPanel({
               <ReaderArticleBody
                 item={displayedItem}
                 safeThumbnailUrl={safeThumbnailUrl}
-                thumbFailed={thumbFailed}
-                thumbLoaded={thumbLoaded}
+                thumbFailed={coverState.failed}
+                thumbLoaded={coverState.loaded}
+                skipThumbFade={coverState.skipFade}
                 possibleDuplicateOfId={possibleDuplicateOfId}
                 duplicateTitle={duplicateTitle}
                 reviewStatus={reviewStatus}
@@ -1876,8 +2182,8 @@ export function NewsReaderPanel({
                 isRetrying={isRetrying}
                 isWorking={flags.isWorking}
                 canRetry={flags.canRetry}
-                onThumbLoad={() => setThumbLoaded(true)}
-                onThumbError={() => setThumbFailed(true)}
+                onThumbLoad={coverState.handleLoad}
+                onThumbError={coverState.handleError}
                 onOpenItem={onOpenItem}
                 onDismiss={onDismiss}
                 onRetry={onRetry}
@@ -1904,24 +2210,38 @@ export function NewsReaderPanel({
             />
           </div>
         </div>
-        <ReaderGestureOverlays dismissStampRef={dismissStampRef} saveBurst={saveBurst} />
+        <ReaderGestureOverlays
+          dismissStampRef={dismissStampRef}
+          nextSheetRef={nextSheetRef}
+          prevSheetRef={prevSheetRef}
+          nextItem={overlayProps.nextItem}
+          nextItemSourceName={nextItemSourceName}
+          nextNavigationMeta={overlayProps.nextNavigationMeta}
+          prevItem={overlayProps.prevItem}
+          prevItemSourceName={prevItemSourceName}
+          prevNavigationMeta={overlayProps.prevNavigationMeta}
+          showFloatingDismissStatus={overlayProps.showFloatingDismissStatus}
+          saveBurst={saveBurst}
+        />
       </div>
 
-      <NewsDecisionBar
-        item={item}
-        isBusy={flags.isActionBusy}
-        isDeleting={isDeleting}
-        saveStage={saveStage}
-        saveTarget={saveTarget}
-        dismissStage={flags.effectiveDismissStage}
-        showDismissStatus={showDismissStatus}
-        onToggleSave={onToggleSave}
-        onUnarchive={onUnarchive}
-        onDelete={onDelete}
-        onSendToLesson={onSendToLesson}
-        externalHref={toSafeHttpHref(item.canonicalUrl)}
-        onOpenExternal={onOpenExternal}
-      />
+      {!hideDecisionBar && (
+        <NewsDecisionBar
+          item={item}
+          isBusy={flags.isActionBusy}
+          isDeleting={isDeleting}
+          saveStage={saveStage}
+          saveTarget={saveTarget}
+          dismissStage={flags.effectiveDismissStage}
+          showDismissStatus={showDismissStatus}
+          onToggleSave={onToggleSave}
+          onUnarchive={onUnarchive}
+          onDelete={onDelete}
+          onSendToLesson={onSendToLesson}
+          externalHref={toSafeHttpHref(item.canonicalUrl)}
+          onOpenExternal={onOpenExternal}
+        />
+      )}
 
       <AskAbotNewsSheet
         open={isAskAbotOpen}

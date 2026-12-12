@@ -41,6 +41,10 @@ import type {
   SignalLevel,
 } from "@/lib/news/schemas";
 import * as newsService from "@/logic/news/newsService";
+import {
+  buildThumbPreloadWindow,
+  preloadNewsThumbnails,
+} from "@/lib/news/thumbnail-cache";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { SwipeBackNavigator } from "@/components/ui/swipe-back-navigator";
@@ -104,6 +108,7 @@ interface NewsFeedClientProps {
 }
 
 const DEFAULT_PAGE_LIMIT = 60;
+const AUTO_LOAD_MORE_THRESHOLD = 5;
 const SAVE_CONFIRM_BEAT_MS = 200;
 const SAVE_EXIT_MS = 185;
 const DISMISS_EXIT_MS = 170;
@@ -1447,6 +1452,18 @@ export function NewsFeedClient({
     });
   }, [isWide, selectedItem?.id]);
 
+  const isLoadingMoreRef = useRef(false);
+  const handleLoadMoreRef = useRef<() => Promise<void>>(async () => {});
+  const maybePrefetchNextPage = useCallback(
+    (targetIdx: number) => {
+      if (!displayData.hasMore || isLoadingMore || isLoading || isLoadingMoreRef.current) return;
+      if (targetIdx >= 0 && displayData.items.length - 1 - targetIdx <= AUTO_LOAD_MORE_THRESHOLD) {
+        void handleLoadMoreRef.current();
+      }
+    },
+    [displayData.hasMore, displayData.items.length, isLoading, isLoadingMore]
+  );
+
   const selectByOffset = useCallback(
     (offset: 1 | -1) => {
       if (displayData.items.length === 0) return;
@@ -1461,8 +1478,9 @@ export function NewsFeedClient({
       if (isWide && selectedItem?.id !== nextId) {
         setEnteredItem({ id: nextId, mode: "save" });
       }
+      maybePrefetchNextPage(nextIndex);
     },
-    [displayData.items, isWide, selectedItem]
+    [displayData.items, isWide, maybePrefetchNextPage, selectedItem]
   );
 
   const applyItemUpdate = useCallback(
@@ -1535,8 +1553,10 @@ export function NewsFeedClient({
       }
       setPinnedReaderItem(null);
       setIsPanelOpenOnNarrow(true);
+      const targetIdx = displayData.items.findIndex((row) => row.id === item.id);
+      maybePrefetchNextPage(targetIdx);
     },
-    [cancelPendingSaveAdvance, isWide]
+    [cancelPendingSaveAdvance, displayData.items, isWide, maybePrefetchNextPage]
   );
 
   const patchReadStateInCache = useCallback(
@@ -2306,12 +2326,14 @@ export function NewsFeedClient({
   }, [isReingestingBlocked, refreshFeed, toast]);
 
   const handleLoadMore = useCallback(async () => {
+    if (isLoadingMoreRef.current) return;
     const nextCursor = displayData.nextCursor;
     if (!nextCursor) {
       setIsLoadingMore(true);
       setLimit((prev) => Math.min(prev + DEFAULT_PAGE_LIMIT, 300));
       return;
     }
+    isLoadingMoreRef.current = true;
     setIsLoadingMore(true);
     const keyAtStart = filterKey;
     try {
@@ -2339,9 +2361,14 @@ export function NewsFeedClient({
         "error"
       );
     } finally {
+      isLoadingMoreRef.current = false;
       setIsLoadingMore(false);
     }
   }, [currentQueryParams, displayData.nextCursor, filterKey, toast]);
+
+  useEffect(() => {
+    handleLoadMoreRef.current = handleLoadMore;
+  }, [handleLoadMore]);
 
   const handleOpenExternal = useCallback(
     (item: NewsItemDto) => {
@@ -2701,10 +2728,25 @@ export function NewsFeedClient({
       item: NewsItemDto,
       animateMount = true,
       options?: {
+        hideDecisionBar?: boolean;
         onSwipeDismiss?: (target: NewsItemDto) => void;
+        onSwipeNext?: (target: NewsItemDto) => void;
+        onSwipePrev?: (target: NewsItemDto) => void;
       }
     ) => {
       const idx = displayData.items.findIndex((row) => row.id === item.id);
+      const nextItem =
+        options?.onSwipeNext && idx >= 0 && idx + 1 < displayData.items.length
+          ? displayData.items[idx + 1]
+          : null;
+      const prevItem =
+        options?.onSwipePrev && idx > 0 ? displayData.items[idx - 1] : null;
+      const nextItemSourceName = nextItem?.sourceId
+        ? sourceNameById.get(nextItem.sourceId)
+        : undefined;
+      const prevItemSourceName = prevItem?.sourceId
+        ? sourceNameById.get(prevItem.sourceId)
+        : undefined;
       const navigationMeta: ReaderNavigationMeta | undefined =
         idx >= 0 && displayData.items.length > 0
           ? {
@@ -2722,6 +2764,13 @@ export function NewsFeedClient({
           navigationMeta={navigationMeta}
           onDoubleTapSave={(target) => void handleStaySave(target)}
           onSwipeDismiss={options?.onSwipeDismiss}
+          onSwipeNext={options?.onSwipeNext}
+          onSwipePrev={options?.onSwipePrev}
+          nextItem={nextItem}
+          nextItemSourceName={nextItemSourceName}
+          prevItem={prevItem}
+          prevItemSourceName={prevItemSourceName}
+          hideDecisionBar={options?.hideDecisionBar}
           item={item}
           duplicateTitle={
             item.possibleDuplicateOfId
@@ -2793,28 +2842,41 @@ export function NewsFeedClient({
     [didSwitchSelection, renderReaderPanel]
   );
 
+  const handleSwipeAdjacent = useCallback(
+    (current: NewsItemDto, offset: 1 | -1) => {
+      const idx = displayData.items.findIndex((row) => row.id === current.id);
+      const targetIdx = idx + offset;
+      if (idx < 0 || targetIdx < 0 || targetIdx >= displayData.items.length) return;
+      const targetItem = displayData.items[targetIdx];
+      pendingScrollItemIdRef.current = targetItem.id;
+      setDidSwitchSelection(true);
+      setSelectedItemId(targetItem.id);
+      maybePrefetchNextPage(targetIdx);
+    },
+    [displayData.items, maybePrefetchNextPage]
+  );
+
   const renderDrawerReader = useCallback(
     (item: NewsItemDto) =>
       renderReaderPanel(item, false, {
+        hideDecisionBar: true,
         onSwipeDismiss: (target) => void handleDismiss(target),
+        onSwipeNext: (target) => handleSwipeAdjacent(target, 1),
+        onSwipePrev: (target) => handleSwipeAdjacent(target, -1),
       }),
-    [handleDismiss, renderReaderPanel]
+    [handleDismiss, handleSwipeAdjacent, renderReaderPanel]
   );
 
-  const nextQueueItem = useMemo(() => {
-    if (!selectedItem || selectedItem.reviewStatus === "dismissed") return null;
-    return findNeighbourItem(displayData.items, selectedItem.id);
-  }, [displayData.items, selectedItem]);
-
-  const preloadedThumbsRef = useRef<Set<string>>(new Set());
+  // Warm top 3 feed covers on list load, and decode asymmetric [-1, +3] window around active item
   useEffect(() => {
-    if (!nextQueueItem?.thumbnailUrl || typeof window === "undefined") return;
-    const safeUrl = toSafeHttpHref(nextQueueItem.thumbnailUrl);
-    if (!safeUrl || preloadedThumbsRef.current.has(safeUrl)) return;
-    preloadedThumbsRef.current.add(safeUrl);
-    const img = new window.Image();
-    img.src = safeUrl;
-  }, [nextQueueItem?.thumbnailUrl]);
+    if (typeof window === "undefined" || displayData.items.length === 0) return;
+    const activeIdx = selectedItem
+      ? displayData.items.findIndex((row) => row.id === selectedItem.id)
+      : -1;
+    preloadNewsThumbnails(
+      buildThumbPreloadWindow(displayData.items, activeIdx, toSafeHttpHref)
+    );
+  }, [displayData.items, selectedItem]);
 
   const getItemLabel = useCallback((item: NewsItemDto) => item.title, []);
   const isOverlayOpen =
