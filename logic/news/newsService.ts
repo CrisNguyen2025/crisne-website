@@ -12,24 +12,26 @@ import {
   type ProcessBatchRequest,
   type ProcessBatchResponse,
 } from "@/lib/provenance/schemas";
-import type {
-  AnalyzeNewsItemRequest,
-  BulkNewsActionType,
-  CreateNewsSourceRequest,
-  CronSyncSummary,
-  MarkReadRequest,
-  NewsFeedQueryParams,
-  NewsFeedResponseDto,
-  NewsItemDto,
-  NewsOrigin,
-  NewsSourceDto,
-  NewsSourceScanDto,
-  NewsSourcePreviewCandidateDto,
-  NewsSourcePreviewDto,
-  NewsWorkerHealthDto,
-  SummarizePreset,
-  UpdateNewsItemRequest,
-  UpdateNewsSourceRequest,
+import {
+  NEWS_SOURCE_DEFAULT_FETCH_HOUR,
+  type AnalyzeNewsItemRequest,
+  type BulkNewsActionType,
+  type CreateNewsSourceRequest,
+  type CronSyncSummary,
+  type MarkReadRequest,
+  type NewsFeedQueryParams,
+  type NewsFeedResponseDto,
+  type NewsItemDto,
+  type NewsOrigin,
+  type NewsSourceDto,
+  type NewsSourceScanDto,
+  type NewsSourcePreviewCandidateDto,
+  type NewsSourcePreviewDto,
+  type NewsWorkerHealthDto,
+  type ShareTikTokProfileDto,
+  type SummarizePreset,
+  type UpdateNewsItemRequest,
+  type UpdateNewsSourceRequest,
 } from "@/lib/news/schemas";
 
 export interface IngestApiError {
@@ -364,6 +366,45 @@ export async function createNewsSource(
     throw new Error(err.error);
   }
   return (await res.json()) as { source: NewsSourceDto };
+}
+
+export async function followTikTokNewsSource(
+  profile: ShareTikTokProfileDto
+): Promise<{ source: NewsSourceDto | null; alreadyExists: boolean }> {
+  if (profile.existingSourceId) {
+    const updated = await updateNewsSource(profile.existingSourceId, {
+      enabled: true,
+      autoDeepSummarize: true,
+      lazySummarize: false,
+    });
+    return { source: updated.source, alreadyExists: false };
+  }
+
+  const res = await fetch("/api/news/sources", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      name: `TikTok ${profile.handle}`,
+      feedUrl: profile.profileUrl,
+      domain: "tiktok.com",
+      sourceType: "tiktok_profile",
+      enabled: true,
+      maxItemsPerScan: 5,
+      fetchIntervalDays: 1,
+      fetchHour: NEWS_SOURCE_DEFAULT_FETCH_HOUR,
+      autoDeepSummarize: true,
+      lazySummarize: false,
+    }),
+  });
+  if (res.status === 409) {
+    return { source: null, alreadyExists: true };
+  }
+  if (!res.ok) {
+    const err = await parseErrorMessage(res, "Không thể lưu nguồn TikTok.");
+    throw new Error(err.error);
+  }
+  const data = (await res.json()) as { source: NewsSourceDto };
+  return { source: data.source, alreadyExists: false };
 }
 
 /** Thrown by previewNewsSource; `suggestions` lists feeds found on pages the checked page links to. */

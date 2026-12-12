@@ -455,8 +455,14 @@ function isShortLinkHostname(hostname: string): boolean {
 function requiresShareRedirectResolution(parsed: URL): boolean {
   const clean = normalizeHost(parsed.hostname);
   const isFacebookHost = clean === "facebook.com" || clean.endsWith(".facebook.com");
-  if (!isFacebookHost) return false;
-  return parsed.pathname === "/share" || parsed.pathname.startsWith("/share/");
+  if (isFacebookHost) {
+    return parsed.pathname === "/share" || parsed.pathname.startsWith("/share/");
+  }
+  const isTikTokHost = clean === "tiktok.com" || clean.endsWith(".tiktok.com");
+  if (isTikTokHost) {
+    return parsed.pathname.startsWith("/t/");
+  }
+  return false;
 }
 
 async function probeRedirectResponse(currentUrl: URL, fetchFn: typeof fetch): Promise<Response | null> {

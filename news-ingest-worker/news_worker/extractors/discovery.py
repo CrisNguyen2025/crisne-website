@@ -28,6 +28,11 @@ log = logging.getLogger(__name__)
 DISCOVERY_SOCKET_TIMEOUT_SECONDS = 20
 DISCOVERY_WALL_TIMEOUT_SECONDS = 45.0
 MAX_DISCOVERY_HTML_CHARS = 512_000
+_TIKTOK_PINNED_BUFFER = 3
+_MAX_PLAYLIST_FETCH_CAP = 15
+_TIKTOK_SNOWFLAKE_MIN_EPOCH = 1_451_606_400  # 2016-01-01T00:00:00Z
+_TIKTOK_SNOWFLAKE_MAX_EPOCH = 2_524_608_000  # 2050-01-01T00:00:00Z
+_TIKTOK_URL_ID_RE = re.compile(r"/(?:video|photo|v)/(\d{18,20})(?:\.html)?(?:/|$)", re.IGNORECASE)
 _YT_VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 _ATOM_ENTRY_RE = re.compile(r"<entry\b[^>]*>(.*?)</entry>", re.IGNORECASE | re.DOTALL)
 _ATOM_LINK_RE = re.compile(r"<link\b[^>]*href=[\"']([^\"']+)[\"']", re.IGNORECASE)
@@ -109,13 +114,31 @@ def _resolve_tiktok_entry_url(entry: dict[str, Any], handle: str | None) -> str 
     return None
 
 
+def _extract_tiktok_snowflake_published_at(raw_id_or_url: str) -> str | None:
+    cleaned = raw_id_or_url.strip()
+    if not cleaned:
+        return None
+    item_id: str | None
+    if cleaned.isdigit() and 18 <= len(cleaned) <= 20:
+        item_id = cleaned
+    else:
+        match = _TIKTOK_URL_ID_RE.search(cleaned)
+        item_id = match.group(1) if match else None
+    if not item_id:
+        return None
+    unix_ts = int(item_id) >> 32
+    if not (_TIKTOK_SNOWFLAKE_MIN_EPOCH <= unix_ts <= _TIKTOK_SNOWFLAKE_MAX_EPOCH):
+        return None
+    return datetime.fromtimestamp(unix_ts, tz=UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def _extract_tiktok_profile_sync(
     profile_url: str,
     max_items: int,
     settings: Settings,
 ) -> list[dict[str, Any]]:
     assert_public_url(profile_url)
-    cap = max(1, min(max_items, 10))
+    cap = max(1, min(max_items, _MAX_PLAYLIST_FETCH_CAP))
     ydl_opts: dict[str, Any] = {
         "quiet": True,
         "no_warnings": True,
@@ -147,8 +170,10 @@ async def discover_tiktok_profile(
     parts = [p for p in parsed_profile.path.split("/") if p]
     handle = parts[0] if parts and parts[0].startswith("@") else None
 
+    # Fetch extra slots so up to 3 pinned old videos do not starve newer posts before Next.js cutoff filtering
+    fetch_cap = min(max(1, max_items) + _TIKTOK_PINNED_BUFFER, _MAX_PLAYLIST_FETCH_CAP)
     entries = await asyncio.wait_for(
-        asyncio.to_thread(_extract_tiktok_profile_sync, profile_url, max_items, settings),
+        asyncio.to_thread(_extract_tiktok_profile_sync, profile_url, fetch_cap, settings),
         timeout=DISCOVERY_WALL_TIMEOUT_SECONDS,
     )
 
@@ -165,15 +190,19 @@ async def discover_tiktok_profile(
         seen_urls.add(candidate_url)
         title = str(entry.get("title") or entry.get("description") or "").strip() or None
         desc = str(entry.get("description") or "").strip() or None
+        raw_item_id = str(entry.get("id") or "").strip()
+        published_at = _format_entry_published_at(entry) or _extract_tiktok_snowflake_published_at(
+            raw_item_id or candidate_url
+        )
         discovered.append(
             DiscoveredItemPayload(
                 url=candidate_url,
                 title=title,
-                publishedAt=_format_entry_published_at(entry),
+                publishedAt=published_at,
                 description=desc,
             )
         )
-    return discovered[: max(1, min(max_items, 10))]
+    return discovered[:fetch_cap]
 
 
 def _parse_github_repo(target_url: str) -> tuple[str, str]:

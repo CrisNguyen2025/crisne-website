@@ -18,6 +18,10 @@ import {
   isEligibleNewsTitleForSlug,
 } from "./slug";
 import {
+  extractTikTokProfileFromUrl,
+  parseTikTokProfileUrl,
+} from "./platform-feeds";
+import {
   type AnalysisPassType,
   AnalysisPassTypeSchema,
   type AnalyzeNewsItemRequest,
@@ -29,11 +33,13 @@ import {
   type JobCompleteRequest,
   type NewsItemDto,
   type RawSignalChannels,
+  type ShareTikTokProfileDto,
   type SummarizePreset,
   SummarizePresetSchema,
   formatAnalysisRunLabel,
   normalizeTagList,
   parseJsonStringArray,
+  parseNewsSourceAutoDeepSummarize,
   serializeNewsItem,
   serializeNewsItemAnalysis,
   serializeNewsSummaryMeta,
@@ -50,9 +56,75 @@ export interface EnqueueNewsOptions extends ResolveUrlOptions {
 }
 
 export type EnqueueNewsResult =
-  | { status: "queued"; item: NewsItemDto; jobId?: string }
-  | { status: "duplicate"; item: NewsItemDto; jobId?: string }
+  | {
+      status: "queued";
+      item: NewsItemDto;
+      jobId?: string;
+      tiktokProfile?: ShareTikTokProfileDto;
+    }
+  | {
+      status: "duplicate";
+      item: NewsItemDto;
+      jobId?: string;
+      tiktokProfile?: ShareTikTokProfileDto;
+    }
   | { status: "skipped_purged" };
+
+const TIKTOK_OEMBED_TIMEOUT_MS = 2_500;
+
+async function fetchTikTokProfileViaOembed(
+  canonicalUrl: string,
+  fetchFn: typeof fetch = fetch
+): Promise<{ handle: string; profileUrl: string } | null> {
+  try {
+    const endpoint = `https://www.tiktok.com/oembed?url=${encodeURIComponent(canonicalUrl)}`;
+    const res = await fetchFn(endpoint, {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(TIKTOK_OEMBED_TIMEOUT_MS),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { author_url?: unknown };
+    if (typeof data.author_url !== "string") return null;
+    return parseTikTokProfileUrl(data.author_url);
+  } catch {
+    return null;
+  }
+}
+
+async function resolveShareTikTokProfile(
+  canonicalUrl: string,
+  fetchFn?: typeof fetch
+): Promise<ShareTikTokProfileDto | undefined> {
+  const extracted = extractTikTokProfileFromUrl(canonicalUrl);
+  if (extracted?.isProfileRoot) return undefined;
+
+  const profile = extracted
+    ? { handle: extracted.handle, profileUrl: extracted.profileUrl }
+    : await fetchTikTokProfileViaOembed(canonicalUrl, fetchFn);
+  if (!profile) return undefined;
+
+  const sourceDelegate = (
+    prisma as typeof prisma & { newsSource?: typeof prisma.newsSource }
+  ).newsSource;
+  const existing = sourceDelegate?.findUnique
+    ? await sourceDelegate
+        .findUnique({
+          where: { feedUrl: profile.profileUrl },
+          select: { id: true, name: true, enabled: true, configJson: true },
+        })
+        .catch(() => null)
+    : null;
+
+  return {
+    handle: profile.handle,
+    profileUrl: profile.profileUrl,
+    existingSourceId: existing?.id ?? null,
+    existingSourceName: existing?.name ?? null,
+    existingSourceEnabled: Boolean(existing?.enabled),
+    existingAutoDeepSummarize: parseNewsSourceAutoDeepSummarize(existing?.configJson),
+  };
+}
 
 export interface ClaimedJobDto {
   jobId: string;
@@ -131,6 +203,103 @@ function resolveInitialReviewStatus(
   return "draft";
 }
 
+async function createNewsItemAndOptionalJob(params: {
+  input: IngestRequest;
+  validated: Awaited<ReturnType<typeof resolveAndValidateUrl>>;
+  canonicalEntityKey: string | null;
+  saveImmediately: boolean;
+  reviewStatus: "published" | "draft";
+  initialTags: string[];
+  initialPersonalNote: string | null;
+  publishedAt: Date | null;
+  isLazyCron: boolean;
+}) {
+  const {
+    input,
+    validated,
+    canonicalEntityKey,
+    saveImmediately,
+    reviewStatus,
+    initialTags,
+    initialPersonalNote,
+    publishedAt,
+    isLazyCron,
+  } = params;
+  return prisma.$transaction(async (tx) => {
+    if (input.origin !== "cron") {
+      await tx.newsDismissedTombstone.deleteMany({
+        where: { canonicalUrl: validated.canonicalUrl },
+      });
+    }
+    const initialTitle = input.title ?? validated.canonicalUrl;
+    const fallbackSnippet = input.feedFallbackText?.trim() || null;
+    const item = await tx.newsItem.create({
+      data: {
+        sourceUrl: validated.sourceUrl,
+        canonicalUrl: validated.canonicalUrl,
+        canonicalEntityKey,
+        domain: validated.domain,
+        platform: validated.platform,
+        origin: input.origin,
+        sourceId: input.sourceId ?? null,
+        title: initialTitle,
+        tldr:
+          isLazyCron && fallbackSnippet
+            ? fallbackSnippet.slice(0, 360)
+            : null,
+        tags: JSON.stringify(initialTags),
+        personalNote: initialPersonalNote,
+        searchText: buildNewsSearchText({
+          title: initialTitle,
+          domain: validated.domain,
+          personalNote: initialPersonalNote,
+          tags: initialTags,
+        }),
+        feedFallbackText: fallbackSnippet,
+        publishedAt,
+        ingestStatus: isLazyCron ? "partial" : "queued",
+        extractionMethod: isLazyCron ? "metadata_only" : null,
+        reviewStatus,
+        readState: "unread",
+        isSaved: saveImmediately,
+      },
+    });
+    if (isLazyCron) {
+      return { item, job: null };
+    }
+    const job = await tx.ingestJob.create({
+      data: {
+        newsItemId: item.id,
+        status: "pending",
+        kind: "process",
+        analysisPass: "default",
+        forceDeep: Boolean(input.forceDeep),
+      },
+    });
+    return { item, job };
+  });
+}
+
+async function resolveDuplicateAfterRace(
+  error: unknown,
+  canonicalUrl: string,
+  tiktokProfile: ShareTikTokProfileDto | undefined
+): Promise<EnqueueNewsResult | null> {
+  if (
+    !(error instanceof Prisma.PrismaClientKnownRequestError) ||
+    error.code !== "P2002"
+  ) {
+    return null;
+  }
+  const raced = await prisma.newsItem.findUnique({ where: { canonicalUrl } });
+  if (!raced) return null;
+  return {
+    status: "duplicate",
+    item: serializeNewsItem(raced),
+    ...(tiktokProfile ? { tiktokProfile } : {}),
+  };
+}
+
 export async function enqueueNewsUrl(
   input: IngestRequest,
   urlOptions: EnqueueNewsOptions = {}
@@ -148,12 +317,20 @@ export async function enqueueNewsUrl(
   });
 
   const canonicalEntityKey = extractCanonicalEntityKey(validated.canonicalUrl);
+  const tiktokProfile =
+    input.origin === "share" && validated.platform === "tiktok"
+      ? await resolveShareTikTokProfile(validated.canonicalUrl, urlOptions.fetchFn)
+      : undefined;
   const duplicateItem = await findExistingNewsDuplicate(
     validated.canonicalUrl,
     canonicalEntityKey
   );
   if (duplicateItem) {
-    return { status: "duplicate", item: duplicateItem };
+    return {
+      status: "duplicate",
+      item: duplicateItem,
+      ...(tiktokProfile ? { tiktokProfile } : {}),
+    };
   }
 
   if (await isSkippedByPurgeTombstone(input.origin, validated.canonicalUrl)) {
@@ -161,70 +338,25 @@ export async function enqueueNewsUrl(
   }
 
   const saveImmediately = Boolean(input.saveImmediately);
-  const reviewStatus = resolveInitialReviewStatus(
-    input.origin,
-    saveImmediately
-  );
+  const reviewStatus = resolveInitialReviewStatus(input.origin, saveImmediately);
   const initialTags = normalizeTagList(input.tags ?? [], 5);
   const initialPersonalNote = input.personalNote?.trim() || null;
   const publishedAt = parseOptionalPublishedAt(input.publishedAt);
+  const isLazyCron = Boolean(
+    urlOptions.lazySummarize && input.origin === "cron" && !saveImmediately
+  );
 
   try {
-    const created = await prisma.$transaction(async (tx) => {
-      if (input.origin !== "cron") {
-        await tx.newsDismissedTombstone.deleteMany({
-          where: { canonicalUrl: validated.canonicalUrl },
-        });
-      }
-      const initialTitle = input.title ?? validated.canonicalUrl;
-      const isLazyCron = Boolean(
-        urlOptions.lazySummarize && input.origin === "cron" && !saveImmediately
-      );
-      const fallbackSnippet = input.feedFallbackText?.trim() || null;
-      const item = await tx.newsItem.create({
-        data: {
-          sourceUrl: validated.sourceUrl,
-          canonicalUrl: validated.canonicalUrl,
-          canonicalEntityKey,
-          domain: validated.domain,
-          platform: validated.platform,
-          origin: input.origin,
-          sourceId: input.sourceId ?? null,
-          title: initialTitle,
-          tldr:
-            isLazyCron && fallbackSnippet
-              ? fallbackSnippet.slice(0, 360)
-              : null,
-          tags: JSON.stringify(initialTags),
-          personalNote: initialPersonalNote,
-          searchText: buildNewsSearchText({
-            title: initialTitle,
-            domain: validated.domain,
-            personalNote: initialPersonalNote,
-            tags: initialTags,
-          }),
-          feedFallbackText: fallbackSnippet,
-          publishedAt,
-          ingestStatus: isLazyCron ? "partial" : "queued",
-          extractionMethod: isLazyCron ? "metadata_only" : null,
-          reviewStatus,
-          readState: "unread",
-          isSaved: saveImmediately,
-        },
-      });
-      if (isLazyCron) {
-        return { item, job: null };
-      }
-      const job = await tx.ingestJob.create({
-        data: {
-          newsItemId: item.id,
-          status: "pending",
-          kind: "process",
-          analysisPass: "default",
-          forceDeep: Boolean(input.forceDeep),
-        },
-      });
-      return { item, job };
+    const created = await createNewsItemAndOptionalJob({
+      input,
+      validated,
+      canonicalEntityKey,
+      saveImmediately,
+      reviewStatus,
+      initialTags,
+      initialPersonalNote,
+      publishedAt,
+      isLazyCron,
     });
 
     if (created.job && !urlOptions.skipWake) {
@@ -234,19 +366,15 @@ export async function enqueueNewsUrl(
       status: "queued",
       item: serializeNewsItem(created.item),
       ...(created.job ? { jobId: created.job.id } : {}),
+      ...(tiktokProfile ? { tiktokProfile } : {}),
     };
   } catch (error) {
-    if (
-      error instanceof Prisma.PrismaClientKnownRequestError &&
-      error.code === "P2002"
-    ) {
-      const raced = await prisma.newsItem.findUnique({
-        where: { canonicalUrl: validated.canonicalUrl },
-      });
-      if (raced) {
-        return { status: "duplicate", item: serializeNewsItem(raced) };
-      }
-    }
+    const racedResult = await resolveDuplicateAfterRace(
+      error,
+      validated.canonicalUrl,
+      tiktokProfile
+    );
+    if (racedResult) return racedResult;
     throw error;
   }
 }
@@ -569,9 +697,10 @@ async function loadClaimedJobInputs(
 function shouldSkipHeavyMediaForClaim(
   origin: string,
   forceDeep: boolean,
-  parsedPass: AnalysisPassType | null
+  parsedPass: AnalysisPassType | null,
+  allowHeavyMediaOnCron = false
 ): boolean {
-  if (origin !== "cron" || forceDeep) return false;
+  if (origin !== "cron" || forceDeep || allowHeavyMediaOnCron) return false;
   return !parsedPass || parsedPass === "default";
 }
 
@@ -593,7 +722,11 @@ export async function claimNextIngestJob(
     },
     orderBy: { createdAt: "asc" },
     include: {
-      newsItem: true,
+      newsItem: {
+        include: {
+          source: { select: { configJson: true } },
+        },
+      },
     },
   });
 
@@ -634,10 +767,14 @@ export async function claimNextIngestJob(
   );
   const parsedPass =
     AnalysisPassTypeSchema.safeParse(candidate.analysisPass).data ?? null;
+  const allowHeavyMediaOnCron = parseNewsSourceAutoDeepSummarize(
+    candidate.newsItem.source?.configJson
+  );
   const skipHeavyMedia = shouldSkipHeavyMediaForClaim(
     candidate.newsItem.origin,
     candidate.forceDeep,
-    parsedPass
+    parsedPass,
+    allowHeavyMediaOnCron
   );
 
   return {

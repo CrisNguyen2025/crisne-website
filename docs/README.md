@@ -49,6 +49,7 @@ Core docs được ghi trong buổi `/grill-with-docs` hoặc khi Owner yêu c�
 | [0029](adr/0029-cgent-mcp-full-domain-sync.md)                             | Đồng bộ toàn diện 4 trụ cột Domain CGent trên MCP Server (`Section`, `KnowledgeRelation`, vòng đời `Owner Memory`, `/news` & `Provenance`) | superseded by ADR-0030 |
 | [0030](adr/0030-cgent-mcp-editorial-resource-and-cbot-draft-delegation.md) | Hợp đồng Biên tập CGent qua MCP Resource (`cgent://contracts/editorial`), Runtime Guard và Ủy quyền Cbot Draft | superseded by ADR-0031 |
 | [0031](adr/0031-agent-cqrs-readonly-cbot-and-mcp-write-plane.md) | Tách Mặt phẳng Đọc / Ghi (Agent CQRS): Cbot Read-Only RAG, Coding Agent + `cgent-mcp` phụ trách Ghi & `replace_h2` | accepted |
+| [0032](adr/0032-tiktok-source-crawl-since-and-opt-in-auto-summary.md) | Mốc `crawlSince` và tuỳ chọn tự động tóm tắt đầy đủ (`autoDeepSummarize`) cho News Source TikTok | accepted |
 
 ## Sơ đồ Mermaid
 

@@ -268,5 +268,29 @@ describe("news url-guard", () => {
         })
       ).rejects.toMatchObject({ code: "DOMAIN_NOT_ALLOWED", status: 403 });
     });
+
+    it("resolves tiktok.com/t/* short links through the SSRF redirect guard", async () => {
+      const tiktokShortFetch = vi
+        .fn()
+        .mockResolvedValueOnce(
+          new Response(null, {
+            status: 301,
+            headers: {
+              location: "https://www.tiktok.com/@trihuynh.dev2026/video/7718460272641379604?_r=1",
+            },
+          })
+        )
+        .mockResolvedValueOnce(new Response(null, { status: 200 }));
+
+      const resolved = await resolveAndValidateUrl("https://www.tiktok.com/t/ZT8abcXYZ/", {
+        lookupFn: publicLookup,
+        fetchFn: tiktokShortFetch as unknown as typeof fetch,
+      });
+
+      expect(resolved.platform).toBe("tiktok");
+      expect(resolved.canonicalUrl).toBe(
+        "https://tiktok.com/@trihuynh.dev2026/video/7718460272641379604"
+      );
+    });
   });
 });

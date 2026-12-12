@@ -213,9 +213,21 @@ function collectSocialFeedCandidates(host: string, parsed: URL, segments: string
   return [];
 }
 
-export function parseTikTokProfileUrl(
+export interface ExtractedTikTokProfile {
+  handle: string;
+  profileUrl: string;
+  itemId: string | null;
+  isProfileRoot: boolean;
+}
+
+const TIKTOK_HANDLE_RE = /^@[a-zA-Z0-9._-]{2,32}$/;
+const TIKTOK_ITEM_ID_RE = /^\d{18,20}$/;
+const TIKTOK_SNOWFLAKE_MIN_EPOCH_SEC = 1_451_606_400; // 2016-01-01T00:00:00Z
+const TIKTOK_SNOWFLAKE_MAX_EPOCH_SEC = 2_524_608_000; // 2050-01-01T00:00:00Z
+
+export function extractTikTokProfileFromUrl(
   rawUrl: string
-): { handle: string; profileUrl: string } | null {
+): ExtractedTikTokProfile | null {
   let parsed: URL;
   try {
     parsed = new URL(rawUrl.trim());
@@ -230,14 +242,76 @@ export function parseTikTokProfileUrl(
     return null;
   }
   const segments = parsed.pathname.split("/").filter(Boolean);
-  if (segments.length !== 1) return null;
+  if (segments.length === 0) return null;
   const handle = segments[0];
-  if (!/^@[a-zA-Z0-9._-]{2,32}$/.test(handle) || handle === "@_") {
+  if (!TIKTOK_HANDLE_RE.test(handle) || handle === "@_") {
     return null;
   }
+  const profileUrl = `https://www.tiktok.com/${handle}`;
+  if (segments.length === 1) {
+    return { handle, profileUrl, itemId: null, isProfileRoot: true };
+  }
+  const kind = segments[1]?.toLowerCase();
+  const candidateId = segments[2]?.replace(/\.html$/i, "") ?? "";
+  if ((kind === "video" || kind === "photo") && /^\d+$/.test(candidateId)) {
+    return { handle, profileUrl, itemId: candidateId, isProfileRoot: false };
+  }
+  return null;
+}
+
+export function extractTikTokSnowflakePublishedAtMs(
+  rawUrlOrId: string
+): number | null {
+  const trimmed = rawUrlOrId.trim();
+  if (!trimmed) return null;
+
+  let itemId: string | null = null;
+  if (TIKTOK_ITEM_ID_RE.test(trimmed)) {
+    itemId = trimmed;
+  } else {
+    try {
+      const parsed = new URL(trimmed);
+      const host = normalizeHost(parsed.hostname);
+      if (host === "tiktok.com" || host === "m.tiktok.com") {
+        const match = parsed.pathname.match(/\/(?:video|photo|v)\/(\d{18,20})(?:\.html)?(?:\/|$)/i);
+        itemId = match?.[1] ?? null;
+      }
+    } catch {
+      return null;
+    }
+  }
+
+  if (!itemId) return null;
+  try {
+    const unixSeconds = Number(BigInt(itemId) >> BigInt(32));
+    if (
+      !Number.isFinite(unixSeconds) ||
+      unixSeconds < TIKTOK_SNOWFLAKE_MIN_EPOCH_SEC ||
+      unixSeconds > TIKTOK_SNOWFLAKE_MAX_EPOCH_SEC
+    ) {
+      return null;
+    }
+    return unixSeconds * 1000;
+  } catch {
+    return null;
+  }
+}
+
+export function extractTikTokSnowflakePublishedAtIso(
+  rawUrlOrId: string
+): string | null {
+  const ms = extractTikTokSnowflakePublishedAtMs(rawUrlOrId);
+  return ms === null ? null : new Date(ms).toISOString();
+}
+
+export function parseTikTokProfileUrl(
+  rawUrl: string
+): { handle: string; profileUrl: string } | null {
+  const extracted = extractTikTokProfileFromUrl(rawUrl);
+  if (!extracted || !extracted.isProfileRoot) return null;
   return {
-    handle,
-    profileUrl: `https://www.tiktok.com/${handle}`,
+    handle: extracted.handle,
+    profileUrl: extracted.profileUrl,
   };
 }
 

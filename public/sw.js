@@ -10,6 +10,7 @@ const SHARE_QUICK_PATH = "/share/quick";
 const SHARE_STATUS_PATH = "/share/quick/status";
 const SHARE_PAGE_PATH = "/share";
 const INGEST_PATH = "/api/ingest";
+const SOURCES_PATH = "/api/news/sources";
 const NEWS_PATH = "/news";
 const MAX_SHARE_URL_LENGTH = 2048;
 const QUEUE_DB_NAME = "crisne-share";
@@ -100,7 +101,13 @@ async function sendToInbox(link) {
 
   const data = await res.json().catch(() => null);
   if (res.status === 401) return { state: "auth" };
-  if (res.ok) return { state: data && data.status === "duplicate" ? "duplicate" : "saved" };
+  if (res.ok) {
+    const result = { state: data && data.status === "duplicate" ? "duplicate" : "saved" };
+    if (data && data.tiktokProfile && typeof data.tiktokProfile === "object") {
+      result.tiktokProfile = data.tiktokProfile;
+    }
+    return result;
+  }
   if (res.status >= 500) return { state: "server-error" };
   return { state: "rejected", message: data && typeof data.error === "string" ? data.error : undefined };
 }
@@ -270,6 +277,7 @@ function renderSharePage(boot) {
     ...boot,
     statusPath: SHARE_STATUS_PATH,
     sharePagePath: SHARE_PAGE_PATH,
+    sourcesPath: SOURCES_PATH,
     newsPath: NEWS_PATH,
   }).replace(/</g, "\\u003c");
 
@@ -626,6 +634,52 @@ const SHARE_PAGE_HTML = `<!doctype html>
     text-overflow: ellipsis;
   }
 
+  .source-box {
+    margin-top: 12px;
+    padding: 12px;
+    border-radius: 16px;
+    border: 1px solid var(--line);
+    background: rgba(22, 28, 42, 0.72);
+  }
+  .source-box[hidden] { display: none; }
+  .source-box.done {
+    border-color: var(--ok-border);
+    background: var(--ok-soft);
+    color: var(--ok);
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .source-title {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .source-box.done .source-title { color: var(--ok); font-size: 12px; }
+  .source-sub { margin: 3px 0 0; font-size: 12px; color: var(--muted); line-height: 1.4; }
+  .source-sub[hidden] { display: none; }
+  .source-error { margin: 6px 0 0; font-size: 12px; color: var(--danger); }
+  .source-error[hidden] { display: none; }
+  .source-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+  .source-actions[hidden] { display: none; }
+  .source-actions button {
+    height: 40px;
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    background: var(--btn-muted);
+    color: var(--ink);
+    font: 600 12px/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    padding: 0 10px;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .source-actions button:disabled { opacity: 0.55; cursor: default; }
+  .source-actions button.primary { background: var(--brand); border-color: var(--brand); color: #07080c; }
   .actions { display: flex; gap: 8px; margin-top: 14px; }
   .capture-row[hidden] + .actions { margin-top: 0; }
   .actions a {
@@ -701,6 +755,15 @@ const SHARE_PAGE_HTML = `<!doctype html>
       <div class="capture-meta">
         <p class="preview-title" id="preview-title"></p>
         <p class="link" id="link"></p>
+      </div>
+    </div>
+    <div class="source-box" id="source-box" hidden>
+      <p class="source-title" id="source-title"></p>
+      <p class="source-sub" id="source-sub"></p>
+      <p class="source-error" id="source-error" hidden></p>
+      <div class="source-actions" id="source-actions">
+        <button type="button" id="btn-video-only">Chỉ video này</button>
+        <button type="button" id="btn-follow-source" class="primary">+ Cả kênh</button>
       </div>
     </div>
     <div class="actions">
@@ -802,7 +865,7 @@ const SHARE_PAGE_HTML = `<!doctype html>
 
   var info = describeLink(boot.link);
 
-  function show(state, message) {
+  function show(state, message, tiktokProfile) {
     var safeState = COPY[state] ? state : "unknown";
     var copy = COPY[safeState];
     if (CLOSE_AFTER[safeState]) {
@@ -835,9 +898,128 @@ const SHARE_PAGE_HTML = `<!doctype html>
       open.className = "primary";
       open.textContent = (safeState === "saved" || safeState === "duplicate" || safeState === "unknown") ? "Mở ngay" : "Về News";
     }
-    if (!closeCancelled && CLOSE_AFTER[safeState]) {
+
+    var shouldHoldClose = false;
+    if ((safeState === "saved" || safeState === "duplicate") && tiktokProfile && tiktokProfile.handle) {
+      document.getElementById("ctx").textContent = "TikTok · " + tiktokProfile.handle;
+      shouldHoldClose = renderTikTokSourceChoice(tiktokProfile);
+    }
+
+    if (shouldHoldClose) {
+      cancelClose();
+    } else if (!closeCancelled && CLOSE_AFTER[safeState]) {
       closeTimer = setTimeout(tryClose, CLOSE_AFTER[safeState]);
     }
+  }
+
+  function tryCloseImmediate() {
+    if (closeTimer) { clearTimeout(closeTimer); closeTimer = null; }
+    if (hintTimer) { clearTimeout(hintTimer); hintTimer = null; }
+    try { window.close(); } catch (e) {}
+    hintTimer = setTimeout(function () {
+      document.getElementById("hint").hidden = false;
+    }, 300);
+  }
+
+  function renderTikTokSourceChoice(profile) {
+    var box = document.getElementById("source-box");
+    var titleEl = document.getElementById("source-title");
+    var subEl = document.getElementById("source-sub");
+    var errEl = document.getElementById("source-error");
+    var actionsEl = document.getElementById("source-actions");
+    var videoOnlyBtn = document.getElementById("btn-video-only");
+    var followBtn = document.getElementById("btn-follow-source");
+    if (!box || !titleEl || !subEl || !actionsEl || !videoOnlyBtn || !followBtn) return false;
+
+    var alreadyAuto = Boolean(
+      profile.existingSourceId && profile.existingSourceEnabled && profile.existingAutoDeepSummarize
+    );
+    box.hidden = false;
+    if (alreadyAuto) {
+      box.className = "source-box done";
+      titleEl.textContent = "Đang tự động theo dõi " + profile.handle;
+      subEl.hidden = true;
+      actionsEl.hidden = true;
+      return false;
+    }
+
+    var needsEnable = Boolean(profile.existingSourceId);
+    box.className = "source-box";
+    titleEl.textContent = needsEnable
+      ? "Bật tự tóm tắt cho " + profile.handle + "?"
+      : "Lưu thêm nguồn " + profile.handle + "?";
+    subEl.hidden = false;
+    subEl.textContent = "Video mới đăng từ lúc lưu sẽ tự crawl theo lịch và tóm tắt về News.";
+    actionsEl.hidden = false;
+    followBtn.textContent = needsEnable ? "Bật tự tóm tắt" : "+ Cả kênh " + profile.handle;
+
+    videoOnlyBtn.onclick = function () {
+      tryCloseImmediate();
+    };
+    followBtn.onclick = function () {
+      videoOnlyBtn.disabled = true;
+      followBtn.disabled = true;
+      errEl.hidden = true;
+      var endpoint = needsEnable
+        ? boot.sourcesPath + "/" + encodeURIComponent(profile.existingSourceId)
+        : boot.sourcesPath;
+      var method = needsEnable ? "PATCH" : "POST";
+      var payload = needsEnable
+        ? { enabled: true, autoDeepSummarize: true, lazySummarize: false }
+        : {
+            name: "TikTok " + profile.handle,
+            feedUrl: profile.profileUrl,
+            domain: "tiktok.com",
+            sourceType: "tiktok_profile",
+            enabled: true,
+            maxItemsPerScan: 5,
+            fetchIntervalDays: 1,
+            fetchHour: 7,
+            autoDeepSummarize: true,
+            lazySummarize: false
+          };
+      fetch(endpoint, {
+        method: method,
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      })
+        .then(function (res) {
+          if (res.ok || res.status === 409) return { ok: true };
+          return res.json().catch(function () { return {}; }).then(function (d) {
+            return { ok: false, error: (d && d.error) || "Không thể lưu nguồn TikTok." };
+          });
+        })
+        .then(function (outcome) {
+          if (!outcome.ok) {
+            videoOnlyBtn.disabled = false;
+            followBtn.disabled = false;
+            errEl.textContent = outcome.error;
+            errEl.hidden = false;
+            triggerHaptic([12, 45, 12]);
+            return;
+          }
+          box.className = "source-box done";
+          titleEl.textContent = "Đã lưu & tự động theo dõi " + profile.handle;
+          subEl.hidden = true;
+          actionsEl.hidden = true;
+          document.getElementById("title").textContent = "Đã theo dõi " + profile.handle;
+          document.getElementById("detail").textContent = "Video mới đăng từ lúc này sẽ tự crawl & tóm tắt về News.";
+          triggerHaptic(14);
+          closeCancelled = false;
+          body.removeAttribute("data-close-cancelled");
+          body.style.setProperty("--close-ms", "900ms");
+          closeTimer = setTimeout(tryClose, 900);
+        })
+        .catch(function () {
+          videoOnlyBtn.disabled = false;
+          followBtn.disabled = false;
+          errEl.textContent = "Lỗi kết nối khi lưu nguồn TikTok.";
+          errEl.hidden = false;
+          triggerHaptic([12, 45, 12]);
+        });
+    };
+    return true;
   }
 
   function tryClose() {
@@ -884,7 +1066,7 @@ const SHARE_PAGE_HTML = `<!doctype html>
 
   fetch(boot.statusPath + "?id=" + encodeURIComponent(boot.id), { cache: "no-store" })
     .then(function (res) { return res.json(); })
-    .then(function (result) { show(result.state, result.message); })
+    .then(function (result) { show(result.state, result.message, result.tiktokProfile); })
     .catch(function () { show("unknown"); });
 })();
 </script>

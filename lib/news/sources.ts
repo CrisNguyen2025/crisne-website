@@ -95,6 +95,90 @@ function resolveCreatedSourceDomain(
   return extractSourceDomain(feedUrl);
 }
 
+function resolveInitialCrawlSince(
+  sourceType: NewsSourceType,
+  inputCrawlSince: string | null | undefined
+): string | null | undefined {
+  if (inputCrawlSince !== undefined) return inputCrawlSince;
+  if (sourceType === "tiktok_profile") return new Date().toISOString();
+  return undefined;
+}
+
+function parseConfigObject(raw: string): Record<string, unknown> {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      return { ...(parsed as Record<string, unknown>) };
+    }
+  } catch {
+    // Malformed config JSON falls back to an empty object
+  }
+  return {};
+}
+
+function applySummaryModeConfig(
+  base: Record<string, unknown>,
+  lazySummarize: boolean | undefined,
+  autoDeepSummarize: boolean | undefined
+): void {
+  // autoDeepSummarize and lazySummarize are mutually exclusive
+  if (autoDeepSummarize === true) {
+    base.autoDeepSummarize = true;
+    base.lazySummarize = false;
+    return;
+  }
+  if (lazySummarize === true) {
+    base.lazySummarize = true;
+    base.autoDeepSummarize = false;
+    return;
+  }
+  if (lazySummarize !== undefined) base.lazySummarize = lazySummarize;
+  if (autoDeepSummarize !== undefined) base.autoDeepSummarize = autoDeepSummarize;
+}
+
+function applyCrawlSinceConfig(
+  base: Record<string, unknown>,
+  crawlSince: string | null | undefined
+): void {
+  if (crawlSince === null) {
+    delete base.crawlSince;
+    return;
+  }
+  if (typeof crawlSince !== "string" || !crawlSince.trim()) return;
+  const ms = Date.parse(crawlSince.trim());
+  if (!Number.isNaN(ms)) {
+    base.crawlSince = new Date(ms).toISOString();
+  }
+}
+
+async function resolveDiscoveryOrFeedInput(
+  rawFeedUrl: string,
+  hostname: string,
+  explicitSourceType: NewsSourceType | undefined,
+  options: { lookupFn?: HostLookupFn; fetchFn?: typeof fetch }
+) {
+  if (!isDiscoverySourceType(explicitSourceType)) {
+    return resolveFeedUrl(rawFeedUrl, options);
+  }
+  if (explicitSourceType === "tiktok_profile") {
+    const normalizedTikTok = parseTikTokProfileUrl(rawFeedUrl);
+    if (normalizedTikTok) {
+      return {
+        feedUrl: normalizedTikTok.profileUrl,
+        discovered: false,
+        siteHost: "tiktok.com",
+        sourceType: explicitSourceType,
+      };
+    }
+  }
+  return {
+    feedUrl: rawFeedUrl,
+    discovered: false,
+    siteHost: hostname,
+    sourceType: explicitSourceType,
+  };
+}
+
 export async function createNewsSource(
   input: CreateNewsSourceRequest,
   options: { lookupFn?: HostLookupFn; fetchFn?: typeof fetch } = {}
@@ -102,9 +186,12 @@ export async function createNewsSource(
   const { feedUrl: rawFeedUrl, hostname } = parseAndValidateFeedUrl(input.feedUrl);
   await assertPublicHostname(hostname, options.lookupFn);
 
-  const resolved = isDiscoverySourceType(input.sourceType)
-    ? { feedUrl: rawFeedUrl, discovered: false, siteHost: hostname, sourceType: input.sourceType }
-    : await resolveFeedUrl(rawFeedUrl, options);
+  const resolved = await resolveDiscoveryOrFeedInput(
+    rawFeedUrl,
+    hostname,
+    input.sourceType,
+    options
+  );
   const feedUrl = resolved.feedUrl;
   const domain = resolveCreatedSourceDomain(feedUrl, input.domain, resolved);
   await assertPublicHostname(domain, options.lookupFn);
@@ -112,10 +199,13 @@ export async function createNewsSource(
     input.sourceType ??
     resolved.sourceType ??
     (parseTikTokProfileUrl(feedUrl) ? "tiktok_profile" : "rss");
-  const configPayload: Record<string, unknown> = {};
-  if (input.maxItemsPerScan !== undefined) configPayload.maxItemsPerScan = input.maxItemsPerScan;
-  if (input.lazySummarize !== undefined) configPayload.lazySummarize = input.lazySummarize;
-  const configJson = Object.keys(configPayload).length > 0 ? JSON.stringify(configPayload) : "{}";
+  const configJson =
+    mergeSourceConfigJson("{}", {
+      maxItemsPerScan: input.maxItemsPerScan,
+      lazySummarize: input.lazySummarize,
+      autoDeepSummarize: input.autoDeepSummarize,
+      crawlSince: resolveInitialCrawlSince(sourceType, input.crawlSince),
+    }) ?? "{}";
 
   try {
     const created = await prisma.newsSource.create({
@@ -158,24 +248,30 @@ function resolveUpdatedSourceType(
   if (resolvedSourceType) return resolvedSourceType;
   return parseTikTokProfileUrl(nextFeedUrl) ? "tiktok_profile" : "rss";
 }
+interface SourceConfigPatch {
+  maxItemsPerScan?: number;
+  lazySummarize?: boolean;
+  autoDeepSummarize?: boolean;
+  crawlSince?: string | null;
+}
+
 function mergeSourceConfigJson(
   existingRaw: string,
-  maxItemsPerScan?: number,
-  lazySummarize?: boolean
+  patch: SourceConfigPatch
 ): string | undefined {
-  if (maxItemsPerScan === undefined && lazySummarize === undefined) return undefined;
-  let base: Record<string, unknown> = {};
-  try {
-    const parsed: unknown = JSON.parse(existingRaw);
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-      base = { ...(parsed as Record<string, unknown>) };
-    }
-  } catch {
-    base = {};
-  }
+  const { maxItemsPerScan, lazySummarize, autoDeepSummarize, crawlSince } = patch;
+  const hasAnyChange =
+    maxItemsPerScan !== undefined ||
+    lazySummarize !== undefined ||
+    autoDeepSummarize !== undefined ||
+    crawlSince !== undefined;
+  if (!hasAnyChange) return undefined;
+
+  const base = parseConfigObject(existingRaw);
   if (maxItemsPerScan !== undefined) base.maxItemsPerScan = maxItemsPerScan;
-  if (lazySummarize !== undefined) base.lazySummarize = lazySummarize;
-  return JSON.stringify(base);
+  applySummaryModeConfig(base, lazySummarize, autoDeepSummarize);
+  applyCrawlSinceConfig(base, crawlSince);
+  return Object.keys(base).length > 0 ? JSON.stringify(base) : "{}";
 }
 
 function buildSourceUpdateData(
@@ -244,11 +340,12 @@ export async function updateNewsSource(
   }
 
   const nextSourceType = resolveUpdatedSourceType(input, resolvedSourceType, nextFeedUrl);
-  const nextConfigJson = mergeSourceConfigJson(
-    existing.configJson,
-    input.maxItemsPerScan,
-    input.lazySummarize
-  );
+  const nextConfigJson = mergeSourceConfigJson(existing.configJson, {
+    maxItemsPerScan: input.maxItemsPerScan,
+    lazySummarize: input.lazySummarize,
+    autoDeepSummarize: input.autoDeepSummarize,
+    crawlSince: input.crawlSince,
+  });
   const feedUrlChanged = input.feedUrl !== undefined && nextFeedUrl !== existing.feedUrl;
   const data = buildSourceUpdateData(
     input,

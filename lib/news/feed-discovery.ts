@@ -955,7 +955,7 @@ export async function previewFeedSource(
       itemCount: 0,
       sampleItems: [],
       warnings: [
-        "Nguồn hồ sơ TikTok không có RSS gốc: mỗi lần bấm Quét ngay hoặc hẹn giờ, Worker sẽ dò các video mới nhất và nạp ở chế độ Default nhẹ (0 tốn token Whisper/Vision).",
+        "Nguồn hồ sơ TikTok không có RSS gốc: mỗi lần bấm Quét ngay hoặc hẹn giờ, Worker sẽ dò các video mới đăng từ thời điểm lưu nguồn (ưu tiên caption, có thể bật tự động tóm tắt đầy đủ Whisper/Vision theo nguồn).",
       ],
     };
   }

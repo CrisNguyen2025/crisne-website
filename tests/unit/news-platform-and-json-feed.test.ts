@@ -5,7 +5,10 @@ import {
   resolveFeedUrl,
 } from "@/lib/news/feed-discovery";
 import {
+  extractTikTokProfileFromUrl,
+  extractTikTokSnowflakePublishedAtIso,
   extractYouTubeChannelFeedFromHtml,
+  parseTikTokProfileUrl,
   resolvePlatformFeedCandidates,
 } from "@/lib/news/platform-feeds";
 import {
@@ -257,5 +260,44 @@ describe("previewFeedSource & error classification", () => {
         publishedAt: "2026-11-09T20:33:38.000Z",
       },
     ]);
+  });
+
+  it("extracts TikTok profile handles from video/photo URLs and decodes Snowflake IDs", () => {
+    expect(
+      extractTikTokProfileFromUrl(
+        "https://www.tiktok.com/@trihuynh.dev2026/video/7718460272641379604?lang=vi-VN"
+      )
+    ).toEqual({
+      handle: "@trihuynh.dev2026",
+      profileUrl: "https://www.tiktok.com/@trihuynh.dev2026",
+      itemId: "7718460272641379604",
+      isProfileRoot: false,
+    });
+    expect(
+      extractTikTokProfileFromUrl("https://m.tiktok.com/@trihuynh.dev2026/photo/7712881150922247445")
+    ).toEqual({
+      handle: "@trihuynh.dev2026",
+      profileUrl: "https://www.tiktok.com/@trihuynh.dev2026",
+      itemId: "7712881150922247445",
+      isProfileRoot: false,
+    });
+    expect(parseTikTokProfileUrl("https://www.tiktok.com/@trihuynh.dev2026?lang=vi-VN")).toEqual({
+      handle: "@trihuynh.dev2026",
+      profileUrl: "https://www.tiktok.com/@trihuynh.dev2026",
+    });
+    expect(
+      parseTikTokProfileUrl("https://www.tiktok.com/@trihuynh.dev2026/video/7718460272641379604")
+    ).toBeNull();
+    expect(extractTikTokProfileFromUrl("https://www.tiktok.com/@_/video/7718460272641379604")).toBeNull();
+
+    expect(
+      extractTikTokSnowflakePublishedAtIso(
+        "https://www.tiktok.com/@trihuynh.dev2026/video/7718460272641379604"
+      )
+    ).toBe("2026-12-12T16:47:53.000Z");
+    expect(extractTikTokSnowflakePublishedAtIso("7716605608882965781")).toBe(
+      "2026-12-07T16:50:50.000Z"
+    );
+    expect(extractTikTokSnowflakePublishedAtIso("https://www.tiktok.com/@a/video/123")).toBeNull();
   });
 });

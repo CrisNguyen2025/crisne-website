@@ -260,4 +260,83 @@ describe("ShareTargetClient", () => {
     expect(screen.getByText("Facebook Reel")).toBeTruthy();
     expect(screen.getByText("facebook.com/reel/987654321")).toBeTruthy();
   });
+
+  it("pauses auto-close for an unfollowed TikTok channel and lets the Owner pick video-only or follow source", async () => {
+    const profile = {
+      handle: "@trihuynh.dev2026",
+      profileUrl: "https://www.tiktok.com/@trihuynh.dev2026",
+      existingSourceId: null,
+      existingSourceName: null,
+      existingSourceEnabled: false,
+      existingAutoDeepSummarize: false,
+    };
+    vi.spyOn(newsService, "ingestNewsUrl").mockResolvedValue(
+      makeResult({
+        item: makeNewsItem({ platform: "tiktok", domain: "tiktok.com" }),
+        tiktokProfile: profile,
+      })
+    );
+    const followSpy = vi
+      .spyOn(newsService, "followTikTokNewsSource")
+      .mockResolvedValue({ source: null, alreadyExists: false });
+
+    render(<ShareTargetClient url="https://vt.tiktok.com/ZSrABC123/" />);
+
+    const followBtn = await screen.findByRole("button", {
+      name: /\+ Cả kênh @trihuynh\.dev2026/i,
+    });
+    expect(screen.getByText("TikTok · @trihuynh.dev2026")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Chỉ video này" })).toBeTruthy();
+
+    // Auto-close must stay paused while the Owner is deciding
+    await new Promise((resolve) => setTimeout(resolve, 850));
+    expect(window.close).not.toHaveBeenCalled();
+
+    fireEvent.click(followBtn);
+    await waitFor(() => expect(followSpy).toHaveBeenCalledWith(profile));
+    expect(await screen.findByText(/Đã lưu & tự động theo dõi @trihuynh\.dev2026/i)).toBeTruthy();
+    await waitFor(() => expect(window.close).toHaveBeenCalledTimes(1), { timeout: 1500 });
+  });
+
+  it("closes immediately on 'Chỉ video này' without creating a source, and auto-closes when already followed", async () => {
+    const unfollowed = {
+      handle: "@trihuynh.dev2026",
+      profileUrl: "https://www.tiktok.com/@trihuynh.dev2026",
+      existingSourceId: null,
+      existingSourceName: null,
+      existingSourceEnabled: false,
+      existingAutoDeepSummarize: false,
+    };
+    vi.spyOn(newsService, "ingestNewsUrl").mockResolvedValueOnce(
+      makeResult({ tiktokProfile: unfollowed })
+    );
+    const followSpy = vi.spyOn(newsService, "followTikTokNewsSource");
+
+    const { unmount } = render(
+      <ShareTargetClient url="https://www.tiktok.com/@trihuynh.dev2026/video/7718460272641379604" />
+    );
+    const videoOnlyBtn = await screen.findByRole("button", { name: "Chỉ video này" });
+    fireEvent.click(videoOnlyBtn);
+    expect(window.close).toHaveBeenCalledTimes(1);
+    expect(followSpy).not.toHaveBeenCalled();
+    unmount();
+
+    vi.mocked(window.close).mockClear();
+    vi.spyOn(newsService, "ingestNewsUrl").mockResolvedValueOnce(
+      makeResult({
+        tiktokProfile: {
+          ...unfollowed,
+          existingSourceId: "src-1",
+          existingSourceName: "TikTok @trihuynh.dev2026",
+          existingSourceEnabled: true,
+          existingAutoDeepSummarize: true,
+        },
+      })
+    );
+    render(
+      <ShareTargetClient url="https://www.tiktok.com/@trihuynh.dev2026/video/7718460272641379604" />
+    );
+    expect(await screen.findByText(/Đang tự động theo dõi @trihuynh\.dev2026/i)).toBeTruthy();
+    await waitFor(() => expect(window.close).toHaveBeenCalledTimes(1), { timeout: 1500 });
+  });
 });

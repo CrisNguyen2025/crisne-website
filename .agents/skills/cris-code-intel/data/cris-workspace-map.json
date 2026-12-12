@@ -2116,7 +2116,7 @@
           "layer": "AI_Orchestration",
           "component": "news-ingest-worker/news_worker/processor.py",
           "functionOrMethod": "process_single_job",
-          "action": "Claim job qua API (kèm IngestJob.preset và ClaimedJob.extractionMethod), chạy extract_content (tầng 1 -> Whisper -> Vision trong /tmp rồi xoá sạch), clip_content_structured / map-reduce (<= 3 chunk), gọi summarizer theo source profile + preset kèm post-validation & 1-shot repair trong 180s wall budget trả về JSON",
+          "action": "Claim job qua API (kèm IngestJob.preset, ClaimedJob.extractionMethod và skipHeavyMedia — tự tắt khi NewsSource.configJson.autoDeepSummarize=true mà vẫn giữ forceDeep=false để ưu tiên caption trước Whisper/Vision), chạy extract_content (tầng 1 -> Whisper -> Vision trong /tmp rồi xoá sạch), clip_content_structured / map-reduce (<= 3 chunk), gọi summarizer theo source profile + preset kèm post-validation & 1-shot repair trong 180s wall budget trả về JSON",
           "callsNext": "app/api/news/jobs/[id]/complete/route.ts#POST",
           "dataPassed": "JobCompleteReadyPayload | JobCompletePartialPayload | JobCompleteFailedPayload"
         },
@@ -2141,7 +2141,7 @@
         "TikTok/YouTube chặn tải media (chuyển sang partial với metadata_only)",
         "Worker hết hạn lease khi xử lý (tự thu hồi khi claimNextIngestJob chạy lại)"
       ],
-      "relatedAdrs": ["ADR-0005"]
+      "relatedAdrs": ["ADR-0005", "ADR-0016", "ADR-0032"]
     },
     {
       "id": "FLOW_NEWS_FEED_BROWSE_AND_STATE",
@@ -2325,7 +2325,7 @@
           "layer": "Domain_Logic",
           "component": "lib/news/rss-fetcher.ts",
           "functionOrMethod": "syncNewsSourcesCron",
-          "action": "Tải XML qua fetchFeedWithCacheSafely (chống SSRF + ETag/If-Modified-Since 304), parse bằng parseRssOrAtomXml, truyền publishedAt vào enqueueNewsUrl với origin='cron' và chỉ wake worker 1 lần ở cuối batch",
+          "action": "Tải XML qua fetchFeedWithCacheSafely (chống SSRF + ETag/If-Modified-Since 304) cho nguồn RSS, hoặc xếp SourceDiscoveryJob cho nguồn discovery (tiktok_profile dò dư buffer +3 video ghim với fallback Snowflake ID, rồi lib/news/source-discovery.ts#completeSourceDiscoveryJob lọc publishedAt >= NewsSource.configJson.crawlSince trước khi cắt maxItems), truyền publishedAt vào enqueueNewsUrl với origin='cron' và chỉ wake worker 1 lần ở cuối batch",
           "callsNext": "lib/news/ingest.ts#enqueueNewsUrl",
           "dataPassed": "{ url, title, publishedAt, origin: 'cron', sourceId, tags }"
         }
@@ -2333,13 +2333,14 @@
       "invariants": [
         "Bài mới từ cron luôn có reviewStatus='draft'",
         "Bài đã có canonicalUrl hoặc đang có NewsDismissedTombstone còn hạn không bị cron kéo lại (manual/share re-add tự xoá tombstone)",
+        "Nguồn tiktok_profile có crawlSince chỉ nhận bài có publishedAt >= crawlSince (fallback Snowflake ID, fail-closed nếu thiếu ngày đăng)",
         "Cron purge bài dismissed quá 14 ngày vẫn giữ an toàn KnowledgeProvenance nhờ onDelete: SetNull",
         "Lỗi ở một feed RSS chỉ ghi vào NewsSource.lastError, không làm gãy các nguồn khác"
       ],
       "failureModes": [
         "Feed URL trỏ về IP nội bộ hoặc lỗi HTTP/XML (lưu vào lastError của nguồn đó)"
       ],
-      "relatedAdrs": ["ADR-0005"]
+      "relatedAdrs": ["ADR-0005", "ADR-0023", "ADR-0032"]
     },
     {
       "id": "FLOW_NEWS_PWA_SHARE_TARGET",
@@ -2366,7 +2367,7 @@
           "layer": "OS_PWA",
           "component": "public/sw.js",
           "functionOrMethod": "handleQuickShare",
-          "action": "Tách link (url rồi text), gọi fetch POST /api/ingest kèm cookie ngay trong waitUntil, trả trang HTML tĩnh Dark Obsidian #07080C (không Next.js, không splash); trang hỏi GET /share/quick/status?id=, bật Smart Auto-Close (huỷ timer khi Owner chạm dock hoặc bấm Mở ngay chuyển trạng thái opening)",
+          "action": "Tách link (url rồi text), gọi fetch POST /api/ingest kèm cookie ngay trong waitUntil, trả trang HTML tĩnh Dark Obsidian #07080C (không Next.js, không splash); trang hỏi GET /share/quick/status?id=; nếu kết quả có tiktokProfile chưa theo dõi tự động thì tạm dừng auto-close để Owner chọn 'Chỉ video này' hoặc '+ Cả kênh @handle' (gọi POST/PATCH /api/news/sources với autoDeepSummarize=true + crawlSince), ngược lại bật Smart Auto-Close",
           "callsNext": "app/api/ingest/route.ts",
           "dataPassed": "{ url, origin: 'share' }"
         },
@@ -2375,7 +2376,7 @@
           "layer": "Routing_Gateway",
           "component": "app/api/ingest/route.ts",
           "functionOrMethod": "POST",
-          "action": "requireWriteAccess, validate URL qua url-guard, enqueue vào IngestJob",
+          "action": "requireWriteAccess, validate URL qua url-guard (gồm redirect vt.tiktok.com, vm.tiktok.com, tiktok.com/t/...), enqueue vào IngestJob và đính kèm tiktokProfile khi origin='share' trên video/bài ảnh TikTok",
           "callsNext": "lib/news/ingest.ts#enqueueNewsUrl",
           "dataPassed": "{ url, origin: 'share' }"
         },
@@ -2409,7 +2410,7 @@
           "order": 7,
           "layer": "Presentation_UI",
           "component": "components/news/ShareTargetClient.tsx",
-          "action": "Gọi ingestNewsUrl origin='share' trên nền Dark Obsidian #07080C; thành công bật Smart Auto-Close 0.7s (tự huỷ nếu Owner chạm dock, mở khay gắn nhanh personalNote/#tag qua updateNewsItem hoặc bấm Mở ngay sang trạng thái opening), không đóng được thì hiện gợi ý vuốt Back cố định chiều cao (CLS=0)",
+          "action": "Gọi ingestNewsUrl origin='share' trên nền Dark Obsidian #07080C; nếu response có tiktokProfile chưa tự động theo dõi thì tạm dừng auto-close và hiển thị lựa chọn 'Chỉ video này' hoặc '+ Cả kênh @handle' qua logic/news/newsService.ts#followTikTokNewsSource; ngược lại bật Smart Auto-Close 0.7s (tự huỷ khi chạm dock, gắn ghi chú/tag hoặc bấm Mở ngay), không đóng được thì hiện gợi ý vuốt Back cố định chiều cao (CLS=0)",
           "callsNext": "logic/news/newsService.ts#ingestNewsUrl",
           "dataPassed": "{ url, origin: 'share' }"
         }
@@ -2430,7 +2431,7 @@
         "Chrome từ chối window.close() (cửa sổ có history) → hiện gợi ý vuốt Back",
         "Service worker chưa chạy → fallback POST /share/quick → GET /share"
       ],
-      "relatedAdrs": ["ADR-0005"]
+      "relatedAdrs": ["ADR-0005", "ADR-0023", "ADR-0032"]
     },
     {
       "id": "FLOW_PUBLICATION_LINK",

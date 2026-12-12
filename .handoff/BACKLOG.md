@@ -5,12 +5,13 @@ Chỉ mục việc đang mở. Mỗi dòng trỏ tới nơi chứa chi tiết, k
 ## Deploy Steps & Cấu hình Môi trường Production (Chờ Owner chạy trên hạ tầng thật)
 
 - Biến môi trường tuỳ chọn/mới trên Vercel, Render & GitHub Actions: `CONNECTOR_ENCRYPTION_KEY` + Redirect URI `/api/v1/connectors/gmail/callback` (cho Gmail/GitHub Connectors), `R2_PRIVATE_BUCKET_NAME` (cho snapshot chống link rot & cache embedding), `CRON_SECRET` + `APP_BASE_URL` (cho `.github/workflows/news-hourly-cron.yml`), `OPENAI_COMPAT_*` (khi bật provider LLM giá rẻ), `CBOT_READONLY_MODE` (mặc định `true` trên Vercel + Render, `ADR-0031`): `docs/DEPLOY_ENV.md`.
+- Thứ tự deploy cho tính năng lưu nguồn TikTok từ `/share` (`ADR-0032`, 0 migration Turso, 0 ENV mới): deploy **Vercel Next.js trước → `news-ingest-worker` sau** (kiểm `MEDIA_PROXY_URL` nếu worker prod chạy trên IP datacenter bị TikTok chặn): `.handoff/PLAN-tiktok-share-channel-auto-summary.md`.
 - Thứ tự deploy hai chiều khi lên bản mới: deploy **Render `roadmap-rag-assistant` → Vercel Next.js → `news-ingest-worker`** (đảm bảo Render có `/mcp/retrieve` & `/mcp/action-queue` trước khi Next.js mở allowlist proxy theo `ADR-0027`, `ADR-0028`): `.handoff/PLAN-cgent-master-roadmap.md`, `.handoff/PLAN-cgent-mcp.md`.
 
 ## Kịch bản Manual Test trên Thiết bị & OAuth Thật
 
 - Test thủ công cần thiết bị Android/iOS thật hoặc Google OAuth thật (`tests/manual/README.md`):
-  - Android PWA Quick Share (`N22–N26`) & nhấn giữ nút Lưu (`NF7`): `tests/manual/news-inbox.md`.
+  - Android PWA Quick Share (`N22–N29`) & nhấn giữ nút Lưu (`NF7`): `tests/manual/news-inbox.md`.
   - PWA Welcome Splash trên Android thật (`W6–W8`): `tests/manual/pwa-welcome-splash.md`.
   - Google OAuth `gmail.readonly` thật (`AC-4`): `tests/manual/abot-add-context.md`.
   - Smoke test sau rollout cho `owner-memory.md` (`M1–M17`), `publication.md` (`PB2, PB6–PB8, PB10–PB11`), `lesson-status.md`, `global-search.md` (`S1–S6`), `lesson-docs-layout.md` (`L1–L8`).

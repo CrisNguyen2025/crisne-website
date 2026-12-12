@@ -175,3 +175,39 @@ async def test_process_discovery_job_dispatches_all_source_types() -> None:
     assert outcome == "ready"
     gh_mock.assert_awaited_once_with("https://github.com/vercel/next.js/releases", 3)
     client.complete_discovery_job.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_discover_tiktok_profile_adds_pinned_buffer_and_snowflake_fallback() -> None:
+    fake_entries = [
+        {
+            "id": "7718460272641379604",
+            "title": "Cloudflare Git engine in TS",
+            "description": "Full technical breakdown",
+            # No timestamp / upload_date -> must decode from Snowflake ID
+        },
+        {
+            "id": "7718321356990942482",
+            "title": "Claude Code tests",
+            "timestamp": 1797061746,
+            "description": "E2E and property tests",
+        },
+    ]
+    sync_mock = MagicMock(return_value=fake_entries)
+    with (
+        patch.object(discovery, "assert_public_url_async", new=AsyncMock()),
+        patch.object(discovery, "_extract_tiktok_profile_sync", sync_mock),
+    ):
+        items = await discovery.discover_tiktok_profile(
+            "https://www.tiktok.com/@trihuynh.dev2026",
+            max_items=5,
+            settings=_settings(),
+        )
+
+    sync_mock.assert_called_once()
+    # max_items=5 + 3 pinned buffer = 8
+    assert sync_mock.call_args[0][1] == 8
+    assert len(items) == 2
+    assert items[0].url == "https://www.tiktok.com/@trihuynh.dev2026/video/7718460272641379604"
+    assert items[0].publishedAt == "2026-12-12T16:47:53Z"
+    assert items[1].publishedAt == "2026-12-12T07:49:06Z"

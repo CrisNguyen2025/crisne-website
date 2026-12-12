@@ -656,5 +656,77 @@ describe("news ingest & job routes", () => {
       expect(blockedStored.ingestStatus).toBe("queued");
       expect(otherStored.ingestStatus).toBe("partial");
     });
+
+    it("returns tiktokProfile metadata on share origin (direct handle, existing source, and oEmbed fallback)", async () => {
+      const firstShare = await ingestPost(
+        jsonRequest("http://localhost/api/ingest", "POST", {
+          url: "https://www.tiktok.com/@trihuynh.dev2026/video/7718460272641379604?is_from_webapp=1",
+          origin: "share",
+        })
+      );
+      expect(firstShare.status).toBe(202);
+      const firstData = await firstShare.json();
+      expect(firstData.tiktokProfile).toEqual({
+        handle: "@trihuynh.dev2026",
+        profileUrl: "https://www.tiktok.com/@trihuynh.dev2026",
+        existingSourceId: null,
+        existingSourceName: null,
+        existingSourceEnabled: false,
+        existingAutoDeepSummarize: false,
+      });
+
+      const createdSource = await prisma.newsSource.create({
+        data: {
+          name: "TikTok @trihuynh.dev2026",
+          feedUrl: "https://www.tiktok.com/@trihuynh.dev2026",
+          domain: "tiktok.com",
+          sourceType: "tiktok_profile",
+          configJson: JSON.stringify({ maxItemsPerScan: 5, autoDeepSummarize: true }),
+          enabled: true,
+        },
+      });
+
+      const dupShare = await ingestPost(
+        jsonRequest("http://localhost/api/ingest", "POST", {
+          url: "https://www.tiktok.com/@trihuynh.dev2026/video/7718460272641379604",
+          origin: "share",
+        })
+      );
+      expect(dupShare.status).toBe(200);
+      const dupData = await dupShare.json();
+      expect(dupData.status).toBe("duplicate");
+      expect(dupData.tiktokProfile).toEqual({
+        handle: "@trihuynh.dev2026",
+        profileUrl: "https://www.tiktok.com/@trihuynh.dev2026",
+        existingSourceId: createdSource.id,
+        existingSourceName: "TikTok @trihuynh.dev2026",
+        existingSourceEnabled: true,
+        existingAutoDeepSummarize: true,
+      });
+
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (input: string | URL) => {
+          const target = String(input);
+          if (target.startsWith("https://www.tiktok.com/oembed")) {
+            return new Response(
+              JSON.stringify({ author_url: "https://www.tiktok.com/@oembed_dev" }),
+              { status: 200, headers: { "Content-Type": "application/json" } }
+            );
+          }
+          return new Response(null, { status: 200 });
+        })
+      );
+      const oembedShare = await ingestPost(
+        jsonRequest("http://localhost/api/ingest", "POST", {
+          url: "https://www.tiktok.com/v/7718460272641379605.html",
+          origin: "share",
+        })
+      );
+      expect(oembedShare.status).toBe(202);
+      const oembedData = await oembedShare.json();
+      expect(oembedData.tiktokProfile?.handle).toBe("@oembed_dev");
+      expect(oembedData.tiktokProfile?.profileUrl).toBe("https://www.tiktok.com/@oembed_dev");
+    });
   });
 });

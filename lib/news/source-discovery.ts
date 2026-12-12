@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { enqueueNewsUrl } from "./ingest";
+import { extractTikTokSnowflakePublishedAtMs } from "./platform-feeds";
 import {
   type CronSkippedReasonDto,
   type CronSyncSourceResult,
@@ -10,6 +11,7 @@ import {
   NewsSourceScanTriggerSchema,
   NewsSourceTypeSchema,
   isDiscoverySourceType,
+  parseNewsSourceCrawlSince,
   parseNewsSourceLazySummarize,
   parseNewsSourceMaxItems,
 } from "./schemas";
@@ -220,8 +222,78 @@ async function handleFailedDiscoveryOutcome(
   return failedResult;
 }
 
+export type DiscoveredItemInput = z.infer<typeof DiscoveredItemSchema>;
+
+function parseOptionalPublishedMs(raw: string | null | undefined): number | null {
+  if (!raw) return null;
+  const ms = Date.parse(raw);
+  return Number.isNaN(ms) ? null : ms;
+}
+
+/**
+ * Filters discovered items against `crawlSinceMs` (falling back to TikTok Snowflake ID timestamps
+ * when `publishedAt` is missing), sorts newest-first, then caps at `maxItems`.
+ */
+export function filterDiscoveredItemsByCutoff(
+  items: DiscoveredItemInput[],
+  options: {
+    crawlSinceMs: number | null;
+    maxItems: number;
+    sourceType: NewsSourceType;
+  }
+): {
+  items: DiscoveredItemInput[];
+  skippedStale: number;
+  skippedOverCap: number;
+} {
+  const eligible: Array<{
+    item: DiscoveredItemInput;
+    publishedMs: number | null;
+    originalIndex: number;
+  }> = [];
+  let skippedStale = 0;
+
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    const parsedMs = parseOptionalPublishedMs(item.publishedAt);
+    const snowflakeMs =
+      parsedMs === null && options.sourceType === "tiktok_profile"
+        ? extractTikTokSnowflakePublishedAtMs(item.url)
+        : null;
+    const effectiveMs = parsedMs ?? snowflakeMs;
+
+    if (options.crawlSinceMs !== null) {
+      // Fail-closed: when a crawlSince boundary is configured, drop undated or pre-boundary items
+      if (effectiveMs === null || effectiveMs < options.crawlSinceMs) {
+        skippedStale++;
+        continue;
+      }
+    }
+
+    const normalizedItem: DiscoveredItemInput =
+      !item.publishedAt && effectiveMs !== null
+        ? { ...item, publishedAt: new Date(effectiveMs).toISOString() }
+        : item;
+    eligible.push({ item: normalizedItem, publishedMs: effectiveMs, originalIndex: i });
+  }
+
+  eligible.sort((a, b) => {
+    if (a.publishedMs !== null && b.publishedMs !== null) {
+      return b.publishedMs - a.publishedMs || a.originalIndex - b.originalIndex;
+    }
+    if (a.publishedMs !== null) return -1;
+    if (b.publishedMs !== null) return 1;
+    return a.originalIndex - b.originalIndex;
+  });
+
+  const cap = Math.max(1, options.maxItems);
+  const selected = eligible.slice(0, cap).map((entry) => entry.item);
+  const skippedOverCap = Math.max(0, eligible.length - selected.length);
+  return { items: selected, skippedStale, skippedOverCap };
+}
+
 async function enqueueDiscoveredItems(
-  items: z.infer<typeof DiscoveredItemSchema>[],
+  items: DiscoveredItemInput[],
   sourceId: string,
   sourceDomain: string,
   preloadedDomains: string[],
@@ -302,8 +374,17 @@ export async function completeSourceDiscoveryJob(
     select: { domain: true },
   });
   const lazySummarize = parseNewsSourceLazySummarize(job.source.configJson);
+  const crawlSinceIso = parseNewsSourceCrawlSince(job.source.configJson);
+  const crawlSinceMs = crawlSinceIso ? Date.parse(crawlSinceIso) : null;
+  const sourceType =
+    NewsSourceTypeSchema.safeParse(job.source.sourceType).data ?? "tiktok_profile";
+  const filtered = filterDiscoveredItemsByCutoff(payload.items, {
+    crawlSinceMs,
+    maxItems: job.maxItems,
+    sourceType,
+  });
   const counts = await enqueueDiscoveredItems(
-    payload.items.slice(0, job.maxItems),
+    filtered.items,
     job.sourceId,
     job.source.domain,
     allEnabled.map((s) => s.domain),
@@ -338,6 +419,8 @@ export async function completeSourceDiscoveryJob(
     skippedErrors: counts.skippedErrors,
     ...(counts.skippedReasons.length > 0 ? { skippedReasons: counts.skippedReasons } : {}),
     ...(counts.queuedItems.length > 0 ? { queuedItems: counts.queuedItems } : {}),
+    ...(filtered.skippedStale > 0 ? { skippedStale: filtered.skippedStale } : {}),
+    ...(filtered.skippedOverCap > 0 ? { skippedOverCap: filtered.skippedOverCap } : {}),
     error: null,
   };
   await recordNewsSourceScans([summaryResult], trigger).catch(() => {});

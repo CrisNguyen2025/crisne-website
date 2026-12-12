@@ -30,6 +30,9 @@ File liên quan: `components/news/NewsFeedClient.tsx`, `NewsCard.tsx`, `NewsComp
 | N24 | Bật chế độ máy bay → share như N22 → tắt chế độ máy bay | Sheet báo "Đã giữ link · sẽ tự gửi lại khi có mạng" rồi đóng; có mạng lại thì bài tự xuất hiện ở `/news` (Background Sync) |
 | N25 | Share lại đúng link vừa lưu | "Đã có trong News", không tạo bài trùng |
 | N26 | Đăng xuất trên PWA rồi share | Sheet báo "Cần đăng nhập" kèm nút; đăng nhập xong quay về `/share?url=...` và lưu được bài |
+| N27 | Share video TikTok từ kênh chưa theo dõi (link chuẩn hoặc `vt.tiktok.com` / `tiktok.com/t/...`) → chọn `Chỉ video này` | Auto-close tạm dừng cho tới khi chọn; bấm `Chỉ video này` đóng ngay, video có trong `/news`, không tạo thêm `News Source` |
+| N28 | Share video TikTok từ kênh chưa theo dõi (VD `@trihuynh.dev2026`) → chọn `+ Cả kênh @handle` → vào Quản lý nguồn bấm `Quét ngay` khi chưa có video mới | Nguồn `tiktok_profile` được tạo với `Tự tóm tắt` bật và mốc `crawlSince` hiển thị; bấm `Quét ngay` trả `0` video cũ/ghim bị kéo vào Inbox |
+| N29 | Share lại video từ kênh đã theo dõi (`autoDeepSummarize = true`); kênh đăng video mới sau mốc `crawlSince` và cron/`Quét ngay` chạy | `/share` hiện `Đang tự động theo dõi @handle` và tự đóng bình thường; video mới về `/news` Inbox kèm `tldr`/`takeaways` (caption dài dùng `description`, caption ngắn tự chạy Whisper/Vision) |
 
 ## Ghi kết quả
 

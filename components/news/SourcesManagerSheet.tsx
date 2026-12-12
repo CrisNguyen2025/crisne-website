@@ -111,6 +111,8 @@ function NewsSourceEditForm({
     allowExternalLinks: Boolean(source.allowExternalLinks),
     defaultTopicSlug: source.defaultTopicSlug ?? "",
     lazySummarize: Boolean(source.lazySummarize),
+    autoDeepSummarize: Boolean(source.autoDeepSummarize),
+    crawlSince: source.crawlSince ?? null,
     maxItemsPerScan: source.maxItemsPerScan ?? 5,
   };
   const [name, setName] = useState(source.name);
@@ -167,6 +169,9 @@ function NewsSourceEditForm({
     }
     if (Boolean(tier2.lazySummarize) !== Boolean(initialTier2.lazySummarize)) {
       patch.lazySummarize = Boolean(tier2.lazySummarize);
+    }
+    if (Boolean(tier2.autoDeepSummarize) !== Boolean(initialTier2.autoDeepSummarize)) {
+      patch.autoDeepSummarize = Boolean(tier2.autoDeepSummarize);
     }
     const isDiscovery =
       isDiscoverySourceType(source.sourceType) ||
@@ -225,6 +230,9 @@ function NewsSourceEditForm({
         isTikTokProfile={
           isDiscoverySourceType(source.sourceType) ||
           isDiscoverySourceType(link.preview?.sourceType)
+        }
+        showAutoDeepSummarize={
+          (link.preview?.sourceType ?? source.sourceType) === "tiktok_profile"
         }
         disabled={isSaving}
       />
@@ -495,6 +503,11 @@ function SourceCard({
               TikTok · tối đa {source.maxItemsPerScan ?? 5} video
             </span>
           )}
+          {source.sourceType === "tiktok_profile" && source.autoDeepSummarize && (
+            <span className="rounded-md bg-[var(--status-known-bg)] px-1.5 py-0.5 font-medium text-[var(--status-known)]">
+              Tự tóm tắt
+            </span>
+          )}
           {source.allowExternalLinks && (
             <span className="rounded-md bg-[var(--editorial-accent-soft)] px-1.5 py-0.5 font-medium text-[var(--editorial-accent)]">
               Link ngoài
@@ -605,6 +618,7 @@ function buildCreateSourcePayload(
     ...schedule,
     ...(tier2.allowExternalLinks ? { allowExternalLinks: true } : {}),
     ...(tier2.lazySummarize ? { lazySummarize: true } : {}),
+    ...(tier2.autoDeepSummarize ? { autoDeepSummarize: true } : {}),
     ...(topicSlug ? { defaultTopicSlug: topicSlug } : {}),
   };
 }
@@ -1321,6 +1335,7 @@ export function SourcesManagerSheet({
                 value={createTier2}
                 onChange={setCreateTier2}
                 isTikTokProfile={isDiscoverySourceType(createLink.preview?.sourceType)}
+                showAutoDeepSummarize={createLink.preview?.sourceType === "tiktok_profile"}
                 disabled={isCreating}
               />
 

@@ -263,4 +263,26 @@ describe("public/sw.js quick share", () => {
     expect(await sw.dispatchFetch(new Request("https://other.test/share/quick", { method: "POST" }))).toBeUndefined();
     expect(await sw.dispatchFetch(new Request(`${ORIGIN}/share?url=x`))).toBeUndefined();
   });
+
+  it("forwards tiktokProfile in status response and embeds TikTok source choice UI in static share HTML", async () => {
+    const tiktokProfile = {
+      handle: "@trihuynh.dev2026",
+      profileUrl: "https://www.tiktok.com/@trihuynh.dev2026",
+      existingSourceId: null,
+      existingSourceName: null,
+      existingSourceEnabled: false,
+      existingAutoDeepSummarize: false,
+    };
+    sw.fetchMock.mockResolvedValue(json({ status: "queued", tiktokProfile }, 202));
+
+    const res = await sw.share({ url: "https://vt.tiktok.com/ZSrABC123/" });
+    const { boot, html } = await sw.bootOf(res);
+
+    expect(html).toContain('id="source-box"');
+    expect(html).toContain('id="btn-video-only"');
+    expect(html).toContain('id="btn-follow-source"');
+    expect(html).toContain("function renderTikTokSourceChoice(profile)");
+    expect((boot as Record<string, unknown>).sourcesPath).toBe("/api/news/sources");
+    expect(await sw.statusOf(boot.id!)).toEqual({ state: "saved", tiktokProfile });
+  });
 });

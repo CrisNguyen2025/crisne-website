@@ -1,30 +1,52 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AlertCircle, Check, Loader2, StickyNote, X } from "lucide-react";
+import { AlertCircle, Check, Loader2, Rss, StickyNote, X } from "lucide-react";
 import Link from "next/link";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { NEWS_CONTENT_TYPE_TAGS } from "@/lib/news/content-type";
 import { NEWS_PATH } from "@/lib/news/paths";
-import { normalizeTagList } from "@/lib/news/schemas";
+import { normalizeTagList, type ShareTikTokProfileDto } from "@/lib/news/schemas";
 import { buildSharePreview, type SharePreviewMeta } from "@/lib/news/share-preview";
 import {
   NEWS_BRAND_ICON_SRC,
   NEWS_BRAND_ICON_SRCSET,
 } from "@/lib/pwa/brand-assets";
 import { cn } from "@/lib/utils";
-import { ingestNewsUrl, updateNewsItem } from "@/logic/news/newsService";
+import {
+  followTikTokNewsSource,
+  ingestNewsUrl,
+  updateNewsItem,
+} from "@/logic/news/newsService";
 
 /** Show "Đã lưu" briefly, then hand control back to the app the Owner shared from. */
 const CLOSE_DELAY_MS = 700;
+const FOLLOW_CLOSE_DELAY_MS = 900;
 /** window.close() is ignored when the window has history; after this the Back hint appears. */
 const CLOSE_FALLBACK_MS = 300;
 const MAX_SHARE_TAGS = 5;
 
 type ShareState =
   | { status: "loading" }
-  | { status: "success"; isDuplicate: boolean; itemId: string | null; initialTags: string[] }
+  | {
+      status: "success";
+      isDuplicate: boolean;
+      itemId: string | null;
+      initialTags: string[];
+      tiktokProfile: ShareTikTokProfileDto | null;
+    }
   | { status: "error"; message: string };
+
+type SourceFollowStatus = "idle" | "saving" | "followed" | "error";
+
+function isActivelyFollowed(profile: ShareTikTokProfileDto | null): boolean {
+  return Boolean(
+    profile &&
+      profile.existingSourceId &&
+      profile.existingSourceEnabled &&
+      profile.existingAutoDeepSummarize
+  );
+}
 
 interface ShareTargetClientProps {
   url: string;
@@ -87,7 +109,8 @@ function resolveOpenActionLabel(state: ShareState, isOpening: boolean): string {
 function resolveStatusCopy(
   state: ShareState,
   preview: SharePreviewMeta,
-  isOpening: boolean
+  isOpening: boolean,
+  sourceFollowStatus: SourceFollowStatus
 ): { heading: string; detail: string } {
   if (isOpening) {
     return { heading: "Đang mở News…", detail: "Đang chuyển vào hộp tin…" };
@@ -96,6 +119,12 @@ function resolveStatusCopy(
     return { heading: "Đang lưu…", detail: "Đang thêm vào hàng đợi…" };
   }
   if (state.status === "success") {
+    if (sourceFollowStatus === "followed" && state.tiktokProfile) {
+      return {
+        heading: `Đã theo dõi ${state.tiktokProfile.handle}`,
+        detail: "Video mới đăng từ lúc này sẽ tự crawl & tóm tắt về News.",
+      };
+    }
     if (state.isDuplicate) {
       return {
         heading: "Đã có trong News",
@@ -353,12 +382,95 @@ function ShareQuickNoteComposer({
   );
 }
 
+function ShareSourceChoicePanel({
+  profile,
+  followStatus,
+  errorMessage,
+  onKeepVideoOnly,
+  onFollowSource,
+}: {
+  profile: ShareTikTokProfileDto;
+  followStatus: SourceFollowStatus;
+  errorMessage: string | null;
+  onKeepVideoOnly: () => void;
+  onFollowSource: () => void;
+}) {
+  const alreadyFollowed = isActivelyFollowed(profile) || followStatus === "followed";
+
+  if (alreadyFollowed) {
+    return (
+      <div className="mt-3 flex items-center gap-2 rounded-2xl border border-[var(--status-known-border)] bg-[var(--status-known-bg)] px-3 py-2 text-xs font-medium text-[var(--status-known)]">
+        <Check className="size-3.5 shrink-0" aria-hidden="true" />
+        <span className="min-w-0 truncate">
+          {followStatus === "followed"
+            ? `Đã lưu & tự động theo dõi ${profile.handle}`
+            : `Đang tự động theo dõi ${profile.handle}`}
+        </span>
+      </div>
+    );
+  }
+
+  const isExistingNeedsEnable = Boolean(profile.existingSourceId);
+  const isSaving = followStatus === "saving";
+
+  return (
+    <div className="mt-3 space-y-2.5 rounded-2xl border border-border bg-secondary/60 p-3">
+      <div className="flex items-start gap-2">
+        <Rss
+          className="mt-0.5 size-4 shrink-0 text-[var(--editorial-accent)]"
+          aria-hidden="true"
+        />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-xs font-semibold text-foreground">
+            {isExistingNeedsEnable
+              ? `Bật tự tóm tắt cho ${profile.handle}?`
+              : `Lưu thêm nguồn ${profile.handle}?`}
+          </p>
+          <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+            Video mới đăng từ lúc lưu sẽ tự crawl theo lịch và tóm tắt về News.
+          </p>
+        </div>
+      </div>
+
+      {followStatus === "error" && errorMessage && (
+        <p className="text-xs text-destructive">{errorMessage}</p>
+      )}
+
+      <div className="grid grid-cols-2 gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          disabled={isSaving}
+          onClick={onKeepVideoOnly}
+          className="h-10 rounded-xl text-xs font-medium cursor-pointer"
+        >
+          Chỉ video này
+        </Button>
+        <Button
+          type="button"
+          variant="default"
+          disabled={isSaving}
+          onClick={onFollowSource}
+          className="h-10 gap-1.5 rounded-xl text-xs font-semibold cursor-pointer"
+        >
+          {isSaving && <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />}
+          <span className="truncate">
+            {isExistingNeedsEnable ? "Bật tự tóm tắt" : `+ Cả kênh ${profile.handle}`}
+          </span>
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 export function ShareTargetClient({ url, title, text }: ShareTargetClientProps) {
   const [state, setState] = useState<ShareState>({ status: "loading" });
   const [isCloseBlocked, setIsCloseBlocked] = useState(false);
   const [isCloseCancelled, setIsCloseCancelled] = useState(false);
   const [isOpening, setIsOpening] = useState(false);
   const [isNoteOpen, setIsNoteOpen] = useState(false);
+  const [followStatus, setFollowStatus] = useState<SourceFollowStatus>("idle");
+  const [followError, setFollowError] = useState<string | null>(null);
   const hasFired = useRef(false);
   const autoCloseCancelledRef = useRef(false);
   const closeTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
@@ -371,7 +483,18 @@ export function ShareTargetClient({ url, title, text }: ShareTargetClientProps) 
     closeTimers.current = [];
   }, []);
 
-  const closeWindowSoon = useCallback(() => {
+  const attemptWindowCloseNow = useCallback(() => {
+    closeTimers.current.forEach(clearTimeout);
+    closeTimers.current = [];
+    window.close();
+    closeTimers.current.push(
+      setTimeout(() => {
+        setIsCloseBlocked(true);
+      }, CLOSE_FALLBACK_MS)
+    );
+  }, []);
+
+  const closeWindowSoon = useCallback((delayMs = CLOSE_DELAY_MS) => {
     if (autoCloseCancelledRef.current) return;
     closeTimers.current.push(
       setTimeout(() => {
@@ -384,32 +507,59 @@ export function ShareTargetClient({ url, title, text }: ShareTargetClientProps) 
             }
           }, CLOSE_FALLBACK_MS)
         );
-      }, CLOSE_DELAY_MS)
+      }, delayMs)
     );
   }, []);
 
   const submit = useCallback(() => {
     autoCloseCancelledRef.current = false;
     setIsCloseCancelled(false);
+    setFollowStatus("idle");
+    setFollowError(null);
     setState({ status: "loading" });
     ingestNewsUrl({ url, origin: "share" })
       .then((result) => {
         const savedItem = "item" in result ? result.item : null;
+        const tiktokProfile = "tiktokProfile" in result ? (result.tiktokProfile ?? null) : null;
         setState({
           status: "success",
           isDuplicate: result.status === "duplicate",
           itemId: savedItem?.id ?? null,
           initialTags: savedItem?.tags ?? [],
+          tiktokProfile,
         });
         triggerShareHaptic(14);
-        closeWindowSoon();
+        if (tiktokProfile && !isActivelyFollowed(tiktokProfile)) {
+          cancelAutoClose();
+        } else {
+          closeWindowSoon();
+        }
       })
       .catch((err: unknown) => {
         const message = err instanceof Error ? err.message : "Không thêm được vào hàng đợi.";
         setState({ status: "error", message });
         triggerShareHaptic([12, 45, 12]);
       });
-  }, [url, closeWindowSoon]);
+  }, [url, cancelAutoClose, closeWindowSoon]);
+
+  const handleFollowSource = useCallback(async () => {
+    if (state.status !== "success" || !state.tiktokProfile) return;
+    cancelAutoClose();
+    setFollowStatus("saving");
+    setFollowError(null);
+    try {
+      await followTikTokNewsSource(state.tiktokProfile);
+      setFollowStatus("followed");
+      triggerShareHaptic(14);
+      autoCloseCancelledRef.current = false;
+      setIsCloseCancelled(false);
+      closeWindowSoon(FOLLOW_CLOSE_DELAY_MS);
+    } catch (err: unknown) {
+      setFollowStatus("error");
+      setFollowError(err instanceof Error ? err.message : "Không thể lưu nguồn TikTok.");
+      triggerShareHaptic([12, 45, 12]);
+    }
+  }, [state, cancelAutoClose, closeWindowSoon]);
 
   useEffect(() => {
     if (hasFired.current) return;
@@ -424,8 +574,14 @@ export function ShareTargetClient({ url, title, text }: ShareTargetClientProps) 
     []
   );
 
-  const copy = resolveStatusCopy(state, preview, isOpening);
-  const labelWithHandle = preview.handle ? `${preview.label} · ${preview.handle}` : preview.label;
+  const resolvedHandle =
+    (state.status === "success" ? state.tiktokProfile?.handle : null) ?? preview.handle;
+  const contextLabel =
+    resolvedHandle && preview.platform === "tiktok"
+      ? `${preview.platformName} · ${resolvedHandle}`
+      : preview.contextLabel;
+  const copy = resolveStatusCopy(state, preview, isOpening, followStatus);
+  const labelWithHandle = resolvedHandle ? `${preview.label} · ${resolvedHandle}` : preview.label;
   const primaryTitle = preview.caption ?? labelWithHandle;
 
   return (
@@ -436,7 +592,7 @@ export function ShareTargetClient({ url, title, text }: ShareTargetClientProps) 
       <ShareOrbitStage
         status={state.status}
         isOpening={isOpening}
-        contextLabel={preview.contextLabel}
+        contextLabel={contextLabel}
         heading={copy.heading}
         detail={copy.detail}
       />
@@ -480,6 +636,16 @@ export function ShareTargetClient({ url, title, text }: ShareTargetClientProps) 
               </p>
             </div>
           </div>
+
+          {state.status === "success" && state.tiktokProfile && (
+            <ShareSourceChoicePanel
+              profile={state.tiktokProfile}
+              followStatus={followStatus}
+              errorMessage={followError}
+              onKeepVideoOnly={attemptWindowCloseNow}
+              onFollowSource={() => void handleFollowSource()}
+            />
+          )}
 
           {state.status === "success" && state.itemId && isNoteOpen && (
             <ShareQuickNoteComposer

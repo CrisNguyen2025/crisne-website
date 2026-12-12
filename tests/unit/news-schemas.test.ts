@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { buildNewsSearchText } from "@/lib/news/dedupe";
 import {
+  CreateNewsSourceSchema,
   IngestRequestSchema,
   JobCompleteRequestSchema,
   MAX_TAKEAWAY_LENGTH,
   NewsSummaryOutputSchema,
   UpdateNewsItemSchema,
+  UpdateNewsSourceSchema,
+  parseNewsSourceAutoDeepSummarize,
+  parseNewsSourceCrawlSince,
   parseNewsSummaryMeta,
   serializeNewsSummaryMeta,
 } from "@/lib/news/schemas";
@@ -136,5 +140,33 @@ describe("news Zod schemas", () => {
     });
     expect(search).toContain("cold start");
     expect(search).toContain("singapore");
+  });
+
+  it("validates and parses NewsSource autoDeepSummarize and crawlSince config fields", () => {
+    expect(
+      CreateNewsSourceSchema.safeParse({
+        name: "TikTok @trihuynh.dev2026",
+        feedUrl: "https://www.tiktok.com/@trihuynh.dev2026",
+        sourceType: "tiktok_profile",
+        autoDeepSummarize: true,
+        crawlSince: "2026-12-13T00:00:00Z",
+      }).success
+    ).toBe(true);
+    expect(
+      UpdateNewsSourceSchema.safeParse({
+        autoDeepSummarize: false,
+        crawlSince: null,
+      }).success
+    ).toBe(true);
+    expect(
+      parseNewsSourceAutoDeepSummarize('{"autoDeepSummarize":true,"lazySummarize":false}')
+    ).toBe(true);
+    expect(
+      parseNewsSourceAutoDeepSummarize('{"autoDeepSummarize":true,"lazySummarize":true}')
+    ).toBe(false);
+    expect(parseNewsSourceCrawlSince('{"crawlSince":"2026-12-13T00:00:00Z"}')).toBe(
+      "2026-12-13T00:00:00.000Z"
+    );
+    expect(parseNewsSourceCrawlSince('{"crawlSince":"not-a-date"}')).toBeNull();
   });
 });

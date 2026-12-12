@@ -274,6 +274,8 @@ export const CreateNewsSourceSchema = z.object({
   fetchHour: FetchHourSchema.optional(),
   allowExternalLinks: z.boolean().optional(),
   lazySummarize: z.boolean().optional(),
+  autoDeepSummarize: z.boolean().optional(),
+  crawlSince: OptionalDateStringSchema,
   defaultTopicSlug: z.string().trim().max(80).nullable().optional(),
 });
 export type CreateNewsSourceRequest = z.infer<typeof CreateNewsSourceSchema>;
@@ -294,6 +296,8 @@ export const UpdateNewsSourceSchema = z
     fetchHour: FetchHourSchema.optional(),
     allowExternalLinks: z.boolean().optional(),
     lazySummarize: z.boolean().optional(),
+    autoDeepSummarize: z.boolean().optional(),
+    crawlSince: OptionalDateStringSchema,
     defaultTopicSlug: z.string().trim().max(80).nullable().optional(),
   })
   .refine((data) => Object.keys(data).length > 0, {
@@ -528,6 +532,15 @@ export interface NewsWorkerHealthDto {
   stats?: NewsWorkerStatsDto;
 }
 
+export interface ShareTikTokProfileDto {
+  handle: string;
+  profileUrl: string;
+  existingSourceId: string | null;
+  existingSourceName: string | null;
+  existingSourceEnabled: boolean;
+  existingAutoDeepSummarize: boolean;
+}
+
 export interface NewsSourceDto {
   id: string;
   name: string;
@@ -544,6 +557,8 @@ export interface NewsSourceDto {
   lastError: string | null;
   allowExternalLinks?: boolean;
   lazySummarize?: boolean;
+  autoDeepSummarize?: boolean;
+  crawlSince?: string | null;
   consecutiveFailures?: number;
   lastSuccessAt?: string | null;
   nextFetchAt?: string | null;
@@ -855,6 +870,37 @@ export function parseNewsSourceLazySummarize(
   }
 }
 
+export function parseNewsSourceAutoDeepSummarize(
+  configJson: string | null | undefined
+): boolean {
+  if (!configJson) return false;
+  try {
+    const parsed: unknown = JSON.parse(configJson);
+    if (!parsed || typeof parsed !== "object") return false;
+    const record = parsed as Record<string, unknown>;
+    if (record.lazySummarize) return false;
+    return Boolean(record.autoDeepSummarize);
+  } catch {
+    return false;
+  }
+}
+
+export function parseNewsSourceCrawlSince(
+  configJson: string | null | undefined
+): string | null {
+  if (!configJson) return null;
+  try {
+    const parsed: unknown = JSON.parse(configJson);
+    if (!parsed || typeof parsed !== "object") return null;
+    const raw = (parsed as Record<string, unknown>).crawlSince;
+    if (typeof raw !== "string" || !raw.trim()) return null;
+    const ms = Date.parse(raw.trim());
+    return Number.isNaN(ms) ? null : new Date(ms).toISOString();
+  } catch {
+    return null;
+  }
+}
+
 export function serializeNewsItem(
   row: NewsItem,
   linkedLessons?: NewsLinkedLessonDto[]
@@ -912,6 +958,8 @@ export function serializeNewsSource(
     sourceType,
     maxItemsPerScan: parseNewsSourceMaxItems(row.configJson, 5),
     lazySummarize: parseNewsSourceLazySummarize(row.configJson),
+    autoDeepSummarize: parseNewsSourceAutoDeepSummarize(row.configJson),
+    crawlSince: parseNewsSourceCrawlSince(row.configJson),
     enabled: row.enabled,
     fetchIntervalDays: row.fetchIntervalDays,
     fetchHour: row.fetchHour,
