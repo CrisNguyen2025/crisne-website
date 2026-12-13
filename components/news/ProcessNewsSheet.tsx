@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Archive, ArrowLeft, ArrowRight, Check, Copy, Loader2, X } from "lucide-react";
+import { Archive, ArrowLeft, ArrowRight, Check, Copy, Laptop, Loader2, X } from "lucide-react";
 import type { NewsItemDto, NewsSourceDto } from "@/lib/news/schemas";
 import type {
   KnowledgeRelationType,
@@ -86,8 +86,10 @@ interface ProcessSheetFooterProps {
   hasNonReadySelected: boolean;
   hasTooManyForLesson: boolean;
   isBusyRow: boolean;
+  isStagingIde: boolean;
   isSubmitting: boolean;
   copiedCommand: boolean;
+  onStageForIde: () => void;
   onCopySelectedCommand: () => void;
   onOpenArchive: () => void;
   onOpenSynthesize: () => void;
@@ -102,8 +104,10 @@ function ProcessSheetFooter({
   hasNonReadySelected,
   hasTooManyForLesson,
   isBusyRow,
+  isStagingIde,
   isSubmitting,
   copiedCommand,
+  onStageForIde,
   onCopySelectedCommand,
   onOpenArchive,
   onOpenSynthesize,
@@ -114,7 +118,7 @@ function ProcessSheetFooter({
   if (step === "shortlist") {
     const shortlistHint = resolveShortlistHint(hasNonReadySelected, hasTooManyForLesson);
     const canSynthesizeRaw =
-      selectedCount > 0 && !hasNonReadySelected && !hasTooManyForLesson && !isBusyRow;
+      selectedCount > 0 && !hasNonReadySelected && !hasTooManyForLesson && !isBusyRow && !isStagingIde;
     return (
       <footer className="shrink-0 border-t border-border bg-card px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5">
         <div className="space-y-2">
@@ -122,7 +126,7 @@ function ProcessSheetFooter({
             <Button
               type="button"
               variant="outline"
-              disabled={selectedCount === 0 || isBusyRow}
+              disabled={selectedCount === 0 || isBusyRow || isStagingIde}
               onClick={onOpenArchive}
               className="h-10 w-full gap-1.5 rounded-full text-xs font-semibold cursor-pointer sm:h-9"
             >
@@ -131,9 +135,26 @@ function ProcessSheetFooter({
             </Button>
             <Button
               type="button"
-              disabled={selectedCount === 0 || hasNonReadySelected || isBusyRow}
-              onClick={onCopySelectedCommand}
+              disabled={selectedCount === 0 || hasNonReadySelected || isBusyRow || isStagingIde}
+              onClick={onStageForIde}
               className="h-10 w-full gap-1.5 rounded-full text-xs font-semibold cursor-pointer sm:h-9"
+            >
+              {isStagingIde ? (
+                <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <Laptop className="size-3.5" aria-hidden="true" />
+              )}
+              <span>Đẩy hàng đợi IDE ({selectedCount})</span>
+            </Button>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              disabled={selectedCount === 0 || hasNonReadySelected || isBusyRow || isStagingIde}
+              onClick={onCopySelectedCommand}
+              className="h-7 gap-1 rounded-full px-3 text-xs font-medium text-muted-foreground hover:text-foreground cursor-pointer"
             >
               {copiedCommand ? (
                 <Check className="size-3.5" aria-hidden="true" />
@@ -144,9 +165,7 @@ function ProcessSheetFooter({
                 {copiedCommand ? "Đã chép lệnh cgent" : `Chép lệnh cgent (${selectedCount})`}
               </span>
             </Button>
-          </div>
-          {canSynthesizeRaw && (
-            <div className="flex justify-center">
+            {canSynthesizeRaw && (
               <Button
                 type="button"
                 variant="ghost"
@@ -157,8 +176,8 @@ function ProcessSheetFooter({
                 <span>Gắn bản thô vào Lesson (0 LLM)</span>
                 <ArrowRight className="size-3.5" aria-hidden="true" />
               </Button>
-            </div>
-          )}
+            )}
+          </div>
           {shortlistHint && (
             <p className="text-center text-xs text-[var(--status-learning)]">{shortlistHint}</p>
           )}
@@ -261,6 +280,7 @@ export function ProcessNewsSheet({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingRowId, setDeletingRowId] = useState<string | null>(null);
   const [isMatching, setIsMatching] = useState(false);
+  const [isStagingIde, setIsStagingIde] = useState(false);
   const [copiedCommand, setCopiedCommand] = useState(false);
   const [fallbackPromptText, setFallbackPromptText] = useState<string | null>(null);
 
@@ -690,6 +710,25 @@ export function ProcessNewsSheet({
     setFallbackPromptText(prompt);
   };
 
+  const handleStageForIde = async () => {
+    if (validSelectedIds.length === 0 || hasNonReadySelected || isStagingIde) return;
+    setIsStagingIde(true);
+    setErrorMessage(null);
+    try {
+      const res = await newsService.bulkNewsAction(validSelectedIds, "stage_ide");
+      onCompleted({
+        archivedIds: [],
+        message: `Đã đẩy ${res.affectedCount} bài vào hàng đợi IDE (gọi prompt cgent-distill-saved trên IDE).`,
+      });
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : "Không thể đẩy các bài đã chọn vào hàng đợi IDE."
+      );
+    } finally {
+      setIsStagingIde(false);
+    }
+  };
+
   const handleConfirmSynthesize = async () => {
     if (isSubmitting) return;
     const sourcesPayload = buildSynthesizeSources(
@@ -1003,8 +1042,10 @@ export function ProcessNewsSheet({
           hasNonReadySelected={hasNonReadySelected}
           hasTooManyForLesson={hasTooManyForLesson}
           isBusyRow={Boolean(deletingRowId)}
+          isStagingIde={isStagingIde}
           isSubmitting={isSubmitting}
           copiedCommand={copiedCommand}
+          onStageForIde={() => void handleStageForIde()}
           onCopySelectedCommand={() => void copyCgentPromptForItems(selectedItems, false)}
           onOpenArchive={() => handleOpenArchiveStepFor(validSelectedIds)}
           onOpenSynthesize={() => prepareSynthesizeStepFor(validSelectedIds)}

@@ -1,4 +1,5 @@
 // A topic holds its lessons directly; a lesson may name a section (mục) of the topic (ADR-0009).
+import type { LessonEditorialHealth } from './editorial-health';
 import type { LessonStatus } from './status';
 
 /** A lesson as the UI and the API see it. `section` is null for lessons outside any section. */
@@ -23,6 +24,7 @@ export interface ChecklistItem {
   reviewIntervalDays?: number | null;
   nextReviewAt?: string | null;
   easeScore?: number | null;
+  editorialHealth?: LessonEditorialHealth;
 }
 
 export interface RoadmapStats {

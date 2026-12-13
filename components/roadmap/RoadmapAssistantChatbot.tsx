@@ -5,6 +5,7 @@ import {
   isRoadmapWriteTool,
   ROADMAP_ASSISTANT_BASE_URL,
   runWebMcpCommand,
+  submitRoadmapAssistantFeedback,
 } from "@/logic/roadmap/roadmapAssistantService";
 import React, { useCallback } from "react";
 import { useRouter } from "next/navigation";
@@ -120,6 +121,23 @@ export function RoadmapAssistantChatbot({
     [router]
   );
 
+  const handleFeedback = useCallback(
+    async (
+      _msgId: string,
+      value: 0 | 1 | null,
+      detail?: { traceId?: string; reason?: string; comment?: string }
+    ) => {
+      if (!detail?.traceId) return;
+      await submitRoadmapAssistantFeedback({
+        traceId: detail.traceId,
+        value,
+        reason: detail.reason,
+        comment: detail.comment,
+      });
+    },
+    []
+  );
+
   return (
     <RoadmapChatbotWidget
       position={position}
@@ -134,6 +152,7 @@ export function RoadmapAssistantChatbot({
       onToolExecuted={handleToolExecuted}
       onNotify={toast}
       onNavigate={handleNavigate}
+      onFeedback={canWrite ? handleFeedback : undefined}
       routeKey={routeKey}
       getContext={getRoadmapPageContext}
       onWebMcpMessage={runWebMcpCommand}

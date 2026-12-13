@@ -16,6 +16,7 @@ import {
 } from "@/lib/news/schemas";
 import { listNewsSources } from "@/lib/news/sources";
 import { listNewsTopicOptions } from "@/lib/news/topic-suggestion.server";
+import { getGithubConnectorStatus } from "@/lib/connectors/github-service";
 import { NewsFeedClient } from "@/components/news/NewsFeedClient";
 import { PageViewTransition } from "@/components/ui/page-view-transition";
 
@@ -80,14 +81,16 @@ export default async function FeedIngestionPage({ searchParams }: FeedIngestionP
 
   const workerConfigured = Boolean(process.env.NEWS_WORKER_URL?.trim());
 
-  const [initialData, initialSources, initialTopics] = await Promise.all([
+  const [initialData, initialSources, initialTopics, githubStatus] = await Promise.all([
     queryNewsFeed({
       ...initialParams,
       limit: 60,
     }),
     listNewsSources(),
     listNewsTopicOptions(),
+    getGithubConnectorStatus().catch(() => null),
   ]);
+  const initialDetectedTech = githubStatus?.config.cachedDetectedTech ?? [];
 
   return (
     <PageViewTransition>
@@ -98,6 +101,7 @@ export default async function FeedIngestionPage({ searchParams }: FeedIngestionP
           initialItemId={sp.item?.trim() || undefined}
           initialSources={initialSources}
           initialTopics={initialTopics}
+          initialDetectedTech={initialDetectedTech}
           workerConfigured={workerConfigured}
         />
       </Suspense>

@@ -5,6 +5,7 @@ import { isOwnerEmail } from '@/lib/auth/owner-access';
 import { computeNewsCounts } from '@/lib/news/queries';
 import { findItemBySlug, resolveTopicGlobal } from '@/lib/roadmap/resolveRoadmap';
 import { getPublicationHomeData } from '@/lib/roadmap/queries';
+import { loadOwnerActionSignals } from '@/lib/roadmap/owner-signals';
 import { PublicationHome } from '@/components/roadmap/PublicationHome';
 import { PageViewTransition } from '@/components/ui/page-view-transition';
 import { lessonPath, topicPath } from '@/lib/roadmap/paths';
@@ -88,7 +89,12 @@ export default async function Home({ searchParams }: PageProps) {
     canReadOwnerMetrics(),
   ]);
 
-  const newsCounts = isOwner ? await computeNewsCounts() : null;
+  const [newsCounts, ownerActionSignals] = isOwner
+    ? await Promise.all([
+        computeNewsCounts(),
+        loadOwnerActionSignals({ limit: 5 }),
+      ])
+    : [null, undefined];
   const newsMetrics = newsCounts
     ? {
         inbox: newsCounts.inbox,
@@ -127,6 +133,7 @@ export default async function Home({ searchParams }: PageProps) {
           recentLessons={data.recentLessons}
           totalLessons={data.totalLessons}
           newsMetrics={newsMetrics}
+          ownerActionSignals={ownerActionSignals}
           initialCanWrite={isOwner}
         />
       </PageViewTransition>

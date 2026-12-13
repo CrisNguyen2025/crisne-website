@@ -44,6 +44,7 @@ class SourceDeps:
     # None reranks every question.
     rerank_needed: Optional[Callable[[str, list], bool]] = None
     fetch_provenances: Optional[Callable[[list[str]], Awaitable[dict]]] = None
+    enrich_owner_matches: Optional[Callable[[list[tuple[Any, float]]], Awaitable[list[tuple[Any, float]]]]] = None
     load_memories: Optional[Callable[[], Coroutine[Any, Any, Sequence[Any]]]] = None
     infer_scope: Optional[Callable[[list], Optional[str]]] = None
     page_hint: str = ""
@@ -220,6 +221,11 @@ async def _stream_answer_body(
     mem_task: asyncio.Task[Sequence[Any]] | None = None,
     memory_scope: Optional[str],
 ) -> AsyncGenerator[dict, None]:
+    if owner and deps.enrich_owner_matches is not None and matches:
+        try:
+            matches = await deps.enrich_owner_matches(matches)
+        except Exception as exc:
+            print(f"[Agent] Graph context enrichment skipped ({type(exc).__name__}: {exc}).")
     if mem_task is not None and not owner_memories:
         lesson_provenances, owner_memories = await asyncio.gather(
             _fetch_lesson_provenances_safe(matches, owner, deps),

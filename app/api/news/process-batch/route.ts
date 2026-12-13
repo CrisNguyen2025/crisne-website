@@ -1,6 +1,7 @@
 import { after, NextRequest, NextResponse } from "next/server";
 import { createDraftEditScore } from "@/lib/ai/langfuse";
 import { requireWriteAccess } from "@/lib/auth/write-access";
+import { mergeIdeStageIntoSummaryMeta } from "@/lib/news/schemas";
 import { prisma } from "@/lib/prisma";
 import { copyNewsSnapshotForProvenance } from "@/lib/r2-private";
 import {
@@ -254,6 +255,7 @@ export async function POST(req: NextRequest) {
               isSaved: true,
               archivedAt,
               compactSummary,
+              summaryMeta: mergeIdeStageIntoSummaryMeta(newsItem.summaryMeta, null),
             },
           })
         )

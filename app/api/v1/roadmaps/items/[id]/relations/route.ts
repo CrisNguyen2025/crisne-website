@@ -2,14 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireWriteAccess } from "@/lib/auth/write-access";
 import { prisma } from "@/lib/prisma";
 import {
-  type KnowledgeRelationStatus,
   type LessonRelationsResponse,
   type RelatedLessonDto,
   CreateLessonRelationSchema,
   UpdateLessonRelationSchema,
-  canonicalLessonPair,
   defaultRelationStatus,
   isMissingTableError,
+  resolveRelationPair,
+  toRelatedLessonDto,
+  wouldCreatePrerequisiteCycle,
 } from "@/lib/provenance/relations";
 
 export const dynamic = "force-dynamic";
@@ -23,6 +24,7 @@ const RELATED_LESSON_SELECT = {
   slug: true,
   title: true,
   section: true,
+  status: true,
   roadmap: { select: { slug: true, title: true } },
 } as const;
 
@@ -60,21 +62,7 @@ export async function GET(req: NextRequest, context: RouteContext) {
 
     const relations: RelatedLessonDto[] = rows
       .filter((row) => row.status !== "dismissed")
-      .map((row) => {
-        const other = row.fromLessonId === id ? row.toLesson : row.fromLesson;
-        const rowStatus = row.status as KnowledgeRelationStatus | undefined;
-        return {
-          lessonId: other.id,
-          lessonSlug: other.slug,
-          title: other.title,
-          roadmapSlug: other.roadmap.slug,
-          roadmapTitle: other.roadmap.title,
-          section: other.section,
-          relationType: row.relationType,
-          ...(rowStatus && rowStatus !== "accepted" ? { status: rowStatus } : {}),
-          ...(row.note ? { note: row.note } : {}),
-        };
-      });
+      .map((row) => toRelatedLessonDto(row, id));
 
     const body: LessonRelationsResponse = { relations };
     return NextResponse.json(body, { headers: { "Cache-Control": "no-store, max-age=0" } });
@@ -113,7 +101,26 @@ export async function POST(req: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "Lesson not found" }, { status: 404 });
     }
 
-    const [fromLessonId, toLessonId] = canonicalLessonPair(id, parsed.data.targetLessonId);
+    const [fromLessonId, toLessonId] = resolveRelationPair(
+      id,
+      parsed.data.targetLessonId,
+      parsed.data.relationType
+    );
+    if (parsed.data.relationType === "prerequisite") {
+      const existingPrereqEdges = await prisma.knowledgeRelation.findMany({
+        where: { relationType: "prerequisite", status: { not: "dismissed" } },
+        select: { fromLessonId: true, toLessonId: true },
+      });
+      if (wouldCreatePrerequisiteCycle(existingPrereqEdges, fromLessonId, toLessonId)) {
+        return NextResponse.json(
+          {
+            error: "Không thể tạo quan hệ tiên quyết vòng tròn giữa các bài học.",
+            code: "PREREQUISITE_CYCLE",
+          },
+          { status: 409 }
+        );
+      }
+    }
     const nextStatus = parsed.data.status ?? defaultRelationStatus(parsed.data.relationType);
     await prisma.knowledgeRelation.upsert({
       where: {
@@ -165,7 +172,11 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "Cannot relate a lesson to itself" }, { status: 400 });
     }
 
-    const [fromLessonId, toLessonId] = canonicalLessonPair(id, parsed.data.targetLessonId);
+    const [fromLessonId, toLessonId] = resolveRelationPair(
+      id,
+      parsed.data.targetLessonId,
+      parsed.data.relationType
+    );
     const updated = await prisma.knowledgeRelation.updateMany({
       where: {
         fromLessonId,
@@ -205,16 +216,28 @@ export async function DELETE(req: NextRequest, context: RouteContext) {
     }
 
     const queryType = req.nextUrl.searchParams.get("relationType")?.trim();
-    const [fromLessonId, toLessonId] = canonicalLessonPair(id, targetLessonId);
-    const deleted = await prisma.knowledgeRelation.deleteMany({
-      where: {
-        fromLessonId,
-        toLessonId,
-        ...(queryType ? { relationType: queryType } : {}),
-      },
-    });
+    const deleted = queryType
+      ? (() => {
+          const [fromLessonId, toLessonId] = resolveRelationPair(id, targetLessonId, queryType);
+          return prisma.knowledgeRelation.deleteMany({
+            where: {
+              fromLessonId,
+              toLessonId,
+              relationType: queryType,
+            },
+          });
+        })()
+      : prisma.knowledgeRelation.deleteMany({
+          where: {
+            OR: [
+              { fromLessonId: id, toLessonId: targetLessonId },
+              { fromLessonId: targetLessonId, toLessonId: id },
+            ],
+          },
+        });
+    const resolvedDeleted = await deleted;
 
-    return NextResponse.json({ deleted: deleted.count > 0 });
+    return NextResponse.json({ deleted: resolvedDeleted.count > 0 });
   } catch (error) {
     console.error("[API DELETE /api/v1/roadmaps/items/[id]/relations] Error:", error);
     return NextResponse.json({ error: "Failed to delete lesson relation" }, { status: 500 });

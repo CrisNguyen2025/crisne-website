@@ -18,6 +18,7 @@ from rag_service.api.schemas import (
     McpActionQueueResponse,
     McpContradictionItem,
     McpPassageItem,
+    McpQuizGapItem,
     McpRadarSummary,
     McpRetrievedItem,
     McpRetrieveRequest,
@@ -74,8 +75,11 @@ def _extract_doc_passages(doc: KnowledgeDocument) -> list[McpPassageItem]:
 async def run_mcp_retrieve(req: McpRetrieveRequest) -> McpRetrieveResponse:
     """Run zero-LLM hybrid retrieval (BM25 + 3072d Gemini cosine) and return structured passages."""
     topic_filter = (req.topic_slug or "").strip().lower()
-    search_limit = min(45, req.limit * 3) if topic_filter else req.limit
-    matches = await rag_engine.search_live_knowledge(req.query, limit=search_limit)
+    matches = await rag_engine.search_live_knowledge(
+        req.query,
+        limit=req.limit,
+        topic_slug=topic_filter or None,
+    )
 
     items: list[McpRetrievedItem] = []
     for doc, score in matches:
@@ -192,17 +196,75 @@ async def _build_radar_summary(all_items: Sequence[dict[str, Any]]) -> McpRadarS
         source_summary = f"Owner Memory ({len(mem_tech)} mục techstack)"
     else:
         source_summary = "Chưa có nguồn techstack"
-    analysis = analyze_techstack_radar(combined_tech, all_items, source_summary)
+    analysis = analyze_techstack_radar(
+        combined_tech,
+        all_items,
+        source_summary,
+        tech_versions=gh_scan.tech_versions,
+    )
     return McpRadarSummary(
         source_summary=analysis.source_summary,
         known_tech=list(analysis.known_tech),
         in_progress_tech=list(analysis.in_progress_tech),
         missing_gaps=list(analysis.missing_gaps),
+        version_drift=[
+            f"{d.tech} v{d.repo_major} (Lesson: v{d.lesson_major} — {d.lesson_title})"
+            for d in analysis.version_drift
+        ],
     )
 
 
+async def _fetch_quiz_concept_gaps(
+    topic_slug: str | None, limit: int
+) -> list[McpQuizGapItem]:
+    base_url = settings.nextjs_api_base_url.rstrip("/")
+    admin_key = (settings.admin_api_key or "").strip()
+    if not base_url or not admin_key:
+        return []
+
+    headers = {"x-admin-key": admin_key}
+    params = {"eventType": "quiz_concept_gap", "limit": min(50, max(limit * 2, 20))}
+    try:
+        async with httpx.AsyncClient(base_url=base_url, headers=headers, timeout=SIGNALS_TIMEOUT_SECONDS) as client:
+            resp = await client.get("/api/v1/memories/activity-events", params=params)
+    except httpx.HTTPError as exc:
+        log.debug("mcp_bridge: quiz_concept_gap fetch failed: %s", exc)
+        return []
+
+    if resp.status_code != 200 or not resp.headers.get("content-type", "").startswith("application/json"):
+        return []
+    body = resp.json()
+    events = body.get("events") if isinstance(body, dict) else None
+    if not isinstance(events, list):
+        return []
+
+    topic_filter = (topic_slug or "").strip().lower()
+    gaps: list[McpQuizGapItem] = []
+    for ev in events:
+        if not isinstance(ev, dict):
+            continue
+        ev_topic = str(ev.get("topicSlug") or "").strip() or None
+        if topic_filter and (ev_topic or "").lower() != topic_filter:
+            continue
+        summary = str(ev.get("summary") or "").strip()
+        if not summary:
+            continue
+        gaps.append(
+            McpQuizGapItem(
+                id=str(ev.get("id") or ""),
+                topic_slug=ev_topic,
+                lesson_id=str(ev.get("entityId") or "").strip() or None,
+                summary=summary,
+                created_at=str(ev.get("createdAt") or "").strip() or None,
+            )
+        )
+        if len(gaps) >= limit:
+            break
+    return gaps
+
+
 async def run_mcp_action_queue(req: McpActionQueueRequest) -> McpActionQueueResponse:
-    """Aggregate /digest, /radar, and contradiction signals as structured JSON for IDE agents."""
+    """Aggregate /digest, /radar, quiz gaps, and contradiction signals as structured JSON for IDE agents."""
     topic_filter = (req.topic_slug or "").strip().lower()
     all_items = await _all_owner_items(get_adapter())
     scoped_items = (
@@ -222,6 +284,7 @@ async def run_mcp_action_queue(req: McpActionQueueRequest) -> McpActionQueueResp
     due_reviews: list[McpActionLessonItem] = []
     stale_learning: list[McpActionLessonItem] = []
     next_targets: list[McpActionLessonItem] = []
+    quiz_gaps: list[McpQuizGapItem] = []
     if req.scope in ("all", "digest"):
         now = datetime.now(UTC)
         now_iso = now.strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -231,6 +294,7 @@ async def run_mcp_action_queue(req: McpActionQueueRequest) -> McpActionQueueResp
         due_reviews = [_to_action_lesson(it) for it in due_raw[: req.limit]]
         stale_learning = [_to_action_lesson(it) for it in ordered_learning[: req.limit]]
         next_targets = [_to_action_lesson(it) for it in target_raw[: req.limit]]
+        quiz_gaps = await _fetch_quiz_concept_gaps(req.topic_slug, req.limit)
 
     radar: McpRadarSummary | None = None
     if req.scope in ("all", "radar"):
@@ -242,6 +306,7 @@ async def run_mcp_action_queue(req: McpActionQueueRequest) -> McpActionQueueResp
         stale_learning=stale_learning,
         next_targets=next_targets,
         contradicts=contradicts if req.scope in ("all", "digest", "contradicts") else [],
+        quiz_gaps=quiz_gaps,
         radar=radar,
         pending_news_count=pending_news_count,
     )

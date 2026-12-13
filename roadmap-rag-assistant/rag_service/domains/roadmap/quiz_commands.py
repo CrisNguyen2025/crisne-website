@@ -136,6 +136,45 @@ def _extract_quiz_concept_gap(concept_gaps: Sequence[str], lesson_title: str) ->
     return concept, wants_new_concept, summary
 
 
+async def _record_quiz_concept_gap_event(quiz: dict, concept_gaps: Sequence[str]) -> bool:
+    """Persist 0-LLM quiz concept gap signal to OwnerActivityEvent for IDE Action Queue."""
+    base_url = settings.nextjs_api_base_url.rstrip("/")
+    admin_key = (settings.admin_api_key or "").strip()
+    if not base_url or not admin_key or not concept_gaps:
+        return False
+
+    lesson_title = str(quiz.get("lesson_title") or "").strip()
+    concept, wants_new_concept, summary_text = _extract_quiz_concept_gap(concept_gaps, lesson_title)
+    if not summary_text:
+        return False
+
+    label = f"{lesson_title}: {summary_text}" if lesson_title else summary_text
+    payload = {
+        "eventType": "quiz_concept_gap",
+        "topicSlug": quiz.get("topic_slug") or None,
+        "entityId": quiz.get("lesson_id") or None,
+        "summary": label[:240],
+        "metadata": {
+            "lessonTitle": lesson_title[:120],
+            "concept": concept[:120],
+            "wantsNewConcept": wants_new_concept,
+        },
+    }
+    try:
+        import httpx
+
+        async with httpx.AsyncClient(
+            base_url=base_url,
+            headers={"x-admin-key": admin_key},
+            timeout=4.0,
+        ) as client:
+            resp = await client.post("/api/v1/memories/activity-events", json=payload)
+        return resp.status_code in (200, 201)
+    except Exception as exc:
+        log.debug("quiz_commands: failed to record quiz_concept_gap (%s)", exc)
+        return False
+
+
 @dataclass(frozen=True)
 class QuizRequest:
     lesson: str = ""
@@ -636,6 +675,12 @@ class QuizCommands(AgentHostMixin):
         session_ctx,
     ) -> Optional[dict]:
         if settings.cbot_readonly_mode:
+            if gaps:
+                _, concept_gaps = classify_quiz_gaps(gaps)
+                if concept_gaps and await _record_quiz_concept_gap_event(quiz, concept_gaps):
+                    reply_parts.append(
+                        "📌 Mình đã ghi nhận lỗ hổng kiến thức vào **Action Queue** cho IDE (`cgent_get_action_queue`) để bạn bổ sung bài học sau."
+                    )
             return None
         personal_notes, concept_gaps = classify_quiz_gaps(gaps)
         if personal_notes:

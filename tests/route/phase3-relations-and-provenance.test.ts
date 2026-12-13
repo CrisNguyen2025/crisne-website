@@ -10,7 +10,11 @@ vi.mock("@/lib/roadmap/rag-reindex", () => ({
 }));
 
 import { prisma } from "@/lib/prisma";
-import { canonicalLessonPair } from "@/lib/provenance/relations";
+import {
+  canonicalLessonPair,
+  resolveRelationPair,
+  wouldCreatePrerequisiteCycle,
+} from "@/lib/provenance/relations";
 import { POST as matchLessonsPost } from "@/app/api/news/[id]/match-lessons/route";
 import { POST as processBatchPost } from "@/app/api/news/process-batch/route";
 import {
@@ -250,5 +254,107 @@ describe("Phase 3 KnowledgeRelation, match-lessons & batch provenance routes", (
         headers: expect.objectContaining({ "x-internal-key": "secret-rag-key" }),
       })
     );
+  });
+
+  it("preserves directed prerequisite DAG edges regardless of UUID order, rejects cycles, and returns direction + lessonStatus", async () => {
+    const topic = await prisma.roadmap.create({
+      data: { slug: "dag-topic", title: "DAG Topic" },
+    });
+    const advanced = await prisma.roadmapItem.create({
+      data: { roadmapId: topic.id, slug: "advanced-rag", title: "Advanced RAG", status: "target" },
+    });
+    const foundation = await prisma.roadmapItem.create({
+      data: { roadmapId: topic.id, slug: "bm25-core", title: "BM25 Core", status: "known" },
+    });
+    const specialist = await prisma.roadmapItem.create({
+      data: { roadmapId: topic.id, slug: "rerank-tuning", title: "Rerank Tuning", status: "learning" },
+    });
+
+    // foundation -> advanced (foundation created AFTER advanced; direction must stay foundation -> advanced)
+    expect(resolveRelationPair(foundation.id, advanced.id, "prerequisite")).toEqual([
+      foundation.id,
+      advanced.id,
+    ]);
+    const r1 = await relationsPost(
+      jsonReq(`http://localhost/api/v1/roadmaps/items/${foundation.id}/relations`, "POST", {
+        targetLessonId: advanced.id,
+        relationType: "prerequisite",
+      }),
+      idCtx(foundation.id)
+    );
+    expect(r1.status).toBe(201);
+
+    const r2 = await relationsPost(
+      jsonReq(`http://localhost/api/v1/roadmaps/items/${advanced.id}/relations`, "POST", {
+        targetLessonId: specialist.id,
+        relationType: "prerequisite",
+      }),
+      idCtx(advanced.id)
+    );
+    expect(r2.status).toBe(201);
+
+    // Cycle specialist -> foundation must be rejected with 409 PREREQUISITE_CYCLE
+    expect(
+      wouldCreatePrerequisiteCycle(
+        [
+          { fromLessonId: foundation.id, toLessonId: advanced.id },
+          { fromLessonId: advanced.id, toLessonId: specialist.id },
+        ],
+        specialist.id,
+        foundation.id
+      )
+    ).toBe(true);
+    const cycleRes = await relationsPost(
+      jsonReq(`http://localhost/api/v1/roadmaps/items/${specialist.id}/relations`, "POST", {
+        targetLessonId: foundation.id,
+        relationType: "prerequisite",
+      }),
+      idCtx(specialist.id)
+    );
+    expect(cycleRes.status).toBe(409);
+    expect((await cycleRes.json()).code).toBe("PREREQUISITE_CYCLE");
+
+    // GET /relations on advanced shows foundation as "requires" (with lessonStatus) and specialist as "unlocks"
+    const advRelations = await (
+      await relationsGet(
+        jsonReq(`http://localhost/api/v1/roadmaps/items/${advanced.id}/relations`, "GET"),
+        idCtx(advanced.id)
+      )
+    ).json();
+    expect(advRelations.relations).toEqual([
+      {
+        lessonId: foundation.id,
+        lessonSlug: "bm25-core",
+        title: "BM25 Core",
+        roadmapSlug: "dag-topic",
+        roadmapTitle: "DAG Topic",
+        section: null,
+        relationType: "prerequisite",
+        direction: "requires",
+        lessonStatus: "known",
+      },
+      {
+        lessonId: specialist.id,
+        lessonSlug: "rerank-tuning",
+        title: "Rerank Tuning",
+        roadmapSlug: "dag-topic",
+        roadmapTitle: "DAG Topic",
+        section: null,
+        relationType: "prerequisite",
+        direction: "unlocks",
+        lessonStatus: "learning",
+      },
+    ]);
+
+    // GET /provenance stays consistent with GET /relations
+    const advProv = await (
+      await (
+        await import("@/app/api/v1/roadmaps/items/[id]/provenance/route")
+      ).GET(
+        jsonReq(`http://localhost/api/v1/roadmaps/items/${advanced.id}/provenance`, "GET"),
+        idCtx(advanced.id)
+      )
+    ).json();
+    expect(advProv.relations).toEqual(advRelations.relations);
   });
 });

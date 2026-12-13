@@ -25,6 +25,7 @@ const ACTION_SCOPES = ["all", "digest", "radar", "contradicts"] as const;
 const NEWS_VIEWS = [
   "inbox",
   "saved",
+  "staged",
   "savedArchived",
   "dismissed",
   "done",
@@ -125,13 +126,21 @@ export function registerReadTools(
           .describe(
             "When set, returns ordered Sections and Lessons of that Topic"
           ),
+        includeEditorialHealth: z
+          .boolean()
+          .optional()
+          .describe(
+            "When true (and topicSlug is set), include per-Lesson editorial health signals (wordCount, h2Count, oversizedParagraphs > 900 chars, orphanProvenanceCount, activeContradictions, daysSinceUpdated)"
+          ),
       },
       annotations: READ_ONLY_ANNOTATIONS,
     },
-    async ({ topicSlug }) => {
+    async ({ topicSlug, includeEditorialHealth }) => {
       try {
         if (topicSlug?.trim()) {
-          const detail = await getClient().getTopicOutline(topicSlug.trim());
+          const detail = await getClient().getTopicOutline(topicSlug.trim(), {
+            includeEditorialHealth,
+          });
           return toToolText(detail);
         }
         const topics = await getClient().listTopics();
@@ -276,7 +285,24 @@ export function registerReadTools(
           .optional()
           .default("inbox")
           .describe(
-            "Feed view filter: inbox (default) | saved | savedArchived | unread | queue | all | dismissed"
+            "Feed view filter: inbox (default) | saved | staged (pushed from Mobile/Web to IDE queue) | savedArchived | unread | queue | all | dismissed"
+          ),
+        includeRawText: z
+          .boolean()
+          .optional()
+          .default(false)
+          .describe(
+            "When newsItemId is set, include extracted R2 rawText snapshot (up to maxRawChars) for accurate technical synthesis"
+          ),
+        maxRawChars: z
+          .number()
+          .int()
+          .min(500)
+          .max(24_000)
+          .optional()
+          .default(12_000)
+          .describe(
+            "Optional max character cap when includeRawText=true (500..24000, default 12000)"
           ),
         ingestStatus: z
           .enum(NEWS_INGEST_STATUSES)
@@ -292,11 +318,16 @@ export function registerReadTools(
       },
       annotations: READ_ONLY_ANNOTATIONS,
     },
-    async ({ newsItemId, view, ingestStatus, tag, q, limit }) => {
+    async ({ newsItemId, view, includeRawText, maxRawChars, ingestStatus, tag, q, limit }) => {
       try {
         const client = getClient();
         if (newsItemId?.trim()) {
-          const item = await client.getNewsItem(newsItemId.trim());
+          const item = await client.getNewsItem(
+            newsItemId.trim(),
+            includeRawText
+              ? { includeRawText: true, maxRawChars: maxRawChars ?? 12_000 }
+              : undefined
+          );
           return toToolText({ item });
         }
         const feed = await client.listNewsFeed({

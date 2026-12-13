@@ -41,6 +41,7 @@ import {
   useFeedLink,
 } from "@/components/news/NewsSourceFields";
 import { NewsSourceScanHistory } from "@/components/news/NewsSourceScanHistory";
+import { TechstackSourceSuggestions } from "@/components/news/TechstackSourceSuggestions";
 import { NEWS_CRON_SCHEDULE } from "@/lib/news/cron-schedule";
 import { FetchIntervalDaysSchema, isDiscoverySourceType } from "@/lib/news/schemas";
 import type {
@@ -577,6 +578,7 @@ interface SourcesManagerSheetProps {
   open: boolean;
   initialSources: NewsSourceDto[];
   topics?: NewsTopicOptionDto[];
+  detectedTech?: string[];
   onClose: () => void;
   onChanged: () => void;
 }
@@ -887,6 +889,7 @@ export function SourcesManagerSheet({
   open,
   initialSources,
   topics = [],
+  detectedTech = [],
   onClose,
   onChanged,
 }: SourcesManagerSheetProps) {
@@ -1285,6 +1288,14 @@ export function SourcesManagerSheet({
 
         {activeTab === "add" && (
           <div className="space-y-4">
+            <TechstackSourceSuggestions
+              detectedTech={detectedTech}
+              existingSources={sources}
+              onAdded={() => {
+                void reloadSources();
+                onChanged();
+              }}
+            />
             {sources.length === 0 && (
               <p className="rounded-xl border border-dashed border-border bg-muted/20 px-4 py-3 text-center text-xs leading-relaxed text-muted-foreground">
                 Chưa có nguồn RSS nào. Thêm một feed bên dưới để cron tự lấy bài định kỳ vào Chờ

@@ -400,6 +400,7 @@ function ContradictionReviewBanner({
     <div
       role="region"
       aria-label="Cảnh báo kiến thức cần rà soát"
+      data-testid="contradiction-review-banner"
       className="mb-6 rounded-xl border border-[var(--status-learning-border)] bg-[var(--status-learning-bg)] p-3.5 text-xs"
     >
       <div className="flex items-start gap-2.5">
@@ -431,7 +432,7 @@ function ContradictionReviewBanner({
                     )}
                   </div>
                   {canMutate && (
-                    <div className="hidden shrink-0 items-center gap-1.5 md:flex">
+                    <div className="flex shrink-0 items-center gap-1.5">
                       <Button
                         type="button"
                         variant="outline"
@@ -853,7 +854,7 @@ export function LessonEditorialReader({
           {canWrite && (
             <ContradictionReviewBanner
               lessonId={lesson.id}
-              canMutate={canMutate}
+              canMutate={canWrite}
               contradictions={(provenance.relations ?? []).filter(
                 (rel) =>
                   rel.relationType === "contradicts" &&

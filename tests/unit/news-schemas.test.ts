@@ -8,6 +8,7 @@ import {
   NewsSummaryOutputSchema,
   UpdateNewsItemSchema,
   UpdateNewsSourceSchema,
+  mergeIdeStageIntoSummaryMeta,
   parseNewsSourceAutoDeepSummarize,
   parseNewsSourceCrawlSince,
   parseNewsSummaryMeta,
@@ -168,5 +169,31 @@ describe("news Zod schemas", () => {
       "2026-12-13T00:00:00.000Z"
     );
     expect(parseNewsSourceCrawlSince('{"crawlSince":"not-a-date"}')).toBeNull();
+  });
+
+  it("merges and clears ideStage inside summaryMeta without losing existing metadata", () => {
+    const base = serializeNewsSummaryMeta({
+      whyItMatters: "Giảm độ trễ truy vấn.",
+      signalLevel: "high",
+    });
+    const stagedJson = mergeIdeStageIntoSummaryMeta(base, {
+      stagedAt: "2026-12-13T12:00:00.000Z",
+      targetTopicSlug: "ai-architecture",
+      writeModeHint: "replace_h2",
+      note: "Cập nhật phần cache",
+    });
+    const parsedStaged = parseNewsSummaryMeta(stagedJson);
+    expect(parsedStaged?.signalLevel).toBe("high");
+    expect(parsedStaged?.ideStage).toEqual({
+      stagedAt: "2026-12-13T12:00:00.000Z",
+      targetTopicSlug: "ai-architecture",
+      writeModeHint: "replace_h2",
+      note: "Cập nhật phần cache",
+    });
+
+    const clearedJson = mergeIdeStageIntoSummaryMeta(stagedJson, null);
+    const parsedCleared = parseNewsSummaryMeta(clearedJson);
+    expect(parsedCleared?.signalLevel).toBe("high");
+    expect(parsedCleared?.ideStage).toBeUndefined();
   });
 });

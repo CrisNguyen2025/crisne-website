@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { getNewsRawText } from "@/lib/r2-private";
 import { buildNewsSearchText, normalizeTitleForCompare } from "./dedupe";
 import { reingestNewsItem } from "./ingest";
 import { notifyNewsWorker } from "./worker-trigger";
@@ -16,6 +17,7 @@ import {
   type NewsTagCountDto,
   type UpdateNewsItemRequest,
   formatAnalysisRunLabel,
+  mergeIdeStageIntoSummaryMeta,
   normalizeTagList,
   parseJsonStringArray,
   parseNewsSummaryMeta,
@@ -34,6 +36,16 @@ function buildViewWhere(view?: NewsFeedView): Prisma.NewsItemWhereInput {
       return { reviewStatus: { not: "dismissed" }, isSaved: false };
     case "saved":
       return { reviewStatus: { not: "dismissed" }, isSaved: true, archivedAt: null };
+    case "staged":
+      return {
+        reviewStatus: { not: "dismissed" },
+        isSaved: true,
+        archivedAt: null,
+        OR: [
+          { summaryMeta: { contains: '"ideStage":' } },
+          { summaryMeta: { contains: '"ideStage" :' } },
+        ],
+      };
     case "savedArchived":
       return { reviewStatus: { not: "dismissed" }, isSaved: true, archivedAt: { not: null } };
     case "dismissed":
@@ -169,13 +181,16 @@ function accumulateNewsCountGroup(
 }
 
 export async function computeNewsCounts(): Promise<NewsCountsDto> {
-  const [groups, archivedCount] = await Promise.all([
+  const [groups, archivedCount, stagedCount] = await Promise.all([
     prisma.newsItem.groupBy({
       by: ["reviewStatus", "ingestStatus", "readState", "isSaved"],
       _count: { _all: true },
     }),
     prisma.newsItem.count({
       where: { reviewStatus: { not: "dismissed" }, isSaved: true, archivedAt: { not: null } },
+    }),
+    prisma.newsItem.count({
+      where: buildViewWhere("staged"),
     }),
   ]);
 
@@ -189,6 +204,7 @@ export async function computeNewsCounts(): Promise<NewsCountsDto> {
     draft: 0,
     unread: 0,
     saved: 0,
+    staged: stagedCount,
     savedArchived: archivedCount,
     dismissed: 0,
     queue: 0,
@@ -566,6 +582,39 @@ export async function getNewsItemById(id: string): Promise<NewsItemDto | null> {
   return enriched;
 }
 
+export async function loadNewsItemRawText(
+  id: string,
+  maxChars = 12_000
+): Promise<{ rawText: string | null; rawTextTruncated: boolean }> {
+  const row = await prisma.newsItem.findUnique({
+    where: { id },
+    select: { extractedTextR2Key: true, feedFallbackText: true },
+  });
+  if (!row) return { rawText: null, rawTextTruncated: false };
+
+  let fullText: string | null = null;
+  if (row.extractedTextR2Key) {
+    try {
+      fullText = await getNewsRawText(row.extractedTextR2Key);
+    } catch (error) {
+      console.warn("[news] R2 raw text read failed, falling back to feedFallbackText:", error);
+    }
+  }
+  if (!fullText && row.feedFallbackText?.trim()) {
+    fullText = row.feedFallbackText.trim();
+  }
+  if (!fullText) return { rawText: null, rawTextTruncated: false };
+
+  const safeLimit = Math.min(24_000, Math.max(500, maxChars));
+  if (fullText.length <= safeLimit) {
+    return { rawText: fullText, rawTextTruncated: false };
+  }
+  return {
+    rawText: `${fullText.slice(0, safeLimit).trimEnd()}…`,
+    rawTextTruncated: true,
+  };
+}
+
 export async function activateNewsItemAnalysis(
   newsItemId: string,
   analysisId: string
@@ -673,6 +722,33 @@ function applyReviewStatusUpdate(
   data.archivedAt = null;
 }
 
+function applyIdeStageUpdate(
+  data: Prisma.NewsItemUpdateInput,
+  rawSummaryMeta: string | null,
+  input: UpdateNewsItemRequest
+): void {
+  const shouldClearOnLifecycle =
+    input.isArchived === true ||
+    input.isSaved === false ||
+    input.reviewStatus === "dismissed";
+  if (shouldClearOnLifecycle || input.ideStage === null) {
+    const clearedMeta = mergeIdeStageIntoSummaryMeta(rawSummaryMeta, null);
+    if (clearedMeta !== rawSummaryMeta) {
+      data.summaryMeta = clearedMeta;
+    }
+    return;
+  }
+  if (input.ideStage === undefined) return;
+  data.isSaved = true;
+  data.archivedAt = null;
+  data.reviewStatus = "published";
+  data.dismissedAt = null;
+  data.summaryMeta = mergeIdeStageIntoSummaryMeta(rawSummaryMeta, {
+    ...input.ideStage,
+    stagedAt: input.ideStage.stagedAt ?? new Date().toISOString(),
+  });
+}
+
 export async function updateNewsItem(
   id: string,
   input: UpdateNewsItemRequest
@@ -704,6 +780,7 @@ export async function updateNewsItem(
     data.compactSummary = normalizeNullableText(input.compactSummary);
   }
   applyReviewStatusUpdate(data, existing, input.reviewStatus);
+  applyIdeStageUpdate(data, existing.summaryMeta, input);
   const nextTags =
     input.tags !== undefined
       ? normalizeTagList(input.tags, MAX_ITEM_TAGS)
@@ -817,6 +894,52 @@ export async function runBulkNewsAction(
       where: { id: { in: uniqueIds } },
     });
     return { affectedCount: res.count };
+  }
+  if (action === "stage_ide") {
+    const rows = await prisma.newsItem.findMany({
+      where: { id: { in: uniqueIds }, reviewStatus: { not: "dismissed" } },
+      select: { id: true, summaryMeta: true },
+    });
+    if (rows.length === 0) return { affectedCount: 0 };
+    const stagedAt = new Date().toISOString();
+    await prisma.$transaction(
+      rows.map((row) => {
+        const existingMeta = parseNewsSummaryMeta(row.summaryMeta);
+        return prisma.newsItem.update({
+          where: { id: row.id },
+          data: {
+            isSaved: true,
+            archivedAt: null,
+            reviewStatus: "published",
+            dismissedAt: null,
+            summaryMeta: mergeIdeStageIntoSummaryMeta(row.summaryMeta, {
+              ...(existingMeta?.ideStage ?? {}),
+              stagedAt,
+            }),
+          },
+        });
+      })
+    );
+    return { affectedCount: rows.length };
+  }
+  if (action === "unstage_ide") {
+    const rows = await prisma.newsItem.findMany({
+      where: { id: { in: uniqueIds } },
+      select: { id: true, summaryMeta: true },
+    });
+    const toUpdate = rows.filter((row) => Boolean(parseNewsSummaryMeta(row.summaryMeta)?.ideStage));
+    if (toUpdate.length === 0) return { affectedCount: 0 };
+    await prisma.$transaction(
+      toUpdate.map((row) =>
+        prisma.newsItem.update({
+          where: { id: row.id },
+          data: {
+            summaryMeta: mergeIdeStageIntoSummaryMeta(row.summaryMeta, null),
+          },
+        })
+      )
+    );
+    return { affectedCount: toUpdate.length };
   }
 
   let affectedCount = 0;

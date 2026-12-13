@@ -225,7 +225,6 @@ describe("ProcessNewsSheet (Flow 2+) & NewsCompactCard", () => {
       items: [],
       sections: ["Retrieval"],
     });
-    const draftSpy = vi.spyOn(newsService, "draftNewsLesson");
     const processSpy = vi.spyOn(newsService, "processNewsBatch").mockResolvedValue({
       kind: "created",
       lesson: { id: "l-new", slug: "contextual-retrieval", roadmapSlug: "ai-arch" },
@@ -266,7 +265,6 @@ describe("ProcessNewsSheet (Flow 2+) & NewsCompactCard", () => {
     fireEvent.click(screen.getByRole("button", { name: /Chốt bản thô → Lesson/ }));
 
     await waitFor(() => expect(processSpy).toHaveBeenCalledTimes(1));
-    expect(draftSpy).not.toHaveBeenCalled();
     expect(processSpy).toHaveBeenCalledWith(
       expect.objectContaining({
         mode: "create_lesson",
@@ -511,7 +509,6 @@ describe("ProcessNewsSheet (Flow 2+) & NewsCompactCard", () => {
       failedIds: [],
     });
     vi.spyOn(roadmapService, "fetchAllRoadmaps").mockResolvedValue({ roadmaps: [] });
-    const draftSpy = vi.spyOn(newsService, "draftNewsLesson");
     const processSpy = vi.spyOn(newsService, "processNewsBatch").mockResolvedValue({
       kind: "created",
       lesson: { id: "l-new", slug: "thumb-zone", roadmapSlug: "mobile-ux" },
@@ -546,7 +543,6 @@ describe("ProcessNewsSheet (Flow 2+) & NewsCompactCard", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Chốt bản thô → Lesson/ }));
     await waitFor(() => expect(processSpy).toHaveBeenCalledTimes(1));
-    expect(draftSpy).not.toHaveBeenCalled();
     expect(processSpy).toHaveBeenCalledWith(
       expect.objectContaining({
         mode: "create_lesson",
@@ -705,7 +701,7 @@ describe("ProcessNewsSheet (Flow 2+) & NewsCompactCard", () => {
     expect(screen.queryByText("Bước 2/2")).toBeNull();
   });
 
-  it("skips draftNewsLesson (0 server LLM calls), supports Quay lại, and submits raw synthesis on Chốt bản thô", async () => {
+  it("submits raw synthesis (0 server LLM calls), supports Quay lại, on Chốt bản thô", async () => {
     const item = makeSavedItem({
       id: "sv-draft-1",
       title: "Agentic RAG",
@@ -730,7 +726,6 @@ describe("ProcessNewsSheet (Flow 2+) & NewsCompactCard", () => {
       ],
       sections: ["Retrieval"],
     });
-    const draftSpy = vi.spyOn(newsService, "draftNewsLesson");
     const processSpy = vi.spyOn(newsService, "processNewsBatch").mockResolvedValue({
       kind: "created",
       lesson: { id: "l-1", slug: "rag", roadmapSlug: "ai-arch" },
@@ -779,7 +774,6 @@ describe("ProcessNewsSheet (Flow 2+) & NewsCompactCard", () => {
     fireEvent.click(screen.getByRole("button", { name: /Chốt bản thô → Lesson/ }));
 
     await waitFor(() => expect(processSpy).toHaveBeenCalledTimes(1));
-    expect(draftSpy).not.toHaveBeenCalled();
     expect(processSpy).toHaveBeenCalledWith(
       expect.objectContaining({
         mode: "append_to_lesson",
@@ -890,7 +884,6 @@ describe("ProcessNewsSheet (Flow 2+) & NewsCompactCard", () => {
       items: [],
       sections: ["RAG"],
     });
-    const draftSpy = vi.spyOn(newsService, "draftNewsLesson");
     const processSpy = vi.spyOn(newsService, "processNewsBatch").mockResolvedValue({
       kind: "created",
       lesson: { id: "l-new", slug: "rag-chunking", roadmapSlug: "ai-arch" },
@@ -926,7 +919,6 @@ describe("ProcessNewsSheet (Flow 2+) & NewsCompactCard", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Chốt bản thô → Lesson/ }));
     await waitFor(() => expect(processSpy).toHaveBeenCalledTimes(1));
-    expect(draftSpy).not.toHaveBeenCalled();
     const submittedPayload = processSpy.mock.calls[0][0];
     expect(submittedPayload.relatedLessons).toEqual([{ lessonId: "l-contra", type: "contradicts" }]);
     expect(JSON.stringify(submittedPayload)).not.toContain("GHI_CHU_MAT_RIENG_CUA_OWNER");
@@ -993,12 +985,6 @@ describe("ProcessNewsSheet (Flow 2+) & NewsCompactCard", () => {
       items: [],
       sections: ["RAG"],
     } as never);
-    vi.spyOn(newsService, "draftNewsLesson").mockResolvedValue({
-      mode: "raw",
-      reason: "unavailable",
-      lessonContent: "",
-      lessonUpdatedAt: null,
-    });
     const processSpy = vi.spyOn(newsService, "processNewsBatch").mockResolvedValue({
       kind: "created",
       lesson: { id: "l-new", slug: "ctx", roadmapSlug: "ai" },
@@ -1064,5 +1050,34 @@ describe("ProcessNewsSheet (Flow 2+) & NewsCompactCard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cbot gợi ý nhóm" }));
     await waitFor(() => expect(matchSpy).toHaveBeenCalledTimes(2));
     expect(matchSpy.mock.calls[1][0]).toEqual(["sv-z-3"]);
+  });
+
+  it("pushes selected ready items to the IDE queue via 1-tap Đẩy hàng đợi IDE", async () => {
+    const item = makeSavedItem({ id: "sv-stage-1", title: "Ready Item For IDE" });
+    const bulkSpy = vi
+      .spyOn(newsService, "bulkNewsAction")
+      .mockResolvedValue({ affectedCount: 1 });
+    const onCompleted = vi.fn();
+
+    render(
+      <ProcessNewsSheet
+        open={true}
+        items={[item]}
+        onClose={vi.fn()}
+        onDeleteItem={async () => {}}
+        onCompleted={onCompleted}
+      />
+    );
+
+    fireEvent.click(screen.getByLabelText("Chọn Ready Item For IDE"));
+    fireEvent.click(screen.getByRole("button", { name: /Đẩy hàng đợi IDE \(1\)/ }));
+
+    await waitFor(() => expect(bulkSpy).toHaveBeenCalledWith(["sv-stage-1"], "stage_ide"));
+    expect(onCompleted).toHaveBeenCalledWith(
+      expect.objectContaining({
+        archivedIds: [],
+        message: expect.stringContaining("cgent-distill-saved"),
+      })
+    );
   });
 });

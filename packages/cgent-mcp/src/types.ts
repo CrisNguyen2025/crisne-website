@@ -56,6 +56,16 @@ export interface RoadmapSectionRecordDto {
   order: number;
 }
 
+export interface LessonEditorialHealthDto {
+  wordCount: number;
+  h2Count: number;
+  oversizedParagraphs: number;
+  provenanceCount: number;
+  orphanProvenanceCount: number;
+  activeContradictions: number;
+  daysSinceUpdated: number;
+}
+
 export interface ChecklistItemDto {
   id: string;
   slug: string;
@@ -71,6 +81,7 @@ export interface ChecklistItemDto {
   nextReviewAt?: string;
   reviewIntervalDays?: number;
   easeScore?: number;
+  editorialHealth?: LessonEditorialHealthDto;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -221,6 +232,15 @@ export interface McpRadarSummaryDto {
   known_tech: string[];
   in_progress_tech: string[];
   missing_gaps: string[];
+  version_drift?: string[];
+}
+
+export interface McpQuizGapItemDto {
+  id: string;
+  topic_slug: string | null;
+  lesson_id: string | null;
+  summary: string;
+  created_at: string | null;
 }
 
 export type ActionQueueScope = "all" | "digest" | "radar" | "contradicts";
@@ -231,8 +251,10 @@ export interface McpActionQueueResponseDto {
   stale_learning: McpActionLessonDto[];
   next_targets: McpActionLessonDto[];
   contradicts: McpContradictionDto[];
+  quiz_gaps?: McpQuizGapItemDto[];
   radar: McpRadarSummaryDto | null;
   pending_news_count: number;
+  staged_news_count?: number;
   degraded_signals_only?: boolean;
 }
 
@@ -251,11 +273,13 @@ export interface RoadmapSignalsResponseDto {
   }>;
   prerequisiteIds: string[];
   pendingNewsCount: number;
+  stagedNewsCount?: number;
 }
 
 export type NewsFeedView =
   | "inbox"
   | "saved"
+  | "staged"
   | "savedArchived"
   | "dismissed"
   | "done"
@@ -309,6 +333,14 @@ export interface RawNewsItemDto {
   updatedAt: string;
 }
 
+export interface NewsIdeStageDto {
+  stagedAt: string;
+  targetTopicSlug?: string | null;
+  targetLessonId?: string | null;
+  writeModeHint?: "append" | "replace_h2" | "create_lesson" | null;
+  note?: string | null;
+}
+
 export interface CompactNewsItemDto {
   id: string;
   title: string;
@@ -324,6 +356,7 @@ export interface CompactNewsItemDto {
   tags: string[];
   personalNote: string | null;
   compactSummary: string | null;
+  ideStage?: NewsIdeStageDto | null;
   linkedLessons: NewsLinkedLessonDto[];
   publishedAt: string | null;
   createdAt: string;
@@ -338,6 +371,8 @@ export interface NewsDetailDto extends CompactNewsItemDto {
   extractionError: string | null;
   archivedAt: string | null;
   updatedAt: string;
+  rawText?: string | null;
+  rawTextTruncated?: boolean;
 }
 
 export interface ProcessBatchStatementInput {

@@ -66,6 +66,7 @@ from rag_service.core.retrieval.rerank import rerank
 from rag_service.core.retrieval.transform import HISTORY_TURNS, has_history_backref, is_compound, plan_queries
 from rag_service.domains.roadmap.retrieval.relevance import asks_about_current_page, filter_on_topic, fold
 from rag_service.domains.roadmap.retrieval.engine import lesson_href, rag_engine
+from rag_service.domains.roadmap.retrieval.graph_context import owner_graph_context_store
 from rag_service.domains.roadmap.router import (
     IntentClassificationResult,
     IntentRouter,
@@ -284,6 +285,7 @@ class NextGenRoadmapAgent(
             pipeline=generation_pipeline,
             adapter_mode=settings.rag_adapter_mode,
             fetch_provenances=lambda ids: lesson_provenance_store.get_for_lessons(ids),
+            enrich_owner_matches=owner_graph_context_store.enrich_matches,
             infer_scope=_infer_scope,
             page_hint=page_hint,
         )
@@ -470,6 +472,8 @@ class NextGenRoadmapAgent(
     def _record_route_flags(self, route_outcome, intent_res, decision, route_gate, method: str) -> None:
         if (trace := current_trace()) is None:
             return
+        if settings.cbot_readonly_mode:
+            trace.flags["cbot_readonly_mode"] = True
         understood = decision.understanding
         trace.flags["act"] = understood.act.value
         trace.flags["target"] = understood.target.value

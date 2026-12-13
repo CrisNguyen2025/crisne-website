@@ -34,6 +34,10 @@ class KnowledgeDocument(BaseModel):
         default=False,
         description="Set on a copy of the open Topic/Lesson document when grounded from PageContext",
     )
+    graph_hints: List[str] = Field(
+        default_factory=list,
+        description="Owner-only contradiction & incomplete prerequisite hints injected at query time",
+    )
 
     @property
     def fts_kind(self) -> str:

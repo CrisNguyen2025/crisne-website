@@ -17,6 +17,7 @@ import type {
   McpRetrieveResponseDto,
   NewsDetailDto,
   NewsFeedView,
+  NewsIdeStageDto,
   NewsIngestStatus,
   NewsTriageAction,
   OwnerMemoryDto,
@@ -60,7 +61,19 @@ function isTransientUpstreamFailure(error: unknown): boolean {
   return error instanceof Error;
 }
 
+function extractIdeStage(
+  summaryMeta: Record<string, unknown> | null | undefined
+): NewsIdeStageDto | null {
+  if (!summaryMeta || typeof summaryMeta !== "object") return null;
+  const candidate = summaryMeta.ideStage;
+  if (!candidate || typeof candidate !== "object") return null;
+  const obj = candidate as Record<string, unknown>;
+  if (typeof obj.stagedAt !== "string" || !obj.stagedAt.trim()) return null;
+  return obj as unknown as NewsIdeStageDto;
+}
+
 function toCompactNewsItem(raw: RawNewsItemDto): CompactNewsItemDto {
+  const ideStage = extractIdeStage(raw.summaryMeta);
   return {
     id: raw.id,
     title: raw.title,
@@ -76,6 +89,7 @@ function toCompactNewsItem(raw: RawNewsItemDto): CompactNewsItemDto {
     tags: raw.tags ?? [],
     personalNote: raw.personalNote ?? null,
     compactSummary: raw.compactSummary ?? null,
+    ...(ideStage ? { ideStage } : {}),
     linkedLessons: raw.linkedLessons ?? [],
     publishedAt: raw.publishedAt ?? null,
     createdAt: raw.createdAt,
@@ -190,10 +204,20 @@ export class CgentGatewayClient {
     return res.roadmaps ?? [];
   }
 
-  async getTopicOutline(slug: string): Promise<RoadmapDetailResponseDto> {
+  async getTopicOutline(
+    slug: string,
+    options?: { includeEditorialHealth?: boolean }
+  ): Promise<RoadmapDetailResponseDto> {
     return this.requestJson<RoadmapDetailResponseDto>(
       `/api/v1/roadmaps/${encodeURIComponent(slug)}`,
-      { params: { mode: "outline" } }
+      {
+        params: {
+          mode: "outline",
+          ...(options?.includeEditorialHealth
+            ? { includeEditorialHealth: "true" }
+            : {}),
+        },
+      }
     );
   }
 
@@ -409,6 +433,9 @@ export class CgentGatewayClient {
         })),
         radar: null,
         pending_news_count: signals.pendingNewsCount,
+        ...(typeof signals.stagedNewsCount === "number"
+          ? { staged_news_count: signals.stagedNewsCount }
+          : {}),
         degraded_signals_only: true,
       };
     } catch (signalsErr) {
@@ -796,11 +823,30 @@ export class CgentGatewayClient {
     };
   }
 
-  async getNewsItem(newsItemId: string): Promise<NewsDetailDto> {
-    const res = await this.requestJson<{ item: RawNewsItemDto }>(
-      `/api/news/${encodeURIComponent(newsItemId)}`
-    );
-    return toNewsDetail(res.item);
+  async getNewsItem(
+    newsItemId: string,
+    options?: { includeRawText?: boolean; maxRawChars?: number }
+  ): Promise<NewsDetailDto> {
+    const includeRawText = Boolean(options?.includeRawText);
+    const res = await this.requestJson<{
+      item: RawNewsItemDto;
+      rawText?: string | null;
+      rawTextTruncated?: boolean;
+    }>(`/api/news/${encodeURIComponent(newsItemId)}`, {
+      params: includeRawText
+        ? {
+            includeRawText: "true",
+            ...(options?.maxRawChars ? { maxRawChars: options.maxRawChars } : {}),
+          }
+        : undefined,
+    });
+    const detail = toNewsDetail(res.item);
+    if (!includeRawText) return detail;
+    return {
+      ...detail,
+      rawText: res.rawText ?? null,
+      rawTextTruncated: Boolean(res.rawTextTruncated),
+    };
   }
 
   async bulkTriageNews(

@@ -16,6 +16,7 @@ const MAX_METADATA_CHARS = 1000;
 
 const ALLOWED_EVENT_TYPES = new Set([
   'quiz_completed',
+  'quiz_concept_gap',
   'memory_rejected',
   'memory_edited',
   'observation_feedback',
@@ -56,8 +57,13 @@ export async function GET(req: NextRequest) {
   try {
     const rawLimit = Number.parseInt(req.nextUrl.searchParams.get('limit') ?? '20', 10);
     const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(rawLimit, 1), 50) : 20;
+    const rawEventType = req.nextUrl.searchParams.get('eventType')?.trim() ?? '';
+    if (rawEventType && !ALLOWED_EVENT_TYPES.has(rawEventType)) {
+      return NextResponse.json({ error: 'Invalid eventType' }, { status: 400, headers: NO_STORE });
+    }
 
     const events = await prisma.ownerActivityEvent.findMany({
+      ...(rawEventType ? { where: { eventType: rawEventType } } : {}),
       orderBy: { createdAt: 'desc' },
       take: limit,
       select: EVENT_SELECT,

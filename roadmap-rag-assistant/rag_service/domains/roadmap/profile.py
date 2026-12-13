@@ -58,6 +58,7 @@ def _roadmap_document(doc: Any, score: float) -> ContextDocument:
         lines.append(f"Cấu trúc lộ trình: {doc.content_text}")
     if doc.doc_type == "item":
         lines.extend(lesson_context_lines(doc))
+        lines.extend(getattr(doc, "graph_hints", None) or ())
     if doc.doc_type == "item" and not doc.description and not doc.content_text:
         # Without this, a lesson created by title only reads as missing ("chưa có nội dung") instead of existing
         lines.append("Trạng thái: bài này đã có trong lộ trình nhưng chưa có mô tả hay nội dung.")

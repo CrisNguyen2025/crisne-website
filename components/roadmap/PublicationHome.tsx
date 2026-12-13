@@ -50,6 +50,8 @@ import {
 } from "@/lib/pwa/brand-assets";
 import * as roadmapService from "@/logic/roadmap/roadmapService";
 import { CreateTopicModal } from "./CreateTopicModal";
+import { OwnerActionStrip } from "./OwnerActionStrip";
+import type { OwnerActionSignalsDto } from "@/lib/roadmap/owner-signals";
 import { usePendingRoadmapRefresh } from "./usePendingRoadmapRefresh";
 import type { RoadmapUpdatedEventDetail } from "./useTopicOwnerStatuses";
 
@@ -64,6 +66,7 @@ interface PublicationHomeProps {
   recentLessons: RecentLessonSummary[];
   totalLessons?: number;
   newsMetrics?: NewsMetricsSummary;
+  ownerActionSignals?: OwnerActionSignalsDto;
   initialCanWrite?: boolean;
 }
 
@@ -108,6 +111,7 @@ export function PublicationHome({
   recentLessons,
   totalLessons = 0,
   newsMetrics,
+  ownerActionSignals,
   initialCanWrite,
 }: PublicationHomeProps) {
   const router = useRouter();
@@ -384,6 +388,10 @@ export function PublicationHome({
             </Link>
           )}
         </section>
+
+        {canWrite && ownerActionSignals && (
+          <OwnerActionStrip signals={ownerActionSignals} />
+        )}
 
         {visibleRecentLessons.length > 0 && (
           <section className="mt-3.5 sm:mt-7" aria-label="Tiếp tục đọc">

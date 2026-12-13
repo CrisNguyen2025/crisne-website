@@ -8,6 +8,9 @@ export const GmailConfigSchema = z
     defaultQuery: z.string().trim().max(200).optional(),
     maxEmails: z.number().int().min(1).max(5).optional(),
     excludeSensitiveSubjects: z.boolean().optional(),
+    newsletterEnabled: z.boolean().optional(),
+    newsletterSenders: z.array(z.string().trim().min(2).max(120)).max(20).optional(),
+    newsletterLabelIds: z.array(z.string().trim().min(1).max(64)).max(5).optional(),
   })
   .strict();
 
@@ -16,6 +19,9 @@ export type GmailConnectorConfig = {
   defaultQuery: string;
   maxEmails: number;
   excludeSensitiveSubjects: boolean;
+  newsletterEnabled?: boolean;
+  newsletterSenders?: string[];
+  newsletterLabelIds?: string[];
 };
 
 export const GmailQuerySchema = z
@@ -30,6 +36,9 @@ export const DEFAULT_GMAIL_CONFIG: GmailConnectorConfig = {
   defaultQuery: "newer_than:14d",
   maxEmails: 5,
   excludeSensitiveSubjects: true,
+  newsletterEnabled: false,
+  newsletterSenders: [],
+  newsletterLabelIds: [],
 };
 
 export function parseGmailConfigJson(raw: string | null | undefined): GmailConnectorConfig {
@@ -43,6 +52,9 @@ export function parseGmailConfigJson(raw: string | null | undefined): GmailConne
       maxEmails: parsed.data.maxEmails ?? DEFAULT_GMAIL_CONFIG.maxEmails,
       excludeSensitiveSubjects:
         parsed.data.excludeSensitiveSubjects ?? DEFAULT_GMAIL_CONFIG.excludeSensitiveSubjects,
+      newsletterEnabled: parsed.data.newsletterEnabled ?? false,
+      newsletterSenders: parsed.data.newsletterSenders ?? [],
+      newsletterLabelIds: parsed.data.newsletterLabelIds ?? [],
     };
   } catch {
     return { ...DEFAULT_GMAIL_CONFIG };
@@ -58,6 +70,9 @@ export function mergeGmailConfig(
     defaultQuery: patch.defaultQuery ?? current.defaultQuery,
     maxEmails: patch.maxEmails ?? current.maxEmails,
     excludeSensitiveSubjects: patch.excludeSensitiveSubjects ?? current.excludeSensitiveSubjects,
+    newsletterEnabled: patch.newsletterEnabled ?? current.newsletterEnabled ?? false,
+    newsletterSenders: patch.newsletterSenders ?? current.newsletterSenders ?? [],
+    newsletterLabelIds: patch.newsletterLabelIds ?? current.newsletterLabelIds ?? [],
   };
 }
 
@@ -112,6 +127,8 @@ export const GithubScanSchema = z
 
 export interface GithubConnectorConfig {
   selectedRepos: string[];
+  cachedDetectedTech?: string[];
+  cachedTechVersions?: Record<string, number>;
 }
 
 export const DEFAULT_GITHUB_CONFIG: GithubConnectorConfig = {
@@ -122,11 +139,17 @@ export function parseGithubConfigJson(raw: string | null | undefined): GithubCon
   if (!raw) return { ...DEFAULT_GITHUB_CONFIG };
   try {
     const parsed = z
-      .object({ selectedRepos: z.array(GithubRepoSlugSchema).max(MAX_GITHUB_REPOS).optional() })
+      .object({
+        selectedRepos: z.array(GithubRepoSlugSchema).max(MAX_GITHUB_REPOS).optional(),
+        cachedDetectedTech: z.array(z.string().trim().max(80)).max(60).optional(),
+        cachedTechVersions: z.record(z.string(), z.number().int().min(0)).optional(),
+      })
       .safeParse(JSON.parse(raw));
     if (!parsed.success) return { ...DEFAULT_GITHUB_CONFIG };
     return {
       selectedRepos: Array.from(new Set(parsed.data.selectedRepos ?? [])).slice(0, MAX_GITHUB_REPOS),
+      ...(parsed.data.cachedDetectedTech ? { cachedDetectedTech: parsed.data.cachedDetectedTech } : {}),
+      ...(parsed.data.cachedTechVersions ? { cachedTechVersions: parsed.data.cachedTechVersions } : {}),
     };
   } catch {
     return { ...DEFAULT_GITHUB_CONFIG };
@@ -146,10 +169,12 @@ export interface RepoManifestSummary {
   repo: string;
   manifestsFound: string[];
   dependencies: string[];
+  depVersions?: Record<string, string>;
 }
 
 export interface GithubScanResult {
   accountLogin: string;
   reposScanned: RepoManifestSummary[];
   detectedTech: string[];
+  techVersions?: Record<string, number>;
 }

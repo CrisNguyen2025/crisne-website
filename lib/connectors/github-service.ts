@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { decryptSecret, encryptSecret, isConnectorEncryptionConfigured } from "./crypto";
 import {
+  extractCanonicalTechVersions,
   fetchGithubRepoManifests,
   fetchGithubViewer,
   GithubAuthError,
@@ -133,6 +134,20 @@ export async function disconnectGithubConnector(): Promise<void> {
   });
 }
 
+function mergeScannedDepVersions(
+  reposScanned: ReadonlyArray<{ depVersions?: Record<string, string> }>
+): Record<string, string> {
+  const merged: Record<string, string> = {};
+  for (const repoEntry of reposScanned) {
+    for (const [dep, ver] of Object.entries(repoEntry.depVersions ?? {})) {
+      if (ver && !merged[dep]) {
+        merged[dep] = ver;
+      }
+    }
+  }
+  return merged;
+}
+
 export async function scanGithubTechstack(overrideRepos?: string[]): Promise<GithubScanResult> {
   if (!isConnectorEncryptionConfigured()) {
     throw new GithubConnectorStateError(
@@ -170,16 +185,29 @@ export async function scanGithubTechstack(overrideRepos?: string[]): Promise<Git
     );
     const allDeps = reposScanned.flatMap((r) => r.dependencies);
     const detectedTech = normalizeDetectedTechStack(allDeps);
+    const mergedDepVersions = mergeScannedDepVersions(reposScanned);
+    const techVersions = extractCanonicalTechVersions(mergedDepVersions);
+    const nextConfig: GithubConnectorConfig = {
+      ...config,
+      cachedDetectedTech: detectedTech,
+      cachedTechVersions: techVersions,
+    };
 
     await prisma.ownerConnector.update({
       where: { id: row.id },
-      data: { status: "connected", lastSyncedAt: new Date(), lastError: null },
+      data: {
+        status: "connected",
+        configJson: JSON.stringify(nextConfig),
+        lastSyncedAt: new Date(),
+        lastError: null,
+      },
     });
 
     return {
       accountLogin: row.accountEmail,
       reposScanned,
       detectedTech,
+      techVersions,
     };
   } catch (err) {
     if (err instanceof GithubAuthError && err.code === "GITHUB_TOKEN_INVALID") {

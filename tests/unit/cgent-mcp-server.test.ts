@@ -820,6 +820,175 @@ describe("CGent MCP Server — 16 tools over InMemoryTransport", () => {
       await close();
     }
   });
+
+  it("advertises 3 workflow prompts and fetches staged news & R2 rawText via cgent_list_news", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResponse({
+          items: [
+            {
+              id: "news-staged-1",
+              title: "Next.js 16 Cache Components",
+              sourceUrl: "https://nextjs.org/blog/cache",
+              canonicalUrl: "https://nextjs.org/blog/cache",
+              domain: "nextjs.org",
+              platform: "article",
+              origin: "share",
+              ingestStatus: "ready",
+              reviewStatus: "published",
+              readState: "unread",
+              isSaved: true,
+              tldr: "Cache Components",
+              tags: ["nextjs"],
+              personalNote: "Chú ý use cache",
+              compactSummary: null,
+              summaryMeta: {
+                ideStage: {
+                  stagedAt: "2026-12-13T10:00:00Z",
+                  targetTopicSlug: "nextjs",
+                },
+              },
+              linkedLessons: [],
+              publishedAt: null,
+              createdAt: "2026-12-13T09:00:00Z",
+              updatedAt: "2026-12-13T10:00:00Z",
+            },
+          ],
+          counts: { staged: 1 },
+        })
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          item: {
+            id: "news-staged-1",
+            title: "Next.js 16 Cache Components",
+            sourceUrl: "https://nextjs.org/blog/cache",
+            canonicalUrl: "https://nextjs.org/blog/cache",
+            domain: "nextjs.org",
+            platform: "article",
+            origin: "share",
+            ingestStatus: "ready",
+            reviewStatus: "published",
+            readState: "unread",
+            isSaved: true,
+            tldr: "Cache Components",
+            author: null,
+            takeaways: ["use cache directive"],
+            summaryMeta: {
+              ideStage: { stagedAt: "2026-12-13T10:00:00Z", targetTopicSlug: "nextjs" },
+            },
+            tags: ["nextjs"],
+            personalNote: "Chú ý use cache",
+            compactSummary: null,
+            extractionMethod: "article",
+            extractionError: null,
+            archivedAt: null,
+            linkedLessons: [],
+            publishedAt: null,
+            createdAt: "2026-12-13T09:00:00Z",
+            updatedAt: "2026-12-13T10:00:00Z",
+          },
+          rawText: "Full R2 article body with code examples.",
+          rawTextTruncated: false,
+        })
+      );
+
+    const { client, close } = await setupInMemoryMcp(fetchMock);
+    try {
+      const { prompts } = await client.listPrompts();
+      expect(prompts.map((p) => p.name)).toEqual([
+        "cgent-distill-saved",
+        "cgent-resolve-contradictions",
+        "cgent-fill-radar-gaps",
+      ]);
+
+      const promptResult = await client.getPrompt({
+        name: "cgent-distill-saved",
+        arguments: { topicSlug: "nextjs", limit: "5" },
+      });
+      const promptText = (promptResult.messages[0]?.content as { text?: string })?.text ?? "";
+      expect(promptText).toContain('view: "staged"');
+      expect(promptText).toContain("includeRawText: true");
+      expect(promptText).toContain("nextjs");
+
+      const stagedFeed = parseFirstText(
+        await client.callTool({
+          name: "cgent_list_news",
+          arguments: { view: "staged", limit: 5 },
+        })
+      );
+      expect(stagedFeed.items[0].ideStage?.targetTopicSlug).toBe("nextjs");
+      expect(String(fetchMock.mock.calls[0][0])).toContain("view=staged");
+
+      const rawDetail = parseFirstText(
+        await client.callTool({
+          name: "cgent_list_news",
+          arguments: { newsItemId: "news-staged-1", includeRawText: true, maxRawChars: 8000 },
+        })
+      );
+      expect(rawDetail.item.rawText).toBe("Full R2 article body with code examples.");
+      expect(rawDetail.item.rawTextTruncated).toBe(false);
+      expect(String(fetchMock.mock.calls[1][0])).toContain("includeRawText=true");
+      expect(String(fetchMock.mock.calls[1][0])).toContain("maxRawChars=8000");
+    } finally {
+      await close();
+    }
+  });
+
+  it("forwards includeEditorialHealth=true on cgent_list_topics (KH-4)", async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      jsonResponse({
+        roadmap: {
+          id: "t-1",
+          slug: "ai-architecture",
+          title: "AI Architecture",
+          description: null,
+          isLocked: false,
+        },
+        sections: ["Core"],
+        items: [
+          {
+            id: "l-1",
+            slug: "hybrid-rag",
+            title: "Hybrid RAG",
+            description: "",
+            section: "Core",
+            order: 1,
+            hasContent: true,
+            editorialHealth: {
+              wordCount: 420,
+              h2Count: 3,
+              oversizedParagraphs: 0,
+              provenanceCount: 2,
+              orphanProvenanceCount: 0,
+              activeContradictions: 0,
+              daysSinceUpdated: 4,
+            },
+          },
+        ],
+      })
+    );
+
+    const { client, close } = await setupInMemoryMcp(fetchMock);
+    try {
+      const outline = parseFirstText(
+        await client.callTool({
+          name: "cgent_list_topics",
+          arguments: { topicSlug: "ai-architecture", includeEditorialHealth: true },
+        })
+      );
+      expect(outline.items[0].editorialHealth).toMatchObject({
+        wordCount: 420,
+        h2Count: 3,
+      });
+      const calledUrl = String(fetchMock.mock.calls[0][0]);
+      expect(calledUrl).toContain("mode=outline");
+      expect(calledUrl).toContain("includeEditorialHealth=true");
+    } finally {
+      await close();
+    }
+  });
 });
 
 describe("CGent MCP compiled stdio binary smoke test", () => {

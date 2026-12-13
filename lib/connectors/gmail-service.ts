@@ -209,6 +209,7 @@ export async function disconnectGmailConnector(): Promise<void> {
 export async function queryConnectedGmail(params: {
   query?: string;
   maxResults?: number;
+  allowedLabelIdsOverride?: string[];
 }): Promise<{ accountEmail: string; messages: SanitizedGmailMessage[] }> {
   if (!isConnectorEncryptionConfigured() || !isGoogleOAuthConfigured()) {
     throw new GmailConnectorStateError(
@@ -231,13 +232,17 @@ export async function queryConnectedGmail(params: {
   const combinedQuery = [params.query?.trim(), config.defaultQuery.trim()]
     .filter(Boolean)
     .join(" ");
-  const capped = Math.max(1, Math.min(params.maxResults ?? config.maxEmails, 5));
+  const capped = Math.max(1, Math.min(params.maxResults ?? config.maxEmails, 10));
+  const effectiveLabelIds =
+    params.allowedLabelIdsOverride !== undefined
+      ? params.allowedLabelIdsOverride
+      : config.allowedLabelIds;
 
   try {
     const messages = await fetchGmailMessages({
       accessToken,
       query: combinedQuery,
-      allowedLabelIds: config.allowedLabelIds,
+      allowedLabelIds: effectiveLabelIds,
       maxResults: capped,
       excludeSensitiveSubjects: config.excludeSensitiveSubjects,
     });

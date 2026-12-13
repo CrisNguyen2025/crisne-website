@@ -40,6 +40,7 @@ import type {
   ReadState,
   SignalLevel,
 } from "@/lib/news/schemas";
+import { matchNewsItemToOwnerTech } from "@/lib/news/techstack-watch";
 import * as newsService from "@/logic/news/newsService";
 import {
   buildThumbPreloadWindow,
@@ -53,6 +54,8 @@ import { NewsBottomStatusDock } from "./NewsBottomStatusDock";
 import { NewsBulkActionBar } from "./NewsBulkActionBar";
 import { NewsCard, type NewsCardTopicBadge } from "./NewsCard";
 import { NewsCompactCard } from "./NewsCompactCard";
+import { NewsStoryClusterItem } from "./NewsStoryClusterItem";
+import { groupNewsItemsByStory } from "./news-story-clusters";
 import type { NewsDismissStage, NewsSaveStage } from "./NewsDecisionBar";
 import { NewsFeedHeader } from "./NewsFeedHeader";
 import {
@@ -102,6 +105,7 @@ interface NewsFeedClientProps {
   initialItemId?: string;
   initialSources?: NewsSourceDto[];
   initialTopics?: import("@/lib/news/schemas").NewsTopicOptionDto[];
+  initialDetectedTech?: string[];
   initialSourcesOpen?: boolean;
   initialWorkerHealth?: NewsWorkerHealthDto;
   workerConfigured?: boolean;
@@ -212,7 +216,9 @@ function resolveScrollBehavior(): ScrollBehavior {
 }
 
 function parseValidOrigin(origin: string): NewsOrigin | undefined {
-  if (origin === "cron" || origin === "share" || origin === "manual") return origin;
+  if (origin === "cron" || origin === "share" || origin === "manual" || origin === "gmail") {
+    return origin;
+  }
   return undefined;
 }
 
@@ -322,6 +328,9 @@ function classifyTriageBucket(
 function itemMatchesView(item: NewsItemDto, view: NewsFeedView): boolean {
   if (view === "inbox") return classifyTriageBucket(item) === "inbox";
   if (view === "saved") return classifyTriageBucket(item) === "saved";
+  if (view === "staged") {
+    return classifyTriageBucket(item) === "saved" && Boolean(item.summaryMeta?.ideStage);
+  }
   if (view === "savedArchived") return classifyTriageBucket(item) === "savedArchived";
   if (view === "dismissed") return classifyTriageBucket(item) === "dismissed";
   if (view === "done") return item.isSaved || item.reviewStatus === "dismissed";
@@ -824,11 +833,13 @@ function NewsFeedCardsSection({
   selectionMode = false,
   checkedIds = EMPTY_ID_SET,
   topicBadgeBySourceId,
+  detectedTech = [],
   isLoadingMore,
   onSelectItem,
   onToggleSelect,
   onQuickSave,
   onQuickDismiss,
+  onDismissRelated,
   onOpenExternal,
   onLoadMore,
 }: {
@@ -842,42 +853,73 @@ function NewsFeedCardsSection({
   selectionMode?: boolean;
   checkedIds?: Set<string>;
   topicBadgeBySourceId?: ReadonlyMap<string, NewsCardTopicBadge>;
+  detectedTech?: readonly string[];
   isLoadingMore: boolean;
   onSelectItem: (item: NewsItemDto) => void;
   onToggleSelect?: (itemId: string) => void;
   onQuickSave?: (item: NewsItemDto) => void;
   onQuickDismiss?: (item: NewsItemDto) => void;
+  onDismissRelated?: (relatedItems: NewsItemDto[]) => void;
   onOpenExternal: (item: NewsItemDto) => void;
   onLoadMore: () => void;
 }) {
+  const storyClusters = useMemo(() => groupNewsItemsByStory(items), [items]);
+  const useClusterCards = view !== "savedArchived" && !selectionMode;
+
+  let cardListContent: React.ReactNode;
+  if (view === "savedArchived") {
+    cardListContent = items.map((item) => (
+      <NewsCompactCard
+        key={item.id}
+        item={item}
+        isSelected={isPanelVisible && selectedItemId === item.id}
+        onSelect={onSelectItem}
+        onOpenExternal={onOpenExternal}
+      />
+    ));
+  } else if (useClusterCards) {
+    cardListContent = storyClusters.map((cluster) => (
+      <NewsStoryClusterItem
+        key={cluster.id}
+        cluster={cluster}
+        isPanelVisible={isPanelVisible}
+        selectedItemId={selectedItemId}
+        freshCardIds={freshCardIds}
+        readyCardIds={readyCardIds}
+        selectionMode={selectionMode}
+        checkedIds={checkedIds}
+        topicBadgeBySourceId={topicBadgeBySourceId}
+        detectedTech={detectedTech}
+        onToggleSelect={onToggleSelect}
+        onQuickSave={onQuickSave}
+        onQuickDismiss={onQuickDismiss}
+        onSelect={onSelectItem}
+        onDismissRelated={onDismissRelated}
+      />
+    ));
+  } else {
+    cardListContent = items.map((item) => (
+      <NewsCard
+        key={item.id}
+        item={item}
+        isSelected={isPanelVisible && selectedItemId === item.id}
+        isFresh={freshCardIds.has(item.id)}
+        justReady={readyCardIds.has(item.id)}
+        selectionMode={selectionMode}
+        isChecked={checkedIds.has(item.id)}
+        topicBadge={item.sourceId ? topicBadgeBySourceId?.get(item.sourceId) : undefined}
+        matchedTech={matchNewsItemToOwnerTech(item, detectedTech)}
+        onToggleSelect={onToggleSelect}
+        onQuickSave={onQuickSave}
+        onQuickDismiss={onQuickDismiss}
+        onSelect={onSelectItem}
+      />
+    ));
+  }
+
   return (
     <div className="mx-auto w-full max-w-3xl space-y-2.5 px-4 py-2.5 sm:px-6 xl:max-w-none xl:px-3.5">
-      {items.map((item) =>
-        view === "savedArchived" ? (
-          <NewsCompactCard
-            key={item.id}
-            item={item}
-            isSelected={isPanelVisible && selectedItemId === item.id}
-            onSelect={onSelectItem}
-            onOpenExternal={onOpenExternal}
-          />
-        ) : (
-          <NewsCard
-            key={item.id}
-            item={item}
-            isSelected={isPanelVisible && selectedItemId === item.id}
-            isFresh={freshCardIds.has(item.id)}
-            justReady={readyCardIds.has(item.id)}
-            selectionMode={selectionMode}
-            isChecked={checkedIds.has(item.id)}
-            topicBadge={item.sourceId ? topicBadgeBySourceId?.get(item.sourceId) : undefined}
-            onToggleSelect={onToggleSelect}
-            onQuickSave={onQuickSave}
-            onQuickDismiss={onQuickDismiss}
-            onSelect={onSelectItem}
-          />
-        )
-      )}
+      {cardListContent}
       {hasMore && (
         <div className="flex justify-center pt-2 pb-4">
           <Button
@@ -914,6 +956,7 @@ function NewsFeedMainState({
   selectionMode,
   checkedIds,
   topicBadgeBySourceId,
+  detectedTech = [],
   onRetry,
   onResetFilters,
   onOpenPaste,
@@ -921,6 +964,7 @@ function NewsFeedMainState({
   onToggleSelect,
   onQuickSave,
   onQuickDismiss,
+  onDismissRelated,
   onOpenExternal,
   onLoadMore,
 }: {
@@ -940,6 +984,7 @@ function NewsFeedMainState({
   selectionMode: boolean;
   checkedIds: Set<string>;
   topicBadgeBySourceId?: ReadonlyMap<string, NewsCardTopicBadge>;
+  detectedTech?: readonly string[];
   onRetry: () => void;
   onResetFilters: () => void;
   onOpenPaste: () => void;
@@ -947,6 +992,7 @@ function NewsFeedMainState({
   onToggleSelect: (itemId: string) => void;
   onQuickSave?: (item: NewsItemDto) => void;
   onQuickDismiss?: (item: NewsItemDto) => void;
+  onDismissRelated?: (relatedItems: NewsItemDto[]) => void;
   onOpenExternal: (item: NewsItemDto) => void;
   onLoadMore: () => void;
 }) {
@@ -1041,11 +1087,13 @@ function NewsFeedMainState({
         selectionMode={selectionMode}
         checkedIds={checkedIds}
         topicBadgeBySourceId={topicBadgeBySourceId}
+        detectedTech={detectedTech}
         isLoadingMore={isLoadingMore}
         onSelectItem={onSelectItem}
         onToggleSelect={onToggleSelect}
         onQuickSave={onQuickSave}
         onQuickDismiss={onQuickDismiss}
+        onDismissRelated={view === "inbox" ? onDismissRelated : undefined}
         onOpenExternal={onOpenExternal}
         onLoadMore={onLoadMore}
       />
@@ -1118,6 +1166,7 @@ export function NewsFeedClient({
   initialItemId,
   initialSources = [],
   initialTopics = [],
+  initialDetectedTech = [],
   initialSourcesOpen = false,
   initialWorkerHealth,
   workerConfigured = false,
@@ -2453,6 +2502,8 @@ export function NewsFeedClient({
           mark_read: `Đã đánh dấu đã đọc ${res.affectedCount} bài`,
           reingest: `Đã đưa ${res.affectedCount} bài vào hàng đợi`,
           delete: `Đã xoá ${res.affectedCount} bài`,
+          stage_ide: `Đã đẩy ${res.affectedCount} bài vào hàng đợi IDE`,
+          unstage_ide: `Đã gỡ ${res.affectedCount} bài khỏi hàng đợi IDE`,
         };
         toast(labels[action], "success");
       } catch (error) {
@@ -2465,6 +2516,30 @@ export function NewsFeedClient({
       }
     },
     [checkedIds, isBulkBusy, refreshFeed, toast]
+  );
+
+  const handleDismissRelated = useCallback(
+    (relatedItems: NewsItemDto[]) => {
+      const ids = relatedItems.map((it) => it.id);
+      if (ids.length === 0 || isBulkBusy) return;
+      setIsBulkBusy(true);
+      void newsService
+        .bulkNewsAction(ids, "dismiss")
+        .then(async (res) => {
+          await refreshFeed({ invalidateCache: true });
+          toast(`Đã bỏ qua ${res.affectedCount} bài cùng sự kiện`, "success");
+        })
+        .catch((error: unknown) => {
+          toast(
+            error instanceof Error ? error.message : "Không thể bỏ qua nhóm bài phụ.",
+            "error"
+          );
+        })
+        .finally(() => {
+          setIsBulkBusy(false);
+        });
+    },
+    [isBulkBusy, refreshFeed, toast]
   );
 
   const handleSelectTag = useCallback(
@@ -3018,6 +3093,7 @@ export function NewsFeedClient({
               selectionMode={isSelectionMode && view !== "savedArchived"}
               checkedIds={checkedIds}
               topicBadgeBySourceId={normalizedTopicSlug ? undefined : topicBadgeBySourceId}
+              detectedTech={initialDetectedTech}
               onRetry={() => void refreshFeed({ showLoading: true })}
               onResetFilters={resetAllFiltersAndSearch}
               onOpenPaste={handleOpenPaste}
@@ -3025,6 +3101,7 @@ export function NewsFeedClient({
               onToggleSelect={handleToggleSelectItem}
               onQuickSave={handleQuickCardSave}
               onQuickDismiss={view === "dismissed" ? undefined : handleQuickCardDismiss}
+              onDismissRelated={handleDismissRelated}
               onOpenExternal={handleOpenExternal}
               onLoadMore={() => void handleLoadMore()}
             />
@@ -3096,6 +3173,7 @@ export function NewsFeedClient({
         open={isSourcesOpen}
         initialSources={sources}
         topics={initialTopics}
+        detectedTech={initialDetectedTech}
         onClose={() => setIsSourcesOpen(false)}
         onChanged={() => {
           void refreshFeed({ invalidateCache: true });

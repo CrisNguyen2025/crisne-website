@@ -68,6 +68,27 @@ export async function runWebMcpCommand(request: string): Promise<string> {
   return `✅ Đã chạy \`${plan.tool}\`${note}\n\n\`\`\`json\n${body}\n\`\`\``;
 }
 
+export interface CbotFeedbackPayload {
+  traceId: string;
+  value: 0 | 1 | null;
+  reason?: string;
+  comment?: string;
+}
+
+/** Submit Owner-only 👍/👎 feedback on a Cbot trace via Next.js proxy. */
+export async function submitRoadmapAssistantFeedback(
+  payload: CbotFeedbackPayload
+): Promise<void> {
+  const res = await fetch(`${ROADMAP_ASSISTANT_BASE_URL}/feedback`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    throw new Error(`Feedback request failed with status ${res.status}`);
+  }
+}
+
 function readRoadmapDataset(): DOMStringMap | undefined {
   if (typeof document === 'undefined') return undefined;
   return document.querySelector<HTMLElement>('[data-roadmap-context]')?.dataset;

@@ -9,6 +9,7 @@ import {
   CircleAlert,
   Clapperboard,
   Clock,
+  Cpu,
   EyeOff,
   Globe,
   Loader2,
@@ -38,6 +39,7 @@ interface NewsCardProps {
   selectionMode?: boolean;
   isChecked?: boolean;
   topicBadge?: NewsCardTopicBadge;
+  matchedTech?: string | null;
   onToggleSelect?: (itemId: string) => void;
   onQuickSave?: (item: NewsItemDto) => void;
   onQuickDismiss?: (item: NewsItemDto) => void;
@@ -417,19 +419,32 @@ function NewsCardMetaRow({
 function NewsCardSubtext({
   item,
   topicBadge,
+  matchedTech,
   dimLowSignal,
 }: {
   item: NewsItemDto;
   topicBadge?: NewsCardTopicBadge;
+  matchedTech?: string | null;
   dimLowSignal: boolean;
 }) {
   return (
     <>
-      {topicBadge && (
-        <div className="mt-1 sm:hidden">
-          <span className="inline-block max-w-36 truncate rounded-full bg-[var(--editorial-accent-soft)] px-2 py-0.5 text-xs font-medium leading-none text-[var(--editorial-accent)]">
-            #{topicBadge.title}
-          </span>
+      {(topicBadge || matchedTech) && (
+        <div className={cn("mt-1 flex flex-wrap items-center gap-1.5", !matchedTech && "sm:hidden")}>
+          {topicBadge && (
+            <span className="inline-block max-w-36 truncate rounded-full bg-[var(--editorial-accent-soft)] px-2 py-0.5 text-xs font-medium leading-none text-[var(--editorial-accent)] sm:hidden">
+              #{topicBadge.title}
+            </span>
+          )}
+          {matchedTech && (
+            <span
+              data-testid="news-card-repo-tech-badge"
+              className="inline-flex items-center gap-1 rounded-full bg-[var(--editorial-accent-soft)] px-2 py-0.5 text-xs font-medium leading-none text-[var(--editorial-accent)]"
+            >
+              <Cpu className="size-3 shrink-0" aria-hidden="true" />
+              <span>Đang dùng: {matchedTech}</span>
+            </span>
+          )}
         </div>
       )}
       {item.tldr && (
@@ -525,6 +540,7 @@ export const NewsCard = React.memo(function NewsCard({
   selectionMode = false,
   isChecked = false,
   topicBadge,
+  matchedTech,
   onToggleSelect,
   onQuickSave,
   onQuickDismiss,
@@ -644,6 +660,7 @@ export const NewsCard = React.memo(function NewsCard({
         <NewsCardSubtext
           item={item}
           topicBadge={topicBadge}
+          matchedTech={matchedTech}
           dimLowSignal={flags.signalLevel === "low" && !isSelected}
         />
       </article>

@@ -1,9 +1,25 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireWriteAccess } from "@/lib/auth/write-access";
-import { deleteNewsItem, getNewsItemById, updateNewsItem } from "@/lib/news/queries";
+import {
+  deleteNewsItem,
+  getNewsItemById,
+  loadNewsItemRawText,
+  updateNewsItem,
+} from "@/lib/news/queries";
 import { UpdateNewsItemSchema } from "@/lib/news/schemas";
 
 export const dynamic = "force-dynamic";
+
+const DEFAULT_MAX_RAW_CHARS = 12_000;
+const MIN_MAX_RAW_CHARS = 500;
+const MAX_MAX_RAW_CHARS = 24_000;
+
+function parseMaxRawChars(rawParam: string | null): number {
+  if (!rawParam) return DEFAULT_MAX_RAW_CHARS;
+  const parsed = Number.parseInt(rawParam, 10);
+  if (!Number.isFinite(parsed)) return DEFAULT_MAX_RAW_CHARS;
+  return Math.min(MAX_MAX_RAW_CHARS, Math.max(MIN_MAX_RAW_CHARS, parsed));
+}
 
 export async function GET(
   req: NextRequest,
@@ -18,8 +34,18 @@ export async function GET(
     if (!item) {
       return NextResponse.json({ error: "News item not found" }, { status: 404 });
     }
+    const includeRawText = req.nextUrl.searchParams.get("includeRawText") === "true";
+    if (!includeRawText) {
+      return NextResponse.json(
+        { item },
+        { headers: { "Cache-Control": "no-store, max-age=0" } }
+      );
+    }
+
+    const maxRawChars = parseMaxRawChars(req.nextUrl.searchParams.get("maxRawChars"));
+    const { rawText, rawTextTruncated } = await loadNewsItemRawText(id, maxRawChars);
     return NextResponse.json(
-      { item },
+      { item, rawText, rawTextTruncated },
       { headers: { "Cache-Control": "no-store, max-age=0" } }
     );
   } catch (error) {

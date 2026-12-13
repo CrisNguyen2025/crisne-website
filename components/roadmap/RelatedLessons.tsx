@@ -4,7 +4,10 @@ import Link from "next/link";
 import type { RelatedLessonDto } from "@/lib/provenance/relations";
 import { NAV_FORWARD } from "@/lib/navigation/transition-types";
 import { lessonPath } from "@/lib/roadmap/paths";
+import { LESSON_STATUS_LABEL } from "@/lib/roadmap/status";
 import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
+import { STATUS_ICON, STATUS_ICON_TONE } from "./LessonStatus";
 
 const MAX_SKELETON_ROWS = 4;
 
@@ -70,35 +73,57 @@ export function RelatedLessons({
         Bài học liên quan
       </h2>
       <ul className="mt-3 space-y-1.5">
-        {relations.map((rel) => (
-          <li
-            key={`${rel.lessonId}:${rel.relationType}`}
-            className="flex flex-wrap items-baseline gap-x-2 py-1 text-sm"
-          >
-            {rel.relationType === "contradicts" && (
-              <span className="rounded bg-[var(--status-learning-bg)] px-1.5 py-0.5 text-xs font-medium text-[var(--status-learning)]">
-                Cập nhật / Mâu thuẫn
-              </span>
-            )}
-            {rel.relationType === "prerequisite" && (
-              <span className="rounded bg-[var(--editorial-accent-soft)] px-1.5 py-0.5 text-xs font-medium text-[var(--editorial-accent)]">
-                Cần học trước
-              </span>
-            )}
-            <Link
-              href={lessonPath(rel.roadmapSlug, rel.lessonSlug)}
-              prefetch={true}
-              transitionTypes={NAV_FORWARD}
-              className="font-medium text-foreground transition-colors hover:text-[var(--editorial-accent)]"
+        {relations.map((rel) => {
+          const PrereqStatusIcon =
+            rel.relationType === "prerequisite" && rel.direction === "requires" && rel.lessonStatus
+              ? STATUS_ICON[rel.lessonStatus]
+              : null;
+          return (
+            <li
+              key={`${rel.lessonId}:${rel.relationType}:${rel.direction ?? "peer"}`}
+              className="flex flex-wrap items-baseline gap-x-2 py-1 text-sm"
             >
-              {rel.title}
-            </Link>
-            <span className="text-xs text-muted-foreground">
-              {rel.roadmapTitle}
-              {rel.section ? ` · ${rel.section}` : ""}
-            </span>
-          </li>
-        ))}
+              {rel.relationType === "contradicts" && (
+                <span className="rounded bg-[var(--status-learning-bg)] px-1.5 py-0.5 text-xs font-medium text-[var(--status-learning)]">
+                  Cập nhật / Mâu thuẫn
+                </span>
+              )}
+              {rel.relationType === "prerequisite" && rel.direction === "unlocks" && (
+                <span className="rounded bg-[var(--status-known-bg)] px-1.5 py-0.5 text-xs font-medium text-[var(--status-known)]">
+                  Mở khoá bài sau
+                </span>
+              )}
+              {rel.relationType === "prerequisite" && rel.direction !== "unlocks" && (
+                <span className="rounded bg-[var(--editorial-accent-soft)] px-1.5 py-0.5 text-xs font-medium text-[var(--editorial-accent)]">
+                  Cần học trước
+                </span>
+              )}
+              {PrereqStatusIcon && rel.lessonStatus && (
+                <span
+                  title={LESSON_STATUS_LABEL[rel.lessonStatus]}
+                  className="inline-flex items-center self-center"
+                >
+                  <PrereqStatusIcon
+                    className={cn("size-3.5 shrink-0", STATUS_ICON_TONE[rel.lessonStatus])}
+                    aria-label={LESSON_STATUS_LABEL[rel.lessonStatus]}
+                  />
+                </span>
+              )}
+              <Link
+                href={lessonPath(rel.roadmapSlug, rel.lessonSlug)}
+                prefetch={true}
+                transitionTypes={NAV_FORWARD}
+                className="font-medium text-foreground transition-colors hover:text-[var(--editorial-accent)]"
+              >
+                {rel.title}
+              </Link>
+              <span className="text-xs text-muted-foreground">
+                {rel.roadmapTitle}
+                {rel.section ? ` · ${rel.section}` : ""}
+              </span>
+            </li>
+          );
+        })}
       </ul>
     </section>
   );

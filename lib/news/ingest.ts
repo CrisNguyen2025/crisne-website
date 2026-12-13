@@ -844,6 +844,7 @@ type IngestJobContext = {
   maxAttempts: number;
   newsItemId: string;
   newsItem: {
+    canonicalUrl?: string | null;
     domain: string;
     personalNote: string | null;
     tags: string;
@@ -873,6 +874,7 @@ async function buildReadyIngestOutcome(
   const possibleDuplicateOfId = await findPossibleTitleDuplicate({
     excludeId: job.newsItemId,
     title: payload.summary.title,
+    canonicalUrl: job.newsItem.canonicalUrl,
   });
   const publishedAt = payload.publishedAt
     ? new Date(payload.publishedAt)

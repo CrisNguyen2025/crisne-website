@@ -306,7 +306,12 @@ class SlashCommandMixin(AgentHostMixin):
             source_summary = "Chưa có nguồn techstack"
 
         items = await _all_owner_items(get_adapter())
-        analysis = analyze_techstack_radar(combined_tech, items, source_summary)
+        analysis = analyze_techstack_radar(
+            combined_tech,
+            items,
+            source_summary,
+            tech_versions=gh_scan.tech_versions,
+        )
         reply, suggestions = format_techstack_radar_reply(analysis)
         yield {
             "type": "tool_end",

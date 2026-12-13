@@ -112,4 +112,26 @@ describe("POST /api/news/bulk route", () => {
     const remaining = await prisma.newsItem.findMany();
     expect(remaining.map((r) => r.id)).toEqual([c.id]);
   });
+
+  it("stages and unstages items for IDE queue via bulk stage_ide / unstage_ide", async () => {
+    const a = await seedNewsItem("stage-a");
+    const dismissed = await seedNewsItem("stage-dismissed", { reviewStatus: "dismissed" });
+
+    const stageRes = await bulkPost(
+      makeRequest({ ids: [a.id, dismissed.id], action: "stage_ide" })
+    );
+    expect(stageRes.status).toBe(200);
+    expect(await stageRes.json()).toEqual({ affectedCount: 1 });
+
+    const stagedRow = await prisma.newsItem.findUniqueOrThrow({ where: { id: a.id } });
+    expect(stagedRow.isSaved).toBe(true);
+    expect(stagedRow.summaryMeta).toContain('"ideStage"');
+
+    const unstageRes = await bulkPost(makeRequest({ ids: [a.id], action: "unstage_ide" }));
+    expect(unstageRes.status).toBe(200);
+    expect(await unstageRes.json()).toEqual({ affectedCount: 1 });
+
+    const unstagedRow = await prisma.newsItem.findUniqueOrThrow({ where: { id: a.id } });
+    expect(unstagedRow.summaryMeta).toBeNull();
+  });
 });

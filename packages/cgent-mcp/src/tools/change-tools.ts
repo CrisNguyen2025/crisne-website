@@ -1041,7 +1041,7 @@ export function registerChangeTools(
     {
       title: "Manage CGent Lesson Relations & Contradictions",
       description:
-        "Create, update status (accepted | dismissed | pending_review), or remove KnowledgeRelation links (prerequisite | contradicts | relates) between two CGent Lessons.",
+        "Create, update status (accepted | dismissed | pending_review), or remove KnowledgeRelation links (prerequisite | contradicts | relates) between two CGent Lessons. For prerequisite (directed DAG, cycles rejected), lessonId is the prerequisite Lesson and targetLessonId is the dependent Lesson unlocked by it.",
       inputSchema: {
         action: z
           .enum(RELATION_ACTIONS)
@@ -1052,12 +1052,16 @@ export function registerChangeTools(
           .string()
           .min(1)
           .max(200)
-          .describe("Source Lesson ID or slug"),
+          .describe(
+            "Source Lesson ID or slug (for prerequisite: the foundational Lesson required first)"
+          ),
         targetLessonId: z
           .string()
           .min(1)
           .max(200)
-          .describe("Target Lesson ID or slug"),
+          .describe(
+            "Target Lesson ID or slug (for prerequisite: the dependent Lesson unlocked next)"
+          ),
         topicSlug: z
           .string()
           .max(128)

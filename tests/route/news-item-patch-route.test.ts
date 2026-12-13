@@ -464,4 +464,68 @@ describe("news feed query & item [id] GET/PATCH routes", () => {
     expect(searchRes.status).toBe(200);
     expect((await searchRes.json()).items.map((i: { id: string }) => i.id)).toContain(item.id);
   });
+
+  it("supports ideStage staging, view=staged, includeRawText fallback on GET /api/news/[id], and Publication isolation", async () => {
+    const longFallback = "A".repeat(700);
+    const item = await prisma.newsItem.create({
+      data: {
+        sourceUrl: "https://nextjs.org/blog/staged-raw",
+        canonicalUrl: "https://nextjs.org/blog/staged-raw",
+        domain: "nextjs.org",
+        platform: "article",
+        origin: "share",
+        title: "Staged Raw Text Item",
+        tldr: "Tóm tắt đủ mười ký tự cho bài kiểm tra.",
+        feedFallbackText: longFallback,
+        ingestStatus: "ready",
+        reviewStatus: "published",
+      },
+    });
+
+    const stageRes = await newsItemPatch(
+      jsonRequest(`http://localhost/api/news/${item.id}`, "PATCH", {
+        ideStage: { targetTopicSlug: "nextjs", writeModeHint: "replace_h2", note: "Cập nhật cache" },
+      }),
+      idContext(item.id)
+    );
+    expect(stageRes.status).toBe(200);
+    const stagedBody = await stageRes.json();
+    expect(stagedBody.item.isSaved).toBe(true);
+    expect(stagedBody.item.summaryMeta?.ideStage).toMatchObject({
+      targetTopicSlug: "nextjs",
+      writeModeHint: "replace_h2",
+      note: "Cập nhật cache",
+    });
+
+    const stagedFeedRes = await newsListGet(
+      jsonRequest("http://localhost/api/news?view=staged", "GET")
+    );
+    expect(stagedFeedRes.status).toBe(200);
+    const stagedFeed = await stagedFeedRes.json();
+    expect(stagedFeed.counts.staged).toBe(1);
+    expect(stagedFeed.items.map((i: { id: string }) => i.id)).toEqual([item.id]);
+
+    const rawRes = await newsItemGet(
+      jsonRequest(`http://localhost/api/news/${item.id}?includeRawText=true&maxRawChars=500`, "GET"),
+      idContext(item.id)
+    );
+    expect(rawRes.status).toBe(200);
+    const rawBody = await rawRes.json();
+    expect(rawBody.rawTextTruncated).toBe(true);
+    expect(rawBody.rawText).toHaveLength(501);
+
+    const { loadPublicNewsItem } = await import("@/lib/publication/news-item-adapter");
+    const pubItem = await loadPublicNewsItem(item.id);
+    expect(pubItem).not.toBeNull();
+    expect(JSON.stringify(pubItem)).not.toContain("ideStage");
+    expect(JSON.stringify(pubItem)).not.toContain("Cập nhật cache");
+
+    // Archiving automatically clears ideStage
+    const archRes = await newsItemPatch(
+      jsonRequest(`http://localhost/api/news/${item.id}`, "PATCH", { isArchived: true }),
+      idContext(item.id)
+    );
+    expect(archRes.status).toBe(200);
+    expect((await archRes.json()).item.summaryMeta?.ideStage).toBeUndefined();
+  });
 });

@@ -428,8 +428,52 @@ class HybridVectorStore:
 
         return embedded_count
 
-    def search_fts(self, query: str, limit: int = 10) -> List[Tuple[Any, float]]:
-        """Search via SQLite FTS5 BM25 ranking."""
+    def _normalize_filters(self, where: Optional[dict[str, str]]) -> list[tuple[str, str]]:
+        if not where:
+            return []
+        return [
+            (k, str(v).strip().lower())
+            for k, v in where.items()
+            if k in self._fields and str(v or "").strip()
+        ]
+
+    @staticmethod
+    def _matches_filters(doc: Any, filters: list[tuple[str, str]]) -> bool:
+        return all(str(getattr(doc, k, "") or "").lower() == val for k, val in filters)
+
+    def _execute_fts_rows(
+        self, query: str, match_query: str, filters: list[tuple[str, str]], limit: int
+    ) -> list[tuple[Any, float]]:
+        cur = self.conn.cursor()
+        extra_sql = "".join(f" AND lower({k}) = ?" for k, _ in filters)
+        filter_vals = [val for _, val in filters]
+        try:
+            sql = (
+                f"SELECT id, rank FROM fts_docs WHERE fts_docs MATCH ?{extra_sql} "  # noqa: S608 -- validated fields
+                "ORDER BY rank LIMIT ?"
+            )
+            cur.execute(sql, (match_query, *filter_vals, limit))
+            return [
+                (self._docs_map[r["id"]], abs(float(r["rank"])))
+                for r in cur.fetchall()
+                if r["id"] in self._docs_map
+            ]
+        except sqlite3.OperationalError:
+            like_arg = f"%{query}%"
+            sql = (
+                f"SELECT id FROM fts_docs WHERE (title LIKE ? OR searchable_text LIKE ?){extra_sql} LIMIT ?"  # noqa: S608 -- validated fields
+            )
+            cur.execute(sql, (like_arg, like_arg, *filter_vals, limit))
+            return [
+                (self._docs_map[r["id"]], 1.0)
+                for r in cur.fetchall()
+                if r["id"] in self._docs_map
+            ]
+
+    def search_fts(
+        self, query: str, limit: int = 10, where: Optional[dict[str, str]] = None
+    ) -> List[Tuple[Any, float]]:
+        """Search via SQLite FTS5 BM25 ranking with optional field equality pre-filter."""
         query = _nfc(query)
         all_tokens = re.findall(r"\w+", query.lower())
         # Keep stopwords only when the query has nothing else (e.g. a one-word query).
@@ -437,41 +481,16 @@ class HybridVectorStore:
         if not tokens:
             return []
 
-        # Construct FTS5 query: token1 OR token2 OR prefix*
+        filters = self._normalize_filters(where)
         match_query = " OR ".join([f'"{t}"' for t in tokens])
-        cur = self.conn.cursor()
-        try:
-            cur.execute(
-                """
-                SELECT id, rank FROM fts_docs
-                WHERE fts_docs MATCH ?
-                ORDER BY rank
-                LIMIT ?
-                """,
-                (match_query, limit),
-            )
-            rows = cur.fetchall()
-            results = []
-            for r in rows:
-                doc_id = r["id"]
-                score = abs(float(r["rank"]))  # FTS5 rank is negative
-                if doc_id in self._docs_map:
-                    results.append((self._docs_map[doc_id], score))
+        results = self._execute_fts_rows(query, match_query, filters, limit)
+        if not filters:
             return results
-        except sqlite3.OperationalError:
-            # Fallback to simple LIKE
-            cur.execute(
-                """
-                SELECT id FROM fts_docs
-                WHERE title LIKE ? OR searchable_text LIKE ?
-                LIMIT ?
-                """,
-                (f"%{query}%", f"%{query}%", limit),
-            )
-            rows = cur.fetchall()
-            return [(self._docs_map[r["id"]], 1.0) for r in rows if r["id"] in self._docs_map]
+        return [(doc, score) for doc, score in results if self._matches_filters(doc, filters)]
 
-    def _similarities(self, query: str) -> dict[str, float] | None:
+    def _similarities(
+        self, query: str, where: Optional[dict[str, str]] = None
+    ) -> dict[str, float] | None:
         """Cosine similarity of the query to every embedded doc; None when vectors are unavailable.
 
         With an embedder configured, None means the search runs on FTS5 alone: the trace is flagged
@@ -497,29 +516,35 @@ class HybridVectorStore:
 
         if (trace := current_trace()) is not None:
             trace.flags["embedding_cache_hit"] = hit
+        filters = self._normalize_filters(where)
         return {
             doc_id: _cosine_similarity(q_emb, emb)
             for doc_id, emb in self._vectors.items()
             if doc_id in self._docs_map
+            and (not filters or self._matches_filters(self._docs_map[doc_id], filters))
         }
 
-    def search_vector(self, query: str, limit: int = 10) -> List[Tuple[Any, float]]:
+    def search_vector(
+        self, query: str, limit: int = 10, where: Optional[dict[str, str]] = None
+    ) -> List[Tuple[Any, float]]:
         """Search via dense vector cosine similarity."""
-        sims = self._similarities(query)
+        sims = self._similarities(query, where=where)
         if not sims:
             return []
         scored = sorted(sims.items(), key=lambda x: x[1], reverse=True)[:limit]
         return [(self._docs_map[doc_id], sim) for doc_id, sim in scored]
 
-    def hybrid_search(self, query: str, limit: int = 5) -> List[Tuple[Any, float]]:
+    def hybrid_search(
+        self, query: str, limit: int = 5, where: Optional[dict[str, str]] = None
+    ) -> List[Tuple[Any, float]]:
         """Combine FTS5 BM25 and Vector Search using Reciprocal Rank Fusion (RRF).
 
         With embeddings, docs below the similarity threshold are dropped, so an unrelated query
         returns nothing instead of the closest unrelated docs. Without them it is FTS only.
         """
         docs = self._docs_map  # snapshot: a background re-index may swap the maps mid-search
-        fts_res = self.search_fts(query, limit=limit * 2)
-        sims = self._similarities(query)
+        fts_res = self.search_fts(query, limit=limit * 2, where=where)
+        sims = self._similarities(query, where=where)
         if not sims:
             return fts_res[:limit]
 

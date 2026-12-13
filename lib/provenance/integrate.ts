@@ -3,10 +3,32 @@ import { prisma } from "@/lib/prisma";
 import { duplicateResponse } from "@/lib/roadmap/duplicates";
 import {
   type KnowledgeRelationType,
-  canonicalLessonPair,
   defaultRelationStatus,
   isMissingTableError,
+  resolveRelationPair,
+  wouldCreatePrerequisiteCycle,
 } from "@/lib/provenance/relations";
+
+async function filterNonCyclicRelationCandidates<
+  T extends { fromLessonId: string; toLessonId: string; relationType: KnowledgeRelationType },
+>(candidateRecords: T[]): Promise<T[]> {
+  if (!candidateRecords.some((rec) => rec.relationType === "prerequisite")) {
+    return candidateRecords;
+  }
+  const existingEdges = await prisma.knowledgeRelation.findMany({
+    where: { relationType: "prerequisite", status: { not: "dismissed" } },
+    select: { fromLessonId: true, toLessonId: true },
+  });
+  const acceptedEdges = [...existingEdges];
+  return candidateRecords.filter((rec) => {
+    if (rec.relationType !== "prerequisite") return true;
+    if (wouldCreatePrerequisiteCycle(acceptedEdges, rec.fromLessonId, rec.toLessonId)) {
+      return false;
+    }
+    acceptedEdges.push({ fromLessonId: rec.fromLessonId, toLessonId: rec.toLessonId });
+    return true;
+  });
+}
 
 export async function linkRelatedLessons(
   lessonId: string,
@@ -36,8 +58,8 @@ export async function linkRelatedLessons(
     if (existingTargets.length === 0) return;
 
     const candidateRecords = existingTargets.map((target) => {
-      const [fromLessonId, toLessonId] = canonicalLessonPair(lessonId, target.id);
       const relationType = typeByTargetId.get(target.id) ?? "relates";
+      const [fromLessonId, toLessonId] = resolveRelationPair(lessonId, target.id, relationType);
       return {
         fromLessonId,
         toLessonId,
@@ -46,9 +68,12 @@ export async function linkRelatedLessons(
       };
     });
 
+    const cycleFiltered = await filterNonCyclicRelationCandidates(candidateRecords);
+    if (cycleFiltered.length === 0) return;
+
     const existingRelations = await prisma.knowledgeRelation.findMany({
       where: {
-        OR: candidateRecords.map((rec) => ({
+        OR: cycleFiltered.map((rec) => ({
           fromLessonId: rec.fromLessonId,
           toLessonId: rec.toLessonId,
           relationType: rec.relationType,
@@ -59,7 +84,7 @@ export async function linkRelatedLessons(
     const existingKeys = new Set(
       existingRelations.map((rel) => `${rel.fromLessonId}\0${rel.toLessonId}\0${rel.relationType}`)
     );
-    const missingRecords = candidateRecords.filter(
+    const missingRecords = cycleFiltered.filter(
       (rec) => !existingKeys.has(`${rec.fromLessonId}\0${rec.toLessonId}\0${rec.relationType}`)
     );
     if (missingRecords.length === 0) return;

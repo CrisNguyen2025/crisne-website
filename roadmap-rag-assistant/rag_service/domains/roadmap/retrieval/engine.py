@@ -238,6 +238,9 @@ class HybridRagEngine:
 
     def request_reindex(self) -> None:
         """The source changed: rebuild now, and let the next turn wait briefly for the new index."""
+        from rag_service.domains.roadmap.retrieval.graph_context import owner_graph_context_store
+
+        owner_graph_context_store.invalidate()
         self._change_generation += 1
         self._start_sync()
 
@@ -320,7 +323,9 @@ class HybridRagEngine:
             if self._indexed_generation >= self._change_generation or self._indexed_generation == before:
                 return
 
-    async def search_live_knowledge(self, query: str, limit: int = 5) -> List[Tuple[KnowledgeDocument, float]]:
+    async def search_live_knowledge(
+        self, query: str, limit: int = 5, topic_slug: Optional[str] = None
+    ) -> List[Tuple[KnowledgeDocument, float]]:
         """Search topics and lessons, every section of a lesson included.
 
         Chunk hits are folded into their lesson: the result holds topics and lessons only, as before, and a lesson
@@ -329,10 +334,11 @@ class HybridRagEngine:
         """
         await self.ensure_fresh()
         docs = self._vector_store._docs_map  # snapshot: a background re-index may swap the maps mid-search
+        where = {"topic_slug": topic_slug} if topic_slug and topic_slug.strip() else None
         if not self._has_chunks(docs):
             # Same call as before chunks existed: a wider pool would re-weigh the RRF fusion for no gain
-            return self._vector_store.hybrid_search(query, limit=limit)
-        hits = self._vector_store.hybrid_search(query, limit=limit * SEARCH_POOL_FACTOR)
+            return self._vector_store.hybrid_search(query, limit=limit, where=where)
+        hits = self._vector_store.hybrid_search(query, limit=limit * SEARCH_POOL_FACTOR, where=where)
         return fold_chunks(hits, docs, limit)
 
     def _has_chunks(self, docs: dict) -> bool:

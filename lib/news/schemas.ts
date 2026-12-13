@@ -6,7 +6,7 @@ import type {
 } from "@prisma/client";
 import { z } from "zod";
 
-export const NewsOriginSchema = z.enum(["cron", "share", "manual"]);
+export const NewsOriginSchema = z.enum(["cron", "share", "manual", "gmail"]);
 export type NewsOrigin = z.infer<typeof NewsOriginSchema>;
 
 export const NewsPlatformSchema = z.enum([
@@ -66,6 +66,7 @@ export type NewsContentTypeTag = z.infer<typeof NewsContentTypeTagSchema>;
 export const NewsFeedViewSchema = z.enum([
   "inbox",
   "saved",
+  "staged",
   "savedArchived",
   "dismissed",
   "done",
@@ -166,6 +167,25 @@ export const WorkerLlmUsageSchema = z.object({
   latencyMs: z.number().int().min(0).default(0),
 });
 
+export const NewsIdeStageWriteModeSchema = z.enum([
+  "append",
+  "replace_h2",
+  "create_lesson",
+]);
+
+export const NewsIdeStageSchema = z.object({
+  stagedAt: z.string().trim().min(1).max(64),
+  targetTopicSlug: z.string().trim().max(128).nullable().optional(),
+  targetLessonId: z.string().trim().max(128).nullable().optional(),
+  writeModeHint: NewsIdeStageWriteModeSchema.nullable().optional(),
+  note: z.string().trim().max(400).nullable().optional(),
+});
+export type NewsIdeStage = z.infer<typeof NewsIdeStageSchema>;
+
+export const NewsIdeStageInputSchema = NewsIdeStageSchema.extend({
+  stagedAt: z.string().trim().min(1).max(64).optional(),
+});
+
 export const NewsSummaryMetaSchema = z.object({
   whyItMatters: z.string().trim().min(5).max(360).nullable().optional(),
   caveats: z
@@ -177,6 +197,7 @@ export const NewsSummaryMetaSchema = z.object({
   signalLevel: SignalLevelSchema.nullable().optional(),
   preset: SummarizePresetSchema.nullable().optional(),
   llmUsage: WorkerLlmUsageSchema.nullable().optional(),
+  ideStage: NewsIdeStageSchema.nullable().optional(),
 });
 export type NewsSummaryMeta = z.infer<typeof NewsSummaryMetaSchema>;
 
@@ -243,6 +264,8 @@ export const BulkNewsActionTypeSchema = z.enum([
   "delete",
   "reingest",
   "mark_read",
+  "stage_ide",
+  "unstage_ide",
 ]);
 export type BulkNewsActionType = z.infer<typeof BulkNewsActionTypeSchema>;
 
@@ -346,6 +369,7 @@ export const UpdateNewsItemSchema = z
     reviewStatus: ReviewStatusSchema.optional(),
     tags: z.array(z.string().trim().min(1).max(32)).max(8).optional(),
     personalNote: z.string().max(4000).nullable().optional(),
+    ideStage: NewsIdeStageInputSchema.nullable().optional(),
     title: z.string().trim().min(3).max(180).optional(),
     tldr: z.string().trim().min(10).max(400).nullable().optional(),
     takeaways: z
@@ -478,6 +502,7 @@ export interface NewsCountsDto {
   draft: number;
   unread: number;
   saved: number;
+  staged?: number;
   savedArchived: number;
   dismissed: number;
   queue: number;
@@ -750,7 +775,8 @@ export function parseNewsSummaryMeta(
       data.codeOrCommands.length > 0 ||
       Boolean(data.signalLevel) ||
       Boolean(data.preset) ||
-      Boolean(data.llmUsage);
+      Boolean(data.llmUsage) ||
+      Boolean(data.ideStage);
     return hasContent ? data : null;
   } catch {
     return null;
@@ -769,7 +795,8 @@ export function serializeNewsSummaryMeta(
     data.codeOrCommands.length > 0 ||
     Boolean(data.signalLevel) ||
     Boolean(data.preset) ||
-    Boolean(data.llmUsage);
+    Boolean(data.llmUsage) ||
+    Boolean(data.ideStage);
   if (!hasContent) return null;
   return JSON.stringify({
     ...(data.whyItMatters ? { whyItMatters: data.whyItMatters } : {}),
@@ -780,7 +807,24 @@ export function serializeNewsSummaryMeta(
     ...(data.signalLevel ? { signalLevel: data.signalLevel } : {}),
     ...(data.preset ? { preset: data.preset } : {}),
     ...(data.llmUsage ? { llmUsage: data.llmUsage } : {}),
+    ...(data.ideStage ? { ideStage: data.ideStage } : {}),
   });
+}
+
+export function mergeIdeStageIntoSummaryMeta(
+  rawSummaryMeta: string | null | undefined,
+  stage: NewsIdeStage | null
+): string | null {
+  const existing = parseNewsSummaryMeta(rawSummaryMeta);
+  if (!existing && !stage) return null;
+  const next: Partial<NewsSummaryMeta> = {
+    ...(existing ?? {}),
+    ideStage: stage,
+  };
+  if (!stage) {
+    delete next.ideStage;
+  }
+  return serializeNewsSummaryMeta(next);
 }
 
 export function formatAnalysisRunLabel(

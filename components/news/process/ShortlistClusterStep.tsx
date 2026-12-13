@@ -313,6 +313,11 @@ function ShortlistItemRow({
                 Chưa tóm tắt xong
               </span>
             )}
+            {Boolean(item.summaryMeta?.ideStage) && (
+              <span className="rounded-full bg-[var(--editorial-accent-soft)] px-2 py-0.5 text-xs font-medium text-[var(--editorial-accent)]">
+                Chờ IDE
+              </span>
+            )}
           </div>
           <p className="mt-0.5 line-clamp-2 text-sm font-medium leading-snug text-foreground [overflow-wrap:anywhere]">
             {item.title}

@@ -9,7 +9,7 @@ Cross-references dependency manifests from the Owner's GitHub Connector (plus ac
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import logging
 import re
 from typing import Any, Optional, Sequence
@@ -33,7 +33,16 @@ class GithubRadarFetchResult:
     account_login: str = ""
     repos: tuple[str, ...] = ()
     detected_tech: tuple[str, ...] = ()
+    tech_versions: dict[str, int] = field(default_factory=dict)
     error_code: Optional[str] = None
+
+
+@dataclass(frozen=True)
+class VersionDriftItem:
+    tech: str
+    repo_major: int
+    lesson_major: int
+    lesson_title: str
 
 
 @dataclass(frozen=True)
@@ -42,6 +51,7 @@ class RadarAnalysis:
     in_progress_tech: tuple[str, ...]
     missing_gaps: tuple[str, ...]
     source_summary: str
+    version_drift: tuple[VersionDriftItem, ...] = ()
 
 
 def _norm_tokens(text: str) -> set[str]:
@@ -90,11 +100,18 @@ async def fetch_github_radar_scan() -> GithubRadarFetchResult:
             if isinstance(r, dict) and r.get("repo")
         )
         detected = tuple(str(t) for t in (body.get("detectedTech") or []) if str(t).strip())
+        raw_versions = body.get("techVersions") or {}
+        tech_versions = {
+            str(k): int(v)
+            for k, v in (raw_versions.items() if isinstance(raw_versions, dict) else ())
+            if isinstance(k, str) and isinstance(v, (int, float))
+        }
         return GithubRadarFetchResult(
             ok=True,
             account_login=str(body.get("accountLogin") or ""),
             repos=repos,
             detected_tech=detected,
+            tech_versions=tech_versions,
         )
 
     code = str(body.get("code") or "") if isinstance(body, dict) else ""
@@ -122,10 +139,61 @@ async def collect_memory_techstack() -> list[str]:
     return extracted[:25]
 
 
+def _extract_lesson_tech_versions(tech: str, lesson_text_fold: str) -> list[int]:
+    tech_parts = [t for t in _norm_tokens(tech) if t not in {"js", "css", "api", "sdk", "cli"}]
+    if not tech_parts:
+        tech_parts = [fold(tech.lower()).strip()]
+    aliases: list[str] = []
+    for part in tech_parts:
+        if len(part) >= 2:
+            aliases.append(re.escape(part))
+            if part.endswith(".js"):
+                aliases.append(re.escape(part[:-3]) + r"(?:\.?js)?")
+    if not aliases:
+        return []
+    alias_group = "|".join(dict.fromkeys(aliases))
+    pattern = re.compile(rf"\b(?:{alias_group})\s*(?:v|version)?\s*(\d{{1,2}})\b", re.IGNORECASE)
+    return [int(m.group(1)) for m in pattern.finditer(lesson_text_fold)]
+
+
+def _detect_version_drift(
+    tech: str,
+    repo_major: int | None,
+    roadmap_items: Sequence[dict[str, Any]],
+) -> Optional[VersionDriftItem]:
+    if repo_major is None or repo_major <= 0:
+        return None
+    tech_parts = [t for t in _norm_tokens(tech) if t not in {"js", "css", "api", "sdk", "cli"}]
+    tech_fold = fold(tech.lower()).strip()
+
+    found: list[tuple[int, str]] = []
+    for item in roadmap_items:
+        title = str(item.get("title") or "")
+        blob = fold(f"{title} {item.get('section') or ''} {item.get('topic_title') or ''}".lower())
+        tokens = _norm_tokens(blob)
+        if not ((tech_fold and tech_fold in blob) or any(p in tokens for p in tech_parts if len(p) >= 3)):
+            continue
+        for ver in _extract_lesson_tech_versions(tech, blob):
+            found.append((ver, title))
+
+    if not found:
+        return None
+    highest_lesson_ver, sample_title = max(found, key=lambda pair: pair[0])
+    if highest_lesson_ver >= repo_major:
+        return None
+    return VersionDriftItem(
+        tech=tech,
+        repo_major=repo_major,
+        lesson_major=highest_lesson_ver,
+        lesson_title=sample_title,
+    )
+
+
 def analyze_techstack_radar(
     detected_tech: Sequence[str],
     roadmap_items: Sequence[dict[str, Any]],
     source_summary: str,
+    tech_versions: Optional[dict[str, int]] = None,
 ) -> RadarAnalysis:
     lesson_blobs: list[tuple[set[str], str, str]] = []
     for item in roadmap_items:
@@ -135,6 +203,8 @@ def analyze_techstack_radar(
     known: list[str] = []
     in_progress: list[str] = []
     missing: list[str] = []
+    drift: list[VersionDriftItem] = []
+    versions_map = tech_versions or {}
     seen: set[str] = set()
 
     for raw_tech in detected_tech:
@@ -150,12 +220,17 @@ def analyze_techstack_radar(
             in_progress.append(tech)
         else:
             missing.append(tech)
+        if status in {"known", "learning", "target"}:
+            drift_item = _detect_version_drift(tech, versions_map.get(tech), roadmap_items)
+            if drift_item is not None:
+                drift.append(drift_item)
 
     return RadarAnalysis(
         known_tech=tuple(known),
         in_progress_tech=tuple(in_progress),
         missing_gaps=tuple(missing),
         source_summary=source_summary,
+        version_drift=tuple(drift),
     )
 
 
@@ -179,6 +254,12 @@ def format_techstack_radar_reply(analysis: RadarAnalysis) -> tuple[str, list[dic
         lines.append("\n**Đã nắm vững:** " + ", ".join(f"`{t}`" for t in analysis.known_tech[:10]))
     if analysis.in_progress_tech:
         lines.append("\n**Đang học / Mục tiêu:** " + ", ".join(f"`{t}`" for t in analysis.in_progress_tech[:10]))
+    if analysis.version_drift:
+        lines.append("\n**🔄 Lệch phiên bản major (cần rà soát Lesson):**")
+        for item in analysis.version_drift[:6]:
+            lines.append(
+                f"- `{item.tech}` **v{item.repo_major}** trong repo (Lesson đang ghi **v{item.lesson_major}**: *{item.lesson_title}*)"
+            )
 
     suggestions: list[dict[str, str]] = []
     if analysis.missing_gaps:

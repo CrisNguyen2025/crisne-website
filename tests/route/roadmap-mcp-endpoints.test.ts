@@ -4,12 +4,15 @@ import { NextRequest } from "next/server";
 const prismaMock = vi.hoisted(() => ({
   roadmapItem: {
     findFirst: vi.fn(),
+    count: vi.fn(),
+    findMany: vi.fn(),
   },
   slugRedirect: {
     findUnique: vi.fn(),
   },
   knowledgeRelation: {
     findMany: vi.fn(),
+    count: vi.fn(),
   },
   newsItem: {
     count: vi.fn(),
@@ -124,6 +127,9 @@ describe("GET /api/v1/roadmaps/signals (ADR-0027)", () => {
     vi.clearAllMocks();
     writeAccessMock.requireWriteAccess.mockResolvedValue(null);
     prismaMock.knowledgeRelation.findMany.mockResolvedValue([]);
+    prismaMock.knowledgeRelation.count.mockResolvedValue(0);
+    prismaMock.roadmapItem.count.mockResolvedValue(0);
+    prismaMock.roadmapItem.findMany.mockResolvedValue([]);
     prismaMock.newsItem.count.mockResolvedValue(0);
   });
 
@@ -144,7 +150,7 @@ describe("GET /api/v1/roadmaps/signals (ADR-0027)", () => {
     expect(res.status).toBe(400);
   });
 
-  it("returns contradicts, deduplicated prerequisiteIds, and pendingNewsCount", async () => {
+  it("returns contradicts, deduplicated prerequisiteIds, pendingNewsCount, stagedNewsCount, dueReviewCount, dueReviewLessons, and staleLearningCount", async () => {
     prismaMock.knowledgeRelation.findMany
       .mockResolvedValueOnce([
         {
@@ -171,7 +177,22 @@ describe("GET /api/v1/roadmaps/signals (ADR-0027)", () => {
         { fromLessonId: "p1" },
         { fromLessonId: "p2" },
       ]);
-    prismaMock.newsItem.count.mockResolvedValueOnce(7);
+    prismaMock.knowledgeRelation.count.mockResolvedValueOnce(1);
+    prismaMock.roadmapItem.count
+      .mockResolvedValueOnce(3)
+      .mockResolvedValueOnce(1);
+    prismaMock.roadmapItem.findMany.mockResolvedValueOnce([
+      {
+        id: "due-1",
+        slug: "hybrid-rag",
+        title: "Hybrid RAG",
+        nextReviewAt: new Date("2026-12-12T00:00:00Z"),
+        roadmap: { slug: "ai", title: "AI" },
+      },
+    ]);
+    prismaMock.newsItem.count
+      .mockResolvedValueOnce(7)
+      .mockResolvedValueOnce(2);
 
     const res = await getSignals(
       new NextRequest(
@@ -195,8 +216,66 @@ describe("GET /api/v1/roadmaps/signals (ADR-0027)", () => {
           note: "Breaking API in v2",
         },
       ],
+      contradictsCount: 1,
       prerequisiteIds: ["p1", "p2"],
       pendingNewsCount: 7,
+      stagedNewsCount: 2,
+      dueReviewCount: 3,
+      dueReviewLessons: [
+        {
+          id: "due-1",
+          slug: "hybrid-rag",
+          title: "Hybrid RAG",
+          roadmapSlug: "ai",
+          roadmapTitle: "AI",
+          nextReviewAt: "2026-12-12T00:00:00.000Z",
+        },
+      ],
+      staleLearningCount: 1,
     });
+      expect(prismaMock.newsItem.count).toHaveBeenNthCalledWith(1, {
+      where: {
+        reviewStatus: { not: "dismissed" },
+        isSaved: true,
+        archivedAt: null,
+        ingestStatus: "ready",
+      },
+    });
+  });
+
+  it("includes prerequisiteEdges only when includeEdges=true (CB-2)", async () => {
+    prismaMock.knowledgeRelation.findMany
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ fromLessonId: "l-pre" }])
+      .mockResolvedValueOnce([
+        {
+          toLessonId: "l-dep",
+          fromLesson: {
+            id: "l-pre",
+            slug: "vector-basics",
+            title: "Vector Basics",
+            status: "target",
+            roadmap: { slug: "ai" },
+          },
+        },
+      ]);
+
+    const res = await getSignals(
+      new NextRequest(
+        "http://localhost/api/v1/roadmaps/signals?includeEdges=true"
+      )
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.prerequisiteEdges).toEqual([
+      {
+        prerequisiteLessonId: "l-pre",
+        prerequisiteSlug: "vector-basics",
+        prerequisiteTitle: "Vector Basics",
+        prerequisiteRoadmapSlug: "ai",
+        prerequisiteStatus: "target",
+        dependentLessonId: "l-dep",
+      },
+    ]);
   });
 });

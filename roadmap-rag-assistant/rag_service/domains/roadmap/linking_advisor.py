@@ -408,6 +408,24 @@ def _score_topic_doc_bonus(doc: Any, raw_score: float, topic_title: str, ctx: _M
     return max(0.0, (sim - 0.65) / 0.30) * 0.45
 
 
+def _apply_centroid_and_catalog_votes(
+    topic_scores: dict[str, float],
+    topic_titles: dict[str, str],
+    ctx: _MatchContext,
+) -> None:
+    tag_tokens = _tokens(" ".join((*ctx.clean_tags, *ctx.concepts)))
+    if ctx.has_live_store and ctx.query_vector is not None:
+        for slug, centroid in ctx.topic_centroids.items():
+            sim = _cosine(ctx.query_vector, centroid)
+            if sim >= 0.72 or (sim >= 0.70 and (slug in topic_scores or (tag_tokens & _tokens(f"{slug} {topic_titles.get(slug, '')}")))):
+                topic_scores[slug] = topic_scores.get(slug, 0.0) + (sim - 0.68) * 1.1
+
+    for entry in ctx.catalog:
+        slug = entry["slug"]
+        if slug in topic_scores and (tag_tokens & _tokens(f"{slug} {entry['title']}")):
+            topic_scores[slug] += 0.15
+
+
 def _accumulate_topic_votes(
     matches: list[dict[str, Any]],
     topic_docs: list[tuple[Any, float]],
@@ -433,17 +451,7 @@ def _accumulate_topic_votes(
         if bonus > 0:
             topic_scores[slug] = topic_scores.get(slug, 0.0) + bonus
 
-    tag_tokens = _tokens(" ".join((*ctx.clean_tags, *ctx.concepts)))
-    if ctx.has_live_store and ctx.query_vector is not None:
-        for slug, centroid in ctx.topic_centroids.items():
-            sim = _cosine(ctx.query_vector, centroid)
-            if sim >= 0.72 or (sim >= 0.70 and (slug in topic_scores or (tag_tokens & _tokens(f"{slug} {topic_titles.get(slug, '')}")))):
-                topic_scores[slug] = topic_scores.get(slug, 0.0) + (sim - 0.68) * 1.1
-
-    for entry in ctx.catalog:
-        slug = entry["slug"]
-        if slug in topic_scores and (tag_tokens & _tokens(f"{slug} {entry['title']}")):
-            topic_scores[slug] += 0.15
+    _apply_centroid_and_catalog_votes(topic_scores, topic_titles, ctx)
     return topic_scores
 
 

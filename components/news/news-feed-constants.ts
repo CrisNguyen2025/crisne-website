@@ -12,6 +12,7 @@ import type {
 export const VIEW_VALUES = [
   "inbox",
   "saved",
+  "staged",
   "savedArchived",
   "dismissed",
   "all",
@@ -28,6 +29,7 @@ export const ORIGIN_OPTIONS: { value: "" | NewsOrigin; label: string }[] = [
   { value: "share", label: "Share" },
   { value: "manual", label: "Manual" },
   { value: "cron", label: "RSS" },
+  { value: "gmail", label: "Gmail Newsletter" },
 ];
 
 export const INGEST_STATUS_FILTER_OPTIONS: { value: IngestStatus; label: string }[] = [
@@ -115,6 +117,7 @@ export const TAB_VIEWS: {
 
 export const EXTRA_VIEW_LABELS: Partial<Record<NewsFeedView, string>> = {
   all: "Tất cả",
+  staged: "Chờ IDE",
   queue: "Hàng đợi",
   unread: "Chưa đọc",
   done: "Đã xử lý",

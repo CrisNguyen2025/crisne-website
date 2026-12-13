@@ -40,11 +40,23 @@ GMAIL_UNAVAILABLE_REPLY = (
     "Hiện chưa truy vấn được hộp thư Gmail (có thể thiếu cấu hình máy chủ hoặc kết nối tạm gián đoạn). Bạn thử lại sau nhé."
 )
 
-_GMAIL_FILLER_RE = re.compile(
-    r"\b(?:trong\s+)?gmail\b|\b(?:kiem\s+tra|check|doc|tom\s+tat|xem)\s+(?:email|mail|hop\s+thu)\b"
-    r"|\b(?:co\s+gi\s+moi|gan\s+day|moi\s+nhat|cua\s+toi)\b",
+_GMAIL_OPERATOR_RE = re.compile(
+    r"^(?:from|to|subject|label|has|newer_than|older_than|is):[^\s]+$",
     re.IGNORECASE,
 )
+_GMAIL_TIME_PHRASES: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"\b(?:hom\s+nay|today)\b", re.IGNORECASE), "newer_than:1d"),
+    (re.compile(r"\b(?:hom\s+qua|yesterday)\b", re.IGNORECASE), "newer_than:2d"),
+    (re.compile(r"\b(?:tuan\s+(?:nay|qua|vua\s+roi)|this\s+week)\b", re.IGNORECASE), "newer_than:7d"),
+    (re.compile(r"\b(?:thang\s+(?:nay|qua|vua\s+roi)|this\s+month)\b", re.IGNORECASE), "newer_than:30d"),
+)
+_GMAIL_FILLER_TOKENS = frozenset({
+    "gmail", "email", "mail", "hop", "thu", "kiem", "tra", "check", "doc",
+    "tom", "tat", "xem", "tim", "cho", "toi", "minh", "ban", "giup", "cac",
+    "nhung", "ve", "lien", "quan", "den", "cua", "trong", "gan", "day",
+    "moi", "nhat", "co", "gi", "khong", "nhe", "voi", "hom", "nay", "qua",
+    "tuan", "thang", "nao", "tu", "o", "va", "hay", "duoc", "khai",
+})
 
 
 @dataclass(frozen=True)
@@ -55,20 +67,49 @@ class GmailQueryResult:
     error_code: Optional[str] = None
 
 
+def _extract_gmail_time_filter(folded_raw: str) -> str:
+    if "newer_than:" in folded_raw:
+        return ""
+    for pattern, operator in _GMAIL_TIME_PHRASES:
+        if pattern.search(folded_raw):
+            return operator
+    return ""
+
+
+def _clean_gmail_token(raw_tok: str, fold_fn, normalize_fn) -> str:
+    stripped = raw_tok.strip(".,!?;:()[]{}")
+    if not stripped:
+        return ""
+    if _GMAIL_OPERATOR_RE.match(stripped):
+        return stripped
+    folded = fold_fn(normalize_fn(stripped)).lower()
+    if folded in _GMAIL_FILLER_TOKENS:
+        return ""
+    return stripped
+
+
 def extract_gmail_search_terms(user_message: str) -> str:
-    """Derive a concise Gmail API search string, or '' to rely on configured defaultQuery."""
+    """Derive a concise multilingual Gmail API search string, or '' to rely on defaultQuery."""
     from rag_service.domains.roadmap.retrieval.relevance import fold
     from rag_service.domains.roadmap.router.vietnamese import normalize_vietnamese
 
     raw = (user_message or "").strip()
-    folded = fold(normalize_vietnamese(raw))
-    # Remove purely conversational filler so broad prompts like "tóm tắt email gần đây" hit recent mail
-    stripped = _GMAIL_FILLER_RE.sub(" ", folded)
-    cleaned = " ".join(stripped.split()).strip(" ?.,!:;")
-    if len(cleaned) < 2:
+    if not raw:
         return ""
-    # Preserve original Vietnamese/cased query words when substantial specifics remain
-    return raw[:160]
+    folded_raw = fold(normalize_vietnamese(raw))
+    time_op = _extract_gmail_time_filter(folded_raw)
+
+    kept_tokens: list[str] = []
+    for raw_tok in raw.split():
+        cleaned = _clean_gmail_token(raw_tok, fold, normalize_vietnamese)
+        if cleaned and cleaned not in kept_tokens:
+            kept_tokens.append(cleaned)
+
+    if time_op and time_op not in kept_tokens:
+        kept_tokens.append(time_op)
+
+    query = " ".join(kept_tokens).strip()
+    return query[:160] if len(query) >= 2 else ""
 
 
 async def fetch_gmail_emails(query: str, max_results: int = 5) -> GmailQueryResult:

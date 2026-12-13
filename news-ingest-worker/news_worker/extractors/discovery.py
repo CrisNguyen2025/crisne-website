@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import asyncio
 from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 import html
 from html.parser import HTMLParser
+import json
 import logging
 import re
 from typing import Any
@@ -64,21 +66,137 @@ _SKIP_NAV_SEGMENTS = frozenset(
     }
 )
 _STATIC_EXT_RE = re.compile(r"\.(?:css|js|json|xml|png|jpg|jpeg|gif|svg|webp|ico|pdf|zip)$", re.IGNORECASE)
+_CHROME_REGION_TAGS = frozenset({"nav", "header", "footer", "aside"})
+_CONTENT_REGION_TAGS = frozenset({"main", "article"})
+_BLOCK_DATE_SCOPES = frozenset({"article", "li", "section"})
+_URL_DATE_RE = re.compile(r"/(20\d{2})[-/](0[1-9]|1[0-2])(?:[-/](0[1-9]|[12]\d|3[01]))?(?:/|$)")
+_JSONLD_SCRIPT_RE = re.compile(
+    r'<script\b[^>]*type=["\']application/ld\+json["\'][^>]*>(.*?)</script>',
+    re.IGNORECASE | re.DOTALL,
+)
+
+
+def _normalize_published_iso(raw_value: str | None) -> str | None:
+    text = (raw_value or "").strip()
+    if not text:
+        return None
+    if re.fullmatch(r"20\d{2}-\d{2}-\d{2}", text):
+        return f"{text}T00:00:00Z"
+    try:
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=UTC)
+        return parsed.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    except ValueError:
+        pass
+    try:
+        parsed = parsedate_to_datetime(text)
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=UTC)
+        return parsed.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    except (TypeError, ValueError):
+        return None
+
+
+def _extract_url_date(path: str) -> str | None:
+    m = _URL_DATE_RE.search(path)
+    if not m:
+        return None
+    year, month, day = m.group(1), m.group(2), m.group(3) or "01"
+    return f"{year}-{month}-{day}T00:00:00Z"
+
+
+def _record_jsonld_node_dates(node: dict[str, Any], date_val: str, out: dict[str, str]) -> None:
+    for key in ("url", "@id", "mainEntityOfPage"):
+        ref = node.get(key)
+        if isinstance(ref, dict):
+            ref = ref.get("@id") or ref.get("url")
+        if isinstance(ref, str) and ref.strip():
+            out[ref.strip().split("#", 1)[0].rstrip("/")] = date_val
+    headline = str(node.get("headline") or node.get("name") or "").strip().lower()
+    if headline:
+        out.setdefault(f"title:{headline}", date_val)
+
+
+def _walk_jsonld_items(node: Any, out: dict[str, str]) -> None:
+    if isinstance(node, list):
+        for child in node:
+            _walk_jsonld_items(child, out)
+        return
+    if not isinstance(node, dict):
+        return
+    date_val = _normalize_published_iso(
+        str(node.get("datePublished") or node.get("dateCreated") or "")
+    )
+    if date_val:
+        _record_jsonld_node_dates(node, date_val, out)
+    for child in node.values():
+        if isinstance(child, (dict, list)):
+            _walk_jsonld_items(child, out)
+
+
+def _extract_jsonld_dates(html_body: str) -> dict[str, str]:
+    dates: dict[str, str] = {}
+    for match in _JSONLD_SCRIPT_RE.finditer(html_body):
+        raw_json = html.unescape(match.group(1)).strip()
+        if not raw_json:
+            continue
+        try:
+            parsed = json.loads(raw_json)
+        except ValueError:
+            continue
+        _walk_jsonld_items(parsed, dates)
+    return dates
 
 
 class _AnchorCollector(HTMLParser):
     def __init__(self) -> None:
         super().__init__()
-        self.links: list[tuple[str, str]] = []
+        self.links: list[tuple[str, str, bool, str | None]] = []
         self._current_href: str | None = None
+        self._current_in_content = False
+        self._current_datetime: str | None = None
         self._text_parts: list[str] = []
+        self._chrome_depth = 0
+        self._content_depth = 0
+        self._block_dates: list[str | None] = []
+
+    def _record_time_tag(self, attrs: list[tuple[str, str | None]]) -> None:
+        dt_attr = next((val for key, val in attrs if key.lower() == "datetime" and val), None)
+        norm_dt = _normalize_published_iso(dt_attr)
+        if not norm_dt:
+            return
+        if self._block_dates:
+            self._block_dates[-1] = norm_dt
+        for idx in range(len(self.links) - 1, -1, -1):
+            link_href, lbl, in_main, existing_dt = self.links[idx]
+            if existing_dt is None and (in_main or self._block_dates):
+                self.links[idx] = (link_href, lbl, in_main, norm_dt)
+            break
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        if tag.lower() != "a":
+        tag_lower = tag.lower()
+        if tag_lower in _CHROME_REGION_TAGS:
+            self._chrome_depth += 1
+        elif tag_lower in _CONTENT_REGION_TAGS:
+            self._content_depth += 1
+        if tag_lower in _BLOCK_DATE_SCOPES:
+            self._block_dates.append(None)
+
+        if tag_lower == "time":
+            self._record_time_tag(attrs)
+            return
+
+        if tag_lower != "a" or self._chrome_depth > 0:
             return
         href = next((val for key, val in attrs if key.lower() == "href" and val), None)
         if href:
             self._current_href = href.strip()
+            self._current_in_content = self._content_depth > 0
+            self._current_datetime = next(
+                (dt for dt in reversed(self._block_dates) if dt is not None),
+                None,
+            )
             self._text_parts = []
 
     def handle_data(self, data: str) -> None:
@@ -86,11 +204,25 @@ class _AnchorCollector(HTMLParser):
             self._text_parts.append(data)
 
     def handle_endtag(self, tag: str) -> None:
-        if tag.lower() == "a" and self._current_href is not None:
+        tag_lower = tag.lower()
+        if tag_lower == "a" and self._current_href is not None:
             label = " ".join("".join(self._text_parts).split()).strip()
-            self.links.append((self._current_href, label))
+            self.links.append(
+                (
+                    self._current_href,
+                    label,
+                    self._current_in_content,
+                    self._current_datetime,
+                )
+            )
             self._current_href = None
             self._text_parts = []
+        if tag_lower in _BLOCK_DATE_SCOPES and self._block_dates:
+            self._block_dates.pop()
+        if tag_lower in _CHROME_REGION_TAGS and self._chrome_depth > 0:
+            self._chrome_depth -= 1
+        elif tag_lower in _CONTENT_REGION_TAGS and self._content_depth > 0:
+            self._content_depth -= 1
 
 
 def _format_entry_published_at(entry: dict[str, Any]) -> str | None:
@@ -420,12 +552,16 @@ async def discover_web_changelog(
 
     base_parsed = urlparse(final_url)
     base_host = (base_parsed.hostname or "").lower().removeprefix("www.")
+    jsonld_dates = _extract_jsonld_dates(html_body)
     collector = _AnchorCollector()
     collector.feed(html_body)
 
+    content_links = [entry for entry in collector.links if entry[2]]
+    candidate_pool = content_links if content_links else collector.links
+
     discovered: list[DiscoveredItemPayload] = []
     seen_urls: set[str] = set()
-    for raw_href, label in collector.links:
+    for raw_href, label, _in_content, nearby_dt in candidate_pool:
         if raw_href.startswith(("#", "mailto:", "javascript:", "tel:")):
             continue
         full_url = urljoin(final_url, raw_href).split("#", 1)[0]
@@ -439,10 +575,17 @@ async def discover_web_changelog(
             continue
         await assert_public_url_async(full_url)
         seen_urls.add(full_url)
+        published_at = (
+            nearby_dt
+            or jsonld_dates.get(full_url.rstrip("/"))
+            or jsonld_dates.get(f"title:{label.lower()}")
+            or _extract_url_date(cand_parsed.path)
+        )
         discovered.append(
             DiscoveredItemPayload(
                 url=full_url,
                 title=label[:240] if len(label) >= 4 else None,
+                publishedAt=published_at,
             )
         )
         if len(discovered) >= cap:

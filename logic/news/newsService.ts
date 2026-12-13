@@ -2,8 +2,6 @@ import type { EnqueueNewsResult } from "@/lib/news/ingest";
 import type { MatchLessonsResponseDto } from "@/lib/provenance/relations";
 import {
   type ArchiveNewsBatchResponse,
-  type DraftLessonRequest,
-  type DraftResult,
   MAX_ARCHIVE_BATCH_IDS,
   MAX_BATCH_SOURCES,
   MAX_COMPACT_SUMMARY_LENGTH,
@@ -245,48 +243,6 @@ export type ProcessBatchResult =
   | { kind: "duplicate"; existing: { id: string; title: string } }
   | { kind: "already_integrated" }
   | { kind: "error"; message: string };
-
-export type DraftLessonResponse =
-  | {
-      mode: "draft";
-      draft: DraftResult;
-      lessonContent: string;
-      lessonUpdatedAt: string | null;
-    }
-  | {
-      mode: "raw";
-      reason: "unavailable" | "invalid_draft" | "timeout";
-      lessonContent: string;
-      lessonUpdatedAt: string | null;
-    };
-
-export async function draftNewsLesson(
-  payload: DraftLessonRequest
-): Promise<DraftLessonResponse> {
-  try {
-    const res = await fetch("/api/news/draft-lesson", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    if (!res.ok) {
-      return {
-        mode: "raw",
-        reason: "unavailable",
-        lessonContent: "",
-        lessonUpdatedAt: null,
-      };
-    }
-    return (await res.json()) as DraftLessonResponse;
-  } catch {
-    return {
-      mode: "raw",
-      reason: "unavailable",
-      lessonContent: "",
-      lessonUpdatedAt: null,
-    };
-  }
-}
 
 export async function processNewsBatch(
   payload: ProcessBatchRequest

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireWriteAccess } from "@/lib/auth/write-access";
+import { mergeIdeStageIntoSummaryMeta } from "@/lib/news/schemas";
 import { prisma } from "@/lib/prisma";
 import { resolveCompactSummary } from "@/lib/provenance/integrate";
 import {
@@ -40,7 +41,14 @@ export async function POST(req: NextRequest) {
 
     const rows = await prisma.newsItem.findMany({
       where: { id: { in: targetIds } },
-      select: { id: true, title: true, tldr: true, compactSummary: true, reviewStatus: true },
+      select: {
+        id: true,
+        title: true,
+        tldr: true,
+        compactSummary: true,
+        reviewStatus: true,
+        summaryMeta: true,
+      },
     });
     if (rows.length !== targetIds.length) {
       return NextResponse.json({ error: "One or more news items not found" }, { status: 404 });
@@ -60,6 +68,7 @@ export async function POST(req: NextRequest) {
           data: {
             isSaved: true,
             archivedAt,
+            summaryMeta: mergeIdeStageIntoSummaryMeta(row.summaryMeta, null),
             compactSummary: resolveCompactSummary(
               deduped.get(row.id) ?? row.compactSummary,
               row.tldr,

@@ -4,9 +4,9 @@ import { requireWriteAccess } from "@/lib/auth/write-access";
 import { type LessonProvenanceResponse, toProvenanceDto } from "@/lib/provenance/dto";
 import { extractProvenanceKeys } from "@/lib/provenance/markers";
 import {
-  type KnowledgeRelationStatus,
   type RelatedLessonDto,
   isMissingTableError,
+  toRelatedLessonDto,
 } from "@/lib/provenance/relations";
 import { getPublicationToken } from "@/lib/publication/service";
 
@@ -58,6 +58,7 @@ export async function GET(req: NextRequest, context: RouteContext) {
               slug: true,
               title: true,
               section: true,
+              status: true,
               roadmap: { select: { slug: true, title: true } },
             },
           },
@@ -67,6 +68,7 @@ export async function GET(req: NextRequest, context: RouteContext) {
               slug: true,
               title: true,
               section: true,
+              status: true,
               roadmap: { select: { slug: true, title: true } },
             },
           },
@@ -75,21 +77,7 @@ export async function GET(req: NextRequest, context: RouteContext) {
       });
       relations = relRows
         .filter((row) => row.status !== "dismissed")
-        .map((row) => {
-          const other = row.fromLessonId === lesson.id ? row.toLesson : row.fromLesson;
-          const rowStatus = row.status as KnowledgeRelationStatus | undefined;
-          return {
-            lessonId: other.id,
-            lessonSlug: other.slug,
-            title: other.title,
-            roadmapSlug: other.roadmap.slug,
-            roadmapTitle: other.roadmap.title,
-            section: other.section,
-            relationType: row.relationType,
-            ...(rowStatus && rowStatus !== "accepted" ? { status: rowStatus } : {}),
-            ...(row.note ? { note: row.note } : {}),
-          };
-        });
+        .map((row) => toRelatedLessonDto(row, lesson.id));
     } catch (relError) {
       if (!isMissingTableError(relError, "KnowledgeRelation")) throw relError;
     }

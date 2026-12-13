@@ -50,6 +50,8 @@ Core docs được ghi trong buổi `/grill-with-docs` hoặc khi Owner yêu c�
 | [0030](adr/0030-cgent-mcp-editorial-resource-and-cbot-draft-delegation.md) | Hợp đồng Biên tập CGent qua MCP Resource (`cgent://contracts/editorial`), Runtime Guard và Ủy quyền Cbot Draft | superseded by ADR-0031 |
 | [0031](adr/0031-agent-cqrs-readonly-cbot-and-mcp-write-plane.md) | Tách Mặt phẳng Đọc / Ghi (Agent CQRS): Cbot Read-Only RAG, Coding Agent + `cgent-mcp` phụ trách Ghi & `replace_h2` | accepted |
 | [0032](adr/0032-tiktok-source-crawl-since-and-opt-in-auto-summary.md) | Mốc `crawlSince` và tuỳ chọn tự động tóm tắt đầy đủ (`autoDeepSummarize`) cho News Source TikTok | accepted |
+| [0033](adr/0033-directed-prerequisite-dag-and-mobile-ide-distill-queue.md) | Đồ thị `prerequisite` Có hướng (DAG) và Hàng đợi Staging Mobile-to-IDE (`ideStage`) | accepted |
+| [0034](adr/0034-gmail-newsletter-news-sync-and-techstack-watch.md) | Đồng bộ Gmail Newsletter vào `/news` (Opt-in) và Giám sát Techstack (`Techstack Watch` & `SemVer Radar`) | accepted |
 
 ## Sơ đồ Mermaid
 

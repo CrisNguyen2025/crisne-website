@@ -396,6 +396,7 @@ export interface OwnerMemorySettings {
 
 export type OwnerActivityEventType =
   | 'quiz_completed'
+  | 'quiz_concept_gap'
   | 'memory_rejected'
   | 'memory_edited'
   | 'observation_feedback'

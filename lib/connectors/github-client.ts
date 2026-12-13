@@ -77,7 +77,26 @@ export function parsePyprojectDeps(raw: string): string[] {
 }
 
 export function parseCargoTomlDeps(raw: string): string[] {
-  const found = new Set<string>();
+  return Object.keys(parseCargoTomlDepVersions(raw));
+}
+
+function parseCargoDepLine(line: string): [string, string] | null {
+  const eqIdx = line.indexOf("=");
+  if (eqIdx <= 0) return null;
+  const rawName = line.slice(0, eqIdx).trim();
+  if (!/^[A-Za-z0-9_-]{2,64}$/.test(rawName)) return null;
+  const rhs = line.slice(eqIdx + 1).trim();
+  if (rhs.startsWith('"') || rhs.startsWith("'")) {
+    const q = rhs[0];
+    const endIdx = rhs.indexOf(q, 1);
+    return [rawName.toLowerCase(), endIdx > 0 ? rhs.slice(1, endIdx) : ""];
+  }
+  const verMatch = rhs.match(/version\s*=\s*["']([^"']+)["']/);
+  return [rawName.toLowerCase(), verMatch?.[1] ?? ""];
+}
+
+export function parseCargoTomlDepVersions(raw: string): Record<string, string> {
+  const found: Record<string, string> = {};
   let inDeps = false;
   for (const rawLine of raw.split(/\r?\n/)) {
     const line = rawLine.trim();
@@ -86,10 +105,95 @@ export function parseCargoTomlDeps(raw: string): string[] {
       continue;
     }
     if (!inDeps || !line || line.startsWith("#")) continue;
-    const m = line.match(/^([A-Za-z0-9_-]{2,64})\s*=/);
-    if (m?.[1]) found.add(m[1].toLowerCase());
+    const entry = parseCargoDepLine(line);
+    if (entry) found[entry[0]] = entry[1];
   }
-  return Array.from(found);
+  return found;
+}
+
+export function parsePackageJsonDepVersions(raw: string): Record<string, string> {
+  try {
+    const parsed = JSON.parse(raw) as {
+      dependencies?: Record<string, unknown>;
+      devDependencies?: Record<string, unknown>;
+    };
+    const merged: Record<string, string> = {};
+    for (const source of [parsed.dependencies, parsed.devDependencies]) {
+      if (!source || typeof source !== "object") continue;
+      for (const [dep, ver] of Object.entries(source)) {
+        if (typeof ver === "string") merged[dep] = ver;
+      }
+    }
+    return merged;
+  } catch {
+    return {};
+  }
+}
+
+export function parsePyprojectDepVersions(raw: string): Record<string, string> {
+  const found: Record<string, string> = {};
+  for (const match of raw.matchAll(/["']([A-Za-z0-9_.-]{2,64})(?:\[[^\]]+\])?\s*([><=~!][^"']*)?["']/g)) {
+    const pkg = match[1]?.toLowerCase() ?? "";
+    if (pkg && !pkg.includes(".") && pkg !== "python" && pkg !== "hatchling" && pkg !== "setuptools") {
+      found[pkg] = (match[2] ?? "").trim();
+    }
+  }
+  return found;
+}
+
+export function parseGoModDepVersions(raw: string): Record<string, string> {
+  const found: Record<string, string> = {};
+  for (const rawLine of raw.split(/\r?\n/)) {
+    const cleaned = rawLine.trim().replace(/^require\s+/, "").trim();
+    if (!cleaned || cleaned.startsWith("//") || cleaned === "(" || cleaned === ")") continue;
+    const parts = cleaned.split(/\s+/);
+    const mod = parts[0] ?? "";
+    const ver = parts[1] ?? "";
+    if (mod.includes("/") && /^v\d+/.test(ver)) {
+      found[mod] = ver;
+    }
+  }
+  return found;
+}
+
+export function parseManifestDepVersions(filename: string, raw: string): Record<string, string> {
+  switch (filename) {
+    case "package.json":
+      return parsePackageJsonDepVersions(raw);
+    case "pyproject.toml":
+      return parsePyprojectDepVersions(raw);
+    case "Cargo.toml":
+      return parseCargoTomlDepVersions(raw);
+    case "go.mod":
+      return parseGoModDepVersions(raw);
+    default:
+      return {};
+  }
+}
+
+export function parseMajorVersionFromSpec(rawSpec: string): number | null {
+  const m = rawSpec.match(/\d{1,3}/);
+  if (!m) return null;
+  const parsed = Number.parseInt(m[0], 10);
+  return Number.isNaN(parsed) ? null : parsed;
+}
+
+export function extractCanonicalTechVersions(
+  depVersions: Readonly<Record<string, string>>
+): Record<string, number> {
+  const result: Record<string, number> = {};
+  for (const [dep, spec] of Object.entries(depVersions)) {
+    const mapped = CANONICAL_TECH_MAP.find(([re]) => re.test(dep.trim()));
+    if (!mapped) continue;
+    const major = parseMajorVersionFromSpec(spec);
+    if (major === null) continue;
+    const techName = mapped[1];
+    const current = result[techName];
+    if (current === undefined || major > current) {
+      result[techName] = major;
+    }
+  }
+  return result;
 }
 
 export function parseGoModDeps(raw: string): string[] {
@@ -105,21 +209,6 @@ export function parseGoModDeps(raw: string): string[] {
     }
   }
   return Array.from(found);
-}
-
-function parseManifestByFilename(filename: string, raw: string): string[] {
-  switch (filename) {
-    case "package.json":
-      return parsePackageJsonDeps(raw);
-    case "pyproject.toml":
-      return parsePyprojectDeps(raw);
-    case "Cargo.toml":
-      return parseCargoTomlDeps(raw);
-    case "go.mod":
-      return parseGoModDeps(raw);
-    default:
-      return [];
-  }
 }
 
 const CANONICAL_TECH_MAP: ReadonlyArray<readonly [RegExp, string]> = [
@@ -201,11 +290,16 @@ export async function fetchGithubRepoManifests(
 
   const manifestsFound: string[] = [];
   const depSet = new Set<string>();
+  const depVersionMap: Record<string, string> = {};
   for (const entry of results) {
     if (!entry.content) continue;
     manifestsFound.push(entry.filename);
-    for (const dep of parseManifestByFilename(entry.filename, entry.content)) {
+    const parsedVersions = parseManifestDepVersions(entry.filename, entry.content);
+    for (const [dep, ver] of Object.entries(parsedVersions)) {
       depSet.add(dep);
+      if (ver && !depVersionMap[dep]) {
+        depVersionMap[dep] = ver;
+      }
     }
   }
 
@@ -213,5 +307,6 @@ export async function fetchGithubRepoManifests(
     repo: repoFullName,
     manifestsFound,
     dependencies: Array.from(depSet).slice(0, 120),
+    ...(Object.keys(depVersionMap).length > 0 ? { depVersions: depVersionMap } : {}),
   };
 }

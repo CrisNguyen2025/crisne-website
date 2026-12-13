@@ -8,6 +8,7 @@ import { DEFAULT_LESSON_STATUS, isLessonStatus } from '@/lib/roadmap/status';
 import { notifyOwnerMemoryChanged, notifyRoadmapChanged } from '@/lib/roadmap/rag-reindex';
 import { sectionsInOrder } from '@/lib/roadmap/sections';
 import { readingMinutes } from '@/lib/roadmap/content-utils';
+import { loadTopicEditorialHealth } from '@/lib/roadmap/editorial-health';
 import { UpdateRoadmapSchema, parseJsonBody } from '@/lib/roadmap/schemas';
 
 interface RouteContext {
@@ -24,6 +25,8 @@ export async function GET(req: NextRequest, context: RouteContext) {
     const { slug } = await context.params;
     const isOutline = req.nextUrl.searchParams.get('mode') === 'outline';
     const ownerView = await hasWriteAccess(req);
+    const includeEditorialHealth =
+      ownerView && req.nextUrl.searchParams.get('includeEditorialHealth') === 'true';
     const found = await findTopic(slug);
     const roadmap = found
       ? await prisma.roadmap.findUnique({
@@ -35,6 +38,10 @@ export async function GET(req: NextRequest, context: RouteContext) {
     if (!roadmap) {
       return NextResponse.json({ error: 'Roadmap not found' }, { status: 404 });
     }
+
+    const healthById = includeEditorialHealth
+      ? await loadTopicEditorialHealth(roadmap.items)
+      : null;
 
     const items: ChecklistItem[] = roadmap.items.map((item) => ({
       id: item.id,
@@ -56,6 +63,7 @@ export async function GET(req: NextRequest, context: RouteContext) {
             ...(item.reviewIntervalDays != null ? { reviewIntervalDays: item.reviewIntervalDays } : {}),
             ...(item.nextReviewAt ? { nextReviewAt: item.nextReviewAt.toISOString() } : {}),
             ...(item.easeScore != null ? { easeScore: item.easeScore } : {}),
+            ...(healthById?.has(item.id) ? { editorialHealth: healthById.get(item.id) } : {}),
           }
         : {}),
     }));
