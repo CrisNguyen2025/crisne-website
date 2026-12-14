@@ -340,4 +340,107 @@ describe("OwnerMemorySheet & useOwnerMemories (Rovo 2-Tab)", () => {
     });
     expect(screen.getByTestId("pending-count").textContent).toBe("2");
   });
+
+  it("displays usage pulse & expiry badges and submits selected TTL in composer and editor", async () => {
+    const recentIso = new Date(Date.now() - 5 * 60_000).toISOString();
+    const soonIso = new Date(Date.now() + 2 * 60 * 60_000).toISOString();
+    let activeList: OwnerMemoryItem[] = [
+      {
+        ...makeItem({
+          id: "mem-pulse",
+          kind: "preference",
+          content: "Luôn dùng proxy.ts cho Next.js 16+",
+          source: "explicit",
+        }),
+        useCount: 4,
+        lastUsedAt: recentIso,
+        validTo: soonIso,
+      },
+    ];
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input.toString();
+      const method = (init?.method ?? "GET").toUpperCase();
+      if (url === "/api/v1/memories/settings") {
+        return new Response(
+          JSON.stringify({ settings: { id: "default", memoryEnabled: true, autoObserveEnabled: true } }),
+          { status: 200 }
+        );
+      }
+      if (url.startsWith("/api/v1/memories?status=active")) {
+        return new Response(JSON.stringify({ memories: activeList }), { status: 200 });
+      }
+      if (url.startsWith("/api/v1/memories?status=pending")) {
+        return new Response(JSON.stringify({ memories: [] }), { status: 200 });
+      }
+      if (url === "/api/v1/memories" && method === "POST") {
+        const body = JSON.parse(String(init?.body ?? "{}"));
+        const created: OwnerMemoryItem = {
+          ...makeItem({
+            id: "mem-ephemeral",
+            kind: body.kind,
+            content: body.content,
+            source: "explicit",
+          }),
+          useCount: 0,
+          validTo: soonIso,
+        };
+        activeList = [created, ...activeList];
+        return new Response(JSON.stringify({ memory: created }), { status: 201 });
+      }
+      if (url === "/api/v1/memories/mem-pulse" && method === "PATCH") {
+        const body = JSON.parse(String(init?.body ?? "{}"));
+        activeList = activeList.map((m) =>
+          m.id === "mem-pulse" ? { ...m, ...body, validTo: body.ttl === "none" ? null : m.validTo } : m
+        );
+        return new Response(JSON.stringify({ memory: activeList[0] }), { status: 200 });
+      }
+      return new Response("{}", { status: 404 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<OwnerMemorySheet baseUrl={BASE} currentTopicSlug="nextjs" onClose={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole("tab", { name: /Bạn chia sẻ trực tiếp/ }));
+    await waitFor(() => expect(screen.getByText(/Đã dùng 4 lần/)).toBeTruthy());
+    expect(screen.getByText(/Hết hạn sau 2 giờ/)).toBeTruthy();
+    expect(fetchMock.mock.calls.some(([u]) => String(u).includes("touch=1"))).toBe(false);
+
+    // Edit existing ephemeral item -> set ttl="none"
+    fireEvent.click(screen.getByRole("button", { name: "Sửa mục bộ nhớ" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Thời hạn bộ nhớ khi sửa" }), {
+      target: { value: "none" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Lưu thay đổi" }));
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(
+          ([u, opt]) =>
+            u === "/api/v1/memories/mem-pulse" &&
+            String(opt?.body ?? "").includes('"ttl":"none"')
+        )
+      ).toBe(true)
+    );
+
+    // Create new memory with 1h TTL
+    fireEvent.click(screen.getByRole("button", { name: /Thêm ghi nhớ/ }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Thời hạn bộ nhớ" }), {
+      target: { value: "1h" },
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: "Nội dung ghi nhớ mới" }), {
+      target: { value: "Test nhanh quy ước 1 giờ" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
+
+    await waitFor(() => expect(screen.getByText("Test nhanh quy ước 1 giờ")).toBeTruthy());
+    expect(
+      fetchMock.mock.calls.some(
+        ([u, opt]) =>
+          u === "/api/v1/memories" &&
+          opt?.method === "POST" &&
+          String(opt?.body ?? "").includes('"ttl":"1h"')
+      )
+    ).toBe(true);
+    expect(screen.getByText("Chưa dùng")).toBeTruthy();
+  });
 });

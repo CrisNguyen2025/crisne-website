@@ -292,7 +292,6 @@
         "components/news/NewsCompactCard.tsx",
         "components/news/NewsStoryClusterItem.tsx",
         "components/news/news-story-clusters.ts",
-        "components/news/hooks/useCardSwipeAction.ts",
         "components/news/NewsReaderPanel.tsx",
         "components/news/NewsDecisionBar.tsx",
         "components/news/ShareTargetClient.tsx",
@@ -1302,7 +1301,7 @@
       "method": "GET",
       "authRequirement": "owner_only",
       "domainId": "roadmap-assistant-abot",
-      "summary": "Đọc danh sách Owner Memory (active/pending) theo Topic hoặc toàn cục (ADR-0015)",
+      "summary": "Đọc danh sách Owner Memory (active chưa hết hạn validTo, pending, archived; hỗ trợ includeExpired=1 và touch=1 heartbeat cho MCP) theo Topic hoặc toàn cục (ADR-0015)",
       "handler": "app/api/v1/memories/route.ts#GET",
       "triggersFlow": "FLOW_ABOT_OWNER_MEMORY_MANAGE"
     },
@@ -1313,7 +1312,7 @@
       "method": "POST",
       "authRequirement": "owner_only",
       "domainId": "roadmap-assistant-abot",
-      "summary": "Tạo mới một mục Owner Memory (explicit active hoặc suggested pending, ADR-0015)",
+      "summary": "Tạo mới một mục Owner Memory (explicit active hoặc suggested pending; hỗ trợ ttl preset hoặc validTo, ADR-0015)",
       "handler": "app/api/v1/memories/route.ts#POST",
       "triggersFlow": "FLOW_ABOT_OWNER_MEMORY_MANAGE"
     },
@@ -1324,7 +1323,7 @@
       "method": "PATCH",
       "authRequirement": "owner_only",
       "domainId": "roadmap-assistant-abot",
-      "summary": "Cập nhật nội dung/trạng thái mục Owner Memory (duyệt pending -> active tự archive mục thay thế, ADR-0015)",
+      "summary": "Cập nhật nội dung/trạng thái/thời hạn ttl mục Owner Memory (duyệt pending -> active tự archive mục thay thế, ADR-0015)",
       "handler": "app/api/v1/memories/[id]/route.ts#PATCH",
       "triggersFlow": "FLOW_ABOT_OWNER_MEMORY_MANAGE"
     },

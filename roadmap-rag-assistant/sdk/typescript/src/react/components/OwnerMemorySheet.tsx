@@ -4,6 +4,7 @@ import type {
   OwnerMemoryItem,
   OwnerMemoryKind,
   OwnerMemorySource,
+  OwnerMemoryTtlPreset,
   UpdateOwnerMemoryInput,
 } from "../../types";
 import {
@@ -17,6 +18,8 @@ import {
 } from "../icons";
 import { useOwnerMemories } from "../useOwnerMemories";
 import {
+  formatMemoryExpiry,
+  formatMemoryPulse,
   KIND_LABEL,
   KIND_OPTIONS,
   MAX_PENDING_MEMORIES,
@@ -54,9 +57,11 @@ interface MemoryRowCardProps {
   editKind: OwnerMemoryKind;
   editContent: string;
   editScopeTopicSlug: string | null;
+  editTtl?: "" | OwnerMemoryTtlPreset;
   onEditKindChange: (kind: OwnerMemoryKind) => void;
   onEditContentChange: (content: string) => void;
   onEditScopeChange: (scope: string | null) => void;
+  onEditTtlChange?: (ttl: "" | OwnerMemoryTtlPreset) => void;
   onStartEdit: (item: OwnerMemoryItem) => void;
   onSaveEdit: (item: OwnerMemoryItem) => void;
   onCancelEdit: () => void;
@@ -81,9 +86,11 @@ function MemoryRowCard({
   editKind,
   editContent,
   editScopeTopicSlug,
+  editTtl = "",
   onEditKindChange,
   onEditContentChange,
   onEditScopeChange,
+  onEditTtlChange,
   onStartEdit,
   onSaveEdit,
   onCancelEdit,
@@ -110,6 +117,11 @@ function MemoryRowCard({
   const sourceLabel = item.evidenceSnippet?.startsWith("Quiz ")
     ? "Từ Quiz"
     : SOURCE_BADGE[item.source];
+  const expiryLabel = formatMemoryExpiry(item.validTo);
+  const pulseLabel =
+    mode === "explicit" || mode === "observed"
+      ? formatMemoryPulse(item.useCount, item.lastUsedAt)
+      : null;
 
   return (
     <li className="rounded-xl border border-[#E6E4DF] bg-[#FFFFFF] p-2.5 text-xs text-[#1F1E1C]">
@@ -120,6 +132,11 @@ function MemoryRowCard({
         <span className="rounded-md bg-[#F4F3F0]/70 px-1.5 py-0.5 text-[0.625rem] text-[#5E5B55]">
           {item.scopeTopicSlug ? `topic: ${item.scopeTopicSlug}` : "Toàn cục"}
         </span>
+        {expiryLabel && (
+          <span className="rounded-md bg-[#FAF3E8] px-1.5 py-0.5 text-[0.625rem] font-medium text-[#8A4B08]">
+            {expiryLabel}
+          </span>
+        )}
         {sourceLabel && mode !== "explicit" && (
           <span className="rounded-md bg-[#EEF5F0] px-1.5 py-0.5 text-[0.625rem] font-medium text-[#3F7D58]">
             {sourceLabel}
@@ -151,6 +168,8 @@ function MemoryRowCard({
           editScopeTopicSlug={editScopeTopicSlug}
           onEditScopeChange={onEditScopeChange}
           scopeOptions={scopeOptions}
+          editTtl={editTtl}
+          onEditTtlChange={onEditTtlChange}
           editContent={editContent}
           onEditContentChange={onEditContentChange}
         />
@@ -160,6 +179,11 @@ function MemoryRowCard({
           {item.evidenceSnippet && mode !== "explicit" && (
             <p className="mt-1 text-[0.6875rem] leading-4 text-[#8A8780]">
               Nguồn: “{item.evidenceSnippet}”
+            </p>
+          )}
+          {pulseLabel && (
+            <p className="mt-1 text-[0.625rem] leading-4 tabular-nums text-[#8A8780]">
+              {pulseLabel}
             </p>
           )}
           {mode === "pending" && item.replacesMemoryId && (
@@ -231,11 +255,13 @@ function OwnerMemoryContent({
   const [scopeFilter, setScopeFilter] = useState<"all" | "global" | "topic">("all");
   const [kind, setKind] = useState<OwnerMemoryKind>("preference");
   const [scope, setScope] = useState<"global" | "topic">("global");
+  const [ttl, setTtl] = useState<OwnerMemoryTtlPreset>("none");
   const [draft, setDraft] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editContent, setEditContent] = useState("");
   const [editKind, setEditKind] = useState<OwnerMemoryKind>("preference");
   const [editScopeTopicSlug, setEditScopeTopicSlug] = useState<string | null>(null);
+  const [editTtl, setEditTtl] = useState<"" | OwnerMemoryTtlPreset>("");
   const [promotingId, setPromotingId] = useState<string | null>(null);
   const [undoState, setUndoState] = useState<UndoActionState | null>(null);
   const undoTimerRef = useRef<number | null>(null);
@@ -324,9 +350,11 @@ function OwnerMemoryContent({
       kind,
       content,
       scopeTopicSlug: scope === "topic" && currentTopicSlug ? currentTopicSlug : null,
+      ...(ttl !== "none" ? { ttl } : {}),
     });
     if (ok) {
       setDraft("");
+      setTtl("none");
       setIsComposerOpen(false);
     }
   };
@@ -337,6 +365,7 @@ function OwnerMemoryContent({
     setEditContent(item.content);
     setEditKind(item.kind);
     setEditScopeTopicSlug(item.scopeTopicSlug ?? null);
+    setEditTtl("");
   };
 
   const saveEdit = async (item: OwnerMemoryItem) => {
@@ -346,10 +375,14 @@ function OwnerMemoryContent({
       kind: item.kind,
       content: item.content,
       scopeTopicSlug: item.scopeTopicSlug,
+      validTo: item.validTo ?? null,
     };
     const payload: UpdateOwnerMemoryInput = { kind: editKind, content };
     if (editScopeTopicSlug !== item.scopeTopicSlug) {
       payload.scopeTopicSlug = editScopeTopicSlug;
+    }
+    if (editTtl) {
+      payload.ttl = editTtl;
     }
     const ok = await onUpdate(item.id, payload);
     if (ok) {
@@ -630,9 +663,11 @@ function OwnerMemoryContent({
                             editKind={editKind}
                             editContent={editContent}
                             editScopeTopicSlug={editScopeTopicSlug}
+                            editTtl={editTtl}
                             onEditKindChange={setEditKind}
                             onEditContentChange={setEditContent}
                             onEditScopeChange={setEditScopeTopicSlug}
+                            onEditTtlChange={setEditTtl}
                             onStartEdit={startEdit}
                             onSaveEdit={(target) => void saveEdit(target)}
                             onCancelEdit={() => setEditingId(null)}
@@ -672,9 +707,11 @@ function OwnerMemoryContent({
                             editKind={editKind}
                             editContent={editContent}
                             editScopeTopicSlug={editScopeTopicSlug}
+                            editTtl={editTtl}
                             onEditKindChange={setEditKind}
                             onEditContentChange={setEditContent}
                             onEditScopeChange={setEditScopeTopicSlug}
+                            onEditTtlChange={setEditTtl}
                             onStartEdit={startEdit}
                             onSaveEdit={(target) => void saveEdit(target)}
                             onCancelEdit={() => setEditingId(null)}
@@ -762,6 +799,8 @@ function OwnerMemoryContent({
                   scope={scope}
                   onScopeChange={setScope}
                   currentTopicSlug={currentTopicSlug}
+                  ttl={ttl}
+                  onTtlChange={setTtl}
                   draft={draft}
                   onDraftChange={setDraft}
                   isSaving={isSaving}
@@ -857,9 +896,11 @@ function OwnerMemoryContent({
                       editKind={editKind}
                       editContent={editContent}
                       editScopeTopicSlug={editScopeTopicSlug}
+                      editTtl={editTtl}
                       onEditKindChange={setEditKind}
                       onEditContentChange={setEditContent}
                       onEditScopeChange={setEditScopeTopicSlug}
+                      onEditTtlChange={setEditTtl}
                       onStartEdit={startEdit}
                       onSaveEdit={(target) => void saveEdit(target)}
                       onCancelEdit={() => setEditingId(null)}

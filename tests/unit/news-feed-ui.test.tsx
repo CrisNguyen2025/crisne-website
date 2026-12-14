@@ -2462,7 +2462,7 @@ describe("news feed UI components", () => {
     });
   });
 
-  it("renders Tín hiệu cao & #topic badges on NewsCard, supports touch swipe right/left, and surfaces 1-tap Đưa vào Lesson + drawer prev/next navigation", () => {
+  it("renders Tín hiệu cao & #topic badges on NewsCard, keeps list cards swipe-free while preserving quick buttons, and surfaces 1-tap Đưa vào Lesson + drawer prev/next navigation", () => {
     const highItem = makeItem({
       id: "sig-high",
       isSaved: true,
@@ -2491,19 +2491,25 @@ describe("news feed UI components", () => {
     expect(screen.getAllByText("#Next.js").length).toBeGreaterThan(0);
 
     const article = screen.getByRole("article");
-    // Touch swipe right >= 80px commits quick save without triggering card select
+    expect(article.getAttribute("data-swipe-card")).toBeNull();
+
+    // Horizontal touch swipes on list card do not trigger save/dismiss
     fireEvent.touchStart(article, { touches: [{ identifier: 1, clientX: 20, clientY: 30 }] });
     fireEvent.touchMove(article, { touches: [{ identifier: 1, clientX: 120, clientY: 32 }] });
     fireEvent.touchEnd(article, { changedTouches: [{ identifier: 1, clientX: 120, clientY: 32 }] });
-    expect(onQuickSave).toHaveBeenCalledWith(highItem);
-    // Immediate post-swipe synthetic click is suppressed
-    fireEvent.click(article);
-    expect(onSelect).not.toHaveBeenCalled();
+    expect(onQuickSave).not.toHaveBeenCalled();
 
-    // Touch swipe left <= -80px commits quick dismiss
     fireEvent.touchStart(article, { touches: [{ identifier: 2, clientX: 140, clientY: 30 }] });
     fireEvent.touchMove(article, { touches: [{ identifier: 2, clientX: 30, clientY: 32 }] });
     fireEvent.touchEnd(article, { changedTouches: [{ identifier: 2, clientX: 30, clientY: 32 }] });
+    expect(onQuickDismiss).not.toHaveBeenCalled();
+
+    // Tapping the card opens detail; desktop hover quick buttons still work
+    fireEvent.click(article);
+    expect(onSelect).toHaveBeenCalledWith(highItem);
+    fireEvent.click(screen.getByRole("button", { name: /Bỏ lưu/i }));
+    expect(onQuickSave).toHaveBeenCalledWith(highItem);
+    fireEvent.click(screen.getByRole("button", { name: /Bỏ qua/i }));
     expect(onQuickDismiss).toHaveBeenCalledWith(highItem);
 
     cleanup();

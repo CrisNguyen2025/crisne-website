@@ -130,6 +130,34 @@ describe("packages/cgent-mcp config & markdown helpers", () => {
     );
     expect(merged.html).not.toContain("<hr>");
   });
+
+  it("keeps inline code that looks like HTML tags when reading Lesson HTML back to Markdown", () => {
+    const html = markdownToLessonHtml(
+      [
+        "## Tổng quan",
+        "",
+        "Khai báo vùng chờ bằng `<Suspense>` và so sánh `a &lt; b`.",
+        "",
+        "### Modal dùng `<dialog>` native",
+        "",
+        "- Đừng dùng `<div onClick>` cho nút",
+        "",
+        "| Cần | Dùng |",
+        "| --- | --- |",
+        "| Hành động | `<button>` |",
+        "",
+        "> [!WARNING]",
+        "> Không bọc `<input>` có kiểm soát trong startTransition.",
+      ].join("\n")
+    );
+
+    const md = htmlToMarkdown(html);
+    expect(md).toContain("bằng `<Suspense>` và so sánh `a &lt; b`.");
+    expect(md).toContain("### Modal dùng `<dialog>` native");
+    expect(md).toContain("- Đừng dùng `<div onClick>` cho nút");
+    expect(md).toContain("| Hành động | `<button>` |");
+    expect(md).toContain("> Không bọc `<input>` có kiểm soát trong startTransition.");
+  });
 });
 
 describe("CGent MCP Server — 16 tools over InMemoryTransport", () => {
@@ -985,6 +1013,121 @@ describe("CGent MCP Server — 16 tools over InMemoryTransport", () => {
       const calledUrl = String(fetchMock.mock.calls[0][0]);
       expect(calledUrl).toContain("mode=outline");
       expect(calledUrl).toContain("includeEditorialHealth=true");
+    } finally {
+      await close();
+    }
+  });
+
+  it("wires cgent_get_owner_memories touch/includeExpired/receiptPolicy and cgent_save_owner_memory ttl", async () => {
+    const fetchMock = vi
+      .fn()
+      // 1. active read without q -> sends touch=1
+      .mockResolvedValueOnce(
+        jsonResponse({
+          memories: [
+            {
+              id: "m-1",
+              kind: "preference",
+              scopeTopicSlug: null,
+              content: "Ưu tiên proxy.ts thay middleware.ts",
+              source: "explicit",
+              status: "active",
+              useCount: 1,
+              lastUsedAt: "2026-12-14T03:00:00Z",
+              updatedAt: "2026-12-14T03:00:00Z",
+            },
+          ],
+        })
+      )
+      // 2. read with q -> omits touch=1 by default
+      .mockResolvedValueOnce(jsonResponse({ memories: [] }))
+      // 3. save with ttl="1h"
+      .mockResolvedValueOnce(
+        jsonResponse(
+          {
+            memory: {
+              id: "m-2",
+              kind: "goal",
+              scopeTopicSlug: "nextjs",
+              content: "Kiểm tra nhanh mobile UX",
+              source: "explicit",
+              status: "active",
+              validTo: "2026-12-14T04:00:00Z",
+              updatedAt: "2026-12-14T03:00:00Z",
+            },
+          },
+          201
+        )
+      )
+      // 4. update existing memory with ttl="none"
+      .mockResolvedValueOnce(
+        jsonResponse({
+          memory: {
+            id: "m-2",
+            kind: "goal",
+            scopeTopicSlug: "nextjs",
+            content: "Kiểm tra nhanh mobile UX",
+            source: "explicit",
+            status: "active",
+            validTo: null,
+            updatedAt: "2026-12-14T03:05:00Z",
+          },
+        })
+      );
+
+    const { client, close } = await setupInMemoryMcp(fetchMock);
+    try {
+      const pullRes = parseFirstText(
+        await client.callTool({
+          name: "cgent_get_owner_memories",
+          arguments: { status: "active" },
+        })
+      );
+      expect(pullRes.count).toBe(1);
+      expect(pullRes.receiptPolicy).toContain("CGent Memory");
+      expect(String(fetchMock.mock.calls[0][0])).toContain("touch=1");
+      expect(String(fetchMock.mock.calls[0][0])).not.toContain("includeExpired=1");
+
+      const searchRes = parseFirstText(
+        await client.callTool({
+          name: "cgent_get_owner_memories",
+          arguments: { status: "active", q: "proxy", includeExpired: true },
+        })
+      );
+      expect(searchRes.count).toBe(0);
+      const secondUrl = String(fetchMock.mock.calls[1][0]);
+      expect(secondUrl).not.toContain("touch=1");
+      expect(secondUrl).toContain("includeExpired=1");
+
+      const createdRes = parseFirstText(
+        await client.callTool({
+          name: "cgent_save_owner_memory",
+          arguments: {
+            kind: "goal",
+            scopeTopicSlug: "nextjs",
+            content: "Kiểm tra nhanh mobile UX",
+            ttl: "1h",
+          },
+        })
+      );
+      expect(createdRes.memory.validTo).toBe("2026-12-14T04:00:00Z");
+      expect(JSON.parse(String(fetchMock.mock.calls[2][1]?.body))).toMatchObject({
+        ttl: "1h",
+      });
+
+      const updatedRes = parseFirstText(
+        await client.callTool({
+          name: "cgent_save_owner_memory",
+          arguments: {
+            memoryId: "m-2",
+            ttl: "none",
+          },
+        })
+      );
+      expect(updatedRes.action).toBe("updated");
+      expect(JSON.parse(String(fetchMock.mock.calls[3][1]?.body))).toMatchObject({
+        ttl: "none",
+      });
     } finally {
       await close();
     }

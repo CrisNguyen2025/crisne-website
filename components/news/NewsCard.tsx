@@ -24,7 +24,6 @@ import type { NewsItemDto, NewsPlatform } from "@/lib/news/schemas";
 import { dayjs, formatFriendlyTime } from "@/lib/roadmap/date-utils";
 import { cn } from "@/lib/utils";
 import { isNewsItemDone } from "./NewsDecisionBar";
-import { useCardSwipeAction } from "./hooks/useCardSwipeAction";
 
 export interface NewsCardTopicBadge {
   slug: string;
@@ -468,67 +467,19 @@ function NewsCardSubtext({
 
 function deriveNewsCardFlags(
   item: NewsItemDto,
-  selectionMode: boolean,
-  onQuickSave?: (item: NewsItemDto) => void,
   onQuickDismiss?: (item: NewsItemDto) => void
 ) {
   const isPending = isPendingIngest(item);
   const isUnread = item.readState === "unread" && !isPending;
   const signalLevel = isPending ? null : (item.summaryMeta?.signalLevel ?? null);
   const canDismiss = Boolean(onQuickDismiss) && item.reviewStatus !== "dismissed";
-  const canSwipeSave = !selectionMode && Boolean(onQuickSave);
-  const canSwipeDismiss = !selectionMode && canDismiss;
   return {
     isPending,
     isUnread,
     isDone: isNewsItemDone(item),
     signalLevel,
     canDismiss,
-    canSwipeSave,
-    canSwipeDismiss,
-    hasSwipe: canSwipeSave || canSwipeDismiss,
   };
-}
-
-function NewsCardSwipeShell({
-  enabled,
-  isSaved,
-  leftRailRef,
-  rightRailRef,
-  children,
-}: {
-  enabled: boolean;
-  isSaved: boolean;
-  leftRailRef: React.RefObject<HTMLDivElement | null>;
-  rightRailRef: React.RefObject<HTMLDivElement | null>;
-  children: React.ReactNode;
-}) {
-  if (!enabled) return <>{children}</>;
-
-  return (
-    <div className="relative overflow-hidden rounded-2xl">
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 flex items-center justify-between rounded-2xl px-4 text-xs font-semibold"
-      >
-        <div
-          ref={leftRailRef}
-          className="inline-flex items-center gap-1.5 rounded-full bg-[var(--status-known-bg)] px-3 py-1 text-[var(--status-known)] opacity-0"
-        >
-          <BookmarkCheck className="size-3.5" aria-hidden="true" />
-          <span>{isSaved ? "Bỏ lưu" : "Lưu"}</span>
-        </div>
-        <div
-          ref={rightRailRef}
-          className="inline-flex items-center gap-1.5 rounded-full bg-destructive/15 px-3 py-1 text-destructive opacity-0"
-        >
-          <span>Bỏ qua</span>
-          <EyeOff className="size-3.5" aria-hidden="true" />
-        </div>
-      </div>
-      {children}
-    </div>
-  );
 }
 
 /** One row of the News list (Option 2): status dot, clean title, semantic status pill & tags. */
@@ -546,19 +497,10 @@ export const NewsCard = React.memo(function NewsCard({
   onQuickDismiss,
   onSelect,
 }: NewsCardProps) {
-  const flags = deriveNewsCardFlags(item, selectionMode, onQuickSave, onQuickDismiss);
+  const flags = deriveNewsCardFlags(item, onQuickDismiss);
   const statusMeta = resolveCardStatusMeta(item);
   const formattedTitle = formatNewsTitle(item);
   const showArrivalWash = isFresh || justReady;
-
-  const { surfaceRef, leftRailRef, rightRailRef, consumeSuppressedClick, swipeHandlers } =
-    useCardSwipeAction({
-      enabled: flags.hasSwipe,
-      canSwipeRight: flags.canSwipeSave,
-      canSwipeLeft: flags.canSwipeDismiss,
-      onSwipeRight: onQuickSave ? () => onQuickSave(item) : undefined,
-      onSwipeLeft: onQuickDismiss ? () => onQuickDismiss(item) : undefined,
-    });
 
   const surfaceClass = resolveCardSurfaceClass(isSelected, flags.isUnread);
   const titleToneClass = resolveCardTitleToneClass(
@@ -577,93 +519,74 @@ export const NewsCard = React.memo(function NewsCard({
   };
 
   const handleArticleClick = (e: React.MouseEvent<HTMLElement>) => {
-    if (consumeSuppressedClick() || shouldIgnoreCardSurfaceClick(e)) {
+    if (shouldIgnoreCardSurfaceClick(e)) {
       e.preventDefault();
-      return;
-    }
-    handleActivate();
-  };
-
-  const handlePrimaryButtonClick = (e: React.MouseEvent<HTMLButtonElement>) => {
-    if (consumeSuppressedClick()) {
-      e.preventDefault();
-      e.stopPropagation();
       return;
     }
     handleActivate();
   };
 
   return (
-    <NewsCardSwipeShell
-      enabled={flags.hasSwipe}
-      isSaved={item.isSaved}
-      leftRailRef={leftRailRef}
-      rightRailRef={rightRailRef}
+    <article
+      data-news-card-id={item.id}
+      data-news-fresh={isFresh || undefined}
+      data-news-ready={justReady || undefined}
+      onClick={handleArticleClick}
+      className={`group relative cursor-pointer overflow-hidden rounded-2xl border px-4 py-3.5 [contain:layout_style] [content-visibility:auto] [contain-intrinsic-size:auto_6.5rem] transition-[border-color,background-color,transform] duration-150 ease-out sm:py-3 ${surfaceClass}`}
     >
-      <article
-        ref={surfaceRef}
-        data-news-card-id={item.id}
-        data-swipe-card={flags.hasSwipe ? "true" : undefined}
-        data-news-fresh={isFresh || undefined}
-        data-news-ready={justReady || undefined}
-        {...swipeHandlers}
-        onClick={handleArticleClick}
-        className={`group relative cursor-pointer touch-pan-y overflow-hidden rounded-2xl border px-4 py-3.5 [contain:layout_style] [content-visibility:auto] [contain-intrinsic-size:auto_6.5rem] transition-[border-color,background-color,transform] duration-150 ease-out sm:py-3 ${surfaceClass}`}
-      >
-        {showArrivalWash && (
-          <span aria-hidden="true" className="news-card-arrival-wash pointer-events-none absolute inset-0" />
-        )}
-        <NewsCardMetaRow
-          item={item}
-          formattedTitle={formattedTitle}
-          isUnread={flags.isUnread}
-          isPending={flags.isPending}
-          isDone={flags.isDone}
-          isHighSignal={flags.signalLevel === "high"}
-          selectionMode={selectionMode}
-          isChecked={isChecked}
-          topicBadge={topicBadge}
-          statusMeta={statusMeta}
-          onToggleSelect={onToggleSelect}
-        />
+      {showArrivalWash && (
+        <span aria-hidden="true" className="news-card-arrival-wash pointer-events-none absolute inset-0" />
+      )}
+      <NewsCardMetaRow
+        item={item}
+        formattedTitle={formattedTitle}
+        isUnread={flags.isUnread}
+        isPending={flags.isPending}
+        isDone={flags.isDone}
+        isHighSignal={flags.signalLevel === "high"}
+        selectionMode={selectionMode}
+        isChecked={isChecked}
+        topicBadge={topicBadge}
+        statusMeta={statusMeta}
+        onToggleSelect={onToggleSelect}
+      />
 
-        <div className="mt-1.5 flex items-start justify-between gap-2">
-          <h2 className="min-w-0 flex-1">
-            <Button
-              type="button"
-              variant="link"
-              data-card-primary-trigger=""
-              onClick={handlePrimaryButtonClick}
-              aria-current={isSelected || undefined}
-              className="static h-auto w-full min-w-0 justify-start whitespace-normal rounded-none border-0 p-0 text-left touch-manipulation decoration-1 underline-offset-4 transition-colors duration-150 hover:no-underline group-hover:underline active:translate-none focus-visible:border-transparent focus-visible:ring-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring cursor-pointer after:absolute after:inset-0 after:content-[''] pointer-coarse:after:inset-0"
-            >
-              <span className={`line-clamp-2 w-full ${titleToneClass}`}>
-                {formattedTitle}
-              </span>
-            </Button>
-          </h2>
-          {!selectionMode && (
-            <NewsCardQuickActions
-              item={item}
-              titleText={formattedTitle}
-              canDismiss={flags.canDismiss}
-              onQuickSave={onQuickSave}
-              onQuickDismiss={onQuickDismiss}
-            />
-          )}
-          <ChevronRight
-            className="pointer-events-none mt-1 size-4 shrink-0 text-muted-foreground/60 transition-transform group-hover:translate-x-0.5 group-hover:text-foreground"
-            aria-hidden="true"
+      <div className="mt-1.5 flex items-start justify-between gap-2">
+        <h2 className="min-w-0 flex-1">
+          <Button
+            type="button"
+            variant="link"
+            data-card-primary-trigger=""
+            onClick={handleActivate}
+            aria-current={isSelected || undefined}
+            className="static h-auto w-full min-w-0 justify-start whitespace-normal rounded-none border-0 p-0 text-left touch-manipulation decoration-1 underline-offset-4 transition-colors duration-150 hover:no-underline group-hover:underline active:translate-none focus-visible:border-transparent focus-visible:ring-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring cursor-pointer after:absolute after:inset-0 after:content-[''] pointer-coarse:after:inset-0"
+          >
+            <span className={`line-clamp-2 w-full ${titleToneClass}`}>
+              {formattedTitle}
+            </span>
+          </Button>
+        </h2>
+        {!selectionMode && (
+          <NewsCardQuickActions
+            item={item}
+            titleText={formattedTitle}
+            canDismiss={flags.canDismiss}
+            onQuickSave={onQuickSave}
+            onQuickDismiss={onQuickDismiss}
           />
-        </div>
-
-        <NewsCardSubtext
-          item={item}
-          topicBadge={topicBadge}
-          matchedTech={matchedTech}
-          dimLowSignal={flags.signalLevel === "low" && !isSelected}
+        )}
+        <ChevronRight
+          className="pointer-events-none mt-1 size-4 shrink-0 text-muted-foreground/60 transition-transform group-hover:translate-x-0.5 group-hover:text-foreground"
+          aria-hidden="true"
         />
-      </article>
-    </NewsCardSwipeShell>
+      </div>
+
+      <NewsCardSubtext
+        item={item}
+        topicBadge={topicBadge}
+        matchedTech={matchedTech}
+        dimLowSignal={flags.signalLevel === "low" && !isSelected}
+      />
+    </article>
   );
 });

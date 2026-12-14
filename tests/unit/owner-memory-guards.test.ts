@@ -2,10 +2,13 @@ import { describe, expect, it } from "vitest";
 import { containsSecret, hasMeaningfulText, maskPII } from "@/lib/ai/pii-mask";
 import {
   OWNER_MEMORY_SOURCES,
+  OWNER_MEMORY_TTL_PRESETS,
   cleanEvidenceSnippet,
+  isOwnerMemoryTtlPreset,
   parseConfidence,
   parseSourceThreadId,
   parseValidTo,
+  resolveMemoryExpiration,
   sanitizeMemoryTextForStorage,
 } from "@/lib/roadmap/owner-memory";
 
@@ -63,5 +66,49 @@ describe("owner memory secret & PII guards", () => {
     expect(parseValidTo("not-a-date").ok).toBe(false);
     expect(parseSourceThreadId("thread_abc-123:01")).toBe("thread_abc-123:01");
     expect(parseSourceThreadId("bad thread id!")).toBeNull();
+  });
+
+  it("resolves ttl presets (1h, 24h, 7d, 30d, none) and explicit validTo", () => {
+    expect(OWNER_MEMORY_TTL_PRESETS).toEqual(["1h", "24h", "7d", "30d", "none"]);
+    expect(isOwnerMemoryTtlPreset("7d")).toBe(true);
+    expect(isOwnerMemoryTtlPreset("2y")).toBe(false);
+
+    const anchor = new Date("2026-12-14T00:00:00.000Z");
+    expect(resolveMemoryExpiration({}, anchor)).toEqual({
+      ok: true,
+      provided: false,
+      value: null,
+    });
+    expect(resolveMemoryExpiration({ ttl: "1h" }, anchor)).toEqual({
+      ok: true,
+      provided: true,
+      value: new Date("2026-12-14T01:00:00.000Z"),
+    });
+    expect(resolveMemoryExpiration({ ttl: "24h" }, anchor)).toEqual({
+      ok: true,
+      provided: true,
+      value: new Date("2026-12-15T00:00:00.000Z"),
+    });
+    expect(resolveMemoryExpiration({ ttl: "7d" }, anchor)).toEqual({
+      ok: true,
+      provided: true,
+      value: new Date("2026-12-21T00:00:00.000Z"),
+    });
+    expect(resolveMemoryExpiration({ ttl: "30d" }, anchor)).toEqual({
+      ok: true,
+      provided: true,
+      value: new Date("2027-01-13T00:00:00.000Z"),
+    });
+    expect(resolveMemoryExpiration({ ttl: "none", validTo: "2026-12-31T00:00:00.000Z" }, anchor)).toEqual({
+      ok: true,
+      provided: true,
+      value: null,
+    });
+    expect(resolveMemoryExpiration({ validTo: "2026-12-20T00:00:00.000Z" }, anchor)).toEqual({
+      ok: true,
+      provided: true,
+      value: new Date("2026-12-20T00:00:00.000Z"),
+    });
+    expect(resolveMemoryExpiration({ ttl: "99d" }, anchor).ok).toBe(false);
   });
 });

@@ -17,6 +17,8 @@ export type OwnerMemoryOriginFilter = "all" | "explicit" | "auto";
 
 export type AcceptedOwnerMemoryKind = OwnerMemoryKind | "background" | "note";
 
+export type OwnerMemoryTtlPreset = "1h" | "24h" | "7d" | "30d" | "none";
+
 export function normalizeOwnerMemoryKind(
   kind: AcceptedOwnerMemoryKind
 ): OwnerMemoryKind {
@@ -37,6 +39,7 @@ export interface OwnerMemoryDto {
   validTo?: string | null;
   evidenceSnippet?: string | null;
   useCount?: number;
+  lastUsedAt?: string | null;
   updatedAt: string;
 }
 

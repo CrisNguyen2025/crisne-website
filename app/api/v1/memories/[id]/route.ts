@@ -10,7 +10,7 @@ import {
   isOwnerMemoryStatus,
   parseConfidence,
   parseScopeTopicSlug,
-  parseValidTo,
+  resolveMemoryExpiration,
   sanitizeMemoryTextForStorage,
 } from '@/lib/roadmap/owner-memory';
 
@@ -52,10 +52,10 @@ function applyMetadataUpdates(
     if (!parsedConf.ok) return parsedConf.error;
     data.confidence = parsedConf.value;
   }
-  if (body.validTo !== undefined) {
-    const parsedValidTo = parseValidTo(body.validTo);
-    if (!parsedValidTo.ok) return parsedValidTo.error;
-    data.validTo = parsedValidTo.value;
+  const expiration = resolveMemoryExpiration({ ttl: body.ttl, validTo: body.validTo });
+  if (!expiration.ok) return expiration.error;
+  if (expiration.provided) {
+    data.validTo = expiration.value;
   }
   if (body.evidenceSnippet !== undefined) {
     data.evidenceSnippet = cleanEvidenceSnippet(body.evidenceSnippet);

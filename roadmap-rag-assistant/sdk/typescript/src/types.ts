@@ -351,6 +351,7 @@ export interface ChatMessage {
 export type OwnerMemoryKind = 'profile' | 'techstack' | 'goal' | 'preference' | 'learning_note';
 export type OwnerMemoryStatus = 'active' | 'pending' | 'archived';
 export type OwnerMemorySource = 'explicit' | 'suggested' | 'observed';
+export type OwnerMemoryTtlPreset = '1h' | '24h' | '7d' | '30d' | 'none';
 
 export interface OwnerMemoryItem {
   id: string;
@@ -374,6 +375,8 @@ export interface CreateOwnerMemoryInput {
   kind: OwnerMemoryKind;
   content: string;
   scopeTopicSlug?: string | null;
+  ttl?: OwnerMemoryTtlPreset;
+  validTo?: string | null;
 }
 
 export interface UpdateOwnerMemoryInput {
@@ -381,6 +384,7 @@ export interface UpdateOwnerMemoryInput {
   content?: string;
   scopeTopicSlug?: string | null;
   status?: OwnerMemoryStatus;
+  ttl?: OwnerMemoryTtlPreset;
   validTo?: string | null;
   restoreReplacedId?: string;
 }

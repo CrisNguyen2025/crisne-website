@@ -10,6 +10,7 @@ import {
   type NewsTriageAction,
   type OwnerMemoryKind,
   type OwnerMemoryStatus,
+  type OwnerMemoryTtlPreset,
   type ProcessBatchDraftMetaInput,
   type ProcessBatchDraftSectionInput,
   type ProcessBatchInputDto,
@@ -34,6 +35,7 @@ const ACCEPTED_MEMORY_KINDS = [
 ] as const;
 const MEMORY_STATUSES = ["active", "pending", "archived"] as const;
 const MEMORY_ACTIONS = ["save", "delete"] as const;
+const MEMORY_TTL_PRESETS = ["1h", "24h", "7d", "30d", "none"] as const;
 const LESSON_STATUSES = ["target", "learning", "known"] as const;
 const DISTILL_ACTIONS = [
   "match",
@@ -113,6 +115,8 @@ async function executeUpdateOwnerMemory(
     scopeTopicSlug?: string;
     status?: OwnerMemoryStatus;
     restoreReplacedId?: string;
+    ttl?: OwnerMemoryTtlPreset;
+    validTo?: string | null;
   }
 ): Promise<ReturnType<typeof toToolText> | ReturnType<typeof toToolError>> {
   const patch: {
@@ -121,6 +125,8 @@ async function executeUpdateOwnerMemory(
     scopeTopicSlug?: string | null;
     status?: OwnerMemoryStatus;
     restoreReplacedId?: string;
+    ttl?: OwnerMemoryTtlPreset;
+    validTo?: string | null;
   } = {};
 
   if (input.content !== undefined) {
@@ -142,11 +148,17 @@ async function executeUpdateOwnerMemory(
   if (input.restoreReplacedId?.trim()) {
     patch.restoreReplacedId = input.restoreReplacedId.trim();
   }
+  if (input.ttl !== undefined) {
+    patch.ttl = input.ttl;
+  }
+  if (input.validTo !== undefined) {
+    patch.validTo = input.validTo;
+  }
 
   if (Object.keys(patch).length === 0) {
     return toToolError(
       new Error(
-        "Cần truyền ít nhất một trường (status, content, kind, scopeTopicSlug) khi cập nhật Owner Memory."
+        "Cần truyền ít nhất một trường (status, content, kind, scopeTopicSlug, ttl, validTo) khi cập nhật Owner Memory."
       )
     );
   }
@@ -166,6 +178,8 @@ async function executeSaveOwnerMemory(
     scopeTopicSlug?: string;
     replacesMemoryId?: string;
     restoreReplacedId?: string;
+    ttl?: OwnerMemoryTtlPreset;
+    validTo?: string | null;
     confirmDelete: boolean;
   }
 ): Promise<ReturnType<typeof toToolText> | ReturnType<typeof toToolError>> {
@@ -209,6 +223,8 @@ async function executeSaveOwnerMemory(
     kind: normalizeOwnerMemoryKind(input.kind),
     scopeTopicSlug: normalizedScope,
     replacesMemoryId: input.replacesMemoryId?.trim() || undefined,
+    ttl: input.ttl,
+    validTo: input.validTo,
   });
   return toToolText(saved);
 }
@@ -958,6 +974,20 @@ export function registerMemoryAndNewsTools(
           .optional()
           .describe(
             "Optional archived Owner Memory ID to restore when archiving/reverting"
+          ),
+        ttl: z
+          .enum(MEMORY_TTL_PRESETS)
+          .optional()
+          .describe(
+            "Optional auto-expiration preset (1h | 24h | 7d | 30d | none to clear expiry)"
+          ),
+        validTo: z
+          .string()
+          .max(64)
+          .nullable()
+          .optional()
+          .describe(
+            "Optional explicit ISO-8601 expiration timestamp (or null to clear expiry)"
           ),
         confirmDelete: z
           .boolean()

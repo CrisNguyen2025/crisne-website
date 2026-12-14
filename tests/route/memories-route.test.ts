@@ -468,4 +468,88 @@ describe("/api/v1/memories (ADR-0015)", () => {
     );
     expect(visitorProxy.status).toBe(403);
   });
+
+  it("filters expired validTo on active reads, supports ttl presets, reactivates expired dedupe, and touches via touch=1", async () => {
+    const expired = await prisma.ownerMemory.create({
+      data: {
+        kind: "learning_note",
+        scopeTopicSlug: "nextjs",
+        content: "Theo dõi bản vá Next.js cũ",
+        validTo: new Date(Date.now() - 60 * 60 * 1000),
+      },
+    });
+    const freshRes = await POST(
+      makeReq("POST", "http://localhost/api/v1/memories", {
+        kind: "preference",
+        scopeTopicSlug: "nextjs",
+        content: "Ưu tiên ví dụ TypeScript ngắn dưới 15 dòng",
+        ttl: "1h",
+      })
+    );
+    expect(freshRes.status).toBe(201);
+    const freshMem = (await freshRes.json()).memory;
+    expect(freshMem.validTo).toBeTruthy();
+
+    const invalidTtl = await POST(
+      makeReq("POST", "http://localhost/api/v1/memories", {
+        kind: "preference",
+        content: "Quy ước TTL sai",
+        ttl: "2y",
+      })
+    );
+    expect(invalidTtl.status).toBe(400);
+
+    // Default active read excludes expired rows even when combined with topic filter
+    const activeDefault = await GET(
+      makeReq("GET", "http://localhost/api/v1/memories?status=active&topic=nextjs")
+    );
+    const activeDefaultList = (await activeDefault.json()).memories;
+    expect(activeDefaultList.map((m: { id: string }) => m.id)).toEqual([freshMem.id]);
+    expect(activeDefaultList[0].useCount).toBe(0);
+    expect(activeDefaultList[0].lastUsedAt).toBeNull();
+
+    // includeExpired=1 surfaces expired active entries
+    const withExpired = await GET(
+      makeReq("GET", "http://localhost/api/v1/memories?status=active&topic=nextjs&includeExpired=1")
+    );
+    expect((await withExpired.json()).memories.map((m: { id: string }) => m.id)).toContain(expired.id);
+
+    // touch=1 increments useCount and stamps lastUsedAt without invalidating Python RAM cache
+    vi.clearAllMocks();
+    const touchedRes = await GET(
+      makeReq("GET", "http://localhost/api/v1/memories?status=active&topic=nextjs&touch=1")
+    );
+    const touchedList = (await touchedRes.json()).memories;
+    expect(touchedList[0].useCount).toBe(1);
+    expect(touchedList[0].lastUsedAt).toBeTruthy();
+    expect(ragReindex.notifyOwnerMemoryChanged).not.toHaveBeenCalled();
+
+    const persistedAfterTouch = await prisma.ownerMemory.findUnique({ where: { id: freshMem.id } });
+    expect(persistedAfterTouch?.useCount).toBe(1);
+    expect(persistedAfterTouch?.lastUsedAt).toBeTruthy();
+
+    // Re-creating same content as an expired active entry reactivates it with new TTL
+    const reactivateRes = await POST(
+      makeReq("POST", "http://localhost/api/v1/memories", {
+        kind: "learning_note",
+        scopeTopicSlug: "nextjs",
+        content: "Theo dõi bản vá Next.js cũ",
+        ttl: "7d",
+      })
+    );
+    expect(reactivateRes.status).toBe(200);
+    const reactivatedJson = await reactivateRes.json();
+    expect(reactivatedJson.deduplicated).toBe(false);
+    expect(reactivatedJson.memory.id).toBe(expired.id);
+    expect(new Date(reactivatedJson.memory.validTo).getTime()).toBeGreaterThan(Date.now());
+    expect(ragReindex.notifyOwnerMemoryChanged).toHaveBeenCalledTimes(1);
+
+    // PATCH with ttl="none" clears expiration
+    const clearExpiryRes = await PATCH(
+      makeReq("PATCH", `http://localhost/api/v1/memories/${freshMem.id}`, { ttl: "none" }),
+      ctxFor(freshMem.id)
+    );
+    expect(clearExpiryRes.status).toBe(200);
+    expect((await clearExpiryRes.json()).memory.validTo).toBeNull();
+  });
 });

@@ -4,6 +4,7 @@ import type {
   OwnerMemoryItem,
   OwnerMemoryKind,
   OwnerMemorySettings,
+  OwnerMemoryTtlPreset,
   RoadmapSummaryItem,
 } from "../../types";
 import { CheckIcon, CloseIcon, EditIcon, PlusIcon, TrashIcon, UndoIcon } from "../icons";
@@ -23,6 +24,50 @@ export const KIND_LABEL: Record<OwnerMemoryKind, string> = {
   profile: "Hồ sơ",
   learning_note: "Ghi chú",
 };
+
+export const TTL_OPTIONS: { value: OwnerMemoryTtlPreset; label: string }[] = [
+  { value: "none", label: "Vĩnh viễn" },
+  { value: "1h", label: "1 giờ (Test)" },
+  { value: "24h", label: "24 giờ" },
+  { value: "7d", label: "7 ngày" },
+  { value: "30d", label: "30 ngày" },
+];
+
+export function formatMemoryPulse(
+  useCount?: number,
+  lastUsedAt?: string | null,
+  now: Date = new Date()
+): string {
+  const count = typeof useCount === "number" && useCount > 0 ? useCount : 0;
+  if (count === 0) return "Chưa dùng";
+  if (!lastUsedAt) return `Đã dùng ${count} lần`;
+  const ts = new Date(lastUsedAt).getTime();
+  if (Number.isNaN(ts)) return `Đã dùng ${count} lần`;
+  const diffMin = Math.max(0, Math.floor((now.getTime() - ts) / 60_000));
+  if (diffMin < 1) return `Đã dùng ${count} lần · vừa xong`;
+  if (diffMin < 60) return `Đã dùng ${count} lần · ${diffMin} phút trước`;
+  const diffHours = Math.floor(diffMin / 60);
+  if (diffHours < 24) return `Đã dùng ${count} lần · ${diffHours} giờ trước`;
+  const diffDays = Math.floor(diffHours / 24);
+  return `Đã dùng ${count} lần · ${diffDays} ngày trước`;
+}
+
+export function formatMemoryExpiry(
+  validTo?: string | null,
+  now: Date = new Date()
+): string | null {
+  if (!validTo) return null;
+  const ts = new Date(validTo).getTime();
+  if (Number.isNaN(ts)) return null;
+  const diffMs = ts - now.getTime();
+  if (diffMs <= 0) return "Đã hết hạn";
+  const diffMin = Math.ceil(diffMs / 60_000);
+  if (diffMin < 60) return `Hết hạn sau ${diffMin} phút`;
+  const diffHours = Math.ceil(diffMin / 60);
+  if (diffHours < 48) return `Hết hạn sau ${diffHours} giờ`;
+  const diffDays = Math.ceil(diffHours / 24);
+  return `Còn ${diffDays} ngày`;
+}
 
 export const ONBOARDING_TEMPLATES: { label: string; kind: OwnerMemoryKind; text: string }[] = [
   {
@@ -58,6 +103,8 @@ export interface MemoryEditFormProps {
   editScopeTopicSlug: string | null;
   onEditScopeChange: (scope: string | null) => void;
   scopeOptions: string[];
+  editTtl?: "" | OwnerMemoryTtlPreset;
+  onEditTtlChange?: (ttl: "" | OwnerMemoryTtlPreset) => void;
   editContent: string;
   onEditContentChange: (content: string) => void;
 }
@@ -68,6 +115,8 @@ export function MemoryEditForm({
   editScopeTopicSlug,
   onEditScopeChange,
   scopeOptions,
+  editTtl = "",
+  onEditTtlChange,
   editContent,
   onEditContentChange,
 }: MemoryEditFormProps) {
@@ -97,6 +146,21 @@ export function MemoryEditForm({
             {scopeOptions.map((slug) => (
               <option key={slug} value={slug}>
                 Topic: {slug}
+              </option>
+            ))}
+          </select>
+        )}
+        {onEditTtlChange && (
+          <select
+            aria-label="Thời hạn bộ nhớ khi sửa"
+            value={editTtl}
+            onChange={(e) => onEditTtlChange(e.target.value as "" | OwnerMemoryTtlPreset)}
+            className="rounded-md border border-[#E6E4DF] bg-[#FFFFFF] px-2 py-0.5 text-[0.6875rem] text-[#1F1E1C]"
+          >
+            <option value="">Giữ nguyên hạn</option>
+            {TTL_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
               </option>
             ))}
           </select>
@@ -451,6 +515,8 @@ interface MemoryComposerFormProps {
   scope: "global" | "topic";
   onScopeChange: (scope: "global" | "topic") => void;
   currentTopicSlug?: string;
+  ttl: OwnerMemoryTtlPreset;
+  onTtlChange: (ttl: OwnerMemoryTtlPreset) => void;
   draft: string;
   onDraftChange: (value: string) => void;
   isSaving: boolean;
@@ -464,6 +530,8 @@ export function MemoryComposerForm({
   scope,
   onScopeChange,
   currentTopicSlug,
+  ttl,
+  onTtlChange,
   draft,
   onDraftChange,
   isSaving,
@@ -496,6 +564,18 @@ export function MemoryComposerForm({
             <option value="topic">Topic: {currentTopicSlug}</option>
           </select>
         )}
+        <select
+          aria-label="Thời hạn bộ nhớ"
+          value={ttl}
+          onChange={(e) => onTtlChange(e.target.value as OwnerMemoryTtlPreset)}
+          className="rounded-md border border-[#E6E4DF] bg-[#FFFFFF] px-2 py-1 text-[0.6875rem] text-[#1F1E1C] focus:outline-none"
+        >
+          {TTL_OPTIONS.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
         <span className="ml-auto text-[0.625rem] tabular-nums text-[#8A8780]">
           {draft.length}/{MAX_CONTENT_LENGTH}
         </span>

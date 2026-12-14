@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { requireWriteAccess } from '@/lib/auth/write-access';
@@ -12,7 +12,7 @@ import {
   parseConfidence,
   parseScopeTopicSlug,
   parseSourceThreadId,
-  parseValidTo,
+  resolveMemoryExpiration,
   sanitizeMemoryTextForStorage,
 } from '@/lib/roadmap/owner-memory';
 
@@ -73,13 +73,31 @@ function normalizeOriginFilter(originParam: string): Prisma.OwnerMemoryWhereInpu
   return 'invalid';
 }
 
-function parseGetFilters(searchParams: URLSearchParams) {
+function buildMemoryAndClauses(
+  parsedTopic: string | null,
+  statusParam: string,
+  includeExpired: boolean,
+  now: Date,
+): Prisma.OwnerMemoryWhereInput[] {
+  const clauses: Prisma.OwnerMemoryWhereInput[] = [];
+  if (parsedTopic) {
+    clauses.push({ OR: [{ scopeTopicSlug: null }, { scopeTopicSlug: parsedTopic }] });
+  }
+  if (statusParam === 'active' && !includeExpired) {
+    clauses.push({ OR: [{ validTo: null }, { validTo: { gt: now } }] });
+  }
+  return clauses;
+}
+
+function parseGetFilters(searchParams: URLSearchParams, now: Date) {
   const statusParam = (searchParams.get('status') ?? 'active').trim();
   const kindParam = (searchParams.get('kind') ?? '').trim();
   const topicParam = searchParams.get('topic');
   const originParam = (searchParams.get('origin') ?? '').trim();
   const queryParam = (searchParams.get('q') ?? '').trim().toLowerCase();
   const includeSettings = searchParams.get('includeSettings') === '1';
+  const includeExpired = searchParams.get('includeExpired') === '1';
+  const touch = searchParams.get('touch') === '1' && statusParam === 'active';
 
   if (statusParam !== 'all' && !isOwnerMemoryStatus(statusParam)) return { error: 'Invalid status filter' } as const;
   if (kindParam && !isOwnerMemoryKind(kindParam)) return { error: 'Invalid kind filter' } as const;
@@ -94,18 +112,21 @@ function parseGetFilters(searchParams: URLSearchParams) {
   if (statusParam !== 'all') where.status = statusParam;
   if (kindParam) where.kind = kindParam;
   if (sourceFilter) where.source = sourceFilter;
-  if (parsedTopic) where.OR = [{ scopeTopicSlug: null }, { scopeTopicSlug: parsedTopic }];
 
-  return { where, queryParam, includeSettings } as const;
+  const andClauses = buildMemoryAndClauses(parsedTopic ?? null, statusParam, includeExpired, now);
+  if (andClauses.length > 0) where.AND = andClauses;
+
+  return { where, queryParam, includeSettings, touch } as const;
 }
 
-// GET /api/v1/memories?status=active|pending|archived|all&topic=<slug>&kind=<kind>&origin=all|explicit|auto&q=...&includeSettings=1
+// GET /api/v1/memories?status=active|pending|archived|all&topic=<slug>&kind=<kind>&origin=all|explicit|auto&q=...&includeSettings=1&includeExpired=1&touch=1
 export async function GET(req: NextRequest) {
   const denied = await requireWriteAccess(req);
   if (denied) return denied;
 
   try {
-    const parsed = parseGetFilters(req.nextUrl.searchParams);
+    const now = new Date();
+    const parsed = parseGetFilters(req.nextUrl.searchParams, now);
     if ('error' in parsed) {
       return NextResponse.json({ error: parsed.error }, { status: 400, headers: NO_STORE });
     }
@@ -116,12 +137,42 @@ export async function GET(req: NextRequest) {
       select: MEMORY_SELECT,
     });
 
-    const memories = parsed.queryParam
+    let memories = parsed.queryParam
       ? rows.filter((item) => {
           const hay = `${item.content} ${item.scopeTopicSlug ?? ''} ${item.evidenceSnippet ?? ''}`.toLowerCase();
           return hay.includes(parsed.queryParam);
         })
       : rows;
+
+    if (parsed.touch && memories.length > 0) {
+      const touchIds = memories
+        .filter((item) => item.status === 'active')
+        .map((item) => item.id)
+        .slice(0, 50);
+      if (touchIds.length > 0) {
+        const touchIdSet = new Set(touchIds);
+        const touchTask = async () => {
+          try {
+            await prisma.ownerMemory.updateMany({
+              where: { id: { in: touchIds }, status: 'active' },
+              data: { lastUsedAt: now, useCount: { increment: 1 } },
+            });
+          } catch (touchError) {
+            console.error('[API GET /api/v1/memories] touch failed:', touchError);
+          }
+        };
+        try {
+          after(touchTask);
+        } catch {
+          await touchTask();
+        }
+        memories = memories.map((item) =>
+          touchIdSet.has(item.id)
+            ? { ...item, useCount: (item.useCount ?? 0) + 1, lastUsedAt: now }
+            : item,
+        );
+      }
+    }
 
     if (parsed.includeSettings) {
       const settings = await loadOwnerSettings();
@@ -144,7 +195,7 @@ function parseCreateMemoryBody(body: Record<string, unknown>) {
   const replacesMemoryId =
     typeof body.replacesMemoryId === 'string' && body.replacesMemoryId.trim() ? body.replacesMemoryId.trim() : null;
   const confidenceResult = parseConfidence(body.confidence);
-  const validToResult = parseValidTo(body.validTo);
+  const expirationResult = resolveMemoryExpiration({ ttl: body.ttl, validTo: body.validTo });
 
   if (!isOwnerMemoryKind(kind)) return { error: 'kind must be profile | techstack | goal | preference | learning_note' } as const;
   if (!sanitized.ok) return { error: sanitized.error } as const;
@@ -152,7 +203,7 @@ function parseCreateMemoryBody(body: Record<string, unknown>) {
   if (!isOwnerMemorySource(source)) return { error: 'source must be explicit | suggested | observed' } as const;
   if (!isOwnerMemoryStatus(status) || status === 'archived') return { error: 'status must be active | pending' } as const;
   if (!confidenceResult.ok) return { error: confidenceResult.error } as const;
-  if (!validToResult.ok) return { error: validToResult.error } as const;
+  if (!expirationResult.ok) return { error: expirationResult.error } as const;
 
   return {
     kind,
@@ -162,10 +213,37 @@ function parseCreateMemoryBody(body: Record<string, unknown>) {
     status,
     replacesMemoryId,
     confidence: confidenceResult.value,
-    validTo: validToResult.value,
+    validTo: expirationResult.value,
     evidenceSnippet: cleanEvidenceSnippet(body.evidenceSnippet),
     sourceThreadId: parseSourceThreadId(body.sourceThreadId),
   } as const;
+}
+
+async function findOrReactivateDuplicate(
+  status: string,
+  scopeTopicSlug: string | null,
+  content: string,
+  validTo: Date | null,
+) {
+  const existing = await prisma.ownerMemory.findMany({
+    where: { status, scopeTopicSlug },
+    select: MEMORY_SELECT,
+  });
+  const duplicate = existing.find((item) => item.content.toLowerCase() === content.toLowerCase());
+  if (!duplicate) return null;
+
+  const isExpiredActive =
+    duplicate.status === 'active' && duplicate.validTo !== null && duplicate.validTo <= new Date();
+  if (!isExpiredActive) {
+    return { memory: duplicate, deduplicated: true };
+  }
+  const reactivated = await prisma.ownerMemory.update({
+    where: { id: duplicate.id },
+    data: { validTo },
+    select: MEMORY_SELECT,
+  });
+  notifyOwnerMemoryChanged();
+  return { memory: reactivated, deduplicated: false };
 }
 
 // POST /api/v1/memories - Create an OwnerMemory entry (explicit active or suggested pending).
@@ -194,13 +272,14 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const existing = await prisma.ownerMemory.findMany({
-      where: { status: parsed.status, scopeTopicSlug: parsed.scopeTopicSlug },
-      select: MEMORY_SELECT,
-    });
-    const duplicate = existing.find((item) => item.content.toLowerCase() === parsed.content.toLowerCase());
-    if (duplicate) {
-      return NextResponse.json({ memory: duplicate, deduplicated: true }, { status: 200, headers: NO_STORE });
+    const duplicateResult = await findOrReactivateDuplicate(
+      parsed.status,
+      parsed.scopeTopicSlug,
+      parsed.content,
+      parsed.validTo,
+    );
+    if (duplicateResult) {
+      return NextResponse.json(duplicateResult, { status: 200, headers: NO_STORE });
     }
 
     const data: Prisma.OwnerMemoryCreateInput = {

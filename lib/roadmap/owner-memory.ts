@@ -17,6 +17,16 @@ export type OwnerMemoryStatus = (typeof OWNER_MEMORY_STATUSES)[number];
 export const OWNER_MEMORY_SOURCES = ["explicit", "suggested", "observed"] as const;
 export type OwnerMemorySource = (typeof OWNER_MEMORY_SOURCES)[number];
 
+export const OWNER_MEMORY_TTL_PRESETS = ["1h", "24h", "7d", "30d", "none"] as const;
+export type OwnerMemoryTtlPreset = (typeof OWNER_MEMORY_TTL_PRESETS)[number];
+
+const TTL_DURATION_MS: Record<Exclude<OwnerMemoryTtlPreset, "none">, number> = {
+  "1h": 60 * 60 * 1000,
+  "24h": 24 * 60 * 60 * 1000,
+  "7d": 7 * 24 * 60 * 60 * 1000,
+  "30d": 30 * 24 * 60 * 60 * 1000,
+};
+
 export const MAX_MEMORY_CONTENT_CHARS = 300;
 export const MAX_EVIDENCE_SNIPPET_CHARS = 200;
 const MAX_SCOPE_SLUG_CHARS = 120;
@@ -92,6 +102,35 @@ export function parseValidTo(
     return { ok: false, error: "validTo không hợp lệ." };
   }
   return { ok: true, value: parsed };
+}
+
+export function isOwnerMemoryTtlPreset(value: unknown): value is OwnerMemoryTtlPreset {
+  return typeof value === "string" && (OWNER_MEMORY_TTL_PRESETS as readonly string[]).includes(value);
+}
+
+export function resolveMemoryExpiration(
+  input: { ttl?: unknown; validTo?: unknown },
+  now: Date = new Date(),
+): { ok: true; provided: boolean; value: Date | null } | { ok: false; error: string } {
+  if (input.ttl !== undefined && input.ttl !== null && input.ttl !== "") {
+    if (!isOwnerMemoryTtlPreset(input.ttl)) {
+      return { ok: false, error: "ttl phải là 1h | 24h | 7d | 30d | none." };
+    }
+    if (input.ttl === "none") {
+      return { ok: true, provided: true, value: null };
+    }
+    return {
+      ok: true,
+      provided: true,
+      value: new Date(now.getTime() + TTL_DURATION_MS[input.ttl]),
+    };
+  }
+  if (input.validTo !== undefined) {
+    const parsed = parseValidTo(input.validTo);
+    if (!parsed.ok) return parsed;
+    return { ok: true, provided: true, value: parsed.value };
+  }
+  return { ok: true, provided: false, value: null };
 }
 
 export function parseSourceThreadId(value: unknown): string | null {

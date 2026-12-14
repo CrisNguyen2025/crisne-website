@@ -25,6 +25,7 @@ import type {
   OwnerMemoryOriginFilter,
   OwnerMemoryStatus,
   OwnerMemoryStatusFilter,
+  OwnerMemoryTtlPreset,
   ProcessBatchInputDto,
   ProcessBatchResponseDto,
   RawNewsItemDto,
@@ -181,6 +182,8 @@ export class CgentGatewayClient {
     kind?: OwnerMemoryKind;
     topicSlug?: string;
     q?: string;
+    touch?: boolean;
+    includeExpired?: boolean;
   }): Promise<OwnerMemoryDto[]> {
     const res = await this.requestJson<{ memories?: OwnerMemoryDto[] }>(
       "/api/v1/memories",
@@ -191,6 +194,8 @@ export class CgentGatewayClient {
           kind: params.kind,
           topic: params.topicSlug,
           q: params.q,
+          touch: params.touch ? "1" : undefined,
+          includeExpired: params.includeExpired ? "1" : undefined,
         },
       }
     );
@@ -746,6 +751,8 @@ export class CgentGatewayClient {
     kind: OwnerMemoryKind;
     scopeTopicSlug?: string;
     replacesMemoryId?: string;
+    ttl?: OwnerMemoryTtlPreset;
+    validTo?: string | null;
   }): Promise<{ memory: OwnerMemoryDto; deduplicated?: boolean }> {
     return this.requestJson("/api/v1/memories", {
       method: "POST",
@@ -757,6 +764,8 @@ export class CgentGatewayClient {
         ...(payload.replacesMemoryId
           ? { replacesMemoryId: payload.replacesMemoryId }
           : {}),
+        ...(payload.ttl !== undefined ? { ttl: payload.ttl } : {}),
+        ...(payload.validTo !== undefined ? { validTo: payload.validTo } : {}),
       },
     });
   }
@@ -769,6 +778,8 @@ export class CgentGatewayClient {
       scopeTopicSlug?: string | null;
       status?: OwnerMemoryStatus;
       restoreReplacedId?: string;
+      ttl?: OwnerMemoryTtlPreset;
+      validTo?: string | null;
     }
   ): Promise<{ memory: OwnerMemoryDto }> {
     return this.requestJson(

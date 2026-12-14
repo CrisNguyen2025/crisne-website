@@ -21,6 +21,8 @@ const ACCEPTED_MEMORY_KINDS = [
 ] as const;
 const MEMORY_STATUS_FILTERS = ["active", "pending", "archived", "all"] as const;
 const MEMORY_ORIGIN_FILTERS = ["all", "explicit", "auto"] as const;
+const MEMORY_RECEIPT_POLICY =
+  "Chỉ thêm 1 dòng footnote ngắn '↳ CGent Memory: <tóm tắt quy ước>' ở cuối câu trả lời khi một memory ở trên thực sự chi phối quyết định trong lượt này; im lặng ở các lượt không liên quan.";
 const ACTION_SCOPES = ["all", "digest", "radar", "contradicts"] as const;
 const NEWS_VIEWS = [
   "inbox",
@@ -93,19 +95,43 @@ export function registerReadTools(
           .optional()
           .describe("Optional Topic slug scope"),
         q: z.string().max(200).optional().describe("Optional substring filter"),
+        touch: z
+          .boolean()
+          .optional()
+          .describe(
+            "Record MCP heartbeat (lastUsedAt + useCount); defaults to true for active reads without q, pass false on pre-write duplicate checks"
+          ),
+        includeExpired: z
+          .boolean()
+          .optional()
+          .default(false)
+          .describe(
+            "Include active memories whose validTo timestamp has already passed"
+          ),
       },
       annotations: READ_ONLY_ANNOTATIONS,
     },
-    async ({ status, origin, kind, topicSlug, q }) => {
+    async ({ status, origin, kind, topicSlug, q, touch, includeExpired }) => {
       try {
+        const effectiveStatus = status ?? "active";
+        const shouldTouch =
+          touch ?? (effectiveStatus === "active" && !q?.trim());
         const memories = await getClient().getOwnerMemories({
-          status: status ?? "active",
+          status: effectiveStatus,
           origin,
           kind: kind ? normalizeOwnerMemoryKind(kind) : undefined,
           topicSlug: topicSlug?.trim().toLowerCase() || undefined,
           q,
+          touch: shouldTouch,
+          includeExpired: includeExpired === true,
         });
-        return toToolText({ count: memories.length, memories });
+        return toToolText({
+          count: memories.length,
+          memories,
+          ...(effectiveStatus === "active" && memories.length > 0
+            ? { receiptPolicy: MEMORY_RECEIPT_POLICY }
+            : {}),
+        });
       } catch (error) {
         return toToolError(error);
       }
