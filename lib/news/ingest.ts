@@ -203,6 +203,22 @@ function resolveInitialReviewStatus(
   return "draft";
 }
 
+function resolveAgentSummary(
+  input: IngestRequest
+): { tldr: string; takeaways: string[] } | null {
+  if (!input.tldr || !input.takeaways) return null;
+  return { tldr: input.tldr, takeaways: input.takeaways };
+}
+
+function resolveInitialIngestStatus(
+  isLazyCron: boolean,
+  agentSummary: { tldr: string; takeaways: string[] } | null
+): "ready" | "partial" | "queued" {
+  // An Agent-Authored item is readable at once; its extract job only adds the snapshot (ADR-0035)
+  if (agentSummary) return "ready";
+  return isLazyCron ? "partial" : "queued";
+}
+
 async function createNewsItemAndOptionalJob(params: {
   input: IngestRequest;
   validated: Awaited<ReturnType<typeof resolveAndValidateUrl>>;
@@ -213,6 +229,7 @@ async function createNewsItemAndOptionalJob(params: {
   initialPersonalNote: string | null;
   publishedAt: Date | null;
   isLazyCron: boolean;
+  agentSummary: { tldr: string; takeaways: string[] } | null;
 }) {
   const {
     input,
@@ -224,6 +241,7 @@ async function createNewsItemAndOptionalJob(params: {
     initialPersonalNote,
     publishedAt,
     isLazyCron,
+    agentSummary,
   } = params;
   return prisma.$transaction(async (tx) => {
     if (input.origin !== "cron") {
@@ -233,6 +251,8 @@ async function createNewsItemAndOptionalJob(params: {
     }
     const initialTitle = input.title ?? validated.canonicalUrl;
     const fallbackSnippet = input.feedFallbackText?.trim() || null;
+    const lazyTldr =
+      isLazyCron && fallbackSnippet ? fallbackSnippet.slice(0, 360) : null;
     const item = await tx.newsItem.create({
       data: {
         sourceUrl: validated.sourceUrl,
@@ -243,21 +263,22 @@ async function createNewsItemAndOptionalJob(params: {
         origin: input.origin,
         sourceId: input.sourceId ?? null,
         title: initialTitle,
-        tldr:
-          isLazyCron && fallbackSnippet
-            ? fallbackSnippet.slice(0, 360)
-            : null,
+        tldr: agentSummary?.tldr ?? lazyTldr,
+        ...(agentSummary
+          ? { takeaways: JSON.stringify(agentSummary.takeaways) }
+          : {}),
         tags: JSON.stringify(initialTags),
         personalNote: initialPersonalNote,
         searchText: buildNewsSearchText({
           title: initialTitle,
+          tldr: agentSummary?.tldr ?? null,
           domain: validated.domain,
           personalNote: initialPersonalNote,
           tags: initialTags,
         }),
         feedFallbackText: fallbackSnippet,
         publishedAt,
-        ingestStatus: isLazyCron ? "partial" : "queued",
+        ingestStatus: resolveInitialIngestStatus(isLazyCron, agentSummary),
         extractionMethod: isLazyCron ? "metadata_only" : null,
         reviewStatus,
         readState: "unread",
@@ -271,7 +292,7 @@ async function createNewsItemAndOptionalJob(params: {
       data: {
         newsItemId: item.id,
         status: "pending",
-        kind: "process",
+        kind: agentSummary ? "extract" : "process",
         analysisPass: "default",
         forceDeep: Boolean(input.forceDeep),
       },
@@ -342,8 +363,12 @@ export async function enqueueNewsUrl(
   const initialTags = normalizeTagList(input.tags ?? [], 5);
   const initialPersonalNote = input.personalNote?.trim() || null;
   const publishedAt = parseOptionalPublishedAt(input.publishedAt);
+  const agentSummary = resolveAgentSummary(input);
   const isLazyCron = Boolean(
-    urlOptions.lazySummarize && input.origin === "cron" && !saveImmediately
+    !agentSummary &&
+      urlOptions.lazySummarize &&
+      input.origin === "cron" &&
+      !saveImmediately
   );
 
   try {
@@ -357,6 +382,7 @@ export async function enqueueNewsUrl(
       initialPersonalNote,
       publishedAt,
       isLazyCron,
+      agentSummary,
     });
 
     if (created.job && !urlOptions.skipWake) {
@@ -560,6 +586,7 @@ interface ExpiredLeaseRow {
   id: string;
   newsItemId: string;
   attempts: number;
+  kind: string;
 }
 
 async function reclaimLeaseBucket(
@@ -618,6 +645,11 @@ async function reclaimLeaseBucket(
     });
     newsItemIds = Array.from(new Set(matched.map((job) => job.newsItemId)));
   }
+  // Items behind an extract job already hold the Agent-Authored summary, so they stay ready (ADR-0035)
+  const extractItemIds = new Set(
+    bucket.filter((job) => job.kind === "extract").map((job) => job.newsItemId)
+  );
+  newsItemIds = newsItemIds.filter((id) => !extractItemIds.has(id));
   if (newsItemIds.length === 0) return;
 
   await tx.newsItem.updateMany({
@@ -637,7 +669,13 @@ async function reclaimExpiredJobLeases(now: Date): Promise<void> {
       status: "running",
       lockedUntil: { lt: now },
     },
-    select: { id: true, newsItemId: true, attempts: true, maxAttempts: true },
+    select: {
+      id: true,
+      newsItemId: true,
+      attempts: true,
+      maxAttempts: true,
+      kind: true,
+    },
   });
   if (expired.length === 0) return;
 
@@ -733,8 +771,12 @@ export async function claimNextIngestJob(
   if (!candidate) return null;
 
   const jobKind: IngestJobKind =
-    candidate.kind === "summarize" ? "summarize" : "process";
+    candidate.kind === "summarize" || candidate.kind === "extract"
+      ? candidate.kind
+      : "process";
   const initialStage = jobKind === "summarize" ? "summarizing" : "extracting";
+  // An extract job runs behind an item that is already ready with the Agent-Authored summary
+  const keepItemStatus = jobKind === "extract";
   const leaseUntil = new Date(now.getTime() + JOB_LEASE_DURATION_MS);
   const didClaim = await prisma.$transaction(async (tx) => {
     const claimed = await tx.ingestJob.updateMany({
@@ -751,10 +793,12 @@ export async function claimNextIngestJob(
     });
     if (claimed.count === 0) return false;
 
-    await tx.newsItem.update({
-      where: { id: candidate.newsItemId },
-      data: { ingestStatus: "processing" },
-    });
+    if (!keepItemStatus) {
+      await tx.newsItem.update({
+        where: { id: candidate.newsItemId },
+        data: { ingestStatus: "processing" },
+      });
+    }
     return true;
   });
 
@@ -770,12 +814,15 @@ export async function claimNextIngestJob(
   const allowHeavyMediaOnCron = parseNewsSourceAutoDeepSummarize(
     candidate.newsItem.source?.configJson
   );
-  const skipHeavyMedia = shouldSkipHeavyMediaForClaim(
-    candidate.newsItem.origin,
-    candidate.forceDeep,
-    parsedPass,
-    allowHeavyMediaOnCron
-  );
+  // Whisper/Vision are paid model calls, so an extract job never runs them (ADR-0035)
+  const skipHeavyMedia =
+    jobKind === "extract" ||
+    shouldSkipHeavyMediaForClaim(
+      candidate.newsItem.origin,
+      candidate.forceDeep,
+      parsedPass,
+      allowHeavyMediaOnCron
+    );
 
   return {
     jobId: candidate.id,
@@ -989,12 +1036,66 @@ function buildPartialIngestOutcome(
   };
 }
 
+function buildExtractedIngestOutcome(
+  job: IngestJobContext,
+  payload: Extract<JobCompleteRequest, { outcome: "extracted" }>
+): IngestOutcomeBuild {
+  // The URL stands in as title until something better arrives; an Agent-Authored title is kept
+  const hasPlaceholderTitle = job.newsItem.title === job.newsItem.canonicalUrl;
+  const resolvedTitle =
+    hasPlaceholderTitle && payload.title?.trim()
+      ? payload.title.trim()
+      : job.newsItem.title;
+  const publishedAt = payload.publishedAt
+    ? new Date(payload.publishedAt)
+    : null;
+  const slugTitleForAllocation =
+    !job.newsItem.slug && isEligibleNewsTitleForSlug(resolvedTitle)
+      ? resolvedTitle
+      : null;
+  const resolvedAuthor = payload.author ?? job.newsItem.author;
+  const tags = parseJsonStringArray(job.newsItem.tags);
+
+  return {
+    slugTitleForAllocation,
+    itemData: {
+      title: resolvedTitle,
+      author: resolvedAuthor,
+      thumbnailUrl: payload.thumbnailUrl ?? job.newsItem.thumbnailUrl,
+      searchText: buildNewsSearchText({
+        title: resolvedTitle,
+        tldr: job.newsItem.tldr,
+        domain: job.newsItem.domain,
+        author: resolvedAuthor,
+        personalNote: job.newsItem.personalNote,
+        tags,
+      }),
+      extractionMethod: payload.extractionMethod,
+      extractionError: null,
+      ingestStatus: "ready",
+      extractedAt: new Date(),
+      normalizedTitle:
+        normalizeTitleForCompare(resolvedTitle) || job.newsItem.normalizedTitle,
+      publishedAt: publishedAt ?? job.newsItem.publishedAt,
+    },
+    jobData: {
+      status: "done",
+      stage: "done",
+      lockedUntil: null,
+      lastError: null,
+    },
+  };
+}
+
 async function buildIngestOutcomeUpdate(
   job: IngestJobContext,
   payload: JobCompleteRequest
 ): Promise<IngestOutcomeBuild> {
   if (payload.outcome === "ready") {
     return buildReadyIngestOutcome(job, payload);
+  }
+  if (payload.outcome === "extracted") {
+    return buildExtractedIngestOutcome(job, payload);
   }
 
   const preserveReady = hasExistingSummaryContent(job.newsItem);
@@ -1134,7 +1235,9 @@ async function maybeStoreRawSnapshotKey(
   payload: JobCompleteRequest
 ): Promise<string | undefined> {
   const isSuccess =
-    payload.outcome === "ready" || payload.outcome === "partial";
+    payload.outcome === "ready" ||
+    payload.outcome === "partial" ||
+    payload.outcome === "extracted";
   if (!isSuccess) return undefined;
   try {
     if (payload.signals) {

@@ -53,6 +53,20 @@ function stripTags(html: string): string {
   return decodeHtmlEntities(html.replace(/<[^<>]+>/g, "")).trim();
 }
 
+/**
+ * Inline HTML → Markdown for the htmlToMarkdown pipeline: keeps <code> as backticks and leaves
+ * entities encoded, so `&lt;Suspense&gt;` survives the final tag strip and is decoded exactly once.
+ */
+function inlineToMarkdown(html: string): string {
+  return html
+    .replace(
+      /<code\b[^>]*>([\s\S]*?)<\/code>/gi,
+      (_m, inner: string) => `\`${inner.replace(/<[^<>]+>/g, "")}\``
+    )
+    .replace(/<[^<>]+>/g, "")
+    .trim();
+}
+
 function trimTrailingNewlines(input: string): string {
   let end = input.length;
   while (end > 0 && input[end - 1] === "\n") {
@@ -73,7 +87,7 @@ export function normalizeHeadingKey(text: string): string {
 
 function formatCalloutMarkdown(kind: string, inner: string): string {
   const label = kind.toUpperCase();
-  const lines = stripTags(inner)
+  const lines = inlineToMarkdown(inner)
     .split(/\n+/)
     .map((l) => `> ${l.trim()}`)
     .filter((l) => l !== ">");
@@ -109,7 +123,9 @@ function convertTablesToMarkdown(html: string): string {
           /<(?:th|td)\b[^>]*>([\s\S]*?)<\/(?:th|td)>/gi
         )) {
           cells.push(
-            stripTags(cellMatch[1]).replace(/\|/g, "\\|").replace(/\s+/g, " ")
+            inlineToMarkdown(cellMatch[1])
+              .replace(/\|/g, "\\|")
+              .replace(/\s+/g, " ")
           );
         }
         if (cells.length > 0) rows.push(cells);
@@ -175,13 +191,13 @@ function convertInlineAndBlocks(input: string): string {
     /<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/gi,
     (_m, level: string, inner: string) => {
       const hashes = "#".repeat(Number(level));
-      return `\n\n${hashes} ${stripTags(inner)}\n\n`;
+      return `\n\n${hashes} ${inlineToMarkdown(inner)}\n\n`;
     }
   );
   md = md.replace(
     /<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi,
     (_m, href: string, text: string) => {
-      const label = stripTags(text) || href;
+      const label = inlineToMarkdown(text) || href;
       return `[${label}](${href})`;
     }
   );
@@ -190,18 +206,17 @@ function convertInlineAndBlocks(input: string): string {
     "**$1**"
   );
   md = md.replace(/<(?:em|i)\b[^>]*>([\s\S]*?)<\/(?:em|i)>/gi, "*$1*");
-  md = md.replace(
-    /<code\b[^>]*>([\s\S]*?)<\/code>/gi,
-    (_m, inner: string) => `\`${stripTags(inner)}\``
+  md = md.replace(/<code\b[^>]*>[\s\S]*?<\/code>/gi, (code) =>
+    inlineToMarkdown(code)
   );
   md = md.replace(
     /<li\b[^>]*>([\s\S]*?)<\/li>/gi,
-    (_m, inner: string) => `\n- ${stripTags(inner)}`
+    (_m, inner: string) => `\n- ${inlineToMarkdown(inner)}`
   );
   md = md.replace(
     /<blockquote\b[^>]*>([\s\S]*?)<\/blockquote>/gi,
     (_m, inner: string) => {
-      const clean = stripTags(inner);
+      const clean = inlineToMarkdown(inner);
       return clean ? `\n\n> ${clean.replace(/\n/g, "\n> ")}\n\n` : "";
     }
   );

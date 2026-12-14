@@ -233,7 +233,8 @@ export const NewsSummaryOutputSchema = z.object({
   signalLevel: SignalLevelSchema.nullable().optional(),
 });
 
-export const IngestJobKindSchema = z.enum(["process", "summarize"]);
+// "extract": snapshot-only job for Agent-Authored captures, never summarized by the worker (ADR-0035)
+export const IngestJobKindSchema = z.enum(["process", "summarize", "extract"]);
 export type IngestJobKind = z.infer<typeof IngestJobKindSchema>;
 
 export const IngestStageSchema = z.enum([
@@ -255,6 +256,12 @@ export const IngestRequestSchema = z.object({
   personalNote: z.string().trim().max(4000).optional(),
   publishedAt: OptionalDateStringSchema,
   feedFallbackText: z.string().trim().max(15_000).optional(),
+  // Agent-Authored summary (ADR-0035); same limits as the worker summary
+  tldr: NewsSummaryOutputSchema.shape.tldr.optional(),
+  takeaways: NewsSummaryOutputSchema.shape.takeaways.optional(),
+}).refine((data) => (data.tldr === undefined) === (data.takeaways === undefined), {
+  message: "tldr and takeaways must be provided together",
+  path: ["takeaways"],
 });
 export type IngestRequest = z.infer<typeof IngestRequestSchema>;
 
@@ -420,6 +427,18 @@ export const JobCompleteRequestSchema = z.discriminatedUnion("outcome", [
     publishedAt: OptionalDateStringSchema,
     extractionMethod:
       ExtractionMethodSchema.optional().default("metadata_only"),
+    rawText: z.string().max(120_000).optional(),
+    signals: RawSignalChannelsSchema.optional(),
+  }),
+  z.object({
+    // Result of an "extract" job: metadata and snapshot only, the Agent-Authored summary stays (ADR-0035)
+    outcome: z.literal("extracted"),
+    attempt: JobAttemptSchema,
+    extractionMethod: ExtractionMethodSchema,
+    title: z.string().trim().min(1).max(240).nullable().optional(),
+    author: z.string().trim().max(120).nullable().optional(),
+    thumbnailUrl: HttpUrlSchema.nullable().optional(),
+    publishedAt: OptionalDateStringSchema,
     rawText: z.string().max(120_000).optional(),
     signals: RawSignalChannelsSchema.optional(),
   }),

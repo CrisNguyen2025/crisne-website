@@ -1019,7 +1019,7 @@ export function registerMemoryAndNewsTools(
     {
       title: "Capture URL into CGent News Inbox",
       description:
-        "Enqueue an external article, changelog, or documentation URL into the Owner's CGent /news inbox (saving personalNote and up to 5 lowercase tags) for background extraction, summarization, and Lesson matching.",
+        "Enqueue an external article, changelog, or documentation URL into the Owner's CGent /news inbox (saving personalNote and up to 5 lowercase tags) for background extraction and Lesson matching. Agent-Authored capture (ADR-0035, 0 server LLM tokens): read the page yourself and pass tldr + takeaways written per cgent://contracts/editorial; the worker then only snapshots the page. Without them the worker summarizes with its own LLM. A duplicate URL keeps its existing summary.",
       inputSchema: {
         url: z
           .string()
@@ -1047,6 +1047,23 @@ export function registerMemoryAndNewsTools(
           .boolean()
           .optional()
           .describe("Save directly to Saved/Published view"),
+        tldr: z
+          .string()
+          .trim()
+          .min(10)
+          .max(400)
+          .optional()
+          .describe(
+            "Agent-Authored TL;DR (10..400 chars); send together with takeaways"
+          ),
+        takeaways: z
+          .array(z.string().trim().min(5).max(320))
+          .min(1)
+          .max(20)
+          .optional()
+          .describe(
+            "Agent-Authored takeaways (1..20 items, 5..320 chars each); send together with tldr"
+          ),
       },
       annotations: {
         readOnlyHint: false,

@@ -10,6 +10,7 @@ from news_worker.config import Settings
 from news_worker.extractors.base import ExtractionResult
 from news_worker.schemas import (
     ClaimedJob,
+    JobCompleteExtractedPayload,
     JobCompleteFailedPayload,
     JobCompletePartialPayload,
     JobCompleteReadyPayload,
@@ -195,3 +196,55 @@ async def test_summarize_fast_path_preserves_job_extraction_method(
     sent = client.complete_job.await_args.args[1]
     assert isinstance(sent, JobCompleteReadyPayload)
     assert sent.extractionMethod == "whisper"
+
+
+async def test_extract_job_reports_snapshot_without_llm(monkeypatch: pytest.MonkeyPatch) -> None:
+    """ADR-0035: an Agent-Authored capture is only snapshotted; summarize_content must never run."""
+    monkeypatch.setattr(
+        processor,
+        "extract_content",
+        AsyncMock(
+            return_value=ExtractionResult(
+                text="Body text " * 50, method="article", title="Extracted title", author="HF"
+            )
+        ),
+    )
+    summarize = AsyncMock(side_effect=AssertionError("extract jobs must not call the LLM"))
+    monkeypatch.setattr(processor, "summarize_content", summarize)
+    client = AsyncMock()
+    job = make_job().model_copy(update={"kind": "extract", "skipHeavyMedia": True})
+
+    outcome = await processor.process_single_job(job, client, Settings())
+
+    assert outcome == "extracted"
+    summarize.assert_not_awaited()
+    sent = client.complete_job.await_args.args[1]
+    assert isinstance(sent, JobCompleteExtractedPayload)
+    assert sent.attempt == 2
+    assert sent.extractionMethod == "article"
+    assert sent.title == "Extracted title"
+    assert sent.rawText is not None and sent.rawText.startswith("Body text")
+    assert sent.model_dump(exclude_none=True)["outcome"] == "extracted"
+
+
+async def test_extract_job_without_text_falls_back_to_partial(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        processor,
+        "extract_content",
+        AsyncMock(return_value=ExtractionResult(text="", method="metadata_only", error="blocked")),
+    )
+    summarize = AsyncMock()
+    monkeypatch.setattr(processor, "summarize_content", summarize)
+    client = AsyncMock()
+    job = make_job().model_copy(update={"kind": "extract"})
+
+    outcome = await processor.process_single_job(job, client, Settings())
+
+    assert outcome == "partial"
+    summarize.assert_not_awaited()
+    assert isinstance(client.complete_job.await_args.args[1], JobCompletePartialPayload)
+
+
+def test_claimed_job_accepts_extract_kind() -> None:
+    job = ClaimedJob.model_validate({**make_job().model_dump(), "kind": "extract"})
+    assert job.kind == "extract"

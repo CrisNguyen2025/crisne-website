@@ -22,6 +22,8 @@ _CONTRADICTION_RE = re.compile(
     r"|loai\s+bo|bo\s+(?:mac\s+dinh|ho\s+tro)|phan\s+bac|mau\s+thuan|nguoc\s+voi|khong\s+khuyen\s+khich)\b",
     re.IGNORECASE,
 )
+_CLAUSE_SPLIT_RE = re.compile(r"(?:\.(?=\s|$)|[!?;\n]+)")
+_CONTRADICTION_MIN_SCORE = 0.30
 _EMPHASIS_RE = re.compile(r"\*\*([^*]{2,60})\*\*")
 _NEWS_PREFIX_RE = re.compile(
     r"^(?:\[(?:hot|new|tin\s*moi|release|update|video|guide)\]\s*"
@@ -176,7 +178,7 @@ def _extract_news_signals(
         *clean_keywords[:6],
         *clean_caveats[:4],
     )
-    signal_text = " ".join(p for p in signal_parts if p).strip()
+    signal_text = "\n".join(p for p in signal_parts if p).strip()
     return _NewsSignals(
         clean_title=clean_title,
         clean_summary=clean_summary,
@@ -234,13 +236,47 @@ def _has_version_update_signal(
     return len(shared_distinct) >= 1 and (len(shared_distinct) / len(distinct_lesson)) >= 0.5
 
 
-def detect_contradiction_signal(news_text: str, lesson_title: str) -> bool:
-    if not _CONTRADICTION_RE.search(fold(news_text)):
+def _tokens_with_stems(text: str) -> set[str]:
+    toks = _tokens(text)
+    stems = {
+        stem
+        for tok in toks
+        if "." in tok and len(stem := tok.split(".", 1)[0]) >= 3 and stem not in _STOPWORDS
+    }
+    return toks | stems
+
+
+def detect_contradiction_signal(
+    news_text: str,
+    lesson_title: str,
+    *,
+    topic_title: str = "",
+    topic_slug: str = "",
+    match_score: float | None = None,
+) -> bool:
+    if match_score is not None and match_score < _CONTRADICTION_MIN_SCORE:
+        return False
+    folded_news = fold(news_text)
+    if not _CONTRADICTION_RE.search(folded_news):
         return False
     distinct_lesson = _distinctive_tokens(lesson_title)
     if not distinct_lesson:
         return False
-    return len(distinct_lesson & _tokens(news_text)) >= 1
+    topic_tokens = _tokens_with_stems(f"{topic_title} {topic_slug}")
+    specific_lesson = distinct_lesson - topic_tokens
+    target_tokens = specific_lesson or distinct_lesson
+
+    all_news_tokens = _tokens_with_stems(folded_news)
+    context_tokens = distinct_lesson | topic_tokens
+    if len(distinct_lesson) >= 2 and len(context_tokens & all_news_tokens) < 2:
+        return False
+
+    for clause in _CLAUSE_SPLIT_RE.split(folded_news):
+        if not clause.strip() or not _CONTRADICTION_RE.search(clause):
+            continue
+        if target_tokens & _tokens_with_stems(clause):
+            return True
+    return False
 
 
 def _derive_evergreen_lesson_title(raw_title: str) -> str:
@@ -589,12 +625,14 @@ async def _prepare_match_context(
 def _build_match_entry(doc: Any, score: float, signals: _NewsSignals) -> dict[str, Any]:
     lesson_title = str(getattr(doc, "title", ""))
     lesson_slug = str(getattr(doc, "item_slug", None) or getattr(doc, "id", ""))
+    topic_slug = str(getattr(doc, "topic_slug", None) or "")
+    topic_title = str(getattr(doc, "topic_title", None) or topic_slug)
     return {
         "lesson_id": str(getattr(doc, "id", "")),
         "lesson_slug": lesson_slug,
         "title": lesson_title,
-        "topic_slug": str(getattr(doc, "topic_slug", None) or ""),
-        "topic_title": str(getattr(doc, "topic_title", None) or getattr(doc, "topic_slug", None) or ""),
+        "topic_slug": topic_slug,
+        "topic_title": topic_title,
         "section": getattr(doc, "section", None),
         "score": score,
         "duplicate_warning": _is_duplicate_candidate(signals.clean_title, lesson_title),
@@ -603,7 +641,13 @@ def _build_match_entry(doc: Any, score: float, signals: _NewsSignals) -> dict[st
             lesson_title,
             news_title=signals.clean_title,
         ),
-        "contradiction_warning": detect_contradiction_signal(signals.signal_text, lesson_title),
+        "contradiction_warning": detect_contradiction_signal(
+            signals.signal_text,
+            lesson_title,
+            topic_title=topic_title,
+            topic_slug=topic_slug,
+            match_score=score,
+        ),
     }
 
 

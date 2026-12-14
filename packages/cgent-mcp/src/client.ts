@@ -50,6 +50,25 @@ export type FetchLike = (
   init?: RequestInit
 ) => Promise<Response>;
 
+// Agent-Authored capture needs both fields, or the worker would see a half summary (ADR-0035)
+function normalizeAgentSummary(
+  tldr: string | undefined,
+  takeaways: string[] | undefined
+): { tldr: string; takeaways: string[] } | null {
+  const trimmedTldr = tldr?.trim() ?? "";
+  const trimmedTakeaways = (takeaways ?? [])
+    .map((takeaway) => takeaway.trim())
+    .filter(Boolean);
+  if (!trimmedTldr && trimmedTakeaways.length === 0) return null;
+  if (!trimmedTldr || trimmedTakeaways.length === 0) {
+    throw new CgentApiError(
+      400,
+      "tldr và takeaways phải gửi cùng nhau (Agent-Authored capture, ADR-0035)."
+    );
+  }
+  return { tldr: trimmedTldr, takeaways: trimmedTakeaways };
+}
+
 function isTransientUpstreamFailure(error: unknown): boolean {
   if (error instanceof CgentApiError) {
     return (
@@ -906,12 +925,15 @@ export class CgentGatewayClient {
     personalNote?: string;
     tags?: string[];
     saveImmediately?: boolean;
+    tldr?: string;
+    takeaways?: string[];
   }): Promise<{
     status: string;
     itemId?: string;
     jobId?: string;
     personalNoteSaved?: boolean;
   }> {
+    const agentSummary = normalizeAgentSummary(payload.tldr, payload.takeaways);
     const normalizedTags = Array.from(
       new Set(
         (payload.tags ?? [])
@@ -936,6 +958,7 @@ export class CgentGatewayClient {
         ...(trimmedNote ? { personalNote: trimmedNote } : {}),
         ...(normalizedTags.length > 0 ? { tags: normalizedTags } : {}),
         ...(shouldSave ? { saveImmediately: true } : {}),
+        ...(agentSummary ?? {}),
       },
     });
 

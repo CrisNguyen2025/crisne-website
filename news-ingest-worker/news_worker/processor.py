@@ -8,15 +8,38 @@ log = logging.getLogger(__name__)
 
 from news_worker.client import NextJsJobClient
 from news_worker.config import Settings
-from news_worker.extractors.base import compose_multimodal_text
+from news_worker.extractors.base import ExtractionResult, compose_multimodal_text
 from news_worker.extractors.pipeline import extract_content
 from news_worker.schemas import (
     ClaimedJob,
+    JobCompleteExtractedPayload,
     JobCompleteFailedPayload,
     JobCompletePartialPayload,
     JobCompleteReadyPayload,
 )
 from news_worker.summarizer import consume_last_llm_usage, summarize_content
+
+
+async def _complete_extract_job(
+    job: ClaimedJob,
+    client: NextJsJobClient,
+    extraction: ExtractionResult,
+) -> str:
+    """Report an extract job without any LLM call: the item already holds the Agent-Authored summary (ADR-0035)."""
+    await client.complete_job(
+        job.jobId,
+        JobCompleteExtractedPayload(
+            attempt=job.attempts,
+            extractionMethod=extraction.method,
+            title=extraction.title,
+            author=extraction.author,
+            thumbnailUrl=extraction.thumbnail_url,
+            publishedAt=extraction.published_at,
+            rawText=extraction.text,
+            signals=extraction.signals,
+        ),
+    )
+    return "extracted"
 
 
 def _is_stale_job_conflict(exc: BaseException) -> bool:
@@ -94,6 +117,9 @@ async def process_single_job(
                 ),
             )
             return "partial"
+
+        if job.kind == "extract":
+            return await _complete_extract_job(job, client, extraction)
 
         await client.report_stage(job.jobId, "summarizing")
         summary = await summarize_content(

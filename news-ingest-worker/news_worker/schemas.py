@@ -156,7 +156,8 @@ class SignalChannels(BaseModel):
 class ClaimedJob(BaseModel):
     jobId: str
     newsItemId: str
-    kind: Literal["process", "summarize"] = "process"
+    # "extract": snapshot only for Agent-Authored captures, never summarized here (ADR-0035)
+    kind: Literal["process", "summarize", "extract"] = "process"
     preset: SummarizePreset | None = None
     analysisPass: AnalysisPass | None = None
     extractionMethod: ExtractionMethod | None = None
@@ -387,6 +388,40 @@ class JobCompletePartialPayload(BaseModel):
         return _http_url_or_none(value)
 
 
+class JobCompleteExtractedPayload(BaseModel):
+    """Result of an extract job: metadata and snapshot only, the item keeps its Agent-Authored summary."""
+
+    outcome: Literal["extracted"] = "extracted"
+    attempt: int | None = None
+    extractionMethod: ExtractionMethod
+    title: str | None = None
+    author: str | None = None
+    thumbnailUrl: str | None = None
+    publishedAt: str | None = None
+    rawText: str | None = None
+    signals: SignalChannels | None = None
+
+    @field_validator("rawText", mode="before")
+    @classmethod
+    def clip_extracted_raw_text(cls, value: object) -> object:
+        return _clip_optional(value, 120_000)
+
+    @field_validator("title", mode="before")
+    @classmethod
+    def clip_title(cls, value: object) -> object:
+        return _clip_optional(value, MAX_TITLE_CHARS)
+
+    @field_validator("author", mode="before")
+    @classmethod
+    def clip_author(cls, value: object) -> object:
+        return _clip_optional(value, MAX_AUTHOR_CHARS)
+
+    @field_validator("thumbnailUrl", mode="before")
+    @classmethod
+    def clean_thumbnail(cls, value: object) -> object:
+        return _http_url_or_none(value)
+
+
 class JobCompleteFailedPayload(BaseModel):
     outcome: Literal["failed"] = "failed"
     attempt: int | None = None
@@ -399,7 +434,12 @@ class JobCompleteFailedPayload(BaseModel):
         return _clip(value, MAX_ERROR_CHARS)
 
 
-JobCompletePayload = JobCompleteReadyPayload | JobCompletePartialPayload | JobCompleteFailedPayload
+JobCompletePayload = (
+    JobCompleteReadyPayload
+    | JobCompletePartialPayload
+    | JobCompleteExtractedPayload
+    | JobCompleteFailedPayload
+)
 
 
 DiscoverySourceType = Literal[

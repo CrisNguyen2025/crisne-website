@@ -2130,7 +2130,7 @@
           "functionOrMethod": "process_single_job",
           "action": "Claim job qua API (kèm IngestJob.preset, ClaimedJob.extractionMethod và skipHeavyMedia — tự tắt khi NewsSource.configJson.autoDeepSummarize=true mà vẫn giữ forceDeep=false để ưu tiên caption trước Whisper/Vision), chạy extract_content (tầng 1 -> Whisper -> Vision trong /tmp rồi xoá sạch), clip_content_structured / map-reduce (<= 3 chunk), gọi summarizer theo source profile + preset kèm post-validation & 1-shot repair trong 180s wall budget trả về JSON",
           "callsNext": "app/api/news/jobs/[id]/complete/route.ts#POST",
-          "dataPassed": "JobCompleteReadyPayload | JobCompletePartialPayload | JobCompleteFailedPayload"
+          "dataPassed": "JobCompleteReadyPayload | JobCompletePartialPayload | JobCompleteExtractedPayload | JobCompleteFailedPayload"
         },
         {
           "order": 5,
@@ -2146,14 +2146,15 @@
         "Mọi endpoint /api/ingest và /api/news/* đều requireWriteAccess trước khi chạm DB",
         "URL phải qua whitelist và kiểm tra DNS/IP công khai trước và sau khi resolve redirect",
         "Không lưu file video/audio/frame sau khi xử lý xong (xoá /tmp trong finally)",
-        "LLM chỉ trả về JSON validate bằng Zod/Pydantic, không dùng agent hay tool"
+        "LLM chỉ trả về JSON validate bằng Zod/Pydantic, không dùng agent hay tool",
+        "Capture có tldr + takeaways do Coding Agent soạn (cgent_capture_news_url) tạo NewsItem ready + IngestJob kind='extract': chỉ worker khai báo supportedKinds có 'extract' mới claim, luôn skipHeavyMedia, không gọi LLM, báo outcome 'extracted' và Next.js giữ nguyên tóm tắt của agent (ADR-0035)"
       ],
       "failureModes": [
         "Domain không nằm trong whitelist hoặc trỏ về IP nội bộ (403)",
         "TikTok/YouTube chặn tải media (chuyển sang partial với metadata_only)",
         "Worker hết hạn lease khi xử lý (tự thu hồi khi claimNextIngestJob chạy lại)"
       ],
-      "relatedAdrs": ["ADR-0005", "ADR-0016", "ADR-0032"]
+      "relatedAdrs": ["ADR-0005", "ADR-0016", "ADR-0032", "ADR-0035"]
     },
     {
       "id": "FLOW_NEWS_FEED_BROWSE_AND_STATE",
@@ -3089,7 +3090,8 @@
         "ADR-0030",
         "ADR-0031",
         "ADR-0033",
-        "ADR-0034"
+        "ADR-0034",
+        "ADR-0035"
       ]
     }
   ],

@@ -729,4 +729,188 @@ describe("news ingest & job routes", () => {
       expect(oembedData.tiktokProfile?.profileUrl).toBe("https://www.tiktok.com/@oembed_dev");
     });
   });
+
+  describe("Agent-Authored capture (ADR-0035)", () => {
+    const agentSummary = {
+      tldr: "Hugging Face là kho model, dataset và Spaces dùng chung cho cộng đồng AI.",
+      takeaways: [
+        "Model Hub lưu trọng số kèm model card.",
+        "Datasets Hub chia sẻ dữ liệu huấn luyện.",
+      ],
+    };
+    const claimAllKinds = () =>
+      claimPost(
+        jsonRequest("http://localhost/api/news/jobs/claim", "POST", {
+          supportedKinds: ["process", "summarize", "extract"],
+        })
+      );
+
+    async function captureWithSummary(url: string, title?: string) {
+      const res = await ingestPost(
+        jsonRequest("http://localhost/api/ingest", "POST", {
+          url,
+          origin: "manual",
+          ...(title ? { title } : {}),
+          ...agentSummary,
+        })
+      );
+      expect(res.status).toBe(202);
+      return res.json();
+    }
+
+    it("rejects tldr without takeaways", async () => {
+      const res = await ingestPost(
+        jsonRequest("http://localhost/api/ingest", "POST", {
+          url: "https://github.com/huggingface/transformers",
+          tldr: agentSummary.tldr,
+        })
+      );
+      expect(res.status).toBe(400);
+      expect(await prisma.newsItem.count()).toBe(0);
+    });
+
+    it("creates a ready item with the agent summary and an extract job", async () => {
+      const data = await captureWithSummary(
+        "https://github.com/huggingface/transformers"
+      );
+      expect(data.item.ingestStatus).toBe("ready");
+      expect(data.item.tldr).toBe(agentSummary.tldr);
+      expect(data.item.takeaways).toEqual(agentSummary.takeaways);
+      const job = await prisma.ingestJob.findUniqueOrThrow({
+        where: { id: data.jobId },
+      });
+      expect(job.kind).toBe("extract");
+    });
+
+    it("is never claimed by a worker that does not declare the extract kind", async () => {
+      await captureWithSummary("https://github.com/huggingface/datasets");
+
+      const legacyClaim = await claimPost(
+        jsonRequest("http://localhost/api/news/jobs/claim", "POST", {
+          supportedKinds: ["process", "summarize"],
+        })
+      );
+      expect((await legacyClaim.json()).job).toBeNull();
+    });
+
+    it("claims extract jobs without heavy media and keeps the item ready", async () => {
+      const data = await captureWithSummary(
+        "https://github.com/huggingface/diffusers"
+      );
+
+      const claimRes = await claimAllKinds();
+      const claimed = (await claimRes.json()).job;
+      expect(claimed.jobId).toBe(data.jobId);
+      expect(claimed.kind).toBe("extract");
+      expect(claimed.skipHeavyMedia).toBe(true);
+
+      const stored = await prisma.newsItem.findUniqueOrThrow({
+        where: { id: data.item.id },
+      });
+      expect(stored.ingestStatus).toBe("ready");
+    });
+
+    it("applies extracted metadata without overwriting the agent summary", async () => {
+      await captureWithSummary(
+        "https://github.com/huggingface/peft"
+      );
+      const claimed = (await (await claimAllKinds()).json()).job;
+
+      const complete = await completePost(
+        jsonRequest("http://localhost/api/news/jobs/x/complete", "POST", {
+          outcome: "extracted",
+          attempt: claimed.attempts,
+          extractionMethod: "article",
+          title: "huggingface/peft: Parameter-Efficient Fine-Tuning",
+          author: "Hugging Face",
+          rawText: "PEFT methods only fine-tune a small number of parameters.",
+        }),
+        idContext(claimed.jobId)
+      );
+      expect(complete.status).toBe(200);
+      const item = (await complete.json()).item;
+      expect(item.ingestStatus).toBe("ready");
+      expect(item.tldr).toBe(agentSummary.tldr);
+      expect(item.takeaways).toEqual(agentSummary.takeaways);
+      // The URL was only a placeholder title, so the extracted title replaces it
+      expect(item.title).toBe("huggingface/peft: Parameter-Efficient Fine-Tuning");
+      expect(item.author).toBe("Hugging Face");
+      expect(item.extractionMethod).toBe("article");
+
+      const job = await prisma.ingestJob.findUniqueOrThrow({
+        where: { id: claimed.jobId },
+      });
+      expect(job.status).toBe("done");
+      expect(job.lastError).toBeNull();
+    });
+
+    it("keeps an agent title when the extracted title differs", async () => {
+      await captureWithSummary(
+        "https://github.com/huggingface/trl",
+        "TRL: huấn luyện LLM bằng RLHF"
+      );
+      const claimed = (await (await claimAllKinds()).json()).job;
+
+      const complete = await completePost(
+        jsonRequest("http://localhost/api/news/jobs/x/complete", "POST", {
+          outcome: "extracted",
+          attempt: claimed.attempts,
+          extractionMethod: "article",
+          title: "GitHub - huggingface/trl",
+        }),
+        idContext(claimed.jobId)
+      );
+      expect((await complete.json()).item.title).toBe(
+        "TRL: huấn luyện LLM bằng RLHF"
+      );
+    });
+
+    it("keeps the item ready when extraction fails or the lease expires", async () => {
+      const data = await captureWithSummary(
+        "https://github.com/huggingface/accelerate"
+      );
+      const claimed = (await (await claimAllKinds()).json()).job;
+
+      await prisma.ingestJob.update({
+        where: { id: claimed.jobId },
+        data: { lockedUntil: new Date(Date.now() - 60_000) },
+      });
+      const reclaimed = (await (await claimAllKinds()).json()).job;
+      expect(reclaimed.jobId).toBe(claimed.jobId);
+      expect(
+        (
+          await prisma.newsItem.findUniqueOrThrow({
+            where: { id: data.item.id },
+          })
+        ).ingestStatus
+      ).toBe("ready");
+
+      const partial = await completePost(
+        jsonRequest("http://localhost/api/news/jobs/x/complete", "POST", {
+          outcome: "partial",
+          attempt: reclaimed.attempts,
+          extractionError: "[LOGIN_WALL] Trang yêu cầu đăng nhập.",
+        }),
+        idContext(reclaimed.jobId)
+      );
+      const item = (await partial.json()).item;
+      expect(item.ingestStatus).toBe("ready");
+      expect(item.tldr).toBe(agentSummary.tldr);
+    });
+
+    it("leaves captures without an agent summary on the process job", async () => {
+      const res = await ingestPost(
+        jsonRequest("http://localhost/api/ingest", "POST", {
+          url: "https://github.com/huggingface/tokenizers",
+          origin: "manual",
+        })
+      );
+      const data = await res.json();
+      expect(data.item.ingestStatus).toBe("queued");
+      const job = await prisma.ingestJob.findUniqueOrThrow({
+        where: { id: data.jobId },
+      });
+      expect(job.kind).toBe("process");
+    });
+  });
 });

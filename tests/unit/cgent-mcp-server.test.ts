@@ -198,6 +198,69 @@ describe("CGent MCP Server — 16 tools over InMemoryTransport", () => {
     }
   });
 
+  it("sends the Agent CQRS mutation contract as server instructions on initialize", async () => {
+    const fetchMock = vi.fn();
+    const { client, close } = await setupInMemoryMcp(fetchMock);
+    try {
+      const instructions = client.getInstructions() ?? "";
+      expect(instructions).toContain("ADR-0031");
+      expect(instructions).toContain("cgent://contracts/editorial");
+      expect(instructions).toContain("confirmDelete=true");
+      expect(instructions).toContain("useCbotDraft=false");
+
+      // Every tool the contract names must still exist, so a rename cannot leave the instructions stale
+      const { tools } = await client.listTools();
+      const toolNames = new Set(tools.map((t) => t.name));
+      const referenced = instructions.match(/cgent_[a-z_]+/g) ?? [];
+      expect(referenced.length).toBeGreaterThan(0);
+      for (const name of referenced) {
+        expect(toolNames.has(name)).toBe(true);
+      }
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      await close();
+    }
+  });
+
+  it("forwards an Agent-Authored summary on cgent_capture_news_url and rejects a half summary (ADR-0035)", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResponse(
+          { status: "queued", item: { id: "news-agent-1" }, jobId: "job-x" },
+          202
+        )
+      );
+    const { client, close } = await setupInMemoryMcp(fetchMock);
+    try {
+      const tldr = "Hugging Face là kho model và dataset dùng chung cho AI.";
+      const takeaways = ["Model Hub lưu trọng số kèm model card."];
+      const res = parseFirstText(
+        await client.callTool({
+          name: "cgent_capture_news_url",
+          arguments: { url: "https://huggingface.co/", tldr, takeaways },
+        })
+      );
+      expect(res).toMatchObject({ status: "queued", itemId: "news-agent-1" });
+      const [url, init] = fetchMock.mock.calls[0];
+      expect(String(url)).toBe("https://cgent.example.com/api/ingest");
+      expect(JSON.parse(String(init.body))).toMatchObject({
+        url: "https://huggingface.co/",
+        tldr,
+        takeaways,
+      });
+
+      const half = await client.callTool({
+        name: "cgent_capture_news_url",
+        arguments: { url: "https://huggingface.co/docs", tldr },
+      });
+      expect(half.isError).toBe(true);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally {
+      await close();
+    }
+  });
+
   it("falls back to /api/v1/search when Python /mcp/retrieve returns 503", async () => {
     const fetchMock = vi
       .fn()

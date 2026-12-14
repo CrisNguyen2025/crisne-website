@@ -52,6 +52,7 @@ Core docs được ghi trong buổi `/grill-with-docs` hoặc khi Owner yêu c�
 | [0032](adr/0032-tiktok-source-crawl-since-and-opt-in-auto-summary.md) | Mốc `crawlSince` và tuỳ chọn tự động tóm tắt đầy đủ (`autoDeepSummarize`) cho News Source TikTok | accepted |
 | [0033](adr/0033-directed-prerequisite-dag-and-mobile-ide-distill-queue.md) | Đồ thị `prerequisite` Có hướng (DAG) và Hàng đợi Staging Mobile-to-IDE (`ideStage`) | accepted |
 | [0034](adr/0034-gmail-newsletter-news-sync-and-techstack-watch.md) | Đồng bộ Gmail Newsletter vào `/news` (Opt-in) và Giám sát Techstack (`Techstack Watch` & `SemVer Radar`) | accepted |
+| [0035](adr/0035-agent-authored-news-capture-extract-only-job.md) | Capture `/news` do Coding Agent tự tóm tắt và job `extract` không gọi LLM | accepted |
 
 ## Sơ đồ Mermaid
 

@@ -40,7 +40,7 @@ class NextJsJobClient:
         res = await client.post(
             f"{self.base_url}/api/news/jobs/claim",
             headers=self._headers(),
-            json={"supportedKinds": ["process", "summarize"]},
+            json={"supportedKinds": ["process", "summarize", "extract"]},
         )
         res.raise_for_status()
         data = res.json()
