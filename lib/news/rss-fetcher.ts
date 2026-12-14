@@ -1,4 +1,5 @@
 import dns from "node:dns";
+import { after } from "next/server";
 import { type ProcessEntitiesOptions, XMLParser } from "fast-xml-parser";
 import { prisma } from "@/lib/prisma";
 import { enqueueNewsUrl } from "./ingest";
@@ -1114,7 +1115,7 @@ export async function syncNewsSourcesCron(
   const [candidateSources, allEnabledSources] = await Promise.all([
     prisma.newsSource.findMany({
       where: options.sourceId ? { id: options.sourceId } : { enabled: true },
-      orderBy: { createdAt: "asc" },
+      orderBy: [{ lastFetchedAt: "asc" }, { createdAt: "asc" }],
     }),
     prisma.newsSource.findMany({
       where: { enabled: true },
@@ -1202,4 +1203,25 @@ export async function syncNewsSourcesCron(
     totalDuplicates,
     results: finalResults,
   };
+}
+
+export const NEWS_INITIAL_SYNC_MAX_ITEMS = 5;
+
+export function scheduleInitialNewsSourceSync(
+  source: { id: string; enabled: boolean },
+  scheduleAfter: (task: () => unknown) => void = after
+): void {
+  if (!source.enabled) return;
+  try {
+    scheduleAfter(() =>
+      syncNewsSourcesCron({
+        sourceId: source.id,
+        maxItemsPerSource: NEWS_INITIAL_SYNC_MAX_ITEMS,
+      }).catch((error) => {
+        console.error(`[news] Initial source sync failed (${source.id}):`, error);
+      })
+    );
+  } catch {
+    return;
+  }
 }

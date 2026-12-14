@@ -8,6 +8,11 @@ const writeAccess = vi.hoisted(() => ({ requireWriteAccess: vi.fn() }));
 vi.mock("@/lib/auth/write-access", () => writeAccess);
 
 import { prisma } from "@/lib/prisma";
+import {
+  NEWS_INITIAL_SYNC_MAX_ITEMS,
+  scheduleInitialNewsSourceSync,
+  syncNewsSourcesCron,
+} from "@/lib/news/rss-fetcher";
 import { listNewsSources } from "@/lib/news/sources";
 import {
   NEWS_SOURCE_SCAN_HISTORY_LIMIT,
@@ -757,5 +762,49 @@ describe("news sources CRUD & cron RSS sync routes", () => {
         url: "https://github.com/vercel/next.js/releases/tag/v16.4.6",
       },
     ]);
+  });
+
+  it("caps initial background sync at NEWS_INITIAL_SYNC_MAX_ITEMS and prioritizes least-recently-fetched sources before timeout", async () => {
+    const eightItemsXml = `<?xml version="1.0" encoding="UTF-8"?>
+      <rss version="2.0"><channel><title>Busy Blog</title>
+      ${Array.from({ length: 8 }, (_, i) => `<item><title>Post ${i}</title><link>https://custom-eng.blog/init-${i}</link><pubDate>${POST_1_PUBLISHED_AT.toUTCString()}</pubDate></item>`).join("")}
+      </channel></rss>`;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(eightItemsXml, { status: 200, headers: { "Content-Type": "application/rss+xml" } }))
+    );
+
+    const disabledTasks: Array<() => unknown> = [];
+    scheduleInitialNewsSourceSync({ id: "disabled-id", enabled: false }, (task) => disabledTasks.push(task));
+    expect(disabledTasks).toHaveLength(0);
+
+    const createFresh = await sourcesPost(
+      jsonRequest("http://localhost/api/news/sources", "POST", {
+        name: "Busy Blog",
+        feedUrl: "https://custom-eng.blog/busy.xml",
+      })
+    );
+    const freshSource = (await createFresh.json()).source;
+    const scheduledTasks: Array<() => unknown> = [];
+    scheduleInitialNewsSourceSync(freshSource, (task) => scheduledTasks.push(task));
+    expect(scheduledTasks).toHaveLength(1);
+    await scheduledTasks[0]();
+    expect(await prisma.newsItem.count({ where: { sourceId: freshSource.id } })).toBe(NEWS_INITIAL_SYNC_MAX_ITEMS);
+
+    const createNeverFetched = await sourcesPost(
+      jsonRequest("http://localhost/api/news/sources", "POST", {
+        name: "Never Fetched Newer Source",
+        feedUrl: "https://custom-eng.blog/newer.xml",
+      })
+    );
+    const neverFetchedSource = (await createNeverFetched.json()).source;
+
+    const budgeted = await syncNewsSourcesCron({
+      timeBudgetMs: 0,
+    });
+    expect(budgeted.results[0]?.sourceId).toBe(neverFetchedSource.id);
+    expect(budgeted.results[0]?.queued).toBeGreaterThan(0);
+    expect(budgeted.results[1]?.sourceId).toBe(freshSource.id);
+    expect(budgeted.results[1]?.error).toContain("[TIMEOUT]");
   });
 });

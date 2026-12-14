@@ -9,6 +9,7 @@ describe("NEWS_CRON_SCHEDULE", () => {
       readFileSync(path.join(process.cwd(), "vercel.json"), "utf8")
     ) as { crons?: { path: string; schedule: string }[] };
     const newsCron = vercelConfig.crons?.find((cron) => cron.path === "/api/news/cron");
+    expect(NEWS_CRON_SCHEDULE.cron).toBe("20 22 * * *");
     expect(newsCron?.schedule).toBe(NEWS_CRON_SCHEDULE.cron);
   });
 });

@@ -1026,7 +1026,7 @@
       "method": "POST",
       "authRequirement": "owner_only",
       "domainId": "private-news",
-      "summary": "Thêm nguồn RSS/Atom/JSON mới (hỗ trợ platform URL mapping và tự dò feed từ HTML) với kiểm tra DNS chống SSRF",
+      "summary": "Thêm nguồn RSS/Atom/JSON mới (hỗ trợ platform URL mapping, tự dò feed từ HTML, chống SSRF và tự quét init ngầm tối đa 5 bài mới nhất qua Next.js after())",
       "handler": "app/api/news/sources/route.ts#POST",
       "triggersFlow": "FLOW_NEWS_RSS_CRON_SYNC"
     },
@@ -2338,7 +2338,7 @@
           "layer": "Domain_Logic",
           "component": "lib/news/rss-fetcher.ts",
           "functionOrMethod": "syncNewsSourcesCron",
-          "action": "Tải XML qua fetchFeedWithCacheSafely (chống SSRF + ETag/If-Modified-Since 304) cho nguồn RSS, hoặc xếp SourceDiscoveryJob cho nguồn discovery (tiktok_profile dò dư buffer +3 video ghim với fallback Snowflake ID, rồi lib/news/source-discovery.ts#completeSourceDiscoveryJob lọc publishedAt >= NewsSource.configJson.crawlSince trước khi cắt maxItems), truyền publishedAt vào enqueueNewsUrl với origin='cron' và chỉ wake worker 1 lần ở cuối batch",
+          "action": "Ưu tiên quét nguồn theo thứ tự lastFetchedAt ASC (chống bỏ đói nguồn cuối khi chạm timeBudgetMs); tải XML qua fetchFeedWithCacheSafely (chống SSRF + ETag/If-Modified-Since 304) cho nguồn RSS, hoặc xếp SourceDiscoveryJob cho nguồn discovery (tiktok_profile dò dư buffer +3 video ghim với fallback Snowflake ID, rồi lib/news/source-discovery.ts#completeSourceDiscoveryJob lọc publishedAt >= NewsSource.configJson.crawlSince trước khi cắt maxItems), truyền publishedAt vào enqueueNewsUrl với origin='cron' và chỉ wake worker 1 lần ở cuối batch",
           "callsNext": "lib/news/ingest.ts#enqueueNewsUrl",
           "dataPassed": "{ url, title, publishedAt, origin: 'cron', sourceId, tags }"
         }

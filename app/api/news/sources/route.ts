@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireWriteAccess } from "@/lib/auth/write-access";
 import { CreateNewsSourceSchema } from "@/lib/news/schemas";
 import { FeedDiscoveryError } from "@/lib/news/feed-discovery";
+import { scheduleInitialNewsSourceSync } from "@/lib/news/rss-fetcher";
 import {
   NewsSourceConflictError,
   createNewsSource,
@@ -49,6 +50,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const source = await createNewsSource(parsed.data);
+    scheduleInitialNewsSourceSync(source);
     return NextResponse.json(
       { source },
       {
