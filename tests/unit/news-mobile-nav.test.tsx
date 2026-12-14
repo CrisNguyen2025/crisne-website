@@ -203,4 +203,88 @@ describe("News mobile navigation and view-only reader cleanup", () => {
     expect(screen.queryByRole("button", { name: "Xoá tag ai" })).toBeNull();
     expect(screen.queryByRole("textbox")).toBeNull();
   });
+
+  it("hides topic strip, context strip, and card chevron on mobile, and shows floating Process tuần bubble on saved", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(max-width: 767px)",
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+
+    const inboxView = render(
+      <NuqsTestingAdapter hasMemory>
+        <ToastProvider>
+          <NewsFeedClient
+            initialData={{
+              items: [SAMPLE_ITEM],
+              counts: BASE_COUNTS,
+              tags: [],
+              duplicateTitles: {},
+              hasMore: false,
+            }}
+            initialParams={{ view: "inbox", sort: "latest" }}
+            initialSources={[
+              {
+                id: "src-1",
+                name: "Next.js Blog",
+                feedUrl: "https://nextjs.org/feed.xml",
+                domain: "nextjs.org",
+                enabled: true,
+                fetchIntervalDays: 1,
+                fetchHour: 9,
+                itemCount: 1,
+                lastError: null,
+                lastFetchedAt: null,
+                defaultTopicSlug: "nextjs",
+                createdAt: "2026-12-01T00:00:00.000Z",
+                updatedAt: "2026-12-01T00:00:00.000Z",
+              },
+            ]}
+            initialTopics={[{ slug: "nextjs", title: "Next.js" }]}
+          />
+        </ToastProvider>
+      </NuqsTestingAdapter>
+    );
+
+    const quickStrip = screen.getByRole("group", { name: "Lọc nhanh theo Topic nguồn" });
+    expect(quickStrip.className).toContain("hidden");
+    expect(quickStrip.className).toContain("lg:flex");
+
+    const markReadBtn = screen.getByRole("button", { name: "Đánh dấu đã đọc" });
+    const unreadStrip = markReadBtn.closest("div.mx-auto");
+    expect(unreadStrip?.className).toContain("hidden");
+    expect(unreadStrip?.className).toContain("lg:flex");
+
+    const card = inboxView.container.querySelector('[data-news-card-id="news-mobile-1"]');
+    const chevron = card?.querySelector("svg.lucide-chevron-right");
+    expect(chevron?.getAttribute("class")).toContain("hidden");
+    expect(chevron?.getAttribute("class")).toContain("lg:block");
+    expect(screen.queryByRole("button", { name: /^Process tuần \(/ })).toBeNull();
+    inboxView.unmount();
+
+    render(
+      <NuqsTestingAdapter hasMemory>
+        <ToastProvider>
+          <NewsFeedClient
+            initialData={{
+              items: [{ ...SAMPLE_ITEM, isSaved: true }],
+              counts: BASE_COUNTS,
+              tags: [],
+              duplicateTitles: {},
+              hasMore: false,
+            }}
+            initialParams={{ view: "saved", sort: "latest" }}
+          />
+        </ToastProvider>
+      </NuqsTestingAdapter>
+    );
+
+    const fab = screen.getByRole("button", { name: "Process tuần (5 bài)" });
+    const bubble = fab.closest("[data-floating-bubble]");
+    expect(bubble).toBeTruthy();
+    expect(bubble?.className).toContain("lg:hidden");
+    fireEvent.click(fab);
+    expect(await screen.findByRole("dialog", { name: "Process tuần" })).toBeTruthy();
+  });
 });

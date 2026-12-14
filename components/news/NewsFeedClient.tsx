@@ -15,7 +15,6 @@ import {
   CheckCheck,
   CheckSquare,
   CircleAlert,
-  Clock,
   Inbox,
   Loader2,
   Plus,
@@ -47,6 +46,7 @@ import {
   preloadNewsThumbnails,
 } from "@/lib/news/thumbnail-cache";
 import { Button } from "@/components/ui/button";
+import { FloatingMenuBubble } from "@/components/ui/floating-menu-bubble";
 import { useToast } from "@/components/ui/toast";
 import { SwipeBackNavigator } from "@/components/ui/swipe-back-navigator";
 import { MobileNewsDrawer } from "./MobileNewsDrawer";
@@ -538,7 +538,7 @@ function NewsSavedContextStrip({
   onOpenProcess: () => void;
 }) {
   return (
-    <div className="mx-auto w-full max-w-3xl shrink-0 px-4 pt-3.5 pb-1 sm:px-6 xl:max-w-none xl:px-3.5">
+    <div className="mx-auto hidden w-full max-w-3xl shrink-0 px-4 pt-3.5 pb-1 sm:px-6 lg:block xl:max-w-none xl:px-3.5">
       <div className="flex items-center justify-between gap-2 rounded-2xl border border-[var(--editorial-accent)]/25 bg-[var(--editorial-accent-soft)] px-4 py-2.5">
         <div className="min-w-0">
           <p className="text-xs font-semibold text-[var(--editorial-accent)]">
@@ -586,7 +586,7 @@ function NewsUnreadContextStrip({
   onMarkAllRead: () => void;
 }) {
   return (
-    <div className="mx-auto flex w-full max-w-3xl shrink-0 items-center justify-between gap-2 px-4 pt-3.5 pb-1 text-xs sm:px-6 xl:max-w-none xl:px-3.5">
+    <div className="mx-auto hidden w-full max-w-3xl shrink-0 items-center justify-between gap-2 px-4 pt-3.5 pb-1 text-xs sm:px-6 lg:flex xl:max-w-none xl:px-3.5">
       <span className="font-semibold uppercase tracking-wider text-muted-foreground tabular-nums">
         Chờ xử lý · {unreadInListCount} tin chưa đọc
       </span>
@@ -671,7 +671,7 @@ function NewsViewContextStrip({
   }
   if (view === "queue" && partialCount > 0) {
     return (
-      <div className="mx-auto flex w-full max-w-3xl shrink-0 items-center justify-between gap-2 px-4 pt-3.5 pb-1 text-xs sm:px-6 xl:max-w-none xl:px-3.5">
+      <div className="mx-auto hidden w-full max-w-3xl shrink-0 items-center justify-between gap-2 px-4 pt-3.5 pb-1 text-xs sm:px-6 lg:flex xl:max-w-none xl:px-3.5">
         <span className="text-muted-foreground">Thử lại tin bị chặn IP khi proxy sẵn sàng</span>
         <div className="flex shrink-0 items-center gap-1">
           {canSelect && (
@@ -701,34 +701,14 @@ function NewsViewContextStrip({
   }
   if (view === "savedArchived" && hasItems) {
     return (
-      <div className="mx-auto w-full max-w-3xl shrink-0 px-4 pt-3.5 pb-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground sm:px-6 xl:max-w-none xl:px-3.5">
+      <div className="mx-auto hidden w-full max-w-3xl shrink-0 px-4 pt-3.5 pb-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground sm:px-6 lg:block xl:max-w-none xl:px-3.5">
         Lưu trữ · Giữ ý cốt lõi &amp; liên kết Lesson
-      </div>
-    );
-  }
-  if (view === "dismissed" && hasItems) {
-    return (
-      <div className="mx-auto w-full max-w-3xl shrink-0 px-4 pt-3.5 pb-1 sm:px-6 xl:max-w-none xl:px-3.5">
-        <div className="flex items-center justify-between gap-2 rounded-2xl border border-destructive/20 bg-destructive/10 px-4 py-2 text-xs text-destructive">
-          <div className="flex min-w-0 items-center gap-1.5">
-            <Clock className="size-3.5 shrink-0" aria-hidden="true" />
-            <span className="truncate">
-              Tự động xoá sau 14 ngày · Mở bài bấm Lưu để giữ thẳng sang Đã lưu
-            </span>
-          </div>
-          {canSelect && (
-            <SelectionModeToggleButton
-              selectionMode={selectionMode}
-              onToggle={onToggleSelectionMode}
-            />
-          )}
-        </div>
       </div>
     );
   }
   if (canSelect && onToggleSelectionMode) {
     return (
-      <div className="mx-auto flex w-full max-w-3xl shrink-0 items-center justify-end px-4 pt-3.5 pb-1 sm:px-6 xl:max-w-none xl:px-3.5">
+      <div className="mx-auto hidden w-full max-w-3xl shrink-0 items-center justify-end px-4 pt-3.5 pb-1 sm:px-6 lg:flex xl:max-w-none xl:px-3.5">
         <SelectionModeToggleButton
           selectionMode={selectionMode}
           onToggle={onToggleSelectionMode}
@@ -753,7 +733,7 @@ function NewsTopicQuickStrip({
     <div
       role="group"
       aria-label="Lọc nhanh theo Topic nguồn"
-      className="mx-auto flex w-full max-w-3xl shrink-0 items-center gap-1.5 overflow-x-auto no-scrollbar border-b border-border/60 px-4 py-2 sm:px-6 xl:max-w-none xl:px-3.5"
+      className="mx-auto hidden w-full max-w-3xl shrink-0 items-center gap-1.5 overflow-x-auto no-scrollbar border-b border-border/60 px-4 py-2 sm:px-6 lg:flex xl:max-w-none xl:px-3.5"
     >
       <Button
         type="button"
@@ -918,7 +898,7 @@ function NewsFeedCardsSection({
   }
 
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-2.5 px-4 py-2.5 sm:px-6 xl:max-w-none xl:px-3.5">
+    <div className="mx-auto w-full max-w-3xl space-y-2 px-3 py-2.5 sm:px-6 xl:max-w-none xl:px-3.5">
       {cardListContent}
       {hasMore && (
         <div className="flex justify-center pt-2 pb-4">
@@ -1158,6 +1138,19 @@ function buildProcessSheetInput(
     initialItemIds: [shortcutItem.id],
     initialStep: "synthesize",
   };
+}
+
+function resolveListScrollClass(
+  isFeedEmpty: boolean,
+  isLoading: boolean,
+  showSwitchSkeleton: boolean
+): string {
+  const isShowingLoader = isLoading || showSwitchSkeleton;
+  return cn(
+    "min-h-0 flex-1 overflow-y-auto overscroll-contain",
+    !isShowingLoader && "news-feed-scroll-area",
+    (isFeedEmpty || isShowingLoader) && "flex flex-col"
+  );
 }
 
 export function NewsFeedClient({
@@ -3055,10 +3048,7 @@ export function NewsFeedClient({
           )}
           <div
             ref={listScrollRef}
-            className={cn(
-              "news-feed-scroll-area min-h-0 flex-1 overflow-y-auto overscroll-contain",
-              (isFeedEmpty || isLoading || showSwitchSkeleton) && "flex flex-col"
-            )}
+            className={resolveListScrollClass(isFeedEmpty, isLoading, showSwitchSkeleton)}
           >
             {!isTabView && (
               <div className="mx-auto flex w-full max-w-3xl shrink-0 items-center justify-between gap-2 px-4 pt-3 text-sm sm:px-6 xl:max-w-none xl:px-3.5">
@@ -3106,6 +3096,27 @@ export function NewsFeedClient({
               onLoadMore={() => void handleLoadMore()}
             />
           </div>
+          <FloatingMenuBubble
+            visible={
+              view === "saved" &&
+              displayData.counts.saved > 0 &&
+              !isNarrowDrawerOpen &&
+              !isProcessOpen
+            }
+            onOpen={handleOpenProcess}
+            label={`Process tuần (${displayData.counts.saved} bài)`}
+            text="Process tuần"
+            icon={Sparkles}
+            badge={
+              <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-primary/12 px-1.5 py-0.5 text-xs font-semibold leading-none text-primary tabular-nums">
+                {displayData.counts.saved}
+              </span>
+            }
+            storageKey="crisne:news-process-bubble-pos"
+            defaultSide="right"
+            defaultOffsetY={76}
+            marginBottom={76}
+          />
           <NewsBottomStatusDock
             isInert={isNarrowDrawerOpen}
             view={view}

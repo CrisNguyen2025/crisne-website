@@ -72,14 +72,14 @@ describe("news feed UI components", () => {
     render(<NewsCard item={item} onSelect={onSelect} />);
 
     expect(screen.getByText(item.title)).toBeTruthy();
-    expect(screen.getByText(item.tldr!)).toBeTruthy();
+    expect(screen.queryByText(item.tldr!)).toBeNull();
     expect(screen.getByText(/2 phút trước/)).toBeTruthy();
     expect(screen.queryByText(/10\/01\/2025/)).toBeNull();
     expect(screen.queryByText("Mẹo")).toBeNull();
     expect(screen.queryByText("Đã lưu")).toBeNull();
     expect(screen.getByLabelText("Đã lưu")).toBeTruthy();
-    expect(screen.getByLabelText("Chưa đọc")).toBeTruthy();
-    expect(screen.getByText("Mới")).toBeTruthy();
+    expect(screen.queryByLabelText("Chưa đọc")).toBeNull();
+    expect(screen.queryByText("Mới")).toBeNull();
     expect(screen.queryByText("#ai")).toBeNull();
     expect(screen.queryByText("#architecture")).toBeNull();
     // The title button stretches over the whole row without establishing an :active containing block
@@ -95,10 +95,10 @@ describe("news feed UI components", () => {
     expect(onSelect).toHaveBeenCalledTimes(1);
     expect(onSelect).toHaveBeenLastCalledWith(item);
 
-    // Clicking non-title regions (tldr, metadata, status pill, or article surface) also activates the card once
-    fireEvent.click(screen.getByText(item.tldr!));
+    // Clicking non-title regions (metadata, status pill, or article surface) also activates the card once
+    fireEvent.click(screen.getByText(/2 phút trước/));
     expect(onSelect).toHaveBeenCalledTimes(2);
-    fireEvent.click(screen.getByText("Mới"));
+    fireEvent.click(screen.getByLabelText("Đã lưu"));
     expect(onSelect).toHaveBeenCalledTimes(3);
     fireEvent.click(screen.getByRole("article"));
     expect(onSelect).toHaveBeenCalledTimes(4);
@@ -119,7 +119,7 @@ describe("news feed UI components", () => {
       />
     );
 
-    fireEvent.click(screen.getByText(item.tldr!));
+    fireEvent.click(screen.getByText(new RegExp(item.domain)));
     expect(onToggleSelect).toHaveBeenCalledTimes(1);
     expect(onToggleSelect).toHaveBeenLastCalledWith(item.id);
 
@@ -128,18 +128,30 @@ describe("news feed UI components", () => {
     expect(onSelect).not.toHaveBeenCalled();
   });
 
-  it("visually distinguishes read NewsCard rows by omitting Mới badge and dimming title", () => {
+  it("visually distinguishes unread inbox NewsCard rows from read rows without rendering Mới badge", () => {
+    const unreadInboxItem = makeItem({ readState: "unread", isSaved: false });
+    const unreadView = render(<NewsCard item={unreadInboxItem} onSelect={vi.fn()} />);
+
+    expect(screen.queryByText("Mới")).toBeNull();
+    const unreadArticle = unreadView.container.querySelector("article");
+    expect(unreadArticle?.getAttribute("data-news-unread")).toBe("true");
+    expect(unreadArticle?.className).toContain("border-[var(--status-target-border)]");
+    unreadView.unmount();
+
     const readItem = makeItem({ readState: "read", isSaved: false });
     const { container } = render(<NewsCard item={readItem} onSelect={vi.fn()} />);
 
     expect(screen.queryByLabelText("Chưa đọc")).toBeNull();
     expect(screen.queryByText("Mới")).toBeNull();
+    const readArticle = container.querySelector("article");
+    expect(readArticle?.getAttribute("data-news-unread")).toBeNull();
+    expect(readArticle?.className).toContain("bg-secondary/35");
     const titleSpan = container.querySelector("h2 button span");
     expect(titleSpan?.className).toContain("font-normal");
     expect(titleSpan?.className).toContain("text-muted-foreground");
   });
 
-  it("shows semantic pill and cleaned human-readable error hints for failed and partial items", () => {
+  it("shows icon-only status pills without error description text on failed and partial cards", () => {
     const failedItem = makeItem({
       title: "https://medium.com/@dev/postgres-indexing",
       ingestStatus: "failed",
@@ -150,9 +162,9 @@ describe("news feed UI components", () => {
     render(<NewsCard item={failedItem} onSelect={vi.fn()} />);
 
     expect(screen.getByText("medium.com/@dev/postgres-indexing")).toBeTruthy();
+    expect(screen.queryByText("Lỗi")).toBeNull();
     expect(screen.getByLabelText("Lỗi")).toBeTruthy();
-    expect(screen.getByText("Lỗi")).toBeTruthy();
-    expect(screen.getByText("Trang yêu cầu đăng nhập")).toBeTruthy();
+    expect(screen.queryByText("Trang yêu cầu đăng nhập")).toBeNull();
 
     cleanup();
 
@@ -166,7 +178,7 @@ describe("news feed UI components", () => {
     render(<NewsCard item={ffmpegPartial} onSelect={vi.fn()} />);
     expect(screen.queryByText("Thiếu tóm tắt")).toBeNull();
     expect(screen.getByLabelText("Thiếu tóm tắt")).toBeTruthy();
-    expect(screen.getByText("Hết thời gian trích xuất video · Có thể thử lại")).toBeTruthy();
+    expect(screen.queryByText(/Hết thời gian trích xuất video/)).toBeNull();
 
     cleanup();
 
@@ -191,7 +203,8 @@ describe("news feed UI components", () => {
         "Metadata: ERROR: Unsupported URL: https://www.tiktok.com/@code4life.ai/photo/7711958820716563719",
     });
     render(<NewsCard item={photoUnsupported} onSelect={vi.fn()} />);
-    expect(screen.getByText("Chưa hỗ trợ link ảnh TikTok (/photo) · Mở nguồn gốc để xem")).toBeTruthy();
+    expect(screen.getByLabelText("Lỗi")).toBeTruthy();
+    expect(screen.queryByText(/Chưa hỗ trợ link ảnh TikTok/)).toBeNull();
   });
 
   function renderPanel(item: NewsItemDto, overrides: Partial<React.ComponentProps<typeof NewsReaderPanel>> = {}) {
@@ -2258,7 +2271,8 @@ describe("news feed UI components", () => {
     expect(screen.getByText("Giảm độ trễ TTFT trên Vercel Functions.")).toBeTruthy();
     expect(screen.getByText("Chỉ hỗ trợ Fluid Compute trên Node 22.")).toBeTruthy();
     expect(screen.getByText("yarn add next@16")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Hỏi Cbot" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Hỏi Cbot" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Publish" })).toBeTruthy();
     expect(screen.queryByText("Mở nguồn gốc")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Thao tác khác" }));
     expect(screen.queryByRole("menuitem", { name: /Đưa vào Lesson/i })).toBeNull();
@@ -2530,11 +2544,12 @@ describe("news feed UI components", () => {
     expect(screen.queryByRole("button", { name: "Bài tiếp" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Đóng bài đọc" })).toBeNull();
 
-    expect(screen.getByRole("button", { name: "Hỏi Cbot" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Hỏi Cbot" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Publish" })).toBeTruthy();
     expect(screen.queryByText("Mở nguồn gốc")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Thao tác khác" }));
     expect(screen.getByRole("menuitem", { name: "Mở nguồn gốc" })).toBeTruthy();
-    expect(screen.getByRole("menuitem", { name: "Publish" })).toBeTruthy();
+    expect(screen.queryByRole("menuitem", { name: "Publish" })).toBeNull();
     fireEvent.click(screen.getByRole("menuitem", { name: "Đưa vào Lesson" }));
     expect(onSendToLesson).toHaveBeenCalledWith(highItem);
   });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import React, { useEffect, useRef } from "react";
 import { List } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { prefersReducedMotion } from "@/lib/utils";
@@ -48,13 +48,24 @@ interface FloatingMenuBubbleProps {
   onOpen: () => void;
   visible?: boolean;
   label?: string;
+  text?: string;
+  badge?: React.ReactNode;
+  icon?: React.ComponentType<{
+    className?: string;
+    strokeWidth?: number;
+    "aria-hidden"?: boolean | "true" | "false";
+  }>;
+  storageKey?: string;
+  defaultSide?: "left" | "right";
+  defaultOffsetY?: number;
+  marginBottom?: number;
 }
 
 function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
-function getViewportBounds(el: HTMLElement | null) {
+function getViewportBounds(el: HTMLElement | null, marginBottom = MARGIN_BOTTOM) {
   const width = window.innerWidth || 390;
   const height = window.innerHeight || 844;
   const bubbleWidth = el?.offsetWidth || FALLBACK_WIDTH;
@@ -62,14 +73,25 @@ function getViewportBounds(el: HTMLElement | null) {
   const minX = EDGE_MARGIN_X;
   const maxX = Math.max(minX, width - bubbleWidth - EDGE_MARGIN_X);
   const minY = MARGIN_TOP;
-  const maxY = Math.max(minY, height - bubbleHeight - MARGIN_BOTTOM);
+  const maxY = Math.max(minY, height - bubbleHeight - marginBottom);
   return { width, height, bubbleWidth, bubbleHeight, minX, maxX, minY, maxY };
 }
 
-function readSavedPos(el: HTMLElement | null): SavedBubblePos {
+function readSavedPos(
+  el: HTMLElement | null,
+  storageKey: string,
+  defaultSide: "left" | "right",
+  defaultOffsetY: number,
+  marginBottom: number
+): SavedBubblePos {
+  const fallback: SavedBubblePos = {
+    side: defaultSide,
+    edge: DEFAULT_EDGE,
+    offsetY: defaultOffsetY,
+  };
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { side: DEFAULT_SIDE, edge: DEFAULT_EDGE, offsetY: DEFAULT_OFFSET_Y };
+    const raw = window.localStorage.getItem(storageKey);
+    if (!raw) return fallback;
     const parsed = JSON.parse(raw) as LegacySavedBubblePos;
     const side = parsed.side === "right" ? "right" : "left";
 
@@ -89,41 +111,45 @@ function readSavedPos(el: HTMLElement | null): SavedBubblePos {
       parsed.yRatio >= 0 &&
       parsed.yRatio <= 1
     ) {
-      const { height, bubbleHeight, minY, maxY } = getViewportBounds(el);
+      const { height, bubbleHeight, minY, maxY } = getViewportBounds(el, marginBottom);
       const legacyY = clamp(minY + parsed.yRatio * (maxY - minY), minY, maxY);
       const edge: "top" | "bottom" = parsed.yRatio >= 0.5 ? "bottom" : "top";
       const offsetY = Math.round(
-        edge === "bottom" ? Math.max(MARGIN_BOTTOM, height - (legacyY + bubbleHeight)) : legacyY
+        edge === "bottom" ? Math.max(marginBottom, height - (legacyY + bubbleHeight)) : legacyY
       );
       const migrated: SavedBubblePos = { side, edge, offsetY };
-      writeSavedPos(migrated);
+      writeSavedPos(storageKey, migrated);
       return migrated;
     }
 
-    return { side: DEFAULT_SIDE, edge: DEFAULT_EDGE, offsetY: DEFAULT_OFFSET_Y };
+    return fallback;
   } catch {
-    return { side: DEFAULT_SIDE, edge: DEFAULT_EDGE, offsetY: DEFAULT_OFFSET_Y };
+    return fallback;
   }
 }
 
-function writeSavedPos(pos: SavedBubblePos) {
+function writeSavedPos(storageKey: string, pos: SavedBubblePos) {
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(pos));
+    window.localStorage.setItem(storageKey, JSON.stringify(pos));
   } catch {
     // Ignore storage errors in private browsing
   }
 }
 
-function resolveClampedOffsetY(pos: SavedBubblePos, el: HTMLElement | null): number {
-  const { height, bubbleHeight } = getViewportBounds(el);
-  const minOffset = pos.edge === "bottom" ? MARGIN_BOTTOM : MARGIN_TOP;
-  const oppositeMargin = pos.edge === "bottom" ? MARGIN_TOP : MARGIN_BOTTOM;
+function resolveClampedOffsetY(
+  pos: SavedBubblePos,
+  el: HTMLElement | null,
+  marginBottom: number
+): number {
+  const { height, bubbleHeight } = getViewportBounds(el, marginBottom);
+  const minOffset = pos.edge === "bottom" ? marginBottom : MARGIN_TOP;
+  const oppositeMargin = pos.edge === "bottom" ? MARGIN_TOP : marginBottom;
   const maxOffset = Math.max(minOffset, height - bubbleHeight - oppositeMargin);
   return clamp(pos.offsetY, minOffset, maxOffset);
 }
 
-function applyDockedPosition(el: HTMLElement, pos: SavedBubblePos) {
-  const offsetY = resolveClampedOffsetY(pos, el);
+function applyDockedPosition(el: HTMLElement, pos: SavedBubblePos, marginBottom: number) {
+  const offsetY = resolveClampedOffsetY(pos, el, marginBottom);
   el.style.left = pos.side === "left" ? `${EDGE_MARGIN_X}px` : "auto";
   el.style.right = pos.side === "right" ? `${EDGE_MARGIN_X}px` : "auto";
   if (pos.edge === "bottom") {
@@ -147,12 +173,19 @@ export function FloatingMenuBubble({
   onOpen,
   visible = true,
   label = "Mở mục lục bài học",
+  text = "Mục lục",
+  badge,
+  icon: Icon = List,
+  storageKey = STORAGE_KEY,
+  defaultSide = DEFAULT_SIDE,
+  defaultOffsetY = DEFAULT_OFFSET_Y,
+  marginBottom = MARGIN_BOTTOM,
 }: FloatingMenuBubbleProps) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const posRef = useRef<SavedBubblePos>({
-    side: DEFAULT_SIDE,
+    side: defaultSide,
     edge: DEFAULT_EDGE,
-    offsetY: DEFAULT_OFFSET_Y,
+    offsetY: defaultOffsetY,
   });
   const appliedOffsetRef = useRef<number | null>(null);
   const dragRef = useRef<DragState | null>(null);
@@ -163,10 +196,10 @@ export function FloatingMenuBubble({
     const el = wrapRef.current;
     if (!el) return;
 
-    const initial = readSavedPos(el);
+    const initial = readSavedPos(el, storageKey, defaultSide, defaultOffsetY, marginBottom);
     posRef.current = initial;
-    applyDockedPosition(el, initial);
-    appliedOffsetRef.current = resolveClampedOffsetY(initial, el);
+    applyDockedPosition(el, initial, marginBottom);
+    appliedOffsetRef.current = resolveClampedOffsetY(initial, el, marginBottom);
 
     // Only adjust if the viewport shrinks too small for the stored offset; ignore typical
     // mobile URL-bar height collapses/expansions during vertical scrolling.
@@ -174,16 +207,16 @@ export function FloatingMenuBubble({
       if (dragRef.current) return;
       const node = wrapRef.current;
       if (!node) return;
-      const clampedOffset = resolveClampedOffsetY(posRef.current, node);
+      const clampedOffset = resolveClampedOffsetY(posRef.current, node, marginBottom);
       if (clampedOffset !== appliedOffsetRef.current) {
-        applyDockedPosition(node, posRef.current);
+        applyDockedPosition(node, posRef.current, marginBottom);
         appliedOffsetRef.current = clampedOffset;
       }
     };
 
     window.addEventListener("resize", handleViewportResize, { passive: true });
     return () => window.removeEventListener("resize", handleViewportResize);
-  }, [visible]);
+  }, [visible, storageKey, defaultSide, defaultOffsetY, marginBottom]);
 
   if (!visible) return null;
 
@@ -232,7 +265,7 @@ export function FloatingMenuBubble({
     drag.lastX = e.clientX;
     drag.lastTime = now;
 
-    const { minX, maxX, minY, maxY } = getViewportBounds(el);
+    const { minX, maxX, minY, maxY } = getViewportBounds(el, marginBottom);
     const nextLeft = clamp(drag.startLeft + rawDx, minX, maxX);
     const nextTop = clamp(drag.startTop + rawDy, minY, maxY);
     drag.currentLeft = nextLeft;
@@ -258,7 +291,10 @@ export function FloatingMenuBubble({
     if (!drag.dragging || !el) return;
     lastDragEndRef.current = performance.now();
 
-    const { width, height, bubbleWidth, bubbleHeight, minY, maxY } = getViewportBounds(el);
+    const { width, height, bubbleWidth, bubbleHeight, minY, maxY } = getViewportBounds(
+      el,
+      marginBottom
+    );
     const centerX = drag.currentLeft + bubbleWidth / 2;
     let side: "left" | "right" = centerX >= width / 2 ? "right" : "left";
     if (drag.velocityX >= FLING_VELOCITY_PX_MS) side = "right";
@@ -267,17 +303,17 @@ export function FloatingMenuBubble({
     const clampedTop = clamp(drag.currentTop, minY, maxY);
     const edge: "top" | "bottom" = clampedTop + bubbleHeight / 2 >= height / 2 ? "bottom" : "top";
     const offsetY = Math.round(
-      edge === "bottom" ? Math.max(MARGIN_BOTTOM, height - (clampedTop + bubbleHeight)) : clampedTop
+      edge === "bottom" ? Math.max(marginBottom, height - (clampedTop + bubbleHeight)) : clampedTop
     );
 
     const nextPos: SavedBubblePos = { side, edge, offsetY };
     posRef.current = nextPos;
-    writeSavedPos(nextPos);
-    appliedOffsetRef.current = resolveClampedOffsetY(nextPos, el);
+    writeSavedPos(storageKey, nextPos);
+    appliedOffsetRef.current = resolveClampedOffsetY(nextPos, el, marginBottom);
 
     // Dock at target CSS edge, measure settled rect (including env safe-area insets),
     // then FLIP-animate smoothly from the drag release point to translate3d(0, 0, 0).
-    applyDockedPosition(el, nextPos);
+    applyDockedPosition(el, nextPos, marginBottom);
     if (prefersReducedMotion()) return;
     const settled = el.getBoundingClientRect();
     const flipX = drag.currentLeft - settled.left;
@@ -314,11 +350,12 @@ export function FloatingMenuBubble({
         className="h-11 cursor-grab gap-2 rounded-full border-border bg-card/95 pl-2 pr-3.5 text-foreground shadow-lg backdrop-blur-md transition-[transform,box-shadow,background-color] duration-150 hover:bg-card active:scale-95 group-data-[dragging=true]:scale-105 group-data-[dragging=true]:cursor-grabbing group-data-[dragging=true]:border-primary/40 group-data-[dragging=true]:shadow-xl"
       >
         <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground">
-          <List className="size-4" strokeWidth={2.25} aria-hidden="true" />
+          <Icon className="size-4" strokeWidth={2.25} aria-hidden="true" />
         </span>
         <span className="whitespace-nowrap text-xs font-semibold tracking-tight">
-          Mục lục
+          {text}
         </span>
+        {badge}
       </Button>
     </div>
   );

@@ -39,11 +39,7 @@ export const NewsCompactCard = React.memo(function NewsCompactCard({
         if (shouldIgnoreCardSurfaceClick(e)) return;
         onSelect(item);
       }}
-      className={`group relative cursor-pointer rounded-2xl border px-4 py-3.5 [contain:layout_style] [content-visibility:auto] [contain-intrinsic-size:auto_6.5rem] transition-[border-color,background-color,transform] duration-150 ease-out active:scale-[0.99] sm:py-3 ${
-        isSelected
-          ? "editorial-nav-active border-primary/40 bg-card shadow-2xs"
-          : "border-border bg-card shadow-2xs hover:border-foreground/20 hover:bg-secondary/30"
-      }`}
+      className="group relative cursor-pointer rounded-2xl border border-border bg-card px-4 py-3.5 shadow-2xs [contain:layout_style] [content-visibility:auto] [contain-intrinsic-size:auto_6.5rem] transition-[border-color,background-color,transform] duration-150 ease-out hover:border-foreground/20 hover:bg-secondary/30 active:scale-[0.99] sm:py-3"
     >
       <div className="flex min-w-0 items-center justify-between gap-2 text-xs text-muted-foreground">
         <div className="flex min-w-0 items-center gap-1.5">

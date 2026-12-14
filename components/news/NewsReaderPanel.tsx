@@ -18,7 +18,6 @@ import {
   Pencil,
   Plus,
   RotateCw,
-  Sparkles,
   StickyNote,
   X,
 } from "lucide-react";
@@ -43,7 +42,6 @@ import { lessonPath } from "@/lib/roadmap/paths";
 import { cn, prefersReducedMotion } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { PublicationControl } from "@/components/publication/PublicationControl";
-import { AskAbotNewsSheet } from "./AskAbotNewsSheet";
 import { EmphasisText } from "./EmphasisText";
 import { NewsDecisionBar, type NewsDismissStage, type NewsSaveStage } from "./NewsDecisionBar";
 import { PlatformIcon, formatNewsTitle, isPendingIngest } from "./NewsCard";
@@ -747,14 +745,12 @@ function ReaderAnalyzeMenuPanel({
 function ReaderRootOverflowItems({
   item,
   itemRole,
-  pubToken,
   canEditSummary,
   isEditingSummary,
   canSendToLesson,
   canAnalyze,
   isActionBusy,
   isRetrying,
-  onPubTokenChange,
   onClose,
   onOpenAnalyze,
   onToggleEditSummary,
@@ -764,14 +760,12 @@ function ReaderRootOverflowItems({
 }: {
   item: NewsItemDto;
   itemRole: "menuitem" | undefined;
-  pubToken: string | null;
   canEditSummary: boolean;
   isEditingSummary: boolean;
   canSendToLesson: boolean;
   canAnalyze: boolean;
   isActionBusy?: boolean;
   isRetrying?: boolean;
-  onPubTokenChange: (next: string | null) => void;
   onClose: () => void;
   onOpenAnalyze: () => void;
   onToggleEditSummary: () => void;
@@ -815,14 +809,9 @@ function ReaderRootOverflowItems({
           <span className="flex-1">Đưa vào Lesson</span>
         </Button>
       )}
-      <hr aria-hidden="true" className="my-1 border-border/70" />
-      <PublicationControl
-        variant="menu"
-        itemRole={itemRole}
-        endpoint={`/api/news/${encodeURIComponent(item.id)}/publication`}
-        initialToken={pubToken}
-        onTokenChange={onPubTokenChange}
-      />
+      {(canEditSummary || canAnalyze) && (
+        <hr aria-hidden="true" className="my-1 border-border/70" />
+      )}
       {canEditSummary && (
         <Button
           type="button"
@@ -894,7 +883,6 @@ function ReaderOverflowMenu({
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuPage, setMenuPage] = useState<"root" | "analyze">("root");
-  const [pubToken, setPubToken] = useState<string | null>(item.publicationToken ?? null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -997,14 +985,12 @@ function ReaderOverflowMenu({
               <ReaderRootOverflowItems
                 item={item}
                 itemRole={itemRole}
-                pubToken={pubToken}
                 canEditSummary={canEditSummary}
                 isEditingSummary={isEditingSummary}
                 canSendToLesson={canSendToLesson}
                 canAnalyze={canAnalyze}
                 isActionBusy={isActionBusy}
                 isRetrying={isRetrying}
-                onPubTokenChange={setPubToken}
                 onClose={closeMenu}
                 onOpenAnalyze={() => setMenuPage("analyze")}
                 onToggleEditSummary={onToggleEditSummary}
@@ -1029,7 +1015,6 @@ function ReaderActionToolbar({
   onToggleEditSummary,
   onResummarize,
   onAnalyzePass,
-  onOpenAskAbot,
   onSendToLesson,
   onOpenExternal,
 }: {
@@ -1045,12 +1030,10 @@ function ReaderActionToolbar({
     passType: AnalysisPassType,
     preset?: SummarizePreset
   ) => void;
-  onOpenAskAbot: () => void;
   onSendToLesson?: (item: NewsItemDto) => void;
   onOpenExternal: (item: NewsItemDto) => void;
 }) {
   const linkedLesson = item.archivedAt ? item.linkedLessons?.[0] : undefined;
-  const canAskCbot = item.ingestStatus === "ready" || item.ingestStatus === "partial";
   const canSendToLesson =
     Boolean(onSendToLesson) &&
     item.isSaved &&
@@ -1060,19 +1043,12 @@ function ReaderActionToolbar({
 
   return (
     <div className="mt-4 flex items-center justify-between gap-2 border-b border-border pb-3.5 sm:mt-3 sm:pb-3">
-      <div className="flex min-w-0 items-center gap-1.5">
-        {canAskCbot && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={onOpenAskAbot}
-            className="h-9 shrink-0 gap-1.5 rounded-full bg-[var(--editorial-accent-soft)] px-3.5 text-xs font-medium text-[var(--editorial-accent)] hover:bg-[var(--editorial-accent-soft)] hover:text-[var(--editorial-accent)] hover:opacity-85 sm:h-8 sm:text-sm cursor-pointer"
-          >
-            <Sparkles className="size-3.5" aria-hidden="true" />
-            <span>Hỏi Cbot</span>
-          </Button>
-        )}
+      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+        <PublicationControl
+          key={item.id}
+          endpoint={`/api/news/${encodeURIComponent(item.id)}/publication`}
+          initialToken={item.publicationToken ?? null}
+        />
         {linkedLesson && (
           <Link
             href={lessonPath(linkedLesson.roadmapSlug, linkedLesson.lessonSlug)}
@@ -1790,7 +1766,6 @@ function resolveReaderPanelFlags({
   hasSwipePrev,
   hasPrevItem,
   isEditingSummary,
-  isAskAbotOpen,
   hasUpdateSummary,
   hasRetry,
 }: {
@@ -1808,7 +1783,6 @@ function resolveReaderPanelFlags({
   hasSwipePrev: boolean;
   hasPrevItem: boolean;
   isEditingSummary: boolean;
-  isAskAbotOpen: boolean;
   hasUpdateSummary: boolean;
   hasRetry: boolean;
 }) {
@@ -1818,7 +1792,7 @@ function resolveReaderPanelFlags({
   const isDismissInFlight = isDismissing || Boolean(effectiveDismissStage);
   const isActionBusy =
     isUpdating || isDeleting || isDismissInFlight || Boolean(saveStage);
-  const canVerticalPage = !isEditingSummary && !isAskAbotOpen && !isActionBusy;
+  const canVerticalPage = !isEditingSummary && !isActionBusy;
   const canTinderDismiss =
     hasSwipeDismiss && !isDismissed && !hasSavedTransition && !isActionBusy;
   const canPullUpNext = hasSwipeNext && hasNextItem && canVerticalPage;
@@ -1979,7 +1953,6 @@ export function NewsReaderPanel({
   const isMobile = useMediaQuery(MOBILE_VIEWPORT_QUERY);
   const [hasSavedTransition, setHasSavedTransition] = useState(false);
   const [isEditingSummary, setIsEditingSummary] = useState(false);
-  const [isAskAbotOpen, setIsAskAbotOpen] = useState(false);
   const activeRunId =
     item.analyses?.find((a) => a.isActive)?.id ?? item.analyses?.[0]?.id ?? "";
   const [selectedAnalysisId, setSelectedAnalysisId] = useState<string>(activeRunId);
@@ -2014,7 +1987,6 @@ export function NewsReaderPanel({
     hasSwipePrev: Boolean(onSwipePrev),
     hasPrevItem: Boolean(prevItem),
     isEditingSummary,
-    isAskAbotOpen,
     hasUpdateSummary: Boolean(onUpdateSummary),
     hasRetry: Boolean(onRetry),
   });
@@ -2137,7 +2109,6 @@ export function NewsReaderPanel({
               onToggleEditSummary={() => setIsEditingSummary((open) => !open)}
               onResummarize={onResummarize}
               onAnalyzePass={onAnalyzePass}
-              onOpenAskAbot={() => setIsAskAbotOpen(true)}
               onSendToLesson={onSendToLesson}
               onOpenExternal={onOpenExternal}
             />
@@ -2242,12 +2213,6 @@ export function NewsReaderPanel({
           onOpenExternal={onOpenExternal}
         />
       )}
-
-      <AskAbotNewsSheet
-        open={isAskAbotOpen}
-        item={item}
-        onClose={() => setIsAskAbotOpen(false)}
-      />
     </article>
   );
 }
