@@ -76,6 +76,7 @@ Dùng cho sơ đồ commit trong file `.md` của repo (skill `design-doc-mermai
 Có thể đã cũ. Chỉ đọc khi cần lịch sử; quyết định còn hiệu lực sẽ được chuyển dần thành ADR.
 
 - Backlog: [`RAG_PRODUCTION_READINESS.md`](RAG_PRODUCTION_READINESS.md)
+- JD và mã kỹ năng: [`jd/skills.md`](jd/skills.md), dùng để đối chiếu yêu cầu tuyển dụng với Lesson
 
 ## Archive: đã xong, chỉ giữ làm lịch sử
 
