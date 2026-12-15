@@ -1,3 +1,8 @@
+import type {
+  LifecycleRequest,
+  LifecycleResponse,
+  WriteRequest,
+} from "@/lib/news/lifecycle-contract";
 import type { EnqueueNewsResult } from "@/lib/news/ingest";
 import type { MatchLessonsResponseDto } from "@/lib/provenance/relations";
 import {
@@ -96,10 +101,11 @@ async function parseErrorMessage(res: Response, fallback: string): Promise<Inges
   }
 }
 
-export async function fetchNewsFeed(
-  params: NewsFeedQueryParams = {}
-): Promise<NewsFeedResponseDto> {
+export function newsQueryString(params: NewsFeedQueryParams) {
   const qs = new URLSearchParams();
+  if (params.shelf) qs.set("shelf", params.shelf);
+  if (params.archivedFrom) qs.set("archivedFrom", params.archivedFrom);
+  if (params.archivedTo) qs.set("archivedTo", params.archivedTo);
   if (params.view) qs.set("view", params.view);
   if (params.origin) qs.set("origin", params.origin);
   if (params.tag) qs.set("tag", params.tag);
@@ -114,7 +120,13 @@ export async function fetchNewsFeed(
   if (params.cursor) qs.set("cursor", params.cursor);
   qs.set("limit", String(params.limit ?? 50));
 
-  const res = await fetch(`/api/news?${qs.toString()}`, {
+  return qs.toString();
+}
+
+export async function fetchNewsFeed(
+  params: NewsFeedQueryParams = {},
+): Promise<NewsFeedResponseDto> {
+  const res = await fetch(`/api/news?${newsQueryString(params)}`, {
     cache: "no-store",
   });
   if (!res.ok) {
@@ -155,8 +167,8 @@ export async function ingestNewsUrl(payload: {
 
 export async function updateNewsItem(
   id: string,
-  patch: UpdateNewsItemRequest
-): Promise<{ item: NewsItemDto }> {
+  patch: UpdateNewsItemRequest & WriteRequest,
+): Promise<{ item: NewsItemDto; undoIds?: string[] }> {
   const res = await fetch(`/api/news/${encodeURIComponent(id)}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
@@ -438,12 +450,13 @@ export async function deleteNewsItem(id: string): Promise<{ deleted: boolean }> 
 
 export async function bulkNewsAction(
   ids: string[],
-  action: BulkNewsActionType
-): Promise<{ affectedCount: number }> {
+  action: BulkNewsActionType,
+  options?: WriteRequest,
+): Promise<{ affectedCount: number; undoIds?: string[] }> {
   const res = await fetch("/api/news/bulk", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ids, action }),
+    body: JSON.stringify({ ids, action, ...options }),
   });
   if (!res.ok) {
     const err = await parseErrorMessage(res, "Không thể thực hiện thao tác hàng loạt.");
@@ -593,7 +606,8 @@ export async function importNewsSourcesOpml(xml: string): Promise<{
 
 export async function askAbotAboutNewsItem(
   id: string,
-  question: string
+  question: string,
+  archiveIds?: string[],
 ): Promise<{
   answer: string;
   relatedLessons: {
@@ -609,7 +623,7 @@ export async function askAbotAboutNewsItem(
   const res = await fetch(`/api/news/${encodeURIComponent(id)}/ask-abot`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ question }),
+    body: JSON.stringify({ question, archiveIds }),
   });
   if (!res.ok) {
     const err = await parseErrorMessage(res, "Cbot không thể trả lời lúc này.");
@@ -627,4 +641,14 @@ export async function askAbotAboutNewsItem(
     }[];
     traceId: string | null;
   };
+}
+
+export async function manageNews(body: LifecycleRequest): Promise<LifecycleResponse> {
+  const res = await fetch("/api/news/lifecycle", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error((await parseErrorMessage(res, "Không cập nhật được tin.")).error);
+  return res.json();
 }

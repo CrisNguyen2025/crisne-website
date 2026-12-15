@@ -259,9 +259,12 @@ export function ProcessNewsSheet({
   const savedItems = useMemo(
     () =>
       items.filter(
-        (item) => item.isSaved && item.reviewStatus !== "dismissed" && item.archivedAt === null
+        (item) =>
+          item.isSaved &&
+          item.reviewStatus !== "dismissed" &&
+          (item.archivedAt === null || initialItemIds?.includes(item.id)),
       ),
-    [items]
+    [items, initialItemIds],
   );
   const savedIdSet = useMemo(() => new Set(savedItems.map((it) => it.id)), [savedItems]);
   const {

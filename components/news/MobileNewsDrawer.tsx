@@ -20,7 +20,7 @@ interface MobileNewsDrawerProps<T> {
 function useDrawerVisibility<T>(
   open: boolean,
   item: T | null,
-  panelRef: React.RefObject<HTMLDivElement | null>
+  panelRef: React.RefObject<HTMLDivElement | null>,
 ) {
   const [renderedItem, setRenderedItem] = useState<T | null>(open ? item : null);
   const [isVisible, setIsVisible] = useState(false);
@@ -85,24 +85,21 @@ export function MobileNewsDrawer<T>({
   // animations never pay a synchronous React reconciliation cost on frame 1
   const drawerContent = useMemo(
     () => (renderedItem ? children(renderedItem) : null),
-    [children, renderedItem]
+    [children, renderedItem],
   );
 
   if (!isMounted || !renderedItem) return null;
 
   return createPortal(
     <div
-      className={cn(
-        "fixed inset-0 z-50 xl:hidden",
-        !isActive && "pointer-events-none"
-      )}
+      className={cn("fixed inset-0 z-40 xl:hidden", !isActive && "pointer-events-none")}
       aria-hidden={!isActive || undefined}
     >
       <div
         ref={scrimRef}
         className={cn(
           "absolute inset-0 bg-black/35 md:backdrop-blur-[0.125rem] transition-opacity ease-out motion-reduce:transition-none",
-          showPanel ? "opacity-100 duration-[220ms]" : "opacity-0 duration-[180ms]"
+          showPanel ? "opacity-100 duration-[220ms]" : "opacity-0 duration-[180ms]",
         )}
         onClick={isActive && !isDismissing ? onClose : undefined}
       />
@@ -115,12 +112,12 @@ export function MobileNewsDrawer<T>({
         className={cn(
           // Portaled to <body>, outside the News layout's `roadmap-theme`; apply it to the panel (not the backdrop wrapper, which would paint an opaque background over the list)
           "roadmap-theme absolute inset-y-0 right-0 flex h-full w-full touch-pan-y flex-col overflow-hidden border-l border-border bg-background text-foreground shadow-2xl will-change-transform [contain:layout_style] transition-transform ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none md:max-w-3xl",
-          showPanel ? "translate-x-0 duration-[240ms]" : "translate-x-full duration-[200ms]"
+          showPanel ? "translate-x-0 duration-[240ms]" : "translate-x-full duration-[200ms]",
         )}
       >
         {drawerContent}
       </div>
     </div>,
-    document.body
+    document.body,
   );
 }

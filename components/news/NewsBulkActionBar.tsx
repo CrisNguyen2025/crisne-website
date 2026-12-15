@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import type { BulkNewsActionType } from "@/lib/news/schemas";
 
 interface NewsBulkActionBarProps {
+  view?: string;
   selectedCount: number;
   totalVisibleCount: number;
   isBusy: boolean;
@@ -15,6 +16,7 @@ interface NewsBulkActionBarProps {
 }
 
 export function NewsBulkActionBar({
+  view,
   selectedCount,
   totalVisibleCount,
   isBusy,
@@ -49,7 +51,7 @@ export function NewsBulkActionBar({
             onClick={onSelectAll}
             className="h-6 px-2 text-xs cursor-pointer"
           >
-            Chọn tất cả
+            {totalVisibleCount > 50 ? "Chọn 50 bài đầu" : "Chọn tất cả"}
           </Button>
           <Button
             type="button"
@@ -75,8 +77,12 @@ export function NewsBulkActionBar({
           onClick={() => onAction("save")}
           className="h-8 gap-1 px-2.5 text-xs cursor-pointer"
         >
-          {isBusy ? <Loader2 className="size-3.5 animate-spin" /> : <BookmarkCheck className="size-3.5" />}
-          <span>Lưu</span>
+          {isBusy ? (
+            <Loader2 className="size-3.5 animate-spin" />
+          ) : (
+            <BookmarkCheck className="size-3.5" />
+          )}
+          <span>{view === "savedArchived" ? "Đưa lại Đã lưu" : "Lưu"}</span>
         </Button>
         <Button
           type="button"
@@ -100,35 +106,39 @@ export function NewsBulkActionBar({
           <RotateCw className="size-3.5" aria-hidden="true" />
           <span>Thử lại</span>
         </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="xs"
-          disabled={isBusy || selectedCount === 0}
-          onClick={() => onAction("dismiss")}
-          className="h-8 gap-1 px-2.5 text-xs cursor-pointer"
-        >
-          <EyeOff className="size-3.5" aria-hidden="true" />
-          <span>Bỏ qua</span>
-        </Button>
-        <Button
-          type="button"
-          variant={confirmDelete ? "destructive" : "outline"}
-          size="xs"
-          disabled={isBusy || selectedCount === 0}
-          onClick={() => {
-            if (!confirmDelete) {
-              setConfirmDelete(true);
-              return;
-            }
-            setConfirmDelete(false);
-            onAction("delete");
-          }}
-          className="ml-auto h-8 gap-1 px-2.5 text-xs cursor-pointer"
-        >
-          <Trash2 className="size-3.5" aria-hidden="true" />
-          <span>{confirmDelete ? "Xác nhận xoá?" : "Xoá"}</span>
-        </Button>
+        {view !== "dismissed" && (
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              disabled={isBusy || selectedCount === 0}
+              onClick={() => onAction("dismiss")}
+              className="h-8 gap-1 px-2.5 text-xs cursor-pointer"
+            >
+              <EyeOff className="size-3.5" aria-hidden="true" />
+              <span>Bỏ qua</span>
+            </Button>
+            <Button
+              type="button"
+              variant={confirmDelete ? "destructive" : "outline"}
+              size="xs"
+              disabled={isBusy || selectedCount === 0}
+              onClick={() => {
+                if (!confirmDelete) {
+                  setConfirmDelete(true);
+                  return;
+                }
+                setConfirmDelete(false);
+                onAction("delete");
+              }}
+              className="ml-auto h-8 gap-1 px-2.5 text-xs cursor-pointer"
+            >
+              <Trash2 className="size-3.5" aria-hidden="true" />
+              <span>{confirmDelete ? "Xác nhận xoá?" : "Xoá"}</span>
+            </Button>
+          </>
+        )}
       </div>
     </div>
   );

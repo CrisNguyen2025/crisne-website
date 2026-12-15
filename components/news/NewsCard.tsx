@@ -91,6 +91,10 @@ interface CardStatusPill {
 }
 
 function resolveDismissedCountdownLabel(item: NewsItemDto): string {
+  if (item.purgeAfter) {
+    const days = Math.ceil((Date.parse(item.purgeAfter) - Date.now()) / 86400000);
+    return days <= 0 ? "Sắp xoá" : `${days}d`;
+  }
   const anchor = item.dismissedAt ?? item.updatedAt;
   const elapsedDays = Math.max(0, dayjs().diff(dayjs(anchor), "day"));
   const daysLeft = Math.max(0, DISMISSED_PURGE_DAYS - elapsedDays);
@@ -187,6 +191,8 @@ function NewsCardQuickActions({
 }) {
   if (!onQuickSave && (!onQuickDismiss || !canDismiss)) return null;
   const SaveIcon = item.isSaved ? BookmarkCheck : Bookmark;
+  const saveLabel = item.isSaved ? "Bỏ lưu" : "Lưu";
+  const actionLabel = item.isSaved && item.archivedAt ? "Đưa lại Đã lưu" : saveLabel;
 
   return (
     <span className="pointer-events-none absolute top-2.5 right-3 z-10 hidden items-center gap-0.5 rounded-full border border-border/80 bg-card/95 p-0.5 opacity-0 shadow-xs backdrop-blur-xs transition-opacity duration-150 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 lg:flex [@media(hover:none)]:hidden">
@@ -195,8 +201,8 @@ function NewsCardQuickActions({
           type="button"
           variant="ghost"
           size="icon-xs"
-          aria-label={item.isSaved ? `Bỏ lưu ${titleText}` : `Lưu ${titleText}`}
-          title={item.isSaved ? "Bỏ lưu (S)" : "Lưu nhanh (S)"}
+          aria-label={`${actionLabel} ${titleText}`}
+          title={item.isSaved ? `${actionLabel} (S)` : "Lưu nhanh (S)"}
           onClick={(e) => {
             e.stopPropagation();
             onQuickSave(item);

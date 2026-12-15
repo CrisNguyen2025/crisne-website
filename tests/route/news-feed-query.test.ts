@@ -130,7 +130,9 @@ describe("queryNewsFeed filtering beyond the newest 500 rows", () => {
   });
 
   it("separates saved from savedArchived and hydrates linkedLessons on archived items", async () => {
-    const roadmap = await prisma.roadmap.create({ data: { slug: "rag-arch", title: "RAG Architecture" } });
+    const roadmap = await prisma.roadmap.create({
+      data: { slug: "rag-arch", title: "RAG Architecture" },
+    });
     const lesson = await prisma.roadmapItem.create({
       data: {
         roadmapId: roadmap.id,
@@ -190,6 +192,10 @@ describe("queryNewsFeed filtering beyond the newest 500 rows", () => {
     expect(savedFeed.counts.savedArchived).toBe(2);
     expect(savedFeed.counts.done).toBe(3);
 
+    const linked = await queryNewsFeed({ view: "savedArchived", shelf: "linked", limit: 1 });
+    expect(linked.items.map((item) => item.id)).toEqual([linkedRow.id]);
+    const unlinked = await queryNewsFeed({ view: "savedArchived", shelf: "unlinked", limit: 1 });
+    expect(unlinked.items.map((item) => item.title)).toEqual(["Bài tham khảo nén thuần"]);
     const archivedFeed = await queryNewsFeed({ view: "savedArchived", limit: 10 });
     expect(archivedFeed.items.map((item) => item.title)).toEqual([
       "Bài tham khảo nén thuần",
@@ -200,11 +206,39 @@ describe("queryNewsFeed filtering beyond the newest 500 rows", () => {
     expect(archivedFeed.items[1].linkedLessons).toEqual([
       {
         lessonId: lesson.id,
+        statementCount: 1,
         lessonSlug: "hybrid-rag",
         roadmapSlug: "rag-arch",
         title: "Hybrid RAG Search",
       },
     ]);
+    const other = await prisma.roadmapItem.create({
+      data: {
+        roadmapId: roadmap.id,
+        slug: "second",
+        title: "Second",
+        status: "target",
+      },
+    });
+    const original = await prisma.knowledgeProvenance.findFirstOrThrow({
+      where: { newsItemId: linkedRow.id },
+    });
+    await prisma.knowledgeProvenance.createMany({
+      data: [lesson.id, other.id].map((lessonId, index) => ({
+        ...original,
+        id: crypto.randomUUID(),
+        lessonId,
+        claimRefKey: "more-" + index,
+      })),
+    });
+    const expanded = await queryNewsFeed({ view: "savedArchived", shelf: "linked" });
+    expect(expanded.items[0].linkedLessons).toHaveLength(2);
+    expect(expanded.items[0].linkedLessons).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ lessonId: lesson.id, statementCount: 2 }),
+        expect.objectContaining({ lessonId: other.id, statementCount: 1 }),
+      ])
+    );
   });
 
   it("supports cursor pagination, sourceId, ingestStatus, and published_desc sorting", async () => {

@@ -1,9 +1,8 @@
 import { prisma } from "@/lib/prisma";
 import { deleteNewsPrivateSnapshots } from "@/lib/r2-private";
-import { DISMISSED_PURGE_DAYS, DISMISSED_TOMBSTONE_DAYS } from "./purge-constants";
+import { DISMISSED_TOMBSTONE_DAYS } from "./purge-constants";
+import { expiringBy, NewsConflict } from "./lifecycle";
 
-export { DISMISSED_PURGE_DAYS, DISMISSED_TOMBSTONE_DAYS };
-const PURGE_BATCH_LIMIT = 500;
 const DAY_MS = 86_400_000;
 
 export interface PurgeDismissedResult {
@@ -11,88 +10,87 @@ export interface PurgeDismissedResult {
   tombstoneCount: number;
 }
 
-/**
- * Deletes dismissed NewsItems older than 14 days (using `dismissedAt`, falling back to `updatedAt`
- * for pre-migration rows). Cron-origin URLs leave a 90-day tombstone so RSS sync won't re-queue them.
- */
+export type DeleteTarget = {
+  id: string;
+  version?: number;
+  updatedAt?: string;
+  published?: boolean;
+  references?: number;
+};
+
+// Read, revalidate and delete in one transaction. R2 cleanup only follows a committed deletion.
+export async function deleteNewsRows(targets?: DeleteTarget[], now = new Date()) {
+  const result = await prisma.$transaction(
+    async (tx) => {
+      if (!targets) {
+        await tx.newsUndo.deleteMany({ where: { expiresAt: { lte: now } } });
+        await tx.newsDecision.deleteMany({
+          where: { decidedAt: { lte: new Date(now.getTime() - 30 * DAY_MS) } },
+        });
+        await tx.newsDismissedTombstone.deleteMany({ where: { expiresAt: { lte: now } } });
+      }
+      const rows = await tx.newsItem.findMany({
+        where: targets ? { id: { in: targets.map((t) => t.id) } } : expiringBy(now),
+        select: {
+          id: true,
+          origin: true,
+          canonicalUrl: true,
+          sourceId: true,
+          triageVersion: true,
+          updatedAt: true,
+          reviewStatus: true,
+          publication: { select: { id: true } },
+          _count: { select: { provenances: true } },
+        },
+        take: 500,
+      });
+      const expected = new Map(targets?.map((t) => [t.id, t]));
+      const eligible = rows.filter((row) => {
+        const target = expected.get(row.id);
+        return (
+          !target?.updatedAt ||
+          (row.reviewStatus === "dismissed" &&
+            row.triageVersion === target.version &&
+            row.updatedAt.toISOString() === target.updatedAt &&
+            Boolean(row.publication) === target.published &&
+            row._count.provenances === target.references)
+        );
+      });
+      const ids = eligible.map((row) => row.id);
+      const cron = eligible.filter((row) => !targets && row.origin === "cron");
+      if (cron.length) {
+        await tx.newsDismissedTombstone.deleteMany({
+          where: { canonicalUrl: { in: cron.map((row) => row.canonicalUrl) } },
+        });
+        await tx.newsDismissedTombstone.createMany({
+          data: cron.map(({ canonicalUrl, sourceId }) => ({
+            canonicalUrl,
+            sourceId,
+            expiresAt: new Date(now.getTime() + DISMISSED_TOMBSTONE_DAYS * DAY_MS),
+          })),
+        });
+      }
+      if (ids.length) {
+        await tx.newsUndo.deleteMany({ where: { itemId: { in: ids } } });
+        const deleted = await tx.newsItem.deleteMany({
+          where: { id: { in: ids }, ...(!targets ? expiringBy(now) : {}) },
+        });
+        if (deleted.count !== ids.length) throw new NewsConflict("Danh sách đã thay đổi.");
+      }
+      return {
+        purgedCount: ids.length,
+        tombstoneCount: cron.length,
+        cleanup: eligible.filter((row) => !row._count.provenances).map((row) => row.id),
+      };
+    },
+    { timeout: 15000 }
+  );
+  if (result.cleanup.length) await deleteNewsPrivateSnapshots(result.cleanup);
+  return { purgedCount: result.purgedCount, tombstoneCount: result.tombstoneCount };
+}
+
 export async function purgeExpiredDismissedNewsItems(
   now = new Date()
 ): Promise<PurgeDismissedResult> {
-  const cutoff = new Date(now.getTime() - DISMISSED_PURGE_DAYS * DAY_MS);
-  const expired = await prisma.newsItem.findMany({
-    where: {
-      reviewStatus: "dismissed",
-      OR: [
-        { dismissedAt: { lte: cutoff } },
-        { dismissedAt: null, updatedAt: { lte: cutoff } },
-      ],
-    },
-    select: {
-      id: true,
-      canonicalUrl: true,
-      sourceId: true,
-      origin: true,
-    },
-    take: PURGE_BATCH_LIMIT,
-  });
-
-  if (expired.length === 0) {
-    await prisma.newsDismissedTombstone.deleteMany({
-      where: { expiresAt: { lte: now } },
-    });
-    return { purgedCount: 0, tombstoneCount: 0 };
-  }
-
-  const tombstoneExpiresAt = new Date(now.getTime() + DISMISSED_TOMBSTONE_DAYS * DAY_MS);
-  const cronMap = new Map<string, string | null>();
-  for (const row of expired) {
-    if (row.origin === "cron") {
-      cronMap.set(row.canonicalUrl, row.sourceId);
-    }
-  }
-  const cronUrls = Array.from(cronMap.keys());
-  const expiredIds = expired.map((row) => row.id);
-
-  const referencedProvenance = await prisma.knowledgeProvenance.findMany({
-    where: { newsItemId: { in: expiredIds } },
-    select: { newsItemId: true },
-  });
-  const preservedItemIds = new Set(
-    referencedProvenance
-      .map((row) => row.newsItemId)
-      .filter((id): id is string => typeof id === "string" && id.length > 0)
-  );
-  const deletableSnapshotItemIds = expiredIds.filter((id) => !preservedItemIds.has(id));
-
-  await prisma.$transaction(async (tx) => {
-    if (cronUrls.length > 0) {
-      await tx.newsDismissedTombstone.deleteMany({
-        where: { canonicalUrl: { in: cronUrls } },
-      });
-      await tx.newsDismissedTombstone.createMany({
-        data: cronUrls.map((canonicalUrl) => ({
-          canonicalUrl,
-          sourceId: cronMap.get(canonicalUrl) ?? null,
-          expiresAt: tombstoneExpiresAt,
-        })),
-      });
-    }
-
-    await tx.newsItem.deleteMany({
-      where: { id: { in: expiredIds } },
-    });
-
-    await tx.newsDismissedTombstone.deleteMany({
-      where: { expiresAt: { lte: now } },
-    });
-  });
-
-  if (deletableSnapshotItemIds.length > 0) {
-    await deleteNewsPrivateSnapshots(deletableSnapshotItemIds);
-  }
-
-  return {
-    purgedCount: expiredIds.length,
-    tombstoneCount: cronUrls.length,
-  };
+  return deleteNewsRows(undefined, now);
 }

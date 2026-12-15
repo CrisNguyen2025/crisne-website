@@ -117,6 +117,7 @@ CREATE TABLE "OwnerActivityEvent" (
 
 -- CreateTable
 CREATE TABLE "NewsSource" (
+    "pausedUntil" DATETIME,
     "id" TEXT NOT NULL PRIMARY KEY,
     "name" TEXT NOT NULL,
     "feedUrl" TEXT NOT NULL,
@@ -190,6 +191,10 @@ CREATE TABLE "NewsItem" (
     "publishedAt" DATETIME,
     "extractedAt" DATETIME,
     "dismissedAt" DATETIME,
+    "purgeAfter" DATETIME,
+    "pinned" BOOLEAN NOT NULL DEFAULT false,
+    "remindAt" DATETIME,
+    "triageVersion" INTEGER NOT NULL DEFAULT 0,
     "archivedAt" DATETIME,
     "compactSummary" TEXT,
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -322,6 +327,29 @@ CREATE TABLE "OwnerConnector" (
     "updatedAt" DATETIME NOT NULL
 );
 
+-- CreateTable
+CREATE TABLE "NewsUndo" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "itemId" TEXT NOT NULL,
+    "version" INTEGER NOT NULL,
+    "snapshot" TEXT NOT NULL,
+    "expiresAt" DATETIME NOT NULL
+);
+
+-- CreateTable
+CREATE TABLE "NewsDecision" (
+    "itemId" TEXT NOT NULL PRIMARY KEY,
+    "sourceId" TEXT,
+    "dismissed" BOOLEAN NOT NULL,
+    "reason" TEXT,
+    "decidedAt" DATETIME NOT NULL
+);
+
+-- CreateTable
+CREATE TABLE "NewsBlockedUrl" (
+    "canonicalUrl" TEXT NOT NULL PRIMARY KEY
+);
+
 -- CreateIndex
 CREATE UNIQUE INDEX "Roadmap_slug_key" ON "Roadmap"("slug");
 
@@ -396,6 +424,9 @@ CREATE INDEX "NewsItem_reviewStatus_readState_createdAt_idx" ON "NewsItem"("revi
 
 -- CreateIndex
 CREATE INDEX "NewsItem_reviewStatus_dismissedAt_idx" ON "NewsItem"("reviewStatus", "dismissedAt");
+
+-- CreateIndex
+CREATE INDEX "NewsItem_reviewStatus_purgeAfter_idx" ON "NewsItem"("reviewStatus", "purgeAfter");
 
 -- CreateIndex
 CREATE INDEX "NewsItem_isSaved_reviewStatus_createdAt_idx" ON "NewsItem"("isSaved", "reviewStatus", "createdAt");
@@ -486,4 +517,16 @@ CREATE INDEX "SourceDiscoveryJob_sourceId_status_idx" ON "SourceDiscoveryJob"("s
 
 -- CreateIndex
 CREATE UNIQUE INDEX "OwnerConnector_provider_key" ON "OwnerConnector"("provider");
+
+-- CreateIndex
+CREATE INDEX "NewsUndo_expiresAt_idx" ON "NewsUndo"("expiresAt");
+
+-- CreateIndex
+CREATE INDEX "NewsUndo_itemId_idx" ON "NewsUndo"("itemId");
+
+-- CreateIndex
+CREATE INDEX "NewsDecision_sourceId_decidedAt_idx" ON "NewsDecision"("sourceId", "decidedAt");
+
+-- CreateIndex
+CREATE INDEX "NewsDecision_decidedAt_idx" ON "NewsDecision"("decidedAt");
 

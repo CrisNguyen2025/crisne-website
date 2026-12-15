@@ -4,6 +4,7 @@ Chỉ mục việc đang mở. Mỗi dòng trỏ tới nơi chứa chi tiết, k
 
 ## Deploy Steps & Cấu hình Môi trường Production (Chờ Owner chạy trên hạ tầng thật)
 
+- **News · Lưu trữ và Đã bỏ qua** (`IMPLEMENTED`, P1–P4) · [Migration 0004 trước Next.js và các bước kiểm chứng còn mở](./PLAN-news-archived-dismissed.md#điều-kiện-phát-hành).
 - Biến môi trường tuỳ chọn/mới trên Vercel, Render & GitHub Actions: `CONNECTOR_ENCRYPTION_KEY` + Redirect URI `/api/v1/connectors/gmail/callback` (cho Gmail/GitHub Connectors), `R2_PRIVATE_BUCKET_NAME` (cho snapshot chống link rot & cache embedding), `CRON_SECRET` + `APP_BASE_URL` (cho `.github/workflows/news-hourly-cron.yml`), `OPENAI_COMPAT_*` (khi bật provider LLM giá rẻ), `CBOT_READONLY_MODE` (mặc định `true` trên Vercel + Render, `ADR-0031`): `docs/DEPLOY_ENV.md`.
 - Thứ tự deploy cho tính năng lưu nguồn TikTok từ `/share` (`ADR-0032`, 0 migration Turso, 0 ENV mới): deploy **Vercel Next.js trước → `news-ingest-worker` sau** (kiểm `MEDIA_PROXY_URL` nếu worker prod chạy trên IP datacenter bị TikTok chặn): `.handoff/PLAN-tiktok-share-channel-auto-summary.md`.
 - Thứ tự deploy cho capture Agent-Authored và job `extract` (`ADR-0035`, 0 migration Turso, 0 ENV mới): deploy **Vercel Next.js trước → `news-ingest-worker` sau**; trong khoảng giữa job `extract` nằm `pending` (item đã `ready`, chưa có snapshot R2). Sau khi worker lên, kiểm tra một lần `cgent_capture_news_url` kèm `tldr` + `takeaways` cho ra job `done` và `extractedTextR2Key`: `docs/adr/0035-agent-authored-news-capture-extract-only-job.md`.

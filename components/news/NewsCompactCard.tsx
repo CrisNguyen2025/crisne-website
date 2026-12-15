@@ -13,6 +13,8 @@ import { toSafeHttpHref } from "./NewsReaderPanel";
 interface NewsCompactCardProps {
   item: NewsItemDto;
   isSelected?: boolean;
+  related?: NewsItemDto[];
+  onRestore?: (item: NewsItemDto) => void;
   onSelect: (item: NewsItemDto) => void;
   onOpenExternal?: (item: NewsItemDto) => void;
 }
@@ -23,6 +25,8 @@ const MAX_COMPACT_TAGS = 3;
 export const NewsCompactCard = React.memo(function NewsCompactCard({
   item,
   isSelected = false,
+  related,
+  onRestore,
   onSelect,
   onOpenExternal,
 }: NewsCompactCardProps) {
@@ -53,6 +57,20 @@ export const NewsCompactCard = React.memo(function NewsCompactCard({
           </span>
         </div>
 
+        {item.pinned && <span>Đã ghim</span>}
+        {onRestore && (
+          <Button
+            variant="ghost"
+            size="xs"
+            className="relative z-10"
+            onClick={(e) => {
+              e.stopPropagation();
+              onRestore(item);
+            }}
+          >
+            Đưa lại Đã lưu
+          </Button>
+        )}
         {safeHref && (
           <a
             href={safeHref}
@@ -119,6 +137,27 @@ export const NewsCompactCard = React.memo(function NewsCompactCard({
             </>
           )}
         </div>
+      )}
+      {related && (
+        <details
+          className="relative z-10 mt-2 text-xs"
+          onClick={(event) => event.stopPropagation()}
+        >
+          <summary className="cursor-pointer">
+            Cùng sự kiện trong danh sách ({related.length})
+          </summary>
+          {related.map((it) => (
+            <Button
+              key={it.id}
+              size="xs"
+              variant="link"
+              className="block max-w-full truncate"
+              onClick={() => onSelect(it)}
+            >
+              {it.title}
+            </Button>
+          ))}
+        </details>
       )}
     </article>
   );

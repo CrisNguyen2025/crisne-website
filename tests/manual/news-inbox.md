@@ -34,7 +34,28 @@ File liên quan: `components/news/NewsFeedClient.tsx`, `NewsCard.tsx`, `NewsComp
 | N28 | Share video TikTok từ kênh chưa theo dõi (VD `@trihuynh.dev2026`) → chọn `+ Cả kênh @handle` → vào Quản lý nguồn bấm `Quét ngay` khi chưa có video mới | Nguồn `tiktok_profile` được tạo với `Tự tóm tắt` bật và mốc `crawlSince` hiển thị; bấm `Quét ngay` trả `0` video cũ/ghim bị kéo vào Inbox |
 | N29 | Share lại video từ kênh đã theo dõi (`autoDeepSummarize = true`); kênh đăng video mới sau mốc `crawlSince` và cron/`Quét ngay` chạy | `/share` hiện `Đang tự động theo dõi @handle` và tự đóng bình thường; video mới về `/news` Inbox kèm `tldr`/`takeaways` (caption dài dùng `description`, caption ngắn tự chạy Whisper/Vision) |
 
+| N30 | Mở Lưu trữ, ghim bài, sửa bản rút gọn rồi lọc Đã ghim và reload | Bài vẫn ghim, đúng bản rút gọn, tóm tắt gốc được giữ |
+| N31 | Đã bỏ qua trên mobile, gia hạn rồi Lưu và Hoàn tác | Mốc xoá tăng 14 ngày, về Saved rồi Dismissed, giữ hạn đã tăng |
+| N32 | Lưu trữ trên mobile, Đưa lại Đã lưu và Hoàn tác | Bài còn lưu, ngày archive trở về đúng mốc cũ |
+| N33 | Chọn nhiều trong Archive đã lọc, mở Hỏi Cbot | Hiện đúng các nguồn đã chọn trước khi gửi |
+| N34 | Dọn tất cả khi có 2 bài, huỷ tại bước xác nhận | Hiện đúng số bài và số liên kết, huỷ giữ nguyên cả hai |
+| N35 | Chọn Đưa vào Lesson từ menu một bài Lưu trữ, huỷ bằng Escape rồi mở Nguồn tin trong Đã bỏ qua | Sheet có đúng một nguồn, bài giữ mốc lưu trữ và bảng 30 ngày mở được |
+
 ## Ghi kết quả
+
+### Lần chạy 2026-12-15 · thay đổi cục bộ trên `0fad22b`
+
+Chrome headless qua Playwright, Next.js dev cổng 3489, Owner dev trên SQLite riêng có dữ liệu mẫu. Không gọi LLM. Lần khởi động đầu thiếu auth.ts và SDK trong bản sao tạm, đã bổ sung trước khi kiểm tra UI.
+
+| Case | Kết quả | Bằng chứng |
+|---|---|---|
+| N30 | Pass | Desktop 1280×800, API GET bài trả pinned=true và compactSummary mới. Reload shelf=pinned còn đúng news-1. |
+| N31, N17 | Fail rồi Pass | 390×844 ban đầu thiếu nút Lưu, lần kế tiếp drawer che toast. Đã hiện thanh quyết định cho hai view và đặt drawer dưới toast. Chạy lại thấy API trả hạn mới, isSaved=true sau Lưu và reviewStatus=dismissed sau Hoàn tác. |
+| N32 | Pass | Mobile, GET sau chuyển có isSaved=true và archivedAt=null. Undo khôi phục mốc 2026-12-15T10:02:58.243Z. |
+| N33 | Pass | Chọn tất cả sau khi lọc Đã ghim, sheet hiển thị đúng một liên kết nguồn news-1. Chưa đánh giá câu trả lời live. |
+| N34 | Pass | Preview báo 2 bài, 0 Publication và 0 Provenance. GET sau khi huỷ vẫn trả 2 bài. |
+| N35 | Pass | Desktop 1280×800. Sau timeout khởi động và selector menuitem không khớp Chrome có native focusgroup, chọn theo chữ. Sheet hiện 1 bài nguồn và 1 ý. Escape giữ nguyên archivedAt qua GET. Mở được Nguồn tin · 30 ngày. Chưa tạo Lesson thật. |
+
 
 ### Lần chạy 2026-12-06 (chưa commit, trên `148f4f0`, Mobile Bottom Status Pill Dock Option A & Bong bóng Công cụ xếp dọc)
 

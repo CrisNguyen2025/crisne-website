@@ -19,10 +19,11 @@ const QUICK_QUESTIONS = [
 interface AskAbotNewsSheetProps {
   open: boolean;
   item: NewsItemDto;
+  archiveItems?: NewsItemDto[];
   onClose: () => void;
 }
 
-export function AskAbotNewsSheet({ open, item, onClose }: AskAbotNewsSheetProps) {
+export function AskAbotNewsSheet({ open, item, onClose, archiveItems }: AskAbotNewsSheetProps) {
   const [question, setQuestion] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -37,7 +38,14 @@ export function AskAbotNewsSheet({ open, item, onClose }: AskAbotNewsSheetProps)
     setIsLoading(true);
     setError(null);
     try {
-      const response = await newsService.askAbotAboutNewsItem(item.id, clean);
+      setResult(null);
+      const response = archiveItems
+        ? await newsService.askAbotAboutNewsItem(
+            item.id,
+            clean,
+            archiveItems.map((it) => it.id),
+          )
+        : await newsService.askAbotAboutNewsItem(item.id, clean);
       setResult(response);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Cbot chưa thể trả lời lúc này.");
@@ -60,7 +68,9 @@ export function AskAbotNewsSheet({ open, item, onClose }: AskAbotNewsSheetProps)
             <Sparkles className="size-4" aria-hidden="true" />
           </span>
           <div className="min-w-0">
-            <h2 className={ROADMAP_MODAL_TITLE_CLASS}>Hỏi Cbot về tin này</h2>
+            <h2 className={ROADMAP_MODAL_TITLE_CLASS}>
+              {archiveItems ? `Hỏi Cbot về ${archiveItems.length} nguồn` : "Hỏi Cbot về tin này"}
+            </h2>
             <p className="mt-0.5 line-clamp-1 text-xs text-muted-foreground">{item.title}</p>
           </div>
         </div>
@@ -77,6 +87,15 @@ export function AskAbotNewsSheet({ open, item, onClose }: AskAbotNewsSheetProps)
       </div>
 
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5">
+        {archiveItems?.map((source, i) => (
+          <Link
+            key={source.id}
+            className="block text-sm text-primary underline"
+            href={`/news?view=savedArchived&item=${encodeURIComponent(source.id)}`}
+          >
+            [{i + 1}] {source.title}
+          </Link>
+        ))}
         <div className="space-y-2">
           <p className="text-xs font-medium text-muted-foreground">Gợi ý nhanh</p>
           <div className="flex flex-wrap gap-1.5">

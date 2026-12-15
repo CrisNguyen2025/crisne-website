@@ -2561,7 +2561,12 @@ describe("news feed UI components", () => {
       addEventListener: vi.fn(),
       removeEventListener: vi.fn(),
     }));
-    const item1 = makeItem({ id: "u-1", title: "Bài cần lọc nhanh", sourceId: "src-next" });
+    const item1 = makeItem({
+      id: "u-1",
+      triageVersion: 0,
+      title: "Bài cần lọc nhanh",
+      sourceId: "src-next",
+    });
     const item2 = makeItem({ id: "u-2", title: "Bài kế tiếp", sourceId: "src-next" });
     const counts = {
       total: 2,
@@ -2579,9 +2584,11 @@ describe("news feed UI components", () => {
       inbox: 2,
       done: 0,
     };
+    const undoSpy = vi.spyOn(newsService, "manageNews").mockResolvedValue({ affectedCount: 1 });
     const updateSpy = vi
       .spyOn(newsService, "updateNewsItem")
       .mockImplementation(async (_id, patch) => ({
+        undoIds: ["undo-id"],
         item: { ...item1, ...patch } as NewsItemDto,
       }));
     vi.spyOn(newsService, "fetchNewsFeed").mockResolvedValue({
@@ -2635,6 +2642,8 @@ describe("news feed UI components", () => {
     fireEvent.click(screen.getByRole("button", { name: `Bỏ qua ${item1.title}` }));
     await waitFor(() => {
       expect(updateSpy).toHaveBeenCalledWith("u-1", {
+        versions: { "u-1": 0 },
+        undoable: true,
         reviewStatus: "dismissed",
         isSaved: false,
       });
@@ -2644,10 +2653,7 @@ describe("news feed UI components", () => {
     fireEvent.click(undoBtn);
 
     await waitFor(() => {
-      expect(updateSpy).toHaveBeenLastCalledWith("u-1", {
-        isSaved: false,
-        reviewStatus: "published",
-      });
+      expect(undoSpy).toHaveBeenCalledWith({ action: "undo", ids: ["undo-id"] });
     });
   });
 });

@@ -55,3 +55,7 @@ Test tự động liên quan: `tests/route/news-integrate-route.test.ts`, `tests
 1. Popover nguồn bị cắt và sinh thanh cuộn ngang, vì vùng nội dung Lesson có `overflow`. Đã sửa (chưa commit): `components/roadmap/ProvenanceChip.tsx` portal popover ra `document.body` với vị trí `fixed`. jsdom không tái hiện được lỗi layout; test `tests/unit/lesson-provenance-ui.test.tsx` vẫn khoá nội dung popover.
 2. Nhãn "Section" thừa trong sheet vì `SectionField` đã có nhãn "Mục". Đã bỏ (chưa commit).
 3. Thông báo lỗi (ví dụ trùng tiêu đề) vẫn treo sau khi Owner đổi sang "Nối vào bài có sẵn", đổi Topic hoặc sang bước Xem trước. Đã sửa (chưa commit) trong `components/news/AddToLessonSheet.tsx`, kiểm lại trên trình duyệt; test: `tests/unit/news-add-to-lesson.test.tsx` › "clears the error once the Owner changes the target or goes to the preview".
+
+## News · Lưu trữ và Đã bỏ qua (2026-12-15)
+
+Chưa chạy. Đưa cùng một bài Archive vào hai Lesson, kiểm tra cả hai liên kết và số ý trong reader. Xoá News Item vẫn đọc được snapshot từ Lesson.

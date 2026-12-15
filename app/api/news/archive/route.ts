@@ -1,3 +1,4 @@
+import { recordDecisions } from "@/lib/news/lifecycle";
 import { NextRequest, NextResponse } from "next/server";
 import { requireWriteAccess } from "@/lib/auth/write-access";
 import { mergeIdeStageIntoSummaryMeta } from "@/lib/news/schemas";
@@ -46,7 +47,11 @@ export async function POST(req: NextRequest) {
         title: true,
         tldr: true,
         compactSummary: true,
+        isSaved: true,
+        sourceId: true,
         reviewStatus: true,
+        archivedAt: true,
+        triageVersion: true,
         summaryMeta: true,
       },
     });
@@ -62,21 +67,31 @@ export async function POST(req: NextRequest) {
 
     const archivedAt = new Date();
     await prisma.$transaction(
-      rows.map((row) =>
-        prisma.newsItem.update({
-          where: { id: row.id },
-          data: {
-            isSaved: true,
-            archivedAt,
-            summaryMeta: mergeIdeStageIntoSummaryMeta(row.summaryMeta, null),
-            compactSummary: resolveCompactSummary(
-              deduped.get(row.id) ?? row.compactSummary,
-              row.tldr,
-              row.title
-            ),
-          },
-        })
-      )
+      async (tx) => {
+        await Promise.all(
+          rows.map((row) =>
+            tx.newsItem.update({
+              where: { id: row.id, triageVersion: row.triageVersion },
+              data: {
+                isSaved: true,
+                archivedAt: row.archivedAt ?? archivedAt,
+                triageVersion: { increment: 1 },
+                summaryMeta: mergeIdeStageIntoSummaryMeta(row.summaryMeta, null),
+                compactSummary: resolveCompactSummary(
+                  deduped.get(row.id) ?? row.compactSummary,
+                  row.tldr,
+                  row.title
+                ),
+              },
+            })
+          )
+        );
+        await recordDecisions(
+          tx,
+          rows.filter((row) => !row.isSaved).map((row) => ({ ...row, isSaved: true }))
+        );
+      },
+      { timeout: 15000 }
     );
 
     const response: ArchiveNewsBatchResponse = { archivedCount: rows.length };

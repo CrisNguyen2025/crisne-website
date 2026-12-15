@@ -1,5 +1,12 @@
 "use client";
 
+import {
+  ShelfTools,
+  useNewsLifecycle,
+  restoreOptions,
+  versionOptions,
+  useShelfFilter,
+} from "./NewsLifecycle";
 import React, {
   useCallback,
   useEffect,
@@ -198,6 +205,9 @@ function serializeParams(params: NewsFeedQueryParams): string {
     params.sort ?? "latest",
     String(params.limit ?? DEFAULT_PAGE_LIMIT),
     params.topicSlug ?? "",
+    params.shelf ?? "",
+    params.archivedFrom ?? "",
+    params.archivedTo ?? "",
   ].join("|");
 }
 
@@ -261,6 +271,7 @@ function buildToggleSaveAction(item: NewsItemDto): {
   patch: NewsItemPatch;
   nextSaved: boolean;
 } {
+  if (item.archivedAt && item.isSaved) return { patch: { isArchived: false }, nextSaved: true };
   const nextSaved = !(item.isSaved && item.reviewStatus !== "dismissed");
   const patch =
     nextSaved && item.reviewStatus === "dismissed"
@@ -644,7 +655,7 @@ function NewsViewContextStrip({
   onMarkAllRead: () => void;
   onReingestBlocked: () => void;
 }) {
-  const canSelect = hasItems && view !== "savedArchived";
+  const canSelect = hasItems;
 
   if (view === "saved" && savedCount > 0) {
     return (
@@ -702,7 +713,13 @@ function NewsViewContextStrip({
   if (view === "savedArchived" && hasItems) {
     return (
       <div className="mx-auto hidden w-full max-w-3xl shrink-0 px-4 pt-3.5 pb-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground sm:px-6 lg:block xl:max-w-none xl:px-3.5">
-        Lưu trữ · Giữ ý cốt lõi &amp; liên kết Lesson
+        <div className="flex items-center justify-between gap-2">
+          <span>Lưu trữ · Giữ ý cốt lõi &amp; liên kết Lesson</span>
+          <SelectionModeToggleButton
+            selectionMode={selectionMode}
+            onToggle={onToggleSelectionMode}
+          />
+        </div>
       </div>
     );
   }
@@ -847,13 +864,25 @@ function NewsFeedCardsSection({
   const useClusterCards = view !== "savedArchived" && !selectionMode;
 
   let cardListContent: React.ReactNode;
-  if (view === "savedArchived") {
+  if (view === "savedArchived" && !selectionMode) {
+    const similar = new Map<string, NewsItemDto[]>();
+    for (const cluster of storyClusters) {
+      if (!cluster.related.length) continue;
+      const members = [cluster.primary, ...cluster.related];
+      for (const member of members)
+        similar.set(
+          member.id,
+          members.filter((it) => it.id !== member.id),
+        );
+    }
     cardListContent = items.map((item) => (
       <NewsCompactCard
+        related={similar.get(item.id)}
         key={item.id}
         item={item}
         isSelected={isPanelVisible && selectedItemId === item.id}
         onSelect={onSelectItem}
+        onRestore={onQuickSave}
         onOpenExternal={onOpenExternal}
       />
     ));
@@ -1125,12 +1154,19 @@ function NewsReaderSlot({
 /** Items and opening step for ProcessNewsSheet; the long-press shortcut opens step 2 with that one item selected. */
 function buildProcessSheetInput(
   items: NewsItemDto[],
-  shortcutItem: NewsItemDto | null
+  shortcutItem: NewsItemDto | null,
+  archiveBatch: NewsItemDto[],
 ): {
   items: NewsItemDto[];
   initialItemIds?: string[];
   initialStep?: "shortlist" | "synthesize";
 } {
+  if (archiveBatch.length)
+    return {
+      items: archiveBatch,
+      initialItemIds: archiveBatch.map((it) => it.id),
+      initialStep: "synthesize",
+    };
   if (!shortcutItem) return { items };
   const isListed = items.some((it) => it.id === shortcutItem.id);
   return {
@@ -1217,6 +1253,8 @@ export function NewsFeedClient({
     parseAsString.withDefault(initialItemId ?? "")
   );
 
+  const [shelfFilter, setShelfFilter] = useShelfFilter();
+  const [archiveBatch, setArchiveBatch] = useState<NewsItemDto[]>([]);
   const [limit, setLimit] = useState(DEFAULT_PAGE_LIMIT);
   const initialFilterKey = serializeParams({ ...initialParams, limit: DEFAULT_PAGE_LIMIT });
   const [data, setData] = useState<NewsFeedResponseDto>(initialData);
@@ -1320,6 +1358,7 @@ export function NewsFeedClient({
   const currentQueryParams = useMemo<NewsFeedQueryParams>(
     () => ({
       view,
+      ...shelfFilter,
       origin: parseValidOrigin(origin),
       tag: tag.trim().toLowerCase() || undefined,
       contentType: validContentType,
@@ -1334,6 +1373,7 @@ export function NewsFeedClient({
     }),
     [
       view,
+      shelfFilter,
       origin,
       tag,
       validContentType,
@@ -1345,7 +1385,7 @@ export function NewsFeedClient({
       q,
       sort,
       limit,
-    ]
+    ],
   );
 
   const filterKey = serializeParams(currentQueryParams);
@@ -1525,34 +1565,36 @@ export function NewsFeedClient({
     [displayData.items, isWide, maybePrefetchNextPage, selectedItem]
   );
 
+  const refreshLifecycle = useCallback(() => {
+    setPinnedReaderItem(null);
+    void refreshFeed({ invalidateCache: true });
+  }, [refreshFeed]);
+  const { notify, report, move } = useNewsLifecycle(refreshLifecycle);
   const applyItemUpdate = useCallback(
     async (
       id: string,
       patch: Parameters<typeof newsService.updateNewsItem>[1],
       successMessage?: string,
-      { isBackground = false }: { isBackground?: boolean } = {}
+      { isBackground = false }: { isBackground?: boolean } = {},
     ): Promise<boolean> => {
       // Background updates (auto-read) must not lock the decision buttons
       if (!isBackground) setBusyItemId(id);
       setPinnedReaderItem((current) =>
-        current?.id === id ? ({ ...current, ...patch } as NewsItemDto) : current
+        current?.id === id ? ({ ...current, ...patch } as NewsItemDto) : current,
       );
       try {
-        await newsService.updateNewsItem(id, patch);
+        const result = await newsService.updateNewsItem(id, patch);
         await refreshFeed({ invalidateCache: true });
-        if (successMessage) toast(successMessage, "success");
+        if (successMessage) notify(successMessage, result?.undoIds);
         return true;
       } catch (error) {
-        toast(
-          error instanceof Error ? error.message : "Không thể cập nhật bài tin.",
-          "error"
-        );
+        toast(error instanceof Error ? error.message : "Không thể cập nhật bài tin.", "error");
         return false;
       } finally {
         if (!isBackground) setBusyItemId(null);
       }
     },
-    [refreshFeed, toast]
+    [refreshFeed, toast, notify],
   );
 
   useEffect(() => {
@@ -1819,7 +1861,7 @@ export function NewsFeedClient({
     async (
       item: NewsItemDto,
       patch: NewsItemPatch,
-      { targetSaved, advanceOnDone }: { targetSaved: boolean; advanceOnDone: boolean }
+      { targetSaved, advanceOnDone }: { targetSaved: boolean; advanceOnDone: boolean },
     ) => {
       if (saveActionIdRef.current === item.id || dismissActionIdRef.current === item.id) return;
 
@@ -1843,12 +1885,21 @@ export function NewsFeedClient({
       }
 
       try {
-        await newsService.updateNewsItem(item.id, patch);
+        const result = await newsService.updateNewsItem(item.id, {
+          ...patch,
+          ...restoreOptions([item]),
+        });
+        if (result?.undoIds?.length)
+          notify(targetSaved ? "Đã lưu tin" : "Đã bỏ lưu tin", result.undoIds);
       } catch (error) {
         if (saveAdvanceSeqRef.current === seq) {
           saveActionIdRef.current = null;
           setSaveAction(null);
-          if (wasSelected && latestFilterKeyRef.current === snapshotKey && latestSelectedIdRef.current === item.id) {
+          if (
+            wasSelected &&
+            latestFilterKeyRef.current === snapshotKey &&
+            latestSelectedIdRef.current === item.id
+          ) {
             setPinnedReaderItem(prevPinned);
           }
         }
@@ -1874,12 +1925,13 @@ export function NewsFeedClient({
       displayData.items,
       filterKey,
       finishSaveConfirmation,
+      notify,
       optimisticallyPatchFeed,
       pinnedReaderItem,
       refreshFeed,
       selectedItem,
       toast,
-    ]
+    ],
   );
 
   /** Double-tap save: shows save burst, persists silently, then advances once confirmed. */
@@ -1974,7 +2026,12 @@ export function NewsFeedClient({
       }
 
       try {
-        await newsService.updateNewsItem(item.id, { reviewStatus: "dismissed", isSaved: false });
+        const result = await newsService.updateNewsItem(item.id, {
+          reviewStatus: "dismissed",
+          isSaved: false,
+          ...versionOptions([item]),
+        });
+        if (result?.undoIds?.length) notify("Đã bỏ qua tin", result.undoIds);
       } catch (error) {
         if (dismissAdvanceSeqRef.current === seq) {
           dismissActionIdRef.current = null;
@@ -1987,10 +2044,7 @@ export function NewsFeedClient({
             setPinnedReaderItem(prevPinned);
           }
         }
-        toast(
-          error instanceof Error ? error.message : "Không thể bỏ qua bài tin.",
-          "error"
-        );
+        toast(error instanceof Error ? error.message : "Không thể bỏ qua bài tin.", "error");
         return;
       }
 
@@ -2011,17 +2065,18 @@ export function NewsFeedClient({
       displayData.items,
       filterKey,
       finishDismissTransition,
+      notify,
       optimisticallyPatchFeed,
       pinnedReaderItem,
       refreshFeed,
       selectedItem,
       toast,
-    ]
+    ],
   );
 
   const handleUnarchive = useCallback(
     (item: NewsItemDto) => {
-      void decide(item, { isArchived: false }, "Đã đưa lại Đã lưu");
+      void decide(item, { isArchived: false, ...versionOptions([item]) }, "Đã đưa lại Đã lưu");
     },
     [decide]
   );
@@ -2029,87 +2084,30 @@ export function NewsFeedClient({
   const handleQuickCardSave = useCallback(
     (item: NewsItemDto) => {
       if (saveActionIdRef.current === item.id || dismissActionIdRef.current === item.id) return;
-      const prevPatch: NewsItemPatch = {
-        isSaved: item.isSaved,
-        reviewStatus: item.reviewStatus,
-      };
       const { patch, nextSaved } = buildToggleSaveAction(item);
-      const patchedSnapshot = { ...item, ...patch } as NewsItemDto;
-      optimisticallyPatchFeed(item, patch);
-      void newsService
-        .updateNewsItem(item.id, patch)
-        .then(() => {
-          void refreshFeed({ invalidateCache: true });
-          toast(nextSaved ? "Đã lưu tin" : "Đã bỏ lưu tin", "success", {
-            action: {
-              label: "Hoàn tác",
-              onClick: () => {
-                optimisticallyPatchFeed(patchedSnapshot, prevPatch);
-                void newsService
-                  .updateNewsItem(item.id, prevPatch)
-                  .then(() => refreshFeed({ invalidateCache: true }))
-                  .catch(() => toast("Không thể hoàn tác thao tác lưu.", "error"));
-              },
-            },
-          });
-        })
-        .catch((error: unknown) => {
-          optimisticallyPatchFeed(patchedSnapshot, prevPatch);
-          toast(
-            error instanceof Error ? error.message : "Không thể cập nhật bài tin.",
-            "error"
-          );
-        });
+      try {
+        void decide(
+          item,
+          { ...patch, ...restoreOptions([item]) },
+          nextSaved ? "Đã lưu tin" : "Đã bỏ lưu tin",
+        );
+      } catch (error) {
+        report(error);
+      }
     },
-    [optimisticallyPatchFeed, refreshFeed, toast]
+    [decide, report],
   );
 
   const handleQuickCardDismiss = useCallback(
     (item: NewsItemDto) => {
-      if (dismissActionIdRef.current === item.id || saveActionIdRef.current === item.id) return;
-      const prevPatch: NewsItemPatch = {
-        isSaved: item.isSaved,
-        reviewStatus: item.reviewStatus,
-      };
-      const dismissPatch: NewsItemPatch = { reviewStatus: "dismissed", isSaved: false };
-      const patchedSnapshot = { ...item, ...dismissPatch } as NewsItemDto;
-      const wasSelected = selectedItem?.id === item.id;
-      const neighbour = wasSelected ? findNeighbourItem(displayData.items, item.id) : null;
-
-      optimisticallyPatchFeed(item, dismissPatch);
-      if (wasSelected) {
-        latestSelectedIdRef.current = neighbour?.id ?? null;
-        setPinnedReaderItem(null);
-        setSelectedItemId(neighbour?.id ?? null);
-        if (!neighbour) setIsPanelOpenOnNarrow(false);
-      }
-
-      void newsService
-        .updateNewsItem(item.id, dismissPatch)
-        .then(() => {
-          void refreshFeed({ invalidateCache: true });
-          toast("Đã bỏ qua tin", "success", {
-            action: {
-              label: "Hoàn tác",
-              onClick: () => {
-                optimisticallyPatchFeed(patchedSnapshot, prevPatch);
-                void newsService
-                  .updateNewsItem(item.id, prevPatch)
-                  .then(() => refreshFeed({ invalidateCache: true }))
-                  .catch(() => toast("Không thể khôi phục bài tin.", "error"));
-              },
-            },
-          });
-        })
-        .catch((error: unknown) => {
-          optimisticallyPatchFeed(patchedSnapshot, prevPatch);
-          toast(
-            error instanceof Error ? error.message : "Không thể bỏ qua bài tin.",
-            "error"
-          );
-        });
+      if (saveActionIdRef.current === item.id || dismissActionIdRef.current === item.id) return;
+      void decide(
+        item,
+        { reviewStatus: "dismissed", isSaved: false, ...versionOptions([item]) },
+        "Đã bỏ qua tin",
+      );
     },
-    [displayData.items, optimisticallyPatchFeed, refreshFeed, selectedItem?.id, toast]
+    [decide],
   );
 
   const handleDelete = useCallback(
@@ -2256,9 +2254,10 @@ export function NewsFeedClient({
       setIsSelectionMode(false);
       setCheckedIds(EMPTY_ID_SET);
       setLimit(DEFAULT_PAGE_LIMIT);
+      setShelfFilter({});
       void setView(nextView);
     },
-    [setView]
+    [setView, setShelfFilter],
   );
   const handleShortcutOpenExternal = useCallback(
     (target: NewsItemDto) => {
@@ -2423,6 +2422,11 @@ export function NewsFeedClient({
 
   // useCallback: renderReaderPanel below is memoized on its handlers
   const handleSendToLesson = useCallback((item: NewsItemDto) => {
+    if (
+      item.linkedLessons?.length &&
+      !window.confirm("Bài đã được dùng trong Lesson. Tiếp tục để đối chiếu và chọn nội dung mới?")
+    )
+      return;
     setProcessShortcutItem(item);
     setIsProcessOpen(true);
   }, []);
@@ -2449,9 +2453,10 @@ export function NewsFeedClient({
       setIsSelectionMode(false);
       setCheckedIds(EMPTY_ID_SET);
       setLimit(DEFAULT_PAGE_LIMIT);
+      setShelfFilter({});
       void setView(nextView);
     },
-    [setView]
+    [setView, setShelfFilter],
   );
 
   const handleToggleSelectionMode = useCallback(() => {
@@ -2465,13 +2470,13 @@ export function NewsFeedClient({
     setCheckedIds((prev) => {
       const next = new Set(prev);
       if (next.has(itemId)) next.delete(itemId);
-      else next.add(itemId);
+      else if (next.size < 50) next.add(itemId);
       return next;
     });
   }, []);
 
   const handleSelectAllVisible = useCallback(() => {
-    setCheckedIds(new Set(displayData.items.map((item) => item.id)));
+    setCheckedIds(new Set(displayData.items.slice(0, 50).map((item) => item.id)));
   }, [displayData.items]);
 
   const handleClearSelection = useCallback(() => {
@@ -2485,7 +2490,16 @@ export function NewsFeedClient({
       if (ids.length === 0 || isBulkBusy) return;
       setIsBulkBusy(true);
       try {
-        const res = await newsService.bulkNewsAction(ids, action);
+        const items = displayData.items.filter((it) => checkedIds.has(it.id));
+        if (items.length !== ids.length) throw new Error("Danh sách đã thay đổi. Chọn lại bài.");
+        if (action === "save" && (view === "savedArchived" || view === "dismissed")) {
+          if (await move(items, "saved")) handleClearSelection();
+          return;
+        }
+        const opts = action === "save" ? restoreOptions(items) : versionOptions(items);
+        const res = opts.versions
+          ? await newsService.bulkNewsAction(ids, action, opts)
+          : await newsService.bulkNewsAction(ids, action);
         await refreshFeed({ invalidateCache: true });
         setCheckedIds(EMPTY_ID_SET);
         setIsSelectionMode(false);
@@ -2498,41 +2512,33 @@ export function NewsFeedClient({
           stage_ide: `Đã đẩy ${res.affectedCount} bài vào hàng đợi IDE`,
           unstage_ide: `Đã gỡ ${res.affectedCount} bài khỏi hàng đợi IDE`,
         };
-        toast(labels[action], "success");
+        notify(labels[action], res.undoIds);
       } catch (error) {
-        toast(
-          error instanceof Error ? error.message : "Không thể xử lý hàng loạt.",
-          "error"
-        );
+        toast(error instanceof Error ? error.message : "Không thể xử lý hàng loạt.", "error");
       } finally {
         setIsBulkBusy(false);
       }
     },
-    [checkedIds, isBulkBusy, refreshFeed, toast]
+    [
+      checkedIds,
+      isBulkBusy,
+      refreshFeed,
+      toast,
+      displayData.items,
+      handleClearSelection,
+      move,
+      notify,
+      view,
+    ],
   );
 
   const handleDismissRelated = useCallback(
-    (relatedItems: NewsItemDto[]) => {
-      const ids = relatedItems.map((it) => it.id);
-      if (ids.length === 0 || isBulkBusy) return;
-      setIsBulkBusy(true);
-      void newsService
-        .bulkNewsAction(ids, "dismiss")
-        .then(async (res) => {
-          await refreshFeed({ invalidateCache: true });
-          toast(`Đã bỏ qua ${res.affectedCount} bài cùng sự kiện`, "success");
-        })
-        .catch((error: unknown) => {
-          toast(
-            error instanceof Error ? error.message : "Không thể bỏ qua nhóm bài phụ.",
-            "error"
-          );
-        })
-        .finally(() => {
-          setIsBulkBusy(false);
-        });
+    (related: NewsItemDto[]) => {
+      setCheckedIds(new Set(related.slice(0, 50).map((it) => it.id)));
+      setIsSelectionMode(true);
+      toast("Kiểm tra các bài cùng sự kiện, bỏ chọn bài muốn giữ rồi bấm Bỏ qua.", "success");
     },
-    [isBulkBusy, refreshFeed, toast]
+    [toast],
   );
 
   const handleSelectTag = useCallback(
@@ -2644,6 +2650,7 @@ export function NewsFeedClient({
     displayData.items.length === 0;
 
   const clearFilters = useCallback(() => {
+    setShelfFilter({});
     setLimit(DEFAULT_PAGE_LIMIT);
     void setOrigin("");
     void setTag("");
@@ -2655,6 +2662,7 @@ export function NewsFeedClient({
     void setReadState("");
     void setSort("latest");
   }, [
+    setShelfFilter,
     setContentType,
     setIngestStatus,
     setOrigin,
@@ -2800,15 +2808,14 @@ export function NewsFeedClient({
         onSwipeDismiss?: (target: NewsItemDto) => void;
         onSwipeNext?: (target: NewsItemDto) => void;
         onSwipePrev?: (target: NewsItemDto) => void;
-      }
+      },
     ) => {
       const idx = displayData.items.findIndex((row) => row.id === item.id);
       const nextItem =
         options?.onSwipeNext && idx >= 0 && idx + 1 < displayData.items.length
           ? displayData.items[idx + 1]
           : null;
-      const prevItem =
-        options?.onSwipePrev && idx > 0 ? displayData.items[idx - 1] : null;
+      const prevItem = options?.onSwipePrev && idx > 0 ? displayData.items[idx - 1] : null;
       const nextItemSourceName = nextItem?.sourceId
         ? sourceNameById.get(nextItem.sourceId)
         : undefined;
@@ -2856,6 +2863,7 @@ export function NewsFeedClient({
           animateDismissEnter={enteredItem?.id === item.id && enteredItem.mode === "dismiss"}
           onToggleRead={handleToggleRead}
           onToggleSave={handleToggleSave}
+          onLifecycleChange={refreshLifecycle}
           onUnarchive={handleUnarchive}
           onDismiss={(target) => void handleDismiss(target)}
           onDelete={handleDelete}
@@ -2896,13 +2904,14 @@ export function NewsFeedClient({
       handleToggleRead,
       handleToggleSave,
       handleUnarchive,
+      refreshLifecycle,
       handleUpdateNote,
       handleUpdateSummary,
       handleUpdateTags,
       retryingId,
       saveAction,
       sourceNameById,
-    ]
+    ],
   );
 
   const renderDesktopReader = useCallback(
@@ -2927,12 +2936,12 @@ export function NewsFeedClient({
   const renderDrawerReader = useCallback(
     (item: NewsItemDto) =>
       renderReaderPanel(item, false, {
-        hideDecisionBar: true,
+        hideDecisionBar: !item.archivedAt && item.reviewStatus !== "dismissed",
         onSwipeDismiss: (target) => void handleDismiss(target),
         onSwipeNext: (target) => handleSwipeAdjacent(target, 1),
         onSwipePrev: (target) => handleSwipeAdjacent(target, -1),
       }),
-    [handleDismiss, handleSwipeAdjacent, renderReaderPanel]
+    [handleDismiss, handleSwipeAdjacent, renderReaderPanel],
   );
 
   // Warm top 3 feed covers on list load, and decode asymmetric [-1, +3] window around active item
@@ -2957,11 +2966,7 @@ export function NewsFeedClient({
 
   return (
     <div className="flex h-dvh min-h-0 flex-col overflow-x-hidden">
-      <SwipeBackNavigator
-        href="/"
-        enabled={!isOverlayOpen}
-        label="Về CGent"
-      />
+      <SwipeBackNavigator href="/" enabled={!isOverlayOpen} label="Về CGent" />
       <NewsFeedHeader
         isInert={isNarrowDrawerOpen}
         view={view}
@@ -3003,7 +3008,7 @@ export function NewsFeedClient({
           aria-hidden={isNarrowDrawerOpen || undefined}
           className={cn(
             "relative flex w-full min-w-0 flex-1 flex-col bg-background",
-            !isFeedEmpty && "border-r border-border/80 xl:w-96 xl:flex-none 2xl:w-[26rem]"
+            !isFeedEmpty && "border-r border-border/80 xl:w-96 xl:flex-none 2xl:w-[26rem]",
           )}
         >
           {isSwitchingView && !loadError && !isLoadingMore && (
@@ -3023,9 +3028,7 @@ export function NewsFeedClient({
           <NewsViewContextStrip
             view={view}
             savedCount={displayData.counts.saved}
-            unreadInListCount={
-              displayData.items.filter((it) => it.readState === "unread").length
-            }
+            unreadInListCount={displayData.items.filter((it) => it.readState === "unread").length}
             partialCount={displayData.counts.partial}
             hasItems={displayData.items.length > 0}
             isMarkingRead={isMarkingRead}
@@ -3036,8 +3039,33 @@ export function NewsFeedClient({
             onMarkAllRead={() => void handleMarkAllRead()}
             onReingestBlocked={() => void handleReingestBlocked()}
           />
-          {isSelectionMode && view !== "savedArchived" && (
+          {["savedArchived", "dismissed"].includes(view) && (
+            <ShelfTools
+              params={currentQueryParams}
+              selected={displayData.items.filter((it) => checkedIds.has(it.id))}
+              refresh={refreshLifecycle}
+              clear={handleClearSelection}
+              change={(next) => {
+                setShelfFilter(next);
+                setLimit(DEFAULT_PAGE_LIMIT);
+                handleClearSelection();
+              }}
+              onProcess={(items) => {
+                if (
+                  items.some((it) => it.linkedLessons?.length) &&
+                  !window.confirm(
+                    "Có nguồn đã dùng trong Lesson. Tiếp tục đối chiếu trước khi ghi?",
+                  )
+                )
+                  return;
+                setArchiveBatch(items);
+                handleOpenProcess();
+              }}
+            />
+          )}
+          {isSelectionMode && (
             <NewsBulkActionBar
+              view={view}
               selectedCount={checkedIds.size}
               totalVisibleCount={displayData.items.length}
               isBusy={isBulkBusy}
@@ -3052,7 +3080,9 @@ export function NewsFeedClient({
           >
             {!isTabView && (
               <div className="mx-auto flex w-full max-w-3xl shrink-0 items-center justify-between gap-2 px-4 pt-3 text-sm sm:px-6 xl:max-w-none xl:px-3.5">
-                <span className="font-medium text-foreground">{EXTRA_VIEW_LABELS[view] ?? view}</span>
+                <span className="font-medium text-foreground">
+                  {EXTRA_VIEW_LABELS[view] ?? view}
+                </span>
                 <Button
                   type="button"
                   variant="ghost"
@@ -3080,7 +3110,7 @@ export function NewsFeedClient({
               selectedItemId={selectedItem?.id}
               freshCardIds={freshCardIds}
               readyCardIds={readyCardIds}
-              selectionMode={isSelectionMode && view !== "savedArchived"}
+              selectionMode={isSelectionMode}
               checkedIds={checkedIds}
               topicBadgeBySourceId={normalizedTopicSlug ? undefined : topicBadgeBySourceId}
               detectedTech={initialDetectedTech}
@@ -3161,8 +3191,9 @@ export function NewsFeedClient({
       <ProcessNewsSheet
         open={isProcessOpen}
         sources={sources}
-        {...buildProcessSheetInput(displayData.items, processShortcutItem)}
+        {...buildProcessSheetInput(displayData.items, processShortcutItem, archiveBatch)}
         onClose={() => {
+          setArchiveBatch([]);
           setIsProcessOpen(false);
           setProcessShortcutItem(null);
         }}
@@ -3229,10 +3260,7 @@ export function NewsFeedClient({
         onClearFilters={clearFilters}
       />
 
-      <NewsShortcutsDialog
-        open={isShortcutsOpen}
-        onClose={() => setIsShortcutsOpen(false)}
-      />
+      <NewsShortcutsDialog open={isShortcutsOpen} onClose={() => setIsShortcutsOpen(false)} />
     </div>
   );
 }

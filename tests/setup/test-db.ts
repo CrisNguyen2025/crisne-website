@@ -28,6 +28,8 @@ export default async function setup(): Promise<() => void> {
     }
   };
   cleanArtifacts(false);
+  // Some SQLite schema engines fail to open a missing relative file on macOS.
+  fs.writeFileSync(path.join(prismaDir, "test.db"), "", { flag: "wx" });
 
   execFileSync(
     path.join(rootDir, "node_modules/.bin/prisma"),
@@ -36,7 +38,7 @@ export default async function setup(): Promise<() => void> {
       cwd: rootDir,
       env: { ...process.env, DATABASE_URL: TEST_DATABASE_URL },
       stdio: "pipe",
-    }
+    },
   );
 
   // Checkpoint any WAL frames into test.db before snapshotting it for isolated workers

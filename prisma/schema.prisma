@@ -171,6 +171,7 @@ model OwnerActivityEvent {
 // ─────────────────────────────────────────────────────────────────────────────
 
 model NewsSource {
+  pausedUntil DateTime?
   id            String     @id @default(uuid(7))
   name          String
   feedUrl       String     @unique
@@ -259,6 +260,10 @@ model NewsItem {
   extractedAt           DateTime?
   // Lifecycle timestamps for 14-day dismissed auto-purge & weekly savedArchived compact view
   dismissedAt           DateTime?
+  purgeAfter            DateTime?
+  pinned                Boolean     @default(false)
+  remindAt              DateTime?
+  triageVersion         Int         @default(0)
   archivedAt            DateTime?
   compactSummary        String?
 
@@ -273,6 +278,7 @@ model NewsItem {
 
   @@index([reviewStatus, readState, createdAt])
   @@index([reviewStatus, dismissedAt])
+  @@index([reviewStatus, purgeAfter])
   @@index([isSaved, reviewStatus, createdAt])
   @@index([isSaved, archivedAt, createdAt])
   @@index([isSaved, createdAt])
@@ -433,3 +439,29 @@ model OwnerConnector {
   updatedAt             DateTime  @updatedAt
 }
 
+
+// Short-lived reversal records. Never expose snapshots to the client.
+model NewsUndo {
+  id String @id @default(uuid())
+  itemId String
+  version Int
+  snapshot String
+  expiresAt DateTime
+  @@index([expiresAt])
+  @@index([itemId])
+}
+
+// Independent of item deletion so the rolling source window survives purge.
+model NewsDecision {
+  itemId String @id
+  sourceId String?
+  dismissed Boolean
+  reason String?
+  decidedAt DateTime
+  @@index([sourceId, decidedAt])
+  @@index([decidedAt])
+}
+
+model NewsBlockedUrl {
+  canonicalUrl String @id
+}

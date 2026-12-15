@@ -1114,7 +1114,12 @@ export async function syncNewsSourcesCron(
   );
   const [candidateSources, allEnabledSources] = await Promise.all([
     prisma.newsSource.findMany({
-      where: options.sourceId ? { id: options.sourceId } : { enabled: true },
+      where: options.sourceId
+        ? { id: options.sourceId }
+        : {
+            enabled: true,
+            OR: [{ pausedUntil: null }, { pausedUntil: { lte: new Date(startedAt) } }],
+          },
       orderBy: [{ lastFetchedAt: "asc" }, { createdAt: "asc" }],
     }),
     prisma.newsSource.findMany({

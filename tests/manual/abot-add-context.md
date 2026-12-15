@@ -12,3 +12,7 @@ Kiểm tra luồng UI và bảo mật theo `ADR-0021` + `.handoff/PLAN-abot-add-
 | `AC-4` | Owner kết nối Gmail thật | Bấm `Set up` → Popup Google OAuth (`gmail.readonly`) → Cấp quyền | Popup tự đóng, dialog cập nhật `accountEmail` + danh sách nhãn Gmail; bảng `OwnerConnector` lưu ciphertext AES-256-GCM | Chưa chạy thật |
 | `AC-5` | Owner bật chip `[Gmail]` hoặc gõ `/gmail` | Gửi câu hỏi `"Trong Gmail tuần này có email kỹ thuật nào mới?"` | Abot gọi tool `query_gmail_connector`, không báo ngoài phạm vi (`OUT_OF_SCOPE`), trả lời có citation `[[gmail:<id>]]`, và không tạo gợi ý `OwnerMemory` từ nội dung thư | Tự động + Python (`gmail-connectors-route.test.ts`, `test_slash_and_gmail_connector.py`) |
 | `AC-6` | Tải lại trang (`restoreLatestThread`) | F5 sau khi gửi lượt `/gmail` | `ThreadMessage.contextJson` khôi phục chip `[Gmail]` và nhãn `/gmail` trên bong bóng tin nhắn Owner | Tự động pass (`gmail-connectors-route.test.ts`, `abot-add-context-ui.test.tsx`) |
+
+## News · Lưu trữ và Đã bỏ qua (2026-12-15)
+
+Chưa chạy. Chọn 2 bài Archive rồi hỏi Cbot so sánh với Lesson. Kiểm tra trích dẫn theo số. Bỏ qua một nguồn ở tab khác rồi hỏi lại, gateway phải từ chối tập nguồn cũ.

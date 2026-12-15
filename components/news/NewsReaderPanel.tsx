@@ -42,6 +42,7 @@ import { lessonPath } from "@/lib/roadmap/paths";
 import { cn, prefersReducedMotion } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { PublicationControl } from "@/components/publication/PublicationControl";
+import { NewsItemActions } from "./NewsLifecycle";
 import { EmphasisText } from "./EmphasisText";
 import { NewsDecisionBar, type NewsDismissStage, type NewsSaveStage } from "./NewsDecisionBar";
 import { PlatformIcon, formatNewsTitle, isPendingIngest } from "./NewsCard";
@@ -67,6 +68,7 @@ interface NewsReaderPanelProps {
   animateDismissEnter?: boolean;
   onToggleRead: (item: NewsItemDto, nextState: "read" | "unread") => void;
   onToggleSave: (item: NewsItemDto) => void;
+  onLifecycleChange?: () => void;
   onUnarchive?: (item: NewsItemDto) => void;
   onDismiss: (item: NewsItemDto) => void;
   onDelete: (item: NewsItemDto) => void;
@@ -74,7 +76,7 @@ interface NewsReaderPanelProps {
   onUpdateNote?: (item: NewsItemDto, personalNote: string | null) => Promise<void>;
   onUpdateSummary?: (
     item: NewsItemDto,
-    patch: { title: string; tldr: string | null; takeaways: string[] }
+    patch: { title: string; tldr: string | null; takeaways: string[] },
   ) => Promise<void>;
   onOpenExternal: (item: NewsItemDto) => void;
   /** Opens Process News at the synthesize step for this item (long-press on the save button) */
@@ -84,11 +86,7 @@ interface NewsReaderPanelProps {
   /** Re-summarizes an extracted item using stored raw text or RSS fallback. */
   onResummarize?: (item: NewsItemDto, preset?: SummarizePreset) => void;
   /** Runs an additive extraction or preset analysis pass without overwriting saved runs. */
-  onAnalyzePass?: (
-    item: NewsItemDto,
-    passType: AnalysisPassType,
-    preset?: SummarizePreset
-  ) => void;
+  onAnalyzePass?: (item: NewsItemDto, passType: AnalysisPassType, preset?: SummarizePreset) => void;
   /** Pins one stored analysis run as the primary display summary on the item. */
   onActivateAnalysis?: (item: NewsItemDto, analysisId: string) => void;
   /** Opens another item by id in the reader, e.g. the possible duplicate */
@@ -1033,13 +1031,12 @@ function ReaderActionToolbar({
   onSendToLesson?: (item: NewsItemDto) => void;
   onOpenExternal: (item: NewsItemDto) => void;
 }) {
-  const linkedLesson = item.archivedAt ? item.linkedLessons?.[0] : undefined;
+  const linkedLessons = item.archivedAt ? item.linkedLessons : undefined;
   const canSendToLesson =
     Boolean(onSendToLesson) &&
     item.isSaved &&
     item.reviewStatus !== "dismissed" &&
-    item.ingestStatus === "ready" &&
-    item.archivedAt === null;
+    item.ingestStatus === "ready";
 
   return (
     <div className="mt-4 flex items-center justify-between gap-2 border-b border-border pb-3.5 sm:mt-3 sm:pb-3">
@@ -1049,15 +1046,21 @@ function ReaderActionToolbar({
           endpoint={`/api/news/${encodeURIComponent(item.id)}/publication`}
           initialToken={item.publicationToken ?? null}
         />
-        {linkedLesson && (
+        {linkedLessons?.map((linkedLesson) => (
           <Link
+            key={linkedLesson.lessonId}
             href={lessonPath(linkedLesson.roadmapSlug, linkedLesson.lessonSlug)}
             className="inline-flex h-9 min-w-0 items-center gap-1 rounded-full bg-muted px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent sm:h-8"
           >
-            <ArrowRight className="size-3.5 shrink-0 text-[var(--editorial-accent)]" aria-hidden="true" />
-            <span className="truncate">{linkedLesson.title}</span>
+            <ArrowRight
+              className="size-3.5 shrink-0 text-[var(--editorial-accent)]"
+              aria-hidden="true"
+            />
+            <span className="truncate">
+              {linkedLesson.title} ({linkedLesson.statementCount ?? 1} ý)
+            </span>
           </Link>
-        )}
+        ))}
       </div>
 
       <ReaderOverflowMenu
@@ -1924,6 +1927,7 @@ export function NewsReaderPanel({
   animateDismissEnter = false,
   onToggleRead,
   onToggleSave,
+  onLifecycleChange,
   onUnarchive,
   onDismiss,
   onDelete,
@@ -1953,8 +1957,7 @@ export function NewsReaderPanel({
   const isMobile = useMediaQuery(MOBILE_VIEWPORT_QUERY);
   const [hasSavedTransition, setHasSavedTransition] = useState(false);
   const [isEditingSummary, setIsEditingSummary] = useState(false);
-  const activeRunId =
-    item.analyses?.find((a) => a.isActive)?.id ?? item.analyses?.[0]?.id ?? "";
+  const activeRunId = item.analyses?.find((a) => a.isActive)?.id ?? item.analyses?.[0]?.id ?? "";
   const [selectedAnalysisId, setSelectedAnalysisId] = useState<string>(activeRunId);
   const [prevActiveRunId, setPrevActiveRunId] = useState<string>(activeRunId);
   if (activeRunId !== prevActiveRunId) {
@@ -1964,7 +1967,7 @@ export function NewsReaderPanel({
   const displayedItem = resolveDisplayedItem(item, selectedAnalysisId);
   // Lock fade-on-mount at initial mount so clearing animateSaveEnter/animateDismissEnter later never re-triggers animate-in
   const [shouldFadeMount] = useState(
-    () => animateMount && !animateSaveEnter && !animateDismissEnter
+    () => animateMount && !animateSaveEnter && !animateDismissEnter,
   );
   const articleRef = useRef<HTMLElement>(null);
   const scrollBodyRef = useRef<HTMLDivElement>(null);
@@ -1993,7 +1996,7 @@ export function NewsReaderPanel({
 
   const showDismissStatus = useDelayedDismissStatus(
     flags.effectiveDismissStage === "dismissing",
-    !onSwipeDismiss
+    !onSwipeDismiss,
   );
 
   useTinderSwipe(
@@ -2002,7 +2005,7 @@ export function NewsReaderPanel({
     dismissStampRef,
     flags.canTinderDismiss,
     () => onSwipeDismiss?.(item),
-    flags.isDismissInFlight
+    flags.isDismissInFlight,
   );
 
   usePullUpNext({
@@ -2026,11 +2029,12 @@ export function NewsReaderPanel({
     }
   };
 
-  const { burst: saveBurst, handleMouseDown, handleClick, handleDoubleClick } = useDoubleTapSave(
-    articleRef,
-    !flags.isActionBusy,
-    triggerDoubleTapSave
-  );
+  const {
+    burst: saveBurst,
+    handleMouseDown,
+    handleClick,
+    handleDoubleClick,
+  } = useDoubleTapSave(articleRef, !flags.isActionBusy, triggerDoubleTapSave);
 
   // Feed polling hands us a new `item` object every few seconds; keep the latest values in refs
   // so the auto-read timer below restarts only when the item or its read status really changes.
@@ -2056,7 +2060,7 @@ export function NewsReaderPanel({
     saveStage,
     animateSaveEnter,
     flags.effectiveDismissStage,
-    animateDismissEnter
+    animateDismissEnter,
   );
   const overlayProps = buildAdjacentOverlayProps({
     navigationMeta,
@@ -2087,7 +2091,7 @@ export function NewsReaderPanel({
           <div
             className={cn(
               "news-reader-content-stack mx-auto w-full min-w-0 max-w-2xl px-4 pt-[max(1.5rem,env(safe-area-inset-top))] sm:px-7 sm:py-5",
-              overlayProps.contentStackBottomPadding
+              overlayProps.contentStackBottomPadding,
             )}
           >
             <ReaderMetaBar
@@ -2096,9 +2100,7 @@ export function NewsReaderPanel({
               navigationMeta={navigationMeta}
             />
 
-            <h1 className={flags.titleClassName}>
-              {formatNewsTitle(displayedItem)}
-            </h1>
+            <h1 className={flags.titleClassName}>{formatNewsTitle(displayedItem)}</h1>
 
             <ReaderActionToolbar
               item={item}
@@ -2113,6 +2115,9 @@ export function NewsReaderPanel({
               onOpenExternal={onOpenExternal}
             />
 
+            {onLifecycleChange && (
+              <NewsItemActions key={item.id} item={item} refresh={onLifecycleChange} />
+            )}
             {item.analyses && item.analyses.length > 1 && (
               <ReaderAnalysisTabs
                 analyses={item.analyses}

@@ -9,9 +9,8 @@ const prismaMocks = vi.hoisted(() => ({
     findMany: vi.fn(),
     deleteMany: vi.fn(),
   },
-  knowledgeProvenance: {
-    findMany: vi.fn(),
-  },
+  newsUndo: { deleteMany: vi.fn() },
+  newsDecision: { deleteMany: vi.fn() },
   newsDismissedTombstone: {
     deleteMany: vi.fn(),
     createMany: vi.fn(),
@@ -29,8 +28,8 @@ import { purgeExpiredDismissedNewsItems } from "@/lib/news/purge";
 describe("Owner-only sitemap/robots & R2 private snapshot purge", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    prismaMocks.$transaction.mockImplementation(async (cb: (tx: typeof prismaMocks) => Promise<unknown>) =>
-      cb(prismaMocks)
+    prismaMocks.$transaction.mockImplementation(
+      async (cb: (tx: typeof prismaMocks) => Promise<unknown>) => cb(prismaMocks),
     );
   });
 
@@ -46,12 +45,22 @@ describe("Owner-only sitemap/robots & R2 private snapshot purge", () => {
 
   it("deletes R2 private snapshots only for purged NewsItems without KnowledgeProvenance", async () => {
     prismaMocks.newsItem.findMany.mockResolvedValue([
-      { id: "news-orphan", canonicalUrl: "https://a.test/1", sourceId: "src-1", origin: "cron" },
-      { id: "news-cited", canonicalUrl: "https://a.test/2", sourceId: null, origin: "manual" },
+      {
+        id: "news-orphan",
+        _count: { provenances: 0 },
+        canonicalUrl: "https://a.test/1",
+        sourceId: "src-1",
+        origin: "cron",
+      },
+      {
+        id: "news-cited",
+        _count: { provenances: 1 },
+        canonicalUrl: "https://a.test/2",
+        sourceId: null,
+        origin: "manual",
+      },
     ]);
-    prismaMocks.knowledgeProvenance.findMany.mockResolvedValue([
-      { newsItemId: "news-cited" },
-    ]);
+    prismaMocks.newsItem.deleteMany.mockResolvedValue({ count: 2 });
 
     const res = await purgeExpiredDismissedNewsItems(new Date("2026-12-06T00:00:00Z"));
 

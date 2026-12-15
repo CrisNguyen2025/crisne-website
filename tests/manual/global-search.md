@@ -21,3 +21,7 @@ Kiểm tra tìm kiếm toàn cục (`GlobalSearchPalette` + `GET /api/v1/search`
 ## Kết quả các lần chạy
 
 Chưa chạy trên trình duyệt thật (cần chạy khi bật `yarn dev`).
+
+## News · Lưu trữ và Đã bỏ qua (2026-12-15)
+
+Chưa chạy. Tìm một bài đã archive bằng Cmd+K, dismiss rồi tìm lại. Bài biến mất và chỉ xuất hiện lại sau khôi phục.

@@ -1,4 +1,12 @@
-import type { Prisma } from "@prisma/client";
+import {
+  assertVersion,
+  expiringBy,
+  writeTransitions,
+  NewsConflict,
+  type WriteOptions,
+} from "./lifecycle";
+import { deleteNewsRows } from "./purge";
+import type { Prisma, NewsItem } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getNewsRawText } from "@/lib/r2-private";
 import { buildNewsSearchText, normalizeTitleForCompare } from "./dedupe";
@@ -81,6 +89,9 @@ async function resolveTopicSourceIds(topicSlug?: string): Promise<string[] | und
 function buildFeedFilterWhere(
   params: Pick<
     NewsFeedQueryParams,
+    | "shelf"
+    | "archivedFrom"
+    | "archivedTo"
     | "view"
     | "origin"
     | "tag"
@@ -91,9 +102,10 @@ function buildFeedFilterWhere(
     | "topicSlug"
     | "ingestStatus"
   >,
-  options: { includeTags?: boolean; normalizedQuery?: string; topicSourceIds?: string[] } = {}
+  options: { includeTags?: boolean; normalizedQuery?: string; topicSourceIds?: string[] } = {},
 ): Prisma.NewsItemWhereInput {
   const andConditions: Prisma.NewsItemWhereInput[] = [];
+  addShelfConditions(params, andConditions);
   if (options.topicSourceIds !== undefined) {
     andConditions.push({ sourceId: { in: options.topicSourceIds } });
   }
@@ -116,10 +128,7 @@ function buildFeedFilterWhere(
   }
   if (options.normalizedQuery) {
     andConditions.push({
-      OR: [
-        { searchText: { contains: options.normalizedQuery } },
-        { searchText: null },
-      ],
+      OR: [{ searchText: { contains: options.normalizedQuery } }, { searchText: null }],
     });
   }
 
@@ -133,7 +142,10 @@ function buildFeedFilterWhere(
   };
 }
 
-function matchesSearchQuery(item: NewsItemDto, normalizedQuery: string): boolean {
+function matchesSearchQuery(
+  item: Pick<NewsItemDto, "title" | "tldr" | "domain" | "author" | "personalNote" | "tags">,
+  normalizedQuery: string,
+): boolean {
   if (!normalizedQuery) return true;
   const haystacks = [
     item.title,
@@ -156,7 +168,13 @@ const INGEST_STATUS_COUNT_KEYS = new Set<keyof NewsCountsDto>([
 
 function accumulateNewsCountGroup(
   counts: NewsCountsDto,
-  row: { reviewStatus: string; ingestStatus: string; readState: string; isSaved: boolean; _count: { _all: number } }
+  row: {
+    reviewStatus: string;
+    ingestStatus: string;
+    readState: string;
+    isSaved: boolean;
+    _count: { _all: number };
+  },
 ): void {
   const n = row._count._all;
   const isDismissed = row.reviewStatus === "dismissed";
@@ -168,7 +186,11 @@ function accumulateNewsCountGroup(
     if (INGEST_STATUS_COUNT_KEYS.has(row.ingestStatus as keyof NewsCountsDto)) {
       counts[row.ingestStatus as "queued" | "processing" | "ready" | "partial" | "failed"] += n;
     }
-    if (row.ingestStatus === "queued" || row.ingestStatus === "processing" || row.ingestStatus === "failed") {
+    if (
+      row.ingestStatus === "queued" ||
+      row.ingestStatus === "processing" ||
+      row.ingestStatus === "failed"
+    ) {
       counts.queue += n;
     }
     if (row.isSaved) counts.saved += n;
@@ -221,11 +243,10 @@ export async function computeNewsCounts(): Promise<NewsCountsDto> {
 }
 
 async function computeTopicCounts(
-  whereWithoutTopic: Prisma.NewsItemWhereInput
+  whereWithoutTopic: Prisma.NewsItemWhereInput,
 ): Promise<Record<string, number>> {
-  const sourceDelegate = (
-    prisma as typeof prisma & { newsSource?: typeof prisma.newsSource }
-  ).newsSource;
+  const sourceDelegate = (prisma as typeof prisma & { newsSource?: typeof prisma.newsSource })
+    .newsSource;
   if (!sourceDelegate?.findMany) return {};
 
   const sources = await sourceDelegate.findMany({
@@ -289,7 +310,7 @@ function appendQueryMatches(
   rows: Prisma.NewsItemGetPayload<object>[],
   normalizedQuery: string,
   limit: number,
-  matches: NewsItemDto[]
+  matches: NewsItemDto[],
 ): boolean {
   for (const row of rows) {
     const item = serializeNewsItem(row);
@@ -309,11 +330,8 @@ async function collectFeedItems(
   where: Prisma.NewsItemWhereInput,
   limit: number,
   normalizedQuery: string,
-  orderBy: Prisma.NewsItemOrderByWithRelationInput[] = [
-    { createdAt: "desc" },
-    { id: "desc" },
-  ],
-  initialCursor?: string
+  orderBy: Prisma.NewsItemOrderByWithRelationInput[] = [{ createdAt: "desc" }, { id: "desc" }],
+  initialCursor?: string,
 ): Promise<NewsItemDto[]> {
   if (limit <= 0) return [];
 
@@ -339,9 +357,7 @@ async function collectFeedItems(
 }
 
 async function attachLinkedLessons(items: NewsItemDto[]): Promise<NewsItemDto[]> {
-  const archivedIds = items
-    .filter((item) => item.archivedAt !== null)
-    .map((item) => item.id);
+  const archivedIds = items.filter((item) => item.archivedAt !== null).map((item) => item.id);
   if (archivedIds.length === 0) return items;
 
   const provenanceRows = await prisma.knowledgeProvenance.findMany({
@@ -360,26 +376,30 @@ async function attachLinkedLessons(items: NewsItemDto[]): Promise<NewsItemDto[]>
   });
 
   const byItemId = new Map<string, NewsLinkedLessonDto[]>();
-  const seenPairs = new Set<string>();
+  const seenPairs = new Map<string, NewsLinkedLessonDto>();
   for (const row of provenanceRows) {
     if (!row.newsItemId) continue;
     const pairKey = `${row.newsItemId}\0${row.lesson.id}`;
-    if (seenPairs.has(pairKey)) continue;
-    seenPairs.add(pairKey);
+    const previous = seenPairs.get(pairKey);
+    if (previous) {
+      previous.statementCount = (previous.statementCount ?? 1) + 1;
+      continue;
+    }
     const list = byItemId.get(row.newsItemId) ?? [];
-    list.push({
+    const linked = {
+      statementCount: 1,
       lessonId: row.lesson.id,
       lessonSlug: row.lesson.slug,
       roadmapSlug: row.lesson.roadmap.slug,
       title: row.lesson.title,
-    });
+    };
+    list.push(linked);
+    seenPairs.set(pairKey, linked);
     byItemId.set(row.newsItemId, list);
   }
 
   return items.map((item) =>
-    item.archivedAt !== null
-      ? { ...item, linkedLessons: byItemId.get(item.id) ?? [] }
-      : item
+    item.archivedAt !== null ? { ...item, linkedLessons: byItemId.get(item.id) ?? [] } : item,
   );
 }
 
@@ -413,7 +433,7 @@ async function attachJobStages(items: NewsItemDto[]): Promise<NewsItemDto[]> {
   return items.map((item) =>
     item.ingestStatus === "queued" || item.ingestStatus === "processing"
       ? { ...item, jobStage: stageByItemId.get(item.id) ?? null }
-      : item
+      : item,
   );
 }
 
@@ -440,9 +460,8 @@ function buildSynthesizedFallbackAnalysis(item: NewsItemDto): NewsItemAnalysisDt
 
 async function attachAnalyses(items: NewsItemDto[]): Promise<NewsItemDto[]> {
   if (items.length === 0) return items;
-  const delegate = (
-    prisma as typeof prisma & { newsItemAnalysis?: typeof prisma.newsItemAnalysis }
-  ).newsItemAnalysis;
+  const delegate = (prisma as typeof prisma & { newsItemAnalysis?: typeof prisma.newsItemAnalysis })
+    .newsItemAnalysis;
 
   let rows: Awaited<ReturnType<typeof prisma.newsItemAnalysis.findMany>> = [];
   if (delegate) {
@@ -476,10 +495,10 @@ async function attachAnalyses(items: NewsItemDto[]): Promise<NewsItemDto[]> {
 
 function resolveFeedOrderBy(
   view: NewsFeedView | undefined,
-  sortMode: NonNullable<NewsFeedQueryParams["sort"]>
+  sortMode: NonNullable<NewsFeedQueryParams["sort"]>,
 ): Prisma.NewsItemOrderByWithRelationInput[] {
   if (view === "savedArchived") {
-    return [{ archivedAt: "desc" }, { createdAt: "desc" }, { id: "desc" }];
+    return [{ pinned: "desc" }, { archivedAt: "desc" }, { createdAt: "desc" }, { id: "desc" }];
   }
   if (sortMode === "published_desc") {
     return [{ publishedAt: "desc" }, { createdAt: "desc" }, { id: "desc" }];
@@ -488,12 +507,15 @@ function resolveFeedOrderBy(
 }
 
 export async function queryNewsFeed(
-  params: NewsFeedQueryParams = {}
+  params: NewsFeedQueryParams = {},
 ): Promise<NewsFeedResponseDto> {
   const safeLimit = Math.min(Math.max(1, params.limit ?? 50), MAX_FEED_LIMIT);
   const normalizedQuery = params.q ? normalizeTitleForCompare(params.q) : "";
   const sortMode = params.sort ?? "latest";
-  const orderBy = resolveFeedOrderBy(params.view, sortMode);
+  const orderBy: Prisma.NewsItemOrderByWithRelationInput[] =
+    params.view === "dismissed"
+      ? [{ purgeAfter: "asc" }, { dismissedAt: "asc" }, { id: "asc" }]
+      : resolveFeedOrderBy(params.view, sortMode);
 
   const topicSourceIds = await resolveTopicSourceIds(params.topicSlug);
   const where = buildFeedFilterWhere(params, {
@@ -511,7 +533,13 @@ export async function queryNewsFeed(
   const cursor = params.cursor?.trim() || undefined;
 
   const loadItems = async (): Promise<NewsItemDto[]> => {
-    if (sortMode !== "curated_first" || params.origin || cursor) {
+    if (
+      params.view === "dismissed" ||
+      params.view === "savedArchived" ||
+      sortMode !== "curated_first" ||
+      params.origin ||
+      cursor
+    ) {
       return collectFeedItems(where, probeLimit, normalizedQuery, orderBy, cursor);
     }
     // Curated (share/manual) items first, then cron items, each newest first
@@ -519,13 +547,13 @@ export async function queryNewsFeed(
       { ...where, origin: { not: "cron" } },
       probeLimit,
       normalizedQuery,
-      orderBy
+      orderBy,
     );
     const cron = await collectFeedItems(
       { ...where, origin: "cron" },
       probeLimit - curated.length,
       normalizedQuery,
-      orderBy
+      orderBy,
     );
     return [...curated, ...cron];
   };
@@ -541,17 +569,13 @@ export async function queryNewsFeed(
   const pageItems = items.slice(0, safeLimit);
   const nextCursor = hasMore ? (pageItems.at(-1)?.id ?? null) : null;
   const sliced = await attachAnalyses(
-    await attachJobStages(
-      await attachPublicationTokens(await attachLinkedLessons(pageItems))
-    )
+    await attachJobStages(await attachPublicationTokens(await attachLinkedLessons(pageItems))),
   );
 
   const duplicateIds = Array.from(
     new Set(
-      sliced
-        .map((item) => item.possibleDuplicateOfId)
-        .filter((id): id is string => Boolean(id))
-    )
+      sliced.map((item) => item.possibleDuplicateOfId).filter((id): id is string => Boolean(id)),
+    ),
   );
   const duplicateTitles: Record<string, string> = {};
   if (duplicateIds.length > 0) {
@@ -584,7 +608,7 @@ export async function getNewsItemById(id: string): Promise<NewsItemDto | null> {
 
 export async function loadNewsItemRawText(
   id: string,
-  maxChars = 12_000
+  maxChars = 12_000,
 ): Promise<{ rawText: string | null; rawTextTruncated: boolean }> {
   const row = await prisma.newsItem.findUnique({
     where: { id },
@@ -617,7 +641,7 @@ export async function loadNewsItemRawText(
 
 export async function activateNewsItemAnalysis(
   newsItemId: string,
-  analysisId: string
+  analysisId: string,
 ): Promise<NewsItemDto | null> {
   const target = await prisma.newsItemAnalysis.findFirst({
     where: { id: analysisId, newsItemId },
@@ -689,7 +713,7 @@ function normalizeNullableText(value: string | null): string | null {
 function applySavedAndArchiveUpdate(
   data: Prisma.NewsItemUpdateInput,
   existing: ExistingNewsLifecycle,
-  input: UpdateNewsItemRequest
+  input: UpdateNewsItemRequest,
 ): void {
   if (input.isSaved !== undefined) {
     data.isSaved = input.isSaved;
@@ -709,7 +733,7 @@ function applySavedAndArchiveUpdate(
 function applyReviewStatusUpdate(
   data: Prisma.NewsItemUpdateInput,
   existing: ExistingNewsLifecycle,
-  reviewStatus: UpdateNewsItemRequest["reviewStatus"]
+  reviewStatus: UpdateNewsItemRequest["reviewStatus"],
 ): void {
   if (reviewStatus === undefined) return;
   data.reviewStatus = reviewStatus;
@@ -725,12 +749,10 @@ function applyReviewStatusUpdate(
 function applyIdeStageUpdate(
   data: Prisma.NewsItemUpdateInput,
   rawSummaryMeta: string | null,
-  input: UpdateNewsItemRequest
+  input: UpdateNewsItemRequest,
 ): void {
   const shouldClearOnLifecycle =
-    input.isArchived === true ||
-    input.isSaved === false ||
-    input.reviewStatus === "dismissed";
+    input.isArchived === true || input.isSaved === false || input.reviewStatus === "dismissed";
   if (shouldClearOnLifecycle || input.ideStage === null) {
     const clearedMeta = mergeIdeStageIntoSummaryMeta(rawSummaryMeta, null);
     if (clearedMeta !== rawSummaryMeta) {
@@ -751,36 +773,244 @@ function applyIdeStageUpdate(
 
 export async function updateNewsItem(
   id: string,
-  input: UpdateNewsItemRequest
+  input: UpdateNewsItemRequest,
+  options: WriteOptions = {},
 ): Promise<NewsItemDto | null> {
-  const existing = await prisma.newsItem.findUnique({
-    where: { id },
+  return prisma.$transaction((tx) => patchInTransaction(tx, id, input, options));
+}
+
+async function patchInTransaction(
+  tx: Prisma.TransactionClient,
+  id: string,
+  input: UpdateNewsItemRequest,
+  options: WriteOptions,
+) {
+  const existing = await tx.newsItem.findUnique({ where: { id } });
+  if (!existing) return null;
+
+  const data = lifecycleData(existing, input);
+  if (input.readState !== undefined) {
+    data.readState = input.readState;
+  }
+  if (input.compactSummary !== undefined) {
+    data.compactSummary = normalizeNullableText(input.compactSummary);
+  }
+
+  applyContentUpdate(data, existing, input);
+  if (isTransition(input)) {
+    const [updated] = await writeTransitions(tx, [existing], input, () => data, options);
+    return serializeNewsItem(updated ?? existing);
+  }
+  assertVersion(existing, options);
+  if (existing.reviewStatus === "dismissed" && !existing.dismissedAt)
+    data.dismissedAt = existing.updatedAt;
+  if (input.compactSummary !== undefined) data.triageVersion = { increment: 1 };
+  return serializeNewsItem(await tx.newsItem.update({ where: { id }, data }));
+}
+
+export async function deleteNewsItem(id: string): Promise<boolean> {
+  return (await deleteNewsRows([{ id }])).purgedCount === 1;
+}
+
+export async function moveNews(ids: string[], patch: UpdateNewsItemRequest, options: WriteOptions) {
+  return prisma.$transaction(
+    async (tx) => {
+      const rows = await tx.newsItem.findMany({ where: { id: { in: ids } } });
+      if (options.versions && rows.length !== new Set(ids).size)
+        throw new NewsConflict("Danh sách đã thay đổi.");
+      const updated = await writeTransitions(
+        tx,
+        rows,
+        patch,
+        (row) => {
+          // Unarchiving a saved draft must not publish it.
+          if (row.archivedAt && patch.isArchived === false && patch.isSaved)
+            return lifecycleData(row, { isArchived: false });
+          return lifecycleData(row, patch);
+        },
+        options,
+      );
+      return { affectedCount: updated.length };
+    },
+    { timeout: 15000 },
+  );
+}
+
+export async function markNewsItemsAsRead(params: MarkReadRequest = {}): Promise<number> {
+  const topicSourceIds = await resolveTopicSourceIds(params.topicSlug);
+  const result = await prisma.newsItem.updateMany({
+    where: {
+      ...buildFeedFilterWhere(params, { topicSourceIds }),
+      readState: "unread",
+    },
+    data: { readState: "read" },
+  });
+  return result.count;
+}
+
+export async function runBulkNewsAction(
+  ids: string[],
+  action: BulkNewsActionType,
+  options: WriteOptions = {},
+): Promise<{ affectedCount: number }> {
+  const uniqueIds = Array.from(new Set(ids));
+  if (uniqueIds.length === 0) return { affectedCount: 0 };
+
+  if (action === "save")
+    return moveNews(uniqueIds, { isSaved: true, reviewStatus: "published" }, options);
+  if (action === "dismiss")
+    return moveNews(uniqueIds, { isSaved: false, reviewStatus: "dismissed" }, options);
+  if (action === "mark_read") {
+    const res = await prisma.newsItem.updateMany({
+      where: { id: { in: uniqueIds }, readState: "unread" },
+      data: { readState: "read" },
+    });
+    return { affectedCount: res.count };
+  }
+  if (action === "delete")
+    return { affectedCount: (await deleteNewsRows(uniqueIds.map((id) => ({ id })))).purgedCount };
+  if (action === "stage_ide") {
+    const rows = await prisma.newsItem.findMany({
+      where: { id: { in: uniqueIds }, reviewStatus: { not: "dismissed" } },
+      select: { id: true, summaryMeta: true, triageVersion: true },
+    });
+    if (rows.length === 0) return { affectedCount: 0 };
+    const stagedAt = new Date().toISOString();
+    await prisma.$transaction(
+      rows.map((row) => {
+        const existingMeta = parseNewsSummaryMeta(row.summaryMeta);
+        return prisma.newsItem.update({
+          where: { id: row.id, triageVersion: row.triageVersion },
+          data: {
+            isSaved: true,
+            archivedAt: null,
+            pinned: false,
+            remindAt: null,
+            triageVersion: { increment: 1 },
+            reviewStatus: "published",
+            dismissedAt: null,
+            summaryMeta: mergeIdeStageIntoSummaryMeta(row.summaryMeta, {
+              ...(existingMeta?.ideStage ?? {}),
+              stagedAt,
+            }),
+          },
+        });
+      }),
+    );
+    return { affectedCount: rows.length };
+  }
+  if (action === "unstage_ide") {
+    const rows = await prisma.newsItem.findMany({
+      where: { id: { in: uniqueIds } },
+      select: { id: true, summaryMeta: true, triageVersion: true },
+    });
+    const toUpdate = rows.filter((row) => Boolean(parseNewsSummaryMeta(row.summaryMeta)?.ideStage));
+    if (toUpdate.length === 0) return { affectedCount: 0 };
+    await prisma.$transaction(
+      toUpdate.map((row) =>
+        prisma.newsItem.update({
+          where: { id: row.id, triageVersion: row.triageVersion },
+          data: {
+            triageVersion: { increment: 1 },
+            summaryMeta: mergeIdeStageIntoSummaryMeta(row.summaryMeta, null),
+          },
+        }),
+      ),
+    );
+    return { affectedCount: toUpdate.length };
+  }
+
+  let affectedCount = 0;
+  for (const id of uniqueIds) {
+    const res = await reingestNewsItem(id, false, { skipWake: true });
+    if (res) affectedCount += 1;
+  }
+  if (affectedCount > 0) {
+    notifyNewsWorker();
+  }
+  return { affectedCount };
+}
+
+export async function previewDismissed(params: NewsFeedQueryParams, ids?: string[]) {
+  const normalizedQuery = normalizeTitleForCompare(params.q ?? "");
+  const where = buildFeedFilterWhere(
+    { ...params, view: "dismissed" },
+    {
+      normalizedQuery,
+      topicSourceIds: await resolveTopicSourceIds(params.topicSlug),
+    },
+  );
+  const rows = await prisma.newsItem.findMany({
+    where: { ...where, ...(ids ? { id: { in: ids } } : {}) },
     select: {
       id: true,
-      reviewStatus: true,
-      dismissedAt: true,
-      archivedAt: true,
+      updatedAt: true,
+      triageVersion: true,
+      publication: { select: { id: true } },
+      _count: { select: { provenances: true } },
       title: true,
       tldr: true,
-      summaryMeta: true,
       domain: true,
       author: true,
       personalNote: true,
       tags: true,
     },
   });
-  if (!existing) return null;
+  return rows
+    .filter(
+      (row) =>
+        !normalizedQuery ||
+        matchesSearchQuery(
+          {
+            ...row,
+            tags: parseJsonStringArray(row.tags),
+          },
+          normalizedQuery,
+        ),
+    )
+    .map((row) => ({
+      id: row.id,
+      updatedAt: row.updatedAt.toISOString(),
+      version: row.triageVersion,
+      published: Boolean(row.publication),
+      references: row._count.provenances,
+    }));
+}
 
+function addShelfConditions(
+  params: NewsFeedQueryParams,
+  andConditions: Prisma.NewsItemWhereInput[],
+) {
+  if (params.view === "savedArchived") {
+    if (params.shelf === "linked") andConditions.push({ provenances: { some: {} } });
+    if (params.shelf === "unlinked") andConditions.push({ provenances: { none: {} } });
+    if (params.shelf === "due") andConditions.push({ remindAt: { lte: new Date() } });
+    if (params.shelf === "pinned") andConditions.push({ pinned: true });
+    if (params.archivedFrom)
+      andConditions.push({ archivedAt: { gte: new Date(params.archivedFrom) } });
+    if (params.archivedTo) andConditions.push({ archivedAt: { lt: new Date(params.archivedTo) } });
+  }
+  if (params.view === "dismissed" && params.shelf === "expiring")
+    andConditions.push(expiringBy(new Date(Date.now() + 72 * 3600000)));
+}
+
+function isTransition(input: UpdateNewsItemRequest) {
+  return (
+    input.isSaved !== undefined ||
+    input.isArchived !== undefined ||
+    input.reviewStatus !== undefined ||
+    input.ideStage !== undefined
+  );
+}
+
+function lifecycleData(existing: NewsItem, input: UpdateNewsItemRequest) {
   const data: Prisma.NewsItemUpdateInput = {};
-  if (input.readState !== undefined) {
-    data.readState = input.readState;
-  }
   applySavedAndArchiveUpdate(data, existing, input);
-  if (input.compactSummary !== undefined) {
-    data.compactSummary = normalizeNullableText(input.compactSummary);
-  }
   applyReviewStatusUpdate(data, existing, input.reviewStatus);
   applyIdeStageUpdate(data, existing.summaryMeta, input);
+  return data;
+}
+function applyContentUpdate(data: Prisma.NewsItemUpdateInput, existing: NewsItem, input: UpdateNewsItemRequest) {
   const nextTags =
     input.tags !== undefined
       ? normalizeTagList(input.tags, MAX_ITEM_TAGS)
@@ -789,7 +1019,9 @@ export async function updateNewsItem(
     data.tags = JSON.stringify(nextTags);
   }
   const nextNote =
-    input.personalNote !== undefined ? normalizeNullableText(input.personalNote) : existing.personalNote;
+    input.personalNote !== undefined
+      ? normalizeNullableText(input.personalNote)
+      : existing.personalNote;
   if (input.personalNote !== undefined) {
     data.personalNote = nextNote;
   }
@@ -807,11 +1039,9 @@ export async function updateNewsItem(
   }
 
   if (
-    input.title !== undefined ||
-    input.tldr !== undefined ||
-    input.tags !== undefined ||
-    input.personalNote !== undefined ||
-    input.takeaways !== undefined
+    [input.title, input.tldr, input.tags, input.personalNote, input.takeaways].some(
+      (value) => value !== undefined,
+    )
   ) {
     const existingMeta = parseNewsSummaryMeta(existing.summaryMeta);
     data.searchText = buildNewsSearchText({
@@ -825,130 +1055,4 @@ export async function updateNewsItem(
       tags: nextTags,
     });
   }
-
-  const updated = await prisma.newsItem.update({
-    where: { id },
-    data,
-  });
-  return serializeNewsItem(updated);
-}
-
-export async function deleteNewsItem(id: string): Promise<boolean> {
-  const existing = await prisma.newsItem.findUnique({
-    where: { id },
-    select: { id: true },
-  });
-  if (!existing) return false;
-
-  await prisma.newsItem.delete({ where: { id } });
-  return true;
-}
-
-export async function markNewsItemsAsRead(params: MarkReadRequest = {}): Promise<number> {
-  const topicSourceIds = await resolveTopicSourceIds(params.topicSlug);
-  const result = await prisma.newsItem.updateMany({
-    where: {
-      ...buildFeedFilterWhere(params, { topicSourceIds }),
-      readState: "unread",
-    },
-    data: { readState: "read" },
-  });
-  return result.count;
-}
-
-export async function runBulkNewsAction(
-  ids: string[],
-  action: BulkNewsActionType
-): Promise<{ affectedCount: number }> {
-  const uniqueIds = Array.from(new Set(ids));
-  if (uniqueIds.length === 0) return { affectedCount: 0 };
-
-  if (action === "save") {
-    const res = await prisma.newsItem.updateMany({
-      where: { id: { in: uniqueIds } },
-      data: { isSaved: true, reviewStatus: "published", dismissedAt: null },
-    });
-    return { affectedCount: res.count };
-  }
-  if (action === "dismiss") {
-    const res = await prisma.newsItem.updateMany({
-      where: { id: { in: uniqueIds } },
-      data: {
-        reviewStatus: "dismissed",
-        isSaved: false,
-        archivedAt: null,
-        dismissedAt: new Date(),
-      },
-    });
-    return { affectedCount: res.count };
-  }
-  if (action === "mark_read") {
-    const res = await prisma.newsItem.updateMany({
-      where: { id: { in: uniqueIds }, readState: "unread" },
-      data: { readState: "read" },
-    });
-    return { affectedCount: res.count };
-  }
-  if (action === "delete") {
-    const res = await prisma.newsItem.deleteMany({
-      where: { id: { in: uniqueIds } },
-    });
-    return { affectedCount: res.count };
-  }
-  if (action === "stage_ide") {
-    const rows = await prisma.newsItem.findMany({
-      where: { id: { in: uniqueIds }, reviewStatus: { not: "dismissed" } },
-      select: { id: true, summaryMeta: true },
-    });
-    if (rows.length === 0) return { affectedCount: 0 };
-    const stagedAt = new Date().toISOString();
-    await prisma.$transaction(
-      rows.map((row) => {
-        const existingMeta = parseNewsSummaryMeta(row.summaryMeta);
-        return prisma.newsItem.update({
-          where: { id: row.id },
-          data: {
-            isSaved: true,
-            archivedAt: null,
-            reviewStatus: "published",
-            dismissedAt: null,
-            summaryMeta: mergeIdeStageIntoSummaryMeta(row.summaryMeta, {
-              ...(existingMeta?.ideStage ?? {}),
-              stagedAt,
-            }),
-          },
-        });
-      })
-    );
-    return { affectedCount: rows.length };
-  }
-  if (action === "unstage_ide") {
-    const rows = await prisma.newsItem.findMany({
-      where: { id: { in: uniqueIds } },
-      select: { id: true, summaryMeta: true },
-    });
-    const toUpdate = rows.filter((row) => Boolean(parseNewsSummaryMeta(row.summaryMeta)?.ideStage));
-    if (toUpdate.length === 0) return { affectedCount: 0 };
-    await prisma.$transaction(
-      toUpdate.map((row) =>
-        prisma.newsItem.update({
-          where: { id: row.id },
-          data: {
-            summaryMeta: mergeIdeStageIntoSummaryMeta(row.summaryMeta, null),
-          },
-        })
-      )
-    );
-    return { affectedCount: toUpdate.length };
-  }
-
-  let affectedCount = 0;
-  for (const id of uniqueIds) {
-    const res = await reingestNewsItem(id, false, { skipWake: true });
-    if (res) affectedCount += 1;
-  }
-  if (affectedCount > 0) {
-    notifyNewsWorker();
-  }
-  return { affectedCount };
 }

@@ -51,3 +51,7 @@ Ghi chú môi trường (lỗi có sẵn, không thuộc case nào ở trên):
 - `prisma/dev.db` đang được git track nhưng thiếu `NewsItem.dismissedAt`/`archivedAt`, nên `/news` lỗi P2022 nếu chạy thẳng trên file đó.
 - CSS do dev server Turbopack compile thiếu các rule `tinder-*`, `news-reader-content-stack`, `pwa-welcome`, nên Reader bị `.tinder-card-veil` (đỏ, `pointer-events: none`) che kín. Nút vẫn bấm được.
 - Visitor mở `/p/` sinh 1 request `GET /api/roadmap-assistant/me` → 401 từ component global của root layout (giống `/login`), không lộ dữ liệu.
+
+## News · Lưu trữ và Đã bỏ qua (2026-12-15)
+
+Chưa chạy. Tạo Publication rồi bỏ qua, kiểm tra 404 và hai lựa chọn giữ hoặc thu hồi link khi khôi phục. Undo không phục hồi token đã thu hồi.

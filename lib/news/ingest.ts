@@ -157,6 +157,7 @@ async function isSkippedByPurgeTombstone(
   canonicalUrl: string
 ): Promise<boolean> {
   if (origin !== "cron") return false;
+  if (await prisma.newsBlockedUrl.findUnique({ where: { canonicalUrl } })) return true;
   const tombstone = await prisma.newsDismissedTombstone.findUnique({
     where: { canonicalUrl },
     select: { expiresAt: true },
@@ -285,6 +286,16 @@ async function createNewsItemAndOptionalJob(params: {
         isSaved: saveImmediately,
       },
     });
+    if (item.isSaved && item.sourceId) {
+      await tx.newsDecision.create({
+        data: {
+          itemId: item.id,
+          sourceId: item.sourceId,
+          dismissed: false,
+          decidedAt: item.createdAt,
+        },
+      });
+    }
     if (isLazyCron) {
       return { item, job: null };
     }

@@ -332,6 +332,12 @@
         "app/api/ingest/route.ts",
         "app/api/news/route.ts",
         "app/api/news/bulk/route.ts",
+        "app/api/news/lifecycle/route.ts",
+        "lib/news/lifecycle.ts",
+        "lib/news/lifecycle-contract.ts",
+        "lib/news/manage.ts",
+        "lib/news/feed-params.ts",
+        "components/news/NewsLifecycle.tsx",
         "app/api/news/[id]/route.ts",
         "app/api/news/[id]/reingest/route.ts",
         "app/api/news/[id]/resummarize/route.ts",
@@ -877,13 +883,24 @@
       "triggersFlow": "FLOW_NEWS_FEED_BROWSE_AND_STATE"
     },
     {
+      "id": "EP_API_NEWS_LIFECYCLE",
+      "type": "api_route",
+      "path": "/api/news/lifecycle",
+      "method": "POST",
+      "authRequirement": "owner_only",
+      "domainId": "private-news",
+      "summary": "Hoàn tác, khôi phục, ghim, hẹn đọc, gia hạn, xem trước và dọn Đã bỏ qua, quản lý quyết định theo nguồn",
+      "handler": "app/api/news/lifecycle/route.ts#POST",
+      "triggersFlow": "FLOW_NEWS_FEED_BROWSE_AND_STATE"
+    },
+    {
       "id": "EP_API_NEWS_BULK",
       "type": "api_route",
       "path": "/api/news/bulk",
       "method": "POST",
       "authRequirement": "owner_only",
       "domainId": "private-news",
-      "summary": "Thao tác hàng loạt trên tối đa 100 NewsItem đã chọn (save / mark_read / mark_unread / dismiss / archive)",
+      "summary": "Thao tác hàng loạt trên tối đa 50 News Item (save / mark_read / reingest / dismiss / delete / stage_ide / unstage_ide)",
       "handler": "app/api/news/bulk/route.ts#POST",
       "triggersFlow": "FLOW_NEWS_FEED_BROWSE_AND_STATE"
     },
@@ -949,7 +966,7 @@
       "method": "POST",
       "authRequirement": "owner_only",
       "domainId": "private-news",
-      "summary": "Hỏi Abot về ngữ cảnh một NewsItem và gợi ý Lesson liên quan qua /internal/ask-news-context",
+      "summary": "Hỏi Cbot về một News Item hoặc tối đa 5 bài Lưu trữ được Owner chọn qua /internal/ask-news-context. Kiểm tra lại từng nguồn Archive, loại Gmail và ghi chú riêng.",
       "handler": "app/api/news/[id]/ask-abot/route.ts#POST",
       "triggersFlow": "FLOW_ABOT_LINKING_AND_PROVENANCE"
     },
@@ -2188,15 +2205,15 @@
           "layer": "Persistence",
           "component": "lib/news/queries.ts",
           "functionOrMethod": "updateNewsItem",
-          "action": "Cập nhật trạng thái đọc, lưu, archivedAt/compactSummary (tách saved vs savedArchived), dismissedAt (tự xoá sau 14 ngày nếu không Lưu lên Saved), tags hoặc personalNote trong Turso",
+          "action": "Cập nhật trạng thái đọc, lưu, archivedAt/compactSummary (tách saved vs savedArchived), dismissedAt và purgeAfter (hạn mặc định 14 ngày), tags hoặc personalNote trong Turso",
           "callsNext": null,
           "dataPassed": "Serialized NewsItemDto (kèm linkedLessons khi view='savedArchived')"
         }
       ],
       "invariants": [
         "saved gồm isSaved=true && reviewStatus!='dismissed' && archivedAt=null; savedArchived gồm isSaved=true && reviewStatus!='dismissed' && archivedAt!=null",
-        "Bài dismissed lưu dismissedAt, bấm Lưu chuyển thẳng sang Đã lưu (published, isSaved=true, dismissedAt=null); không còn nút Đưa lại Chờ xử lý",
-        "Bài dismissed quá 14 ngày được cron auto-purge xoá hẳn kèm NewsDismissedTombstone 90 ngày; Archive-only chỉ lưu compactSummary + tags + canonicalUrl, không tạo KnowledgeRelation giả",
+        "Owner khôi phục về Chờ xử lý, Đã lưu hoặc Lưu trữ. Nếu có Publication phải chọn thu hồi hay giữ. Undo kiểm tra triageVersion và hết hạn sau 60 giây.",
+        "Cron xoá bài tới hạn purgeAfter (mặc định 14 ngày, có thể gia hạn), tạo tombstone 90 ngày cho origin cron. Archive-only giữ nguồn và không tạo KnowledgeRelation.",
         "Đọc tin mới 3s hoặc mở link gốc của bài chưa dismissed tự động chuyển readState sang read; Tag filter gợi ý tính theo view/origin đang chọn"
       ],
       "failureModes": [
@@ -2345,9 +2362,9 @@
       ],
       "invariants": [
         "Bài mới từ cron luôn có reviewStatus='draft'",
-        "Bài đã có canonicalUrl hoặc đang có NewsDismissedTombstone còn hạn không bị cron kéo lại (manual/share re-add tự xoá tombstone)",
+        "Nguồn pausedUntil chưa đến hạn được bỏ qua khi quét chung. Bài đã có canonicalUrl, bị chặn bởi NewsBlockedUrl hoặc đang có NewsDismissedTombstone còn hạn không bị cron kéo lại (manual/share re-add tự xoá tombstone)",
         "Nguồn tiktok_profile có crawlSince chỉ nhận bài có publishedAt >= crawlSince (fallback Snowflake ID, fail-closed nếu thiếu ngày đăng)",
-        "Cron purge bài dismissed quá 14 ngày vẫn giữ an toàn KnowledgeProvenance nhờ onDelete: SetNull",
+        "Cron xoá tối đa 500 bài dismissed tới hạn, giữ KnowledgeProvenance và snapshot đang tham chiếu. Dọn NewsUndo hết hạn và NewsDecision sau 30 ngày.",
         "Lỗi ở một feed RSS chỉ ghi vào NewsSource.lastError, không làm gãy các nguồn khác"
       ],
       "failureModes": [
@@ -3201,6 +3218,7 @@
         "feedUrl",
         "domain",
         "enabled",
+        "pausedUntil",
         "defaultTags",
         "etag",
         "lastModified",
@@ -3240,6 +3258,10 @@
         "ingestStatus",
         "reviewStatus",
         "dismissedAt",
+        "purgeAfter",
+        "triageVersion",
+        "pinned",
+        "remindAt",
         "archivedAt",
         "compactSummary",
         "readState",
@@ -3265,10 +3287,60 @@
       "invariants": [
         "canonicalUrl là duy nhất để dedupe ở mức URL",
         "Chỉ bài origin='cron' vào draft; share và manual vào published",
-        "dismissedAt đánh dấu lúc reviewStatus='dismissed' (cron xoá sau 14 ngày); archivedAt + compactSummary tách Đã lưu sang Lưu trữ (savedArchived)",
+        "dismissedAt đánh dấu lúc reviewStatus='dismissed' (cron theo purgeAfter, mặc định 14 ngày); archivedAt + compactSummary tách Đã lưu sang Lưu trữ (savedArchived)",
         "slug duy nhất toàn cục, cấp một lần từ tiêu đề (fallback domain/'news') khi complete và giữ nguyên qua reingest (chưa có route dùng slug sau ADR-0019)",
         "isPublic/publicAt còn trong schema nhưng app không đọc hay ghi (ADR-0019); giữ để không phải migration",
         "extractedAt do Next.js đóng dấu khi job complete ready/partial"
+      ]
+    },
+    {
+      "id": "MODEL_NEWS_UNDO",
+      "name": "NewsUndo",
+      "source": "prisma",
+      "table": "NewsUndo",
+      "domainId": "private-news",
+      "fields": [
+        "id",
+        "itemId",
+        "version",
+        "snapshot",
+        "expiresAt"
+      ],
+      "relations": [],
+      "invariants": [
+        "Chỉ server phục hồi trạng thái cùng phiên bản trong 60 giây."
+      ]
+    },
+    {
+      "id": "MODEL_NEWS_DECISION",
+      "name": "NewsDecision",
+      "source": "prisma",
+      "table": "NewsDecision",
+      "domainId": "private-news",
+      "fields": [
+        "itemId",
+        "sourceId",
+        "dismissed",
+        "reason",
+        "decidedAt"
+      ],
+      "relations": [],
+      "invariants": [
+        "Một quyết định cuối mỗi bài. Giữ tối đa 30 ngày trong thống kê, độc lập purge."
+      ]
+    },
+    {
+      "id": "MODEL_NEWS_BLOCKED_URL",
+      "name": "NewsBlockedUrl",
+      "source": "prisma",
+      "table": "NewsBlockedUrl",
+      "domainId": "private-news",
+      "fields": [
+        "canonicalUrl"
+      ],
+      "relations": [],
+      "invariants": [
+        "Chặn URL chuẩn cho cron tới khi Owner gỡ chặn."
       ]
     },
     {

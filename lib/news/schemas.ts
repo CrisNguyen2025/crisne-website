@@ -452,6 +452,7 @@ export const JobCompleteRequestSchema = z.discriminatedUnion("outcome", [
 export type JobCompleteRequest = z.infer<typeof JobCompleteRequestSchema>;
 
 export interface NewsLinkedLessonDto {
+  statementCount?: number;
   lessonId: string;
   lessonSlug: string;
   roadmapSlug: string;
@@ -498,6 +499,10 @@ export interface NewsItemDto {
   extractionError: string | null;
   possibleDuplicateOfId: string | null;
   publishedAt: string | null;
+  triageVersion?: number;
+  purgeAfter?: string | null;
+  pinned?: boolean;
+  remindAt?: string | null;
   dismissedAt: string | null;
   archivedAt: string | null;
   compactSummary: string | null;
@@ -534,7 +539,11 @@ export interface NewsTagCountDto {
   count: number;
 }
 
+export const NewsShelfSchema = z.enum(["linked", "unlinked", "due", "pinned", "expiring"]);
 export interface NewsFeedQueryParams {
+  shelf?: z.infer<typeof NewsShelfSchema>;
+  archivedFrom?: string;
+  archivedTo?: string;
   view?: NewsFeedView;
   origin?: NewsOrigin;
   tag?: string;
@@ -974,10 +983,8 @@ export function serializeNewsItem(
     canonicalUrl: row.canonicalUrl,
     slug: row.slug ?? null,
     domain: row.domain,
-    platform: (NewsPlatformSchema.safeParse(row.platform).data ??
-      "article") as NewsPlatform,
-    origin: (NewsOriginSchema.safeParse(row.origin).data ??
-      "manual") as NewsOrigin,
+    platform: (NewsPlatformSchema.safeParse(row.platform).data ?? "article") as NewsPlatform,
+    origin: (NewsOriginSchema.safeParse(row.origin).data ?? "manual") as NewsOrigin,
     sourceId: row.sourceId,
     title: row.title,
     author: row.author,
@@ -987,18 +994,19 @@ export function serializeNewsItem(
     summaryMeta: parseNewsSummaryMeta(row.summaryMeta),
     tags: parseJsonStringArray(row.tags),
     personalNote: row.personalNote,
-    ingestStatus: (IngestStatusSchema.safeParse(row.ingestStatus).data ??
-      "queued") as IngestStatus,
+    ingestStatus: (IngestStatusSchema.safeParse(row.ingestStatus).data ?? "queued") as IngestStatus,
     reviewStatus: (ReviewStatusSchema.safeParse(row.reviewStatus).data ??
       "published") as ReviewStatus,
-    readState: (ReadStateSchema.safeParse(row.readState).data ??
-      "unread") as ReadState,
+    readState: (ReadStateSchema.safeParse(row.readState).data ?? "unread") as ReadState,
     isSaved: row.isSaved,
-    extractionMethod:
-      ExtractionMethodSchema.safeParse(row.extractionMethod).data ?? null,
+    extractionMethod: ExtractionMethodSchema.safeParse(row.extractionMethod).data ?? null,
     extractionError: row.extractionError,
     possibleDuplicateOfId: row.possibleDuplicateOfId,
     publishedAt: row.publishedAt ? row.publishedAt.toISOString() : null,
+    triageVersion: row.triageVersion,
+    pinned: row.pinned,
+    remindAt: row.remindAt?.toISOString() ?? null,
+    purgeAfter: row.purgeAfter?.toISOString() ?? null,
     dismissedAt: row.dismissedAt ? row.dismissedAt.toISOString() : null,
     archivedAt: row.archivedAt ? row.archivedAt.toISOString() : null,
     compactSummary: row.compactSummary ?? null,

@@ -1,3 +1,4 @@
+import { recordDecisions } from "@/lib/news/lifecycle";
 import { after, NextRequest, NextResponse } from "next/server";
 import { createDraftEditScore } from "@/lib/ai/langfuse";
 import { requireWriteAccess } from "@/lib/auth/write-access";
@@ -250,17 +251,22 @@ export async function POST(req: NextRequest) {
       await Promise.all(
         markedSources.map(({ newsItem, compactSummary }) =>
           tx.newsItem.update({
-            where: { id: newsItem.id },
+            where: { id: newsItem.id, triageVersion: newsItem.triageVersion },
             data: {
               isSaved: true,
-              archivedAt,
+              archivedAt: newsItem.archivedAt ?? archivedAt,
+              triageVersion: { increment: 1 },
               compactSummary,
               summaryMeta: mergeIdeStageIntoSummaryMeta(newsItem.summaryMeta, null),
             },
-          })
-        )
+          }),
+        ),
       );
 
+      await recordDecisions(
+        tx,
+        newsRows.filter((row) => !row.isSaved).map((row) => ({ ...row, isSaved: true })),
+      );
       return { kind: "ok", lesson, relocatedSections };
     });
 

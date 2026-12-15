@@ -171,6 +171,7 @@ CREATE INDEX IF NOT EXISTS "OwnerActivityEvent_eventType_createdAt_idx" ON "Owne
 
 -- CreateTable
 CREATE TABLE IF NOT EXISTS "NewsSource" (
+    "pausedUntil" DATETIME,
     "id" TEXT NOT NULL PRIMARY KEY,
     "name" TEXT NOT NULL,
     "feedUrl" TEXT NOT NULL,
@@ -247,6 +248,10 @@ CREATE TABLE IF NOT EXISTS "NewsItem" (
     "publishedAt" DATETIME,
     "extractedAt" DATETIME,
     "dismissedAt" DATETIME,
+    "purgeAfter" DATETIME,
+    "pinned" BOOLEAN NOT NULL DEFAULT false,
+    "remindAt" DATETIME,
+    "triageVersion" INTEGER NOT NULL DEFAULT 0,
     "archivedAt" DATETIME,
     "compactSummary" TEXT,
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -483,3 +488,32 @@ CREATE INDEX IF NOT EXISTS "SourceDiscoveryJob_status_createdAt_idx" ON "SourceD
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "SourceDiscoveryJob_sourceId_status_idx" ON "SourceDiscoveryJob"("sourceId", "status");
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "NewsUndo" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "itemId" TEXT NOT NULL,
+    "version" INTEGER NOT NULL,
+    "snapshot" TEXT NOT NULL,
+    "expiresAt" DATETIME NOT NULL
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "NewsDecision" (
+    "itemId" TEXT NOT NULL PRIMARY KEY,
+    "sourceId" TEXT,
+    "dismissed" BOOLEAN NOT NULL,
+    "reason" TEXT,
+    "decidedAt" DATETIME NOT NULL
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "NewsBlockedUrl" (
+    "canonicalUrl" TEXT NOT NULL PRIMARY KEY
+);
+
+CREATE INDEX IF NOT EXISTS "NewsItem_reviewStatus_purgeAfter_idx" ON "NewsItem"("reviewStatus", "purgeAfter");
+CREATE INDEX IF NOT EXISTS "NewsUndo_expiresAt_idx" ON "NewsUndo"("expiresAt");
+CREATE INDEX IF NOT EXISTS "NewsUndo_itemId_idx" ON "NewsUndo"("itemId");
+CREATE INDEX IF NOT EXISTS "NewsDecision_sourceId_decidedAt_idx" ON "NewsDecision"("sourceId", "decidedAt");
+CREATE INDEX IF NOT EXISTS "NewsDecision_decidedAt_idx" ON "NewsDecision"("decidedAt");

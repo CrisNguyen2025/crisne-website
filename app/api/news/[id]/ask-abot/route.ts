@@ -8,6 +8,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 const AskAbotRequestSchema = z.object({
+  archiveIds: z.array(z.string().min(1).max(100)).min(1).max(5).optional(),
   question: z.string().trim().min(2).max(600),
 });
 
@@ -26,10 +27,79 @@ export interface AskAbotNewsResponse {
   traceId: string | null;
 }
 
-export async function POST(
-  req: NextRequest,
-  context: { params: Promise<{ id: string }> }
-) {
+async function archiveContext(id: string, question: string, ids: string[]) {
+  if (ids[0] !== id || new Set(ids).size !== ids.length)
+    return NextResponse.json({ error: "Danh sách không hợp lệ." }, { status: 400 });
+  const archive = await prisma.newsItem.findMany({
+    where: {
+      id: { in: ids },
+      archivedAt: { not: null },
+      isSaved: true,
+      reviewStatus: { not: "dismissed" },
+      origin: { not: "gmail" },
+      ingestStatus: { in: ["ready", "partial"] },
+    },
+    select: { id: true, title: true, tldr: true, compactSummary: true },
+  });
+  if (archive.length !== ids.length)
+    return NextResponse.json(
+      { error: "Nguồn đã thay đổi hoặc không thể gửi cho Cbot." },
+      { status: 409 }
+    );
+  return {
+    title: `Đối chiếu ${ids.length} nguồn đã lưu trữ`,
+    domain: "Archive",
+    tldr: ids
+      .map(
+        (key, index) =>
+          `[${index + 1}] ${archive.find((row) => row.id === key)!.title.slice(0, 120)}`
+      )
+      .join("\n"),
+    takeaways: ids.map((key, index) => {
+      const row = archive.find((it) => it.id === key)!;
+      return `[${index + 1}] ${(row.compactSummary || row.tldr || row.title).slice(0, 380)}`;
+    }),
+    question: `Trích nguồn bằng [số]. Phân biệt ý mới, trùng và có thể mâu thuẫn với Lesson. Nêu rõ khi thiếu căn cứ. ${question.slice(0, 490)}`,
+  };
+}
+
+async function buildContext(id: string, question: string, ids?: string[]) {
+  if (ids) return archiveContext(id, question, ids);
+  const item = await prisma.newsItem.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      title: true,
+      archivedAt: true,
+      domain: true,
+      tldr: true,
+      takeaways: true,
+      summaryMeta: true,
+      personalNote: true,
+    },
+  });
+  if (!item) {
+    return NextResponse.json({ error: "News item not found" }, { status: 404 });
+  }
+
+  if (item.archivedAt) return archiveContext(id, question, [id]);
+  const summaryMeta = parseNewsSummaryMeta(item.summaryMeta);
+  return {
+    title: item.title,
+    domain: item.domain,
+    tldr: item.tldr ?? "",
+    takeaways: parseJsonStringArray(item.takeaways),
+    ...(summaryMeta?.whyItMatters ? { why_it_matters: summaryMeta.whyItMatters } : {}),
+    ...(summaryMeta && summaryMeta.caveats.length > 0 ? { caveats: summaryMeta.caveats } : {}),
+    ...(summaryMeta && summaryMeta.codeOrCommands.length > 0
+      ? { code_or_commands: summaryMeta.codeOrCommands }
+      : {}),
+    personal_note: item.personalNote ?? "",
+    question: question,
+  };
+}
+
+export async function POST(req: NextRequest, context: { params: Promise<{ id: string }> }) {
   const denied = await requireWriteAccess(req);
   if (denied) return denied;
 
@@ -51,31 +121,13 @@ export async function POST(
   const baseUrl = process.env.RAG_SERVICE_URL?.trim();
   const internalKey = process.env.RAG_INTERNAL_KEY?.trim();
   if (!baseUrl || !internalKey) {
-    return NextResponse.json(
-      { error: "Cbot service is not configured" },
-      { status: 503 }
-    );
+    return NextResponse.json({ error: "Cbot service is not configured" }, { status: 503 });
   }
 
   try {
     const { id } = await context.params;
-    const item = await prisma.newsItem.findUnique({
-      where: { id },
-      select: {
-        id: true,
-        title: true,
-        domain: true,
-        tldr: true,
-        takeaways: true,
-        summaryMeta: true,
-        personalNote: true,
-      },
-    });
-    if (!item) {
-      return NextResponse.json({ error: "News item not found" }, { status: 404 });
-    }
-
-    const summaryMeta = parseNewsSummaryMeta(item.summaryMeta);
+    const payloadBody = await buildContext(id, parsed.data.question, parsed.data.archiveIds);
+    if (payloadBody instanceof NextResponse) return payloadBody;
     const upstreamUrl = `${baseUrl.replace(/\/$/, "")}/internal/ask-news-context`;
     const upstreamRes = await fetch(upstreamUrl, {
       method: "POST",
@@ -83,19 +135,7 @@ export async function POST(
         "Content-Type": "application/json",
         "x-internal-key": internalKey,
       },
-      body: JSON.stringify({
-        title: item.title,
-        domain: item.domain,
-        tldr: item.tldr ?? "",
-        takeaways: parseJsonStringArray(item.takeaways),
-        ...(summaryMeta?.whyItMatters ? { why_it_matters: summaryMeta.whyItMatters } : {}),
-        ...(summaryMeta && summaryMeta.caveats.length > 0 ? { caveats: summaryMeta.caveats } : {}),
-        ...(summaryMeta && summaryMeta.codeOrCommands.length > 0
-          ? { code_or_commands: summaryMeta.codeOrCommands }
-          : {}),
-        personal_note: item.personalNote ?? "",
-        question: parsed.data.question,
-      }),
+      body: JSON.stringify(payloadBody),
       signal: AbortSignal.timeout(30_000),
     });
 
