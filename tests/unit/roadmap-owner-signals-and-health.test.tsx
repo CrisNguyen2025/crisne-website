@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from "react";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
@@ -20,14 +20,9 @@ const resolveRoadmapMock = vi.hoisted(() => ({
   findTopic: vi.fn(),
 }));
 
-const abotTriggerMock = vi.hoisted(() => ({
-  triggerAbotPrompt: vi.fn(),
-}));
-
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
 vi.mock("@/lib/auth/write-access", () => writeAccessMock);
 vi.mock("@/lib/roadmap/resolveRoadmap", () => resolveRoadmapMock);
-vi.mock("@/lib/roadmap/abot-trigger", () => abotTriggerMock);
 vi.mock("@/hooks/use-can-write", () => ({
   useCanWrite: (initial?: boolean) => Boolean(initial),
 }));
@@ -77,7 +72,6 @@ import {
   computeLessonContentMetrics,
   loadTopicEditorialHealth,
 } from "@/lib/roadmap/editorial-health";
-import type { OwnerActionSignalsDto } from "@/lib/roadmap/owner-signals";
 
 const ACTIVE_UUID = "123e4567-e89b-42d3-a456-426614174000";
 const ORPHAN_UUID = "223e4567-e89b-42d3-a456-426614174999";
@@ -197,45 +191,12 @@ describe("KH-4: editorial health metrics & Owner isolation", () => {
   });
 });
 
-describe("KH-2: OwnerActionStrip on PublicationHome", () => {
+describe("PublicationHome overview cards", () => {
   afterEach(() => {
     cleanup();
   });
 
-  const sampleSignals: OwnerActionSignalsDto = {
-    contradicts: [
-      {
-        lessonId: "l-old",
-        lessonSlug: "sdk-v1",
-        title: "SDK v1",
-        roadmapSlug: "ai",
-        roadmapTitle: "AI",
-        relatedLessonId: "l-new",
-        relatedLessonSlug: "sdk-v2",
-        relatedTitle: "SDK v2",
-        status: "pending_review",
-        note: "API split",
-      },
-    ],
-    contradictsCount: 2,
-    prerequisiteIds: [],
-    pendingNewsCount: 4,
-    stagedNewsCount: 3,
-    dueReviewCount: 5,
-    dueReviewLessons: [
-      {
-        id: "l-due",
-        slug: "hybrid-rag",
-        title: "Hybrid RAG",
-        roadmapSlug: "ai",
-        roadmapTitle: "AI",
-        nextReviewAt: "2026-12-13T00:00:00Z",
-      },
-    ],
-    staleLearningCount: 1,
-  };
-
-  it("renders Owner Action Strip when initialCanWrite=true and triggers /quiz prompt", () => {
+  it("renders prominent News card with direct inbox and saved links and omits the removed daily action strip", () => {
     render(
       <PublicationHome
         topics={[
@@ -252,43 +213,32 @@ describe("KH-2: OwnerActionStrip on PublicationHome", () => {
         ]}
         recentLessons={[]}
         totalLessons={4}
-        ownerActionSignals={sampleSignals}
+        newsMetrics={{ inbox: 7, saved: 3, total: 10 }}
         initialCanWrite={true}
       />
     );
 
-    const strip = screen.getByTestId("owner-action-strip");
-    expect(strip).toBeTruthy();
-    expect(screen.getByTestId("owner-action-quiz").textContent).toContain(
-      "Ôn hôm nay (5)"
-    );
-    expect(screen.getByTestId("owner-action-contradicts").textContent).toContain(
-      "2 bài cần rà soát"
-    );
-    expect(screen.getByTestId("owner-action-staged-news").textContent).toContain(
-      "3 tin chờ IDE"
-    );
-    expect(screen.getByTestId("owner-action-stale").textContent).toContain(
-      "1 bài học dở"
-    );
-
-    fireEvent.click(screen.getByTestId("owner-action-quiz"));
-    expect(abotTriggerMock.triggerAbotPrompt).toHaveBeenCalledWith(
-      "/quiz Hybrid RAG"
-    );
+    expect(screen.queryByTestId("owner-action-strip")).toBeNull();
+    const inboxLink = screen.getByRole("link", { name: /chờ xử lý/ });
+    const savedLink = screen.getByRole("link", { name: /đã lưu/ });
+    expect(inboxLink.getAttribute("href")).toBe("/news");
+    expect(inboxLink.textContent).toContain("7");
+    expect(savedLink.getAttribute("href")).toBe("/news?view=saved");
+    expect(savedLink.textContent).toContain("3");
   });
 
-  it("NEVER renders Owner Action Strip for Visitors even if signals prop is passed", () => {
+  it("hides News card from Visitors", () => {
     render(
       <PublicationHome
         topics={[]}
         recentLessons={[]}
         totalLessons={0}
-        ownerActionSignals={sampleSignals}
+        newsMetrics={{ inbox: 7, saved: 3, total: 10 }}
         initialCanWrite={false}
       />
     );
 
+    expect(screen.queryByRole("link", { name: /News/ })).toBeNull();
     expect(screen.queryByTestId("owner-action-strip")).toBeNull();
   });
 });

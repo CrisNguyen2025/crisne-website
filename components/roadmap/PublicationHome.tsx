@@ -50,8 +50,6 @@ import {
 } from "@/lib/pwa/brand-assets";
 import * as roadmapService from "@/logic/roadmap/roadmapService";
 import { CreateTopicModal } from "./CreateTopicModal";
-import { OwnerActionStrip } from "./OwnerActionStrip";
-import type { OwnerActionSignalsDto } from "@/lib/roadmap/owner-signals";
 import { usePendingRoadmapRefresh } from "./usePendingRoadmapRefresh";
 import type { RoadmapUpdatedEventDetail } from "./useTopicOwnerStatuses";
 
@@ -66,7 +64,6 @@ interface PublicationHomeProps {
   recentLessons: RecentLessonSummary[];
   totalLessons?: number;
   newsMetrics?: NewsMetricsSummary;
-  ownerActionSignals?: OwnerActionSignalsDto;
   initialCanWrite?: boolean;
 }
 
@@ -111,7 +108,6 @@ export function PublicationHome({
   recentLessons,
   totalLessons = 0,
   newsMetrics,
-  ownerActionSignals,
   initialCanWrite,
 }: PublicationHomeProps) {
   const router = useRouter();
@@ -292,45 +288,15 @@ export function PublicationHome({
         id="main-content"
         className="mx-auto w-full max-w-5xl flex-1 px-4 pt-3.5 pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:px-8 sm:pt-7 lg:pb-20"
       >
-        {canWrite && (
-          <div className="sm:hidden">
-            <Link
-              href={NEWS_PATH}
-              prefetch={true}
-              transitionTypes={NAV_FORWARD}
-              className="group flex items-center justify-between gap-3 rounded-xl border border-border bg-secondary/70 px-3.5 py-2.5 transition-[border-color,background-color,transform] duration-150 ease-out hover:border-foreground/20 hover:bg-secondary active:scale-[0.99]"
-            >
-              <div className="flex min-w-0 items-center gap-2 text-xs">
-                <Newspaper
-                  className="size-4 shrink-0 text-[var(--editorial-accent)]"
-                  aria-hidden="true"
-                />
-                <span className="font-semibold text-foreground">News</span>
-                <span aria-hidden="true" className="text-muted-foreground">
-                  ·
-                </span>
-                <span className="truncate tabular-nums text-muted-foreground">
-                  {newsMetrics
-                    ? `${newsMetrics.inbox} chờ xử lý · ${newsMetrics.saved} đã lưu`
-                    : "Mở hộp tin"}
-                </span>
-              </div>
-              <ArrowUpRight
-                className="size-3.5 shrink-0 text-muted-foreground"
-                aria-hidden="true"
-              />
-            </Link>
-          </div>
-        )}
-
         <section
           aria-label="Tổng quan"
           className={cn(
-            "hidden sm:grid sm:gap-4",
-            canWrite ? "sm:grid-cols-2" : "sm:grid-cols-1"
+            canWrite
+              ? "grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4"
+              : "hidden sm:grid sm:grid-cols-1 sm:gap-4"
           )}
         >
-          <div className="flex min-w-0 flex-col justify-between rounded-2xl border border-border bg-secondary/70 p-3.5 sm:p-5">
+          <div className="hidden min-w-0 flex-col justify-between rounded-2xl border border-border bg-secondary/70 p-4 sm:flex sm:p-5">
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
                 <BookOpen
@@ -349,49 +315,72 @@ export function PublicationHome({
           </div>
 
           {canWrite && (
-            <Link
-              href={NEWS_PATH}
-              prefetch={true}
-              transitionTypes={NAV_FORWARD}
-              className="group flex min-w-0 flex-col justify-between rounded-2xl border border-border bg-secondary/70 p-3.5 transition-[border-color,background-color,transform] duration-150 ease-out hover:border-foreground/20 hover:bg-secondary active:scale-[0.99] sm:p-5"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
+            <div className="flex min-w-0 flex-col justify-between rounded-2xl border border-border bg-secondary/70 px-3.5 py-3 sm:p-5">
+              <Link
+                href={NEWS_PATH}
+                prefetch={true}
+                transitionTypes={NAV_FORWARD}
+                className="group flex items-center justify-between gap-2 text-foreground transition-colors hover:text-[var(--editorial-accent)] sm:text-muted-foreground"
+              >
+                <span className="inline-flex min-w-0 items-center gap-1.5 text-sm font-semibold tracking-tight sm:text-xs sm:font-medium sm:tracking-normal">
                   <Newspaper
-                    className="size-3.5 shrink-0 text-[var(--editorial-accent)] sm:size-4"
+                    className="size-4 shrink-0 text-[var(--editorial-accent)]"
                     aria-hidden="true"
                   />
                   <span className="truncate">News</span>
                 </span>
                 <ArrowUpRight
-                  className="size-3.5 shrink-0 text-muted-foreground transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5"
+                  className="size-3.5 shrink-0 text-muted-foreground transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-foreground"
                   aria-hidden="true"
                 />
-              </div>
+              </Link>
               {newsMetrics ? (
-                <MetricSplitPair
-                  leftValue={newsMetrics.inbox}
-                  leftLabel="chờ xử lý"
-                  rightValue={newsMetrics.saved}
-                  rightLabel="đã lưu"
-                />
+                <div className="mt-2.5 grid grid-cols-2 divide-x divide-border sm:mt-3">
+                  <Link
+                    href={NEWS_PATH}
+                    prefetch={true}
+                    transitionTypes={NAV_FORWARD}
+                    className="group/stat min-w-0 pr-3 transition-opacity active:opacity-75 sm:pr-4"
+                  >
+                    <p className="text-xl font-semibold leading-tight tabular-nums tracking-tight text-foreground transition-colors group-hover/stat:text-[var(--editorial-accent)] sm:text-2xl">
+                      <CountUpNumber value={newsMetrics.inbox} />
+                    </p>
+                    <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                      chờ xử lý
+                    </p>
+                  </Link>
+                  <Link
+                    href={`${NEWS_PATH}?view=saved`}
+                    prefetch={true}
+                    transitionTypes={NAV_FORWARD}
+                    className="group/stat min-w-0 pl-3 transition-opacity active:opacity-75 sm:pl-4"
+                  >
+                    <p className="text-xl font-semibold leading-tight tabular-nums tracking-tight text-foreground transition-colors group-hover/stat:text-[var(--editorial-accent)] sm:text-2xl">
+                      <CountUpNumber value={newsMetrics.saved} />
+                    </p>
+                    <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                      đã lưu
+                    </p>
+                  </Link>
+                </div>
               ) : (
-                <div className="mt-3">
+                <Link
+                  href={NEWS_PATH}
+                  prefetch={true}
+                  transitionTypes={NAV_FORWARD}
+                  className="mt-2.5 block transition-opacity active:opacity-75 sm:mt-3"
+                >
                   <p className="text-xl font-semibold leading-tight tabular-nums tracking-tight text-foreground sm:text-2xl">
                     —
                   </p>
                   <p className="mt-0.5 truncate text-xs text-muted-foreground">
                     Mở hộp tin
                   </p>
-                </div>
+                </Link>
               )}
-            </Link>
+            </div>
           )}
         </section>
-
-        {canWrite && ownerActionSignals && (
-          <OwnerActionStrip signals={ownerActionSignals} />
-        )}
 
         {visibleRecentLessons.length > 0 && (
           <section className="mt-3.5 sm:mt-7" aria-label="Tiếp tục đọc">

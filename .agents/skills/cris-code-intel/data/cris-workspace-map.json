@@ -67,7 +67,6 @@
         "lib/roadmap/rag-reindex.ts",
         "logic/roadmap/roadmapService.ts",
         "components/roadmap/PublicationHome.tsx",
-        "components/roadmap/OwnerActionStrip.tsx",
         "components/roadmap/TopicEditorialPage.tsx",
         "components/roadmap/LessonEditorialReader.tsx",
         "components/roadmap/LectureShell.tsx",

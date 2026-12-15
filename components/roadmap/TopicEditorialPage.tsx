@@ -145,15 +145,9 @@ function getModuleBadgeTone(isMastered: boolean, learningCount: number): string 
 type TopicStatusFilter = "all" | LessonStatus;
 
 const MOBILE_STATUS_CHIP_TONE: Record<
-  TopicStatusFilter,
+  LessonStatus,
   { active: string; inactive: string }
 > = {
-  all: {
-    active:
-      "border-foreground bg-foreground text-background hover:bg-foreground/90 hover:text-background",
-    inactive:
-      "border-border bg-secondary/70 text-foreground hover:bg-secondary",
-  },
   learning: {
     active:
       "border-[var(--status-learning)] bg-[var(--status-learning-bg)] text-[var(--status-learning)] ring-1 ring-[var(--status-learning)]/25 hover:bg-[var(--status-learning-bg)] hover:text-[var(--status-learning)]",
@@ -762,9 +756,7 @@ export function TopicEditorialPage({
             </h1>
             {items.length > 0 && (
               <span className="shrink-0 text-xs tabular-nums text-muted-foreground sm:hidden">
-                {canWrite
-                  ? `${ownerTotals.known}/${items.length} đã nắm`
-                  : `${items.length} bài`}
+                {items.length} bài
               </span>
             )}
             {topicActionsMenu && (
@@ -992,14 +984,13 @@ export function TopicEditorialPage({
                 >
                   {(
                     [
-                      { key: "all", label: "Tất cả", count: items.length },
                       { key: "learning", label: "Đang học", count: ownerTotals.learning },
                       { key: "target", label: "Mục tiêu", count: ownerTotals.target },
                       { key: "known", label: "Đã nắm", count: ownerTotals.known },
                     ] as const
                   ).map((chip) => {
                     const active = statusFilter === chip.key;
-                    const StatusChipIcon = chip.key === "all" ? null : STATUS_ICON[chip.key];
+                    const StatusChipIcon = STATUS_ICON[chip.key];
                     const tone = MOBILE_STATUS_CHIP_TONE[chip.key];
                     return (
                       <Button
@@ -1008,18 +999,18 @@ export function TopicEditorialPage({
                         size="xs"
                         variant="ghost"
                         aria-pressed={active}
-                        onClick={() => setStatusFilter(chip.key)}
+                        onClick={() =>
+                          setStatusFilter((prev) => (prev === chip.key ? "all" : chip.key))
+                        }
                         className={cn(
                           "h-7 shrink-0 cursor-pointer gap-1 rounded-full border px-2.5 text-xs font-medium transition-[background-color,border-color,color,box-shadow] duration-150",
                           active ? tone.active : tone.inactive
                         )}
                       >
-                        {StatusChipIcon && (
-                          <StatusChipIcon
-                            className="size-3 shrink-0"
-                            aria-hidden={true}
-                          />
-                        )}
+                        <StatusChipIcon
+                          className="size-3 shrink-0"
+                          aria-hidden={true}
+                        />
                         <span>{chip.label}</span>
                         <span className="tabular-nums opacity-75">{chip.count}</span>
                       </Button>

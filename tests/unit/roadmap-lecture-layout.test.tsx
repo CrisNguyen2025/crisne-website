@@ -972,12 +972,17 @@ describe("LectureShell & editorial pages", () => {
     // Bottom "Trang sau" pager is omitted on mobile Topic overview
     expect(screen.queryByRole("link", { name: /Trang sau/i })).toBeNull();
 
-    // Status tags wrap naturally instead of clipping horizontally and carry semantic status colors
+    // Mobile header shows total lesson count instead of known/total ratio
+    const mobileTotal = screen.getByText("2 bài");
+    expect(mobileTotal.className).toContain("sm:hidden");
+
+    // Status tags omit the redundant "Tất cả" pill, wrap naturally, and toggle back to all on re-click
     const filterGroup = within(curriculumSection).getByRole("group", {
       name: "Lọc bài học theo trạng thái",
     });
     expect(filterGroup.className).toContain("flex-wrap");
     expect(filterGroup.className).not.toContain("overflow-x-auto");
+    expect(within(filterGroup).queryByRole("button", { name: /Tất cả/ })).toBeNull();
 
     const knownTag = within(filterGroup).getByRole("button", { name: /Đã nắm\s*1/ });
     expect(knownTag.className).toContain("--status-known");
@@ -988,6 +993,11 @@ describe("LectureShell & editorial pages", () => {
         .getByRole("button", { name: /^Nền tảng/i })
         .getAttribute("aria-expanded")
     ).toBe("true");
+    expect(within(curriculumSection).queryByRole("button", { name: /^Thực hành/i })).toBeNull();
+
+    fireEvent.click(knownTag);
+    expect(knownTag.getAttribute("aria-pressed")).toBe("false");
+    expect(within(curriculumSection).getByRole("button", { name: /^Thực hành/i })).toBeTruthy();
   });
 
   it("removes all create/edit/delete actions on mobile across Home, Topic, and Lesson views", () => {
