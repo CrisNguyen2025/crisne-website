@@ -21,7 +21,7 @@ Chỉ mục việc đang mở. Mỗi dòng trỏ tới nơi chứa chi tiết, k
 
 ## Kế hoạch Đang Chờ Duyệt & Phạm vi Tạm Hoãn
 
-- **Digest · Ôn theo mục và bậc nhớ** (đã code xong, chờ chạy thật trên trình duyệt, chờ migration `0006` trên Turso trước khi deploy) · [Plan](./PLAN-digest-memory-tiers.md)
+- **Digest · Ôn theo mục và bậc nhớ** (đã merge, migration `0006` đã chạy trên Turso; chờ chạy thật trên trình duyệt và điện thoại) · [Plan](./PLAN-digest-memory-tiers.md)
 - **Digest · Hôm nay** · [P0–P1, chờ thử thiết bị thật](./specs/TASK-digest-one-hand-01.md) · [Phiên một tay](./PLAN-digest-one-hand.md) · [P2 A/B/C đã lưu 9 câu được duyệt trên Turso, chờ QA thiết bị thật](./PLAN-digest-interactive-abc.md).
 
 - **Lộ trình Chiến lược CGent Giai đoạn Kế tiếp (`Phase 6 → Phase 9`, `COMPLETED`, đã merge vào `main`):** [`.handoff/PLAN-cgent-next-horizon.md`](./PLAN-cgent-next-horizon.md) (đã hoàn tất `ADR-0033` + `ADR-0034`, `KH-1..4`, `CB-1..4`, `NW-1..4`).

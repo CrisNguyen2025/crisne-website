@@ -167,4 +167,4 @@ verification_gate:
 - **Blast radius**: (Executor điền, kèm nguồn: GitNexus hay tìm kiếm văn bản)
 - **Bài học** (Claude điền khi verify PASS, tối đa 3 dòng): ...
 
-- 2026-12-16 · Claude Code thực thi trên nhánh `feat/digest-memory-tiers` (gộp 3 đợt, không dùng nhánh riêng trong frontmatter). Gate tự động đạt. Migration `0006` chưa chạy trên Turso.
+- 2026-12-16 · Claude Code thực thi trên nhánh `feat/digest-memory-tiers` (gộp 3 đợt, không dùng nhánh riêng trong frontmatter). Gate tự động đạt. Migration `0006` đã chạy trên Turso 2026-12-17.

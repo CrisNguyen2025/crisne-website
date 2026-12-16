@@ -1,6 +1,6 @@
 # PLAN: Digest · Ôn theo mục và bậc nhớ
 
-- **Trạng thái:** `APPROVED` 2026-12-16 (nền `d2dd7e2`). Spec: [đợt 1](./specs/TASK-digest-memory-tiers-001.md) · [đợt 2](./specs/TASK-digest-memory-tiers-002.md) · [đợt 3](./specs/TASK-digest-memory-tiers-003.md). Code cả 3 đợt đã xong trên nhánh `feat/digest-memory-tiers`, chưa merge. Còn lại ở mục 10.
+- **Trạng thái:** `APPROVED` 2026-12-16 (nền `d2dd7e2`). Spec: [đợt 1](./specs/TASK-digest-memory-tiers-001.md) · [đợt 2](./specs/TASK-digest-memory-tiers-002.md) · [đợt 3](./specs/TASK-digest-memory-tiers-003.md). Code cả 3 đợt đã xong và merge vào `main` 2026-12-17. Còn lại ở mục 10.
 - **Vai:** Claude Code làm trọn từ plan tới code (Owner giao lại 2026-12-16, Antigravity CLI chưa đăng nhập). Ba đợt gộp một nhánh.
 - **Nối tiếp:** [Phiên một tay](./PLAN-digest-one-hand.md) · [Câu hỏi A/B/C](./PLAN-digest-interactive-abc.md)
 - **Thay đổi bất biến đang có:** hai plan trên quy định `/digest` không ghi DB. Plan này cho ghi lịch ôn, nên cần ADR mới (mục 8).
@@ -246,7 +246,7 @@ Thứ tự bắt buộc là 1, 2, 3. Đợt 4 chạy lúc nào cũng được sa
 ## 10. Còn lại
 
 1. Chạy thật trên trình duyệt với SQLite tạm: D11–D14 trong `tests/manual/digest.md`. Lần 2026-12-16 macOS chặn tiến trình xem trước đọc thư mục Desktop.
-2. Backup Turso, chạy migration `0006` (`yarn db:migrate`) **trước** khi deploy Next.js.
+2. Đã xong 2026-12-17: sao lưu `RoadmapItem`, chạy `0006` trên Turso (`yarn db:migrate --remote --apply`), 169 bài không đổi.
 3. Thử trên điện thoại thật.
 
 Khác thiết kế:
