@@ -69,7 +69,8 @@
         "lib/roadmap/digest-queries.ts",
         "lib/roadmap/digest-practice.ts",
         "lib/roadmap/practice.server.ts",
-        "components/digest/DigestPracticeView.tsx",
+        "lib/roadmap/digest-facets.ts",
+        "lib/roadmap/digest-review.server.ts",
         "packages/cgent-mcp/src/practice-contract.ts",
         "packages/cgent-mcp/src/tools/practice-tools.ts",
         "lib/roadmap/editorial-health.ts",
@@ -78,6 +79,9 @@
         "logic/roadmap/roadmapService.ts",
         "components/roadmap/PublicationHome.tsx",
         "components/digest/DigestWorkspace.tsx",
+        "components/digest/DigestCardView.tsx",
+        "components/digest/DigestStairs.tsx",
+        "hooks/use-digest-workspace.ts",
         "hooks/use-digest-swipe.ts",
         "hooks/use-digest-session-storage.ts",
         "app/digest/page.tsx",
@@ -590,7 +594,7 @@
       "method": "GET",
       "authRequirement": "owner_only",
       "domainId": "roadmap-learning",
-      "summary": "Trang Hôm nay (/digest, Owner-only, noindex) cho phép Owner ôn nhẩm 1 hoặc 3 bài bằng một tay từ Home, xem đoạn gốc, để sau, hoàn tác và mở Lesson Reader/Quiz",
+      "summary": "Trang Hôm nay (/digest, Owner-only, noindex) cho Owner ôn 3 bài mỗi lượt theo từng mục của Lesson, tự chấm để ghi lịch FSRS, thấy bài lên xuống 5 bậc, để sau, hoàn tác và mở Lesson Reader",
       "handler": "app/digest/page.tsx#DigestPage",
       "triggersFlow": "FLOW_DIGEST_ONE_HAND_RECALL"
     },
@@ -1892,7 +1896,7 @@
       "preconditions": [
         "Session đăng nhập là Owner tại app/digest/auth.ts#getDigestOwnerKey (Visitor bị redirect về /login)",
         "Slug 'digest' nằm trong lib/roadmap/paths.ts#RESERVED_TOPIC_SLUGS",
-        "Mỗi bài trong lượt ôn nhẩm có ít nhất một đoạn trích plain-text hợp lệ từ extractDigestPrompt"
+        "Mỗi bài trong lượt ôn nhẩm có ít nhất một mục đọc được từ extractDigestFacets"
       ],
       "steps": [
         {
@@ -1909,8 +1913,8 @@
           "layer": "Domain_Logic",
           "component": "lib/roadmap/digest-queries.ts",
           "functionOrMethod": "loadDigestOverview",
-          "action": "Đọc giới hạn bài known đến hạn + chưa hẹn (dùng chung điều kiện với owner-signals), tách số liệu, sắp xếp ổn định, trích đoạn an toàn, đọc LessonPracticeSet theo lô và chọn tối đa một câu hợp lệ mỗi Lesson",
-          "callsNext": "lib/roadmap/digest-content.ts#extractDigestPrompt",
+          "action": "Đọc giới hạn bài known đến hạn + chưa hẹn (dùng chung điều kiện với owner-signals), tách số liệu, sắp xếp ổn định, trích đoạn an toàn, chọn mục cần hỏi theo reviewFacet, đọc LessonPracticeSet theo lô và chọn tối đa một câu thuộc đúng mục đó",
+          "callsNext": "lib/roadmap/digest-content.ts#extractDigestFacets",
           "dataPassed": "DigestOverview (reviewItems without raw HTML, dueCount, unscheduledCount, learningItems, suggestedTarget)"
         },
         {
@@ -1918,9 +1922,9 @@
           "layer": "Presentation_UI",
           "component": "components/digest/DigestWorkspace.tsx",
           "functionOrMethod": "DigestWorkspace",
-          "action": "Quản lý vòng đời Hôm nay -> Phiên kết hợp A/B/C hoặc nhẩm -> Tổng kết bằng digestReducer, cử chỉ useDigestSwipe và khôi phục metadata qua reconcileDigestSessionAction",
+          "action": "Hook useDigestWorkspace quản lý Hôm nay -> Phiên -> Kết quả bằng digestReducer, khôi phục phiên qua reconcileDigestSessionAction; DigestStairs vẽ bậc nhớ",
           "callsNext": "lib/roadmap/digest-reducer.ts#digestReducer",
-          "dataPassed": "StoredDigestSession (IDs, versions, index, revealed, viewedIds, deferredIds, practice IDs and order)"
+          "dataPassed": "StoredDigestSession v3 (IDs, facets, practice IDs, records, pending, retry)"
         },
         {
           "order": 4,
@@ -1930,19 +1934,31 @@
           "action": "Kiểm lại quyền Owner và loại bỏ bài đã xoá, đổi Topic hoặc đã ôn ở nơi khác trước khi khôi phục phiên",
           "callsNext": "lib/roadmap/digest-queries.ts#reconcileDigestLessons",
           "dataPassed": "{ ownerKey, items, skipped }"
+        },
+        {
+          "order": 5,
+          "layer": "Domain_Logic",
+          "component": "lib/roadmap/digest-review.server.ts",
+          "functionOrMethod": "recordDigestReview",
+          "action": "Sau khi Owner chấm, tính lịch bằng computeFsrsNextReview rồi ghi 5 trường trong một transaction nếu DB chưa đổi; undoDigestReview trả lại 5 trường cũ",
+          "callsNext": "lib/roadmap/fsrs.ts#computeFsrsNextReview",
+          "dataPassed": "{ lessonId, facet, outcome, reviewedAt, before } -> DigestReviewResult"
         }
       ],
       "invariants": [
-        "Làm câu hỏi hoặc ôn nhẩm trên /digest không ghi DB, không đổi FSRS nextReviewAt/status và không gọi LLM",
+        "Chỉ ghi lịch ôn sau khi Owner tự chấm một Lesson known; để sau và lượt ôn lại bài quên không ghi DB (ADR-0036)",
+        "Gửi lại cùng reviewedAt không tính lịch lần hai; DB đã đổi từ nơi khác thì không ghi đè",
+        "Không đổi Lesson Status, không reindex RAG và không gọi LLM",
         "Visitor không bao giờ truy cập được /digest hoặc Server Actions của /digest (redirect/unauthorized trước mọi truy vấn Prisma)",
         "sessionStorage chỉ lưu ID/phiên bản/con trỏ theo ownerKey và ngày, xoá ngay khi đổi Owner hoặc hết hạn",
         "Đường dẫn Quiz mở đúng Lesson Reader theo /[topicSlug]/[lessonSlug] (ADR-0014)"
       ],
       "failureModes": [
         "Topic trên URL ?topic= không tồn tại -> hiển thị thông báo rõ và lựa chọn xem tất cả, không tự trộn toàn bộ kho",
-        "Mất mạng hoặc lỗi DB -> hiển thị lỗi kèm nút Thử lại, không báo 'Đã ôn xong hôm nay'"
+        "Mất mạng hoặc lỗi DB -> hiển thị lỗi kèm nút Thử lại, không báo 'Đã ôn xong hôm nay'",
+        "Mất mạng khi đang ghi lịch -> giữ lần chấm, khoá mức chấm và gửi lại cùng reviewedAt; tải lại trang thì đối chiếu statusUpdatedAt để biết đã ghi hay chưa"
       ],
-      "relatedAdrs": ["ADR-0010", "ADR-0014", "ADR-0025", "ADR-0031"]
+      "relatedAdrs": ["ADR-0010", "ADR-0014", "ADR-0025", "ADR-0031", "ADR-0036"]
     },
     {
       "id": "FLOW_LESSON_CONTENT_EDIT",

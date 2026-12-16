@@ -1,10 +1,16 @@
 import sanitizeHtml from "sanitize-html";
 import { contentToHtml, withHeadingIds } from "./content-utils";
-import type { DigestPrompt } from "./digest-types";
+import { DIGEST_FACETS } from "./digest-facets";
+import type { DigestBlock, DigestFacet, DigestPrompt } from "./digest-types";
 
-export const MAX_EXCERPT_CHARS = 480;
-export const MIN_PARAGRAPH_CHARS = 20;
-export const MIN_PARAGRAPH_WORDS = 3;
+const MAX_EXCERPT_CHARS = 480;
+const MIN_PARAGRAPH_CHARS = 20;
+const MIN_PARAGRAPH_WORDS = 3;
+const MAX_TEXT_BLOCKS = 2;
+const MAX_BULLET_BLOCKS = 4;
+const MAX_CODE_LINES = 15;
+const MAX_TABLE_ROWS = 5;
+const MAX_CELL_CHARS = 160;
 
 const ENTITY_MAP: Record<string, string> = {
   "&nbsp;": " ",
@@ -97,12 +103,45 @@ const IGNORED_HEADING_SET = new Set([
   "lich su cap nhat",
 ]);
 
-const SECTION_SANITIZE_OPTIONS: sanitizeHtml.IOptions = {
-  allowedTags: ["p", "blockquote", "li"],
-  allowedAttributes: {},
-  nonTextTags: [
+// Xét theo thứ tự này: một tiêu đề có thể khớp nhiều nhóm.
+const FACET_PHRASES: readonly (readonly [DigestFacet, readonly string[]])[] = [
+  [
+    "limits",
+    ["luu y", "trade off", "khi nao", "kiem thu", "loi thuong gap", "bay"],
+  ],
+  ["practice", ["vi du", "ap dung", "cac buoc"]],
+  ["mechanism", ["co che", "so sanh chi tiet", "hoat dong"]],
+  ["overview", ["tong quan", "boi canh", "muc tieu", "ban chat", "bai toan"]],
+];
+
+const FACET_QUESTIONS: Record<DigestFacet, (title: string) => string> = {
+  overview: (title) => `${title} giải quyết việc gì?`,
+  mechanism: (title) => `${title} chạy thế nào?`,
+  practice: (title) => `${title} áp dụng ra sao?`,
+  limits: (title) => `${title}: khi nào dễ sai?`,
+};
+
+const BLOCK_SANITIZE_OPTIONS: sanitizeHtml.IOptions = {
+  allowedTags: [
+    "p",
+    "blockquote",
+    "li",
     "pre",
     "table",
+    "tr",
+    "th",
+    "td",
+    "br",
+  ],
+  allowedAttributes: {},
+  // Lexical lưu khối code là <code class="block">, không có <pre> bọc ngoài
+  transformTags: {
+    code: (tagName, attribs) => ({
+      tagName: attribs.class?.split(" ").includes("block") ? "pre" : tagName,
+      attribs: {},
+    }),
+  },
+  nonTextTags: [
     "figure",
     "figcaption",
     "script",
@@ -123,6 +162,7 @@ const STRIP_ALL_TAGS_OPTIONS: sanitizeHtml.IOptions = {
 };
 
 interface HtmlSection {
+  isH2: boolean;
   anchor: string | null;
   heading: string | null;
   html: string;
@@ -191,7 +231,7 @@ function stripLeadingNumbering(text: string): string {
   return rest.length > 0 && rest.length < text.length - (i + 1) ? rest : text;
 }
 
-export function cleanDigestLabel(raw: string): string {
+function cleanDigestLabel(raw: string): string {
   let cleaned = stripLeadingNumbering(cleanPlainText(raw));
   let end = cleaned.length;
   while (end > 0 && ":·-–— ".includes(cleaned[end - 1])) {
@@ -244,6 +284,7 @@ function findNextHeadingTag(
   closeStart: number;
   closeEnd: number;
   attrs: string;
+  isH2: boolean;
 } | null {
   const lower = html.toLowerCase();
   let cursor = fromIndex;
@@ -285,6 +326,7 @@ function findNextHeadingTag(
       closeStart,
       closeEnd: closeStart + closeToken.length,
       attrs: html.slice(start + 3, openEnd),
+      isH2: tag === "h2",
     };
   }
   return null;
@@ -295,22 +337,26 @@ function splitHtmlSections(html: string): HtmlSection[] {
   let cursor = 0;
   let currentAnchor: string | null = null;
   let currentHeading: string | null = null;
+  let currentIsH2 = false;
 
   while (cursor < html.length) {
     const next = findNextHeadingTag(html, cursor);
     if (!next) break;
     sections.push({
+      isH2: currentIsH2,
       anchor: currentAnchor,
       heading: currentHeading,
       html: html.slice(cursor, next.start),
     });
     currentAnchor = extractAttr(next.attrs, "id");
+    currentIsH2 = next.isH2;
     currentHeading =
       stripTagsToText(html.slice(next.openEnd + 1, next.closeStart)) || null;
     cursor = next.closeEnd;
   }
 
   sections.push({
+    isH2: currentIsH2,
     anchor: currentAnchor,
     heading: currentHeading,
     html: html.slice(cursor),
@@ -318,32 +364,79 @@ function splitHtmlSections(html: string): HtmlSection[] {
   return sections;
 }
 
-function extractTagTexts(sanitizedHtml: string, tagName: string): string[] {
-  const lower = sanitizedHtml.toLowerCase();
-  const openPrefix = `<${tagName}`;
-  const closeToken = `</${tagName}>`;
-  const results: string[] = [];
-  let cursor = 0;
+const CLOSERS: Record<string, readonly string[]> = {
+  p: ["</p>"],
+  // Danh sách lồng nhau: dừng ở mục con để không gộp chữ hai cấp
+  li: ["</li>", "<li>", "<pre>", "<table>"],
+  blockquote: ["</blockquote>", "<p>", "<li>", "<pre>", "<table>"],
+  pre: ["</pre>"],
+  table: ["</table>"],
+};
 
-  while (cursor < sanitizedHtml.length) {
-    const start = lower.indexOf(openPrefix, cursor);
-    if (start < 0) break;
-    const afterName = lower[start + openPrefix.length];
-    if (afterName !== ">" && afterName !== " ") {
-      cursor = start + openPrefix.length;
-      continue;
-    }
-    const openEnd = sanitizedHtml.indexOf(">", start + openPrefix.length);
-    if (openEnd < 0) break;
-    const closeStart = lower.indexOf(closeToken, openEnd + 1);
-    if (closeStart < 0) break;
-
-    const text = stripTagsToText(sanitizedHtml.slice(openEnd + 1, closeStart));
-    if (text) results.push(text);
-    cursor = closeStart + closeToken.length;
+function earliestIndex(
+  html: string,
+  tokens: readonly string[],
+  from: number
+): number {
+  let best = html.length;
+  for (const token of tokens) {
+    const found = html.indexOf(token, from);
+    if (found >= 0 && found < best) best = found;
   }
+  return best;
+}
 
-  return results;
+function codeText(html: string): string {
+  const stripped = sanitizeHtml(
+    html.replaceAll("<br />", "\n"),
+    STRIP_ALL_TAGS_OPTIONS
+  );
+  return decodeEntities(stripped)
+    .replace(/[\u200B-\u200D\uFEFF]/g, "")
+    .replace(/\u00A0/g, " ")
+    .replace(/^\n+/, "")
+    .trimEnd();
+}
+
+function tableBlock(html: string): DigestBlock | null {
+  const rows = html.split("<tr>").slice(1);
+  const cells = rows.map((row) =>
+    row
+      .split(/<t[hd]>/)
+      .slice(1)
+      .map((cell) => truncateAtBoundary(stripTagsToText(cell), MAX_CELL_CHARS))
+  );
+  const hasHeader = rows[0]?.includes("<th>") ?? false;
+  const body = (hasHeader ? cells.slice(1) : cells).filter((row) =>
+    row.some(Boolean)
+  );
+  if (body.length === 0) return null;
+  return { kind: "table", header: hasHeader ? cells[0] : [], rows: body };
+}
+
+function toBlock(tag: string, inner: string): DigestBlock | null {
+  if (tag === "table") return tableBlock(inner);
+  const text = tag === "pre" ? codeText(inner) : stripTagsToText(inner);
+  if (!text) return null;
+  if (tag === "pre") return { kind: "code", text };
+  return { kind: tag === "li" ? "bullet" : "text", text };
+}
+
+/** Các khối theo đúng thứ tự trong mục, chưa cắt bớt. */
+function readBlocks(sectionHtml: string): DigestBlock[] {
+  const html = sanitizeHtml(sectionHtml, BLOCK_SANITIZE_OPTIONS);
+  const blocks: DigestBlock[] = [];
+  const opener = /<(p|li|blockquote|pre|table)>/g;
+  let match = opener.exec(html);
+  while (match) {
+    const tag = match[1];
+    const end = earliestIndex(html, CLOSERS[tag], opener.lastIndex);
+    const block = toBlock(tag, html.slice(opener.lastIndex, end));
+    if (block) blocks.push(block);
+    opener.lastIndex = end;
+    match = opener.exec(html);
+  }
+  return blocks;
 }
 
 function isQualifyingParagraph(text: string): boolean {
@@ -365,138 +458,185 @@ function truncateAtBoundary(text: string, limit: number): string {
   return `${slice.slice(0, Math.max(minCut, cut)).trimEnd()}…`;
 }
 
-function packExcerptParagraphs(
-  paragraphs: string[]
-): { excerptParagraphs: string[]; truncated: boolean } | null {
-  const qualifying = paragraphs.filter(isQualifyingParagraph);
-  if (qualifying.length === 0) return null;
+function clampBlock(block: DigestBlock): {
+  block: DigestBlock;
+  clipped: boolean;
+} {
+  if (block.kind === "table") {
+    return {
+      block: { ...block, rows: block.rows.slice(0, MAX_TABLE_ROWS) },
+      clipped: block.rows.length > MAX_TABLE_ROWS,
+    };
+  }
+  const lines = block.text.split("\n");
+  return {
+    block: { ...block, text: lines.slice(0, MAX_CODE_LINES).join("\n") },
+    clipped: lines.length > MAX_CODE_LINES,
+  };
+}
 
-  const picked: string[] = [];
+const isLead = (block: DigestBlock | undefined) =>
+  block?.kind === "text" && block.text.endsWith(":");
+
+/**
+ * Chọn khối để hiện ở mặt đáp án: chữ tối đa 480 ký tự, một khối code, một bảng.
+ * Câu dẫn kết thúc bằng ":" chỉ giữ khi khối nó dẫn tới cũng được giữ.
+ */
+function pickBlocks(
+  source: DigestBlock[]
+): { blocks: DigestBlock[]; truncated: boolean } | null {
+  const picked = new Map<number, DigestBlock>();
+  const count = { text: 0, bullet: 0, code: 0, table: 0 };
   let remaining = MAX_EXCERPT_CHARS;
   let truncated = false;
 
-  for (const para of qualifying.slice(0, 2)) {
-    if (para.length <= remaining) {
-      picked.push(para);
-      remaining -= para.length + 1;
-      continue;
+  source.forEach((block, i) => {
+    if (block.kind === "code" || block.kind === "table") {
+      if (count[block.kind] > 0) {
+        truncated = true;
+        return;
+      }
+      const result = clampBlock(block);
+      count[block.kind] += 1;
+      truncated ||= result.clipped;
+      picked.set(i, result.block);
+      return;
     }
-    if (picked.length === 0) {
-      const sliceLimit = Math.max(MIN_PARAGRAPH_CHARS, MAX_EXCERPT_CHARS - 1);
-      picked.push(truncateAtBoundary(para, sliceLimit));
+    const isListLed =
+      block.kind === "bullet" &&
+      (picked.get(i - 1)?.kind === "bullet" || isLead(picked.get(i - 1)));
+    if (!isListLed && !isQualifyingParagraph(block.text)) return;
+    const isFull =
+      block.kind === "text"
+        ? count.text >= MAX_TEXT_BLOCKS
+        : count.bullet >= MAX_BULLET_BLOCKS;
+    if (isFull || remaining < MIN_PARAGRAPH_CHARS) {
       truncated = true;
-    } else {
-      truncated = true;
+      return;
     }
-    break;
-  }
+    const text = truncateAtBoundary(block.text, remaining - 1);
+    truncated ||= text !== block.text;
+    remaining -= text.length + 1;
+    count[block.kind] += 1;
+    picked.set(i, { kind: block.kind, text });
+  });
 
-  if (qualifying.length > picked.length) {
+  const kept = [...picked].filter(([i, block]) => {
+    const hasTarget = picked.has(i + 1) && picked.get(i + 1)?.kind !== "text";
+    if (!isLead(block) || hasTarget || picked.size === 1) return true;
     truncated = true;
-  }
-
-  return picked.length > 0 ? { excerptParagraphs: picked, truncated } : null;
+    return false;
+  });
+  const blocks = kept.map(([, block]) => block);
+  return blocks.length > 0 ? { blocks, truncated } : null;
 }
 
-function appendColonBullets(
-  sanitized: string,
-  primary: { excerptParagraphs: string[]; truncated: boolean }
-): { excerptParagraphs: string[]; truncated: boolean } {
-  if (
-    primary.excerptParagraphs.length !== 1 ||
-    !primary.excerptParagraphs[0].endsWith(":")
-  ) {
-    return primary;
+function buildTextPrompt(
+  section: HtmlSection,
+  topic: string
+): DigestPrompt | null {
+  const packed = pickBlocks(readBlocks(section.html));
+  if (!packed?.blocks.some((b) => b.kind === "text" || b.kind === "bullet"))
+    return null;
+  return {
+    facet: null,
+    question: `Bạn còn nhớ gì về ${topic}?`,
+    blocks: packed.blocks,
+    anchor: section.anchor,
+    truncated: packed.truncated,
+  };
+}
+
+/** Bài không có mục nào nhận ra được: lấy mục đầu tiên có chữ. */
+function firstReadablePrompt(
+  sections: HtmlSection[],
+  cleanTitle: string
+): DigestPrompt | null {
+  for (const section of sections) {
+    const heading = section.heading ? cleanDigestLabel(section.heading) : "";
+    if (!heading || isIgnoredHeading(heading)) continue;
+    const isGeneric = GENERIC_HEADING_SET.has(
+      normalizeHeadingForIgnore(heading)
+    );
+    const prompt = buildTextPrompt(section, isGeneric ? cleanTitle : heading);
+    if (prompt) return prompt;
   }
-  const lead = primary.excerptParagraphs[0];
-  const bullets = extractTagTexts(sanitized, "li").filter(
-    (text) => isQualifyingParagraph(text) && !lead.includes(text)
+  const intro = sections.find((section) => section.heading === null);
+  return intro ? buildTextPrompt(intro, cleanTitle) : null;
+}
+
+function facetOfHeading(heading: string): DigestFacet | null {
+  const cleaned = cleanDigestLabel(heading);
+  if (!cleaned || isIgnoredHeading(cleaned)) return null;
+  const words = normalizeHeadingForIgnore(cleaned)
+    .split(/[^a-z0-9]+/)
+    .join(" ");
+  const padded = ` ${words} `;
+  const match = FACET_PHRASES.find(([, phrases]) =>
+    phrases.some((phrase) => padded.includes(` ${phrase} `))
   );
-  if (bullets.length === 0) return primary;
-
-  const picked = [lead];
-  let remaining = MAX_EXCERPT_CHARS - lead.length - 1;
-  let truncated = primary.truncated;
-
-  for (const item of bullets.slice(0, 2)) {
-    const bulletLine = `• ${item}`;
-    if (bulletLine.length <= remaining) {
-      picked.push(bulletLine);
-      remaining -= bulletLine.length + 1;
-      continue;
-    }
-    if (picked.length === 1 && remaining >= MIN_PARAGRAPH_CHARS + 2) {
-      picked.push(truncateAtBoundary(bulletLine, remaining - 1));
-    }
-    truncated = true;
-    break;
-  }
-
-  if (bullets.length > picked.length - 1) {
-    truncated = true;
-  }
-
-  return { excerptParagraphs: picked, truncated };
+  return match ? match[0] : null;
 }
 
-function buildSectionExcerpt(
-  sectionHtml: string
-): { excerptParagraphs: string[]; truncated: boolean } | null {
-  const sanitized = sanitizeHtml(sectionHtml, SECTION_SANITIZE_OPTIONS);
-  if (!sanitized.trim()) return null;
-
-  const primary = packExcerptParagraphs(extractTagTexts(sanitized, "p"));
-  if (primary) return appendColonBullets(sanitized, primary);
-
-  const fallbackBlocks = [
-    ...extractTagTexts(sanitized, "blockquote"),
-    ...extractTagTexts(sanitized, "li"),
-  ];
-  return packExcerptParagraphs(fallbackBlocks);
+export interface DigestFacetSource {
+  prompt: DigestPrompt;
+  // Mọi anchor và chữ thuộc mặt này, để biết một câu hỏi thuộc mặt nào
+  anchors: string[];
+  text: string;
 }
 
-export function extractDigestPrompt(
+/** Mỗi H2 cùng các mục con của nó. Phần trước H2 đầu tiên bị bỏ. */
+function groupByH2(sections: HtmlSection[]): HtmlSection[][] {
+  const groups: HtmlSection[][] = [];
+  for (const section of sections) {
+    if (section.isH2) groups.push([section]);
+    else groups.at(-1)?.push(section);
+  }
+  return groups;
+}
+
+/**
+ * Các mặt hỏi được của một Lesson, theo thứ tự vòng hỏi. Bài không nhận ra mặt nào
+ * trả về một phần tử có `facet = null`, bài không có gì để hỏi trả về mảng rỗng.
+ */
+export function extractDigestFacets(
   content: string | null | undefined,
   lessonTitle: string
-): DigestPrompt | null {
-  if (!content?.trim()) return null;
+): DigestFacetSource[] {
+  if (!content?.trim()) return [];
   const { html } = withHeadingIds(contentToHtml(content));
   const sections = splitHtmlSections(html);
-  const cleanTitle = cleanDigestLabel(lessonTitle) || lessonTitle.trim();
-  const normalizedTitle = normalizeHeadingForIgnore(cleanTitle);
+  const title = cleanDigestLabel(lessonTitle) || lessonTitle.trim();
+  const found = new Map<
+    DigestFacet,
+    { prompt: DigestPrompt | null; anchors: string[]; text: string }
+  >();
 
-  for (const section of sections) {
-    if (!section.heading) continue;
-    const cleanedHeading = cleanDigestLabel(section.heading);
-    if (!cleanedHeading || isIgnoredHeading(cleanedHeading)) continue;
-    const packed = buildSectionExcerpt(section.html);
-    if (!packed) continue;
-    const normalizedHeading = normalizeHeadingForIgnore(cleanedHeading);
-    const useIntroPrompt =
-      GENERIC_HEADING_SET.has(normalizedHeading) ||
-      normalizedHeading === normalizedTitle;
-    return {
-      kind: useIntroPrompt ? "intro" : "heading",
-      promptTopic: useIntroPrompt ? cleanTitle : cleanedHeading,
-      excerptParagraphs: packed.excerptParagraphs,
-      anchor: section.anchor,
-      truncated: packed.truncated,
-    };
-  }
-
-  const intro = sections.find((section) => section.heading === null);
-  if (intro) {
-    const packed = buildSectionExcerpt(intro.html);
+  for (const group of groupByH2(sections)) {
+    const [head] = group;
+    const facet = facetOfHeading(head.heading ?? "");
+    if (!facet) continue;
+    const body = group.map((section) => section.html).join("");
+    const entry = found.get(facet) ?? { prompt: null, anchors: [], text: "" };
+    const packed = entry.prompt ? null : pickBlocks(readBlocks(body));
     if (packed) {
-      return {
-        kind: "intro",
-        promptTopic: cleanTitle,
-        excerptParagraphs: packed.excerptParagraphs,
-        anchor: null,
-        truncated: packed.truncated,
+      entry.prompt = {
+        facet,
+        question: FACET_QUESTIONS[facet](title),
+        ...packed,
+        anchor: head.anchor,
       };
     }
+    entry.anchors.push(...group.flatMap((s) => s.anchor ?? []));
+    entry.text += ` ${stripTagsToText(body)}`;
+    found.set(facet, entry);
   }
 
-  return null;
+  const facets = DIGEST_FACETS.flatMap((facet) => {
+    const entry = found.get(facet);
+    return entry?.prompt ? [{ ...entry, prompt: entry.prompt }] : [];
+  });
+  if (facets.length > 0) return facets;
+  const fallback = firstReadablePrompt(sections, title);
+  return fallback ? [{ prompt: fallback, anchors: [], text: "" }] : [];
 }

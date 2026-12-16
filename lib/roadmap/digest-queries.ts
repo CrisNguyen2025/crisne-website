@@ -1,7 +1,8 @@
 import { attachPractice } from "./practice.server";
 import { prisma } from "@/lib/prisma";
 import { isMissingTableError } from "@/lib/provenance/relations";
-import { extractDigestPrompt } from "./digest-content";
+import { extractDigestFacets, type DigestFacetSource } from "./digest-content";
+import { isDigestFacet, resolveReviewFacet } from "./digest-facets";
 import {
   classifyAndSortDigestKnown,
   parseUtcMs,
@@ -15,6 +16,7 @@ import {
   type DigestReconcileSkipped,
   type DigestReviewBucket,
   type DigestReviewItem,
+  type DigestSchedule,
   type DigestTargetSuggestion,
   type DigestTopicOption,
   type DigestUpcomingItem,
@@ -32,9 +34,11 @@ const REVIEW_ITEM_SELECT = {
   section: true,
   status: true,
   content: true,
+  reviewIntervalDays: true,
+  easeScore: true,
   nextReviewAt: true,
   statusUpdatedAt: true,
-  updatedAt: true,
+  reviewFacet: true,
   roadmap: { select: { slug: true, title: true } },
 } as const;
 
@@ -49,24 +53,48 @@ interface RawReviewRow {
   section: string | null;
   status: string;
   content: string | null;
+  reviewIntervalDays: number | null;
+  easeScore: number | null;
   nextReviewAt: Date | null;
   statusUpdatedAt: Date | null;
-  updatedAt: Date;
+  reviewFacet: string | null;
   roadmap: { slug: string; title: string } | null;
 }
 
-export function buildLessonVersion(
-  updatedAt: Date,
-  statusUpdatedAt: Date | null
-): string {
-  return `${updatedAt.toISOString()}|${statusUpdatedAt ? statusUpdatedAt.toISOString() : ""}`;
+export function toDigestSchedule(
+  row: Pick<
+    RawReviewRow,
+    | "reviewIntervalDays"
+    | "easeScore"
+    | "nextReviewAt"
+    | "statusUpdatedAt"
+    | "reviewFacet"
+  >
+): DigestSchedule {
+  return {
+    reviewIntervalDays: row.reviewIntervalDays,
+    easeScore: row.easeScore,
+    nextReviewAt: row.nextReviewAt?.toISOString() ?? null,
+    statusUpdatedAt: row.statusUpdatedAt?.toISOString() ?? null,
+    reviewFacet: row.reviewFacet,
+  };
 }
+
+type FacetsById = Map<string, DigestFacetSource[]>;
 
 function mapReviewItem(
   row: RawReviewRow,
-  bucket: DigestReviewBucket
+  bucket: DigestReviewBucket,
+  facetsById: FacetsById,
+  pinnedFacet?: string | null
 ): DigestReviewItem | null {
   if (!row.roadmap) return null;
+  const facets = extractDigestFacets(row.content, row.title);
+  facetsById.set(row.id, facets);
+  const facet = resolveReviewFacet(
+    facets.map((f) => f.prompt.facet).filter(isDigestFacet),
+    pinnedFacet ?? row.reviewFacet
+  );
   return {
     id: row.id,
     slug: row.slug || row.id,
@@ -75,12 +103,8 @@ function mapReviewItem(
     roadmapSlug: row.roadmap.slug,
     roadmapTitle: row.roadmap.title,
     bucket,
-    nextReviewAt: row.nextReviewAt ? row.nextReviewAt.toISOString() : null,
-    statusUpdatedAt: row.statusUpdatedAt
-      ? row.statusUpdatedAt.toISOString()
-      : null,
-    version: buildLessonVersion(row.updatedAt, row.statusUpdatedAt),
-    prompt: extractDigestPrompt(row.content, row.title),
+    schedule: toDigestSchedule(row),
+    prompt: facets.find((f) => f.prompt.facet === facet)?.prompt ?? null,
   };
 }
 
@@ -217,6 +241,7 @@ export async function loadDigestOverview(options?: {
     unscheduledDatedRowsRaw,
     nextUpcomingRow,
     learningRowsRaw,
+    knownIntervals,
   ] = await Promise.all([
     prisma.roadmapItem.count({ where: dueWhere }),
     prisma.roadmapItem.count({ where: unscheduledWhere }),
@@ -278,6 +303,10 @@ export async function loadDigestOverview(options?: {
         roadmap: { select: { slug: true, title: true } },
       },
     }),
+    prisma.roadmapItem.findMany({
+      where: { status: "known", ...scopeWhere },
+      select: { id: true, reviewIntervalDays: true },
+    }),
   ]);
 
   const combinedRows = dedupeRows([
@@ -291,16 +320,18 @@ export async function loadDigestOverview(options?: {
   ]);
   const sortedKnown = classifyAndSortDigestKnown(combinedRows, now);
   const dueIds = new Set(sortedKnown.due.map((row) => row.id));
+  const facetsById: FacetsById = new Map();
   const reviewItems = sortedKnown.reviewable
     .slice(0, DIGEST_REVIEW_FETCH_LIMIT)
     .map((row) =>
-      mapReviewItem(row, dueIds.has(row.id) ? "due" : "unscheduled")
+      mapReviewItem(row, dueIds.has(row.id) ? "due" : "unscheduled", facetsById)
     )
     .filter((item): item is DigestReviewItem => item !== null);
 
   await attachPractice(
     reviewItems,
     new Map(combinedRows.map((r) => [r.id, r])),
+    facetsById,
     now
   );
   const nextUpcoming: DigestUpcomingItem | null =
@@ -348,6 +379,7 @@ export async function loadDigestOverview(options?: {
     reviewableTotal: dueCount + unscheduledCount,
     totalLessonsInScope: totalLessonsRaw ?? 0,
     reviewItems,
+    knownIntervals,
     hasMoreCandidates:
       sortedKnown.reviewable.length > DIGEST_REVIEW_FETCH_LIMIT,
     nextUpcoming,
@@ -381,7 +413,9 @@ function classifyReconcileRow(
   row: RawReviewRow | undefined,
   normalizedTopic: string,
   startedAtMs: number | null,
-  now: Date
+  now: Date,
+  session: { isRecorded: boolean; facet?: string | null },
+  facetsById: FacetsById
 ): {
   item: DigestReviewItem | null;
   skipReason: keyof DigestReconcileSkipped | null;
@@ -400,13 +434,16 @@ function classifyReconcileRow(
     row.statusUpdatedAt !== null &&
     row.statusUpdatedAt.getTime() > startedAtMs;
 
-  if (status !== "known" || isFutureScheduled || updatedAfterStart) {
+  // Bài chính phiên này vừa ghi lịch thì vẫn thuộc phiên
+  const isReviewedElsewhere =
+    !session.isRecorded && (isFutureScheduled || updatedAfterStart);
+  if (status !== "known" || isReviewedElsewhere) {
     return { item: null, skipReason: "reviewed" };
   }
 
   const bucket: DigestReviewBucket =
     row.nextReviewAt === null ? "unscheduled" : "due";
-  const mapped = mapReviewItem(row, bucket);
+  const mapped = mapReviewItem(row, bucket, facetsById, session.facet);
   if (!mapped || !mapped.prompt) {
     return { item: null, skipReason: "noPrompt" };
   }
@@ -417,6 +454,8 @@ export async function reconcileDigestLessons(options: {
   ids: string[];
   topicSlug?: string;
   pins?: Record<string, string>;
+  facets?: Record<string, string | null>;
+  recordedIds?: string[];
   startedAt?: string;
   now?: Date;
 }): Promise<{ items: DigestReviewItem[]; skipped: DigestReconcileSkipped }> {
@@ -444,13 +483,17 @@ export async function reconcileDigestLessons(options: {
     (Array.isArray(rows) ? rows : []).map((row) => [row.id, row])
   );
   const items: DigestReviewItem[] = [];
+  const facetsById: FacetsById = new Map();
+  const recorded = new Set(options.recordedIds);
 
   for (const id of uniqueIds) {
     const result = classifyReconcileRow(
       byId.get(id),
       normalizedTopic,
       startedAtMs,
-      now
+      now,
+      { isRecorded: recorded.has(id), facet: options.facets?.[id] },
+      facetsById
     );
     if (result.skipReason) {
       skipped[result.skipReason] += 1;
@@ -459,6 +502,6 @@ export async function reconcileDigestLessons(options: {
     }
   }
 
-  await attachPractice(items, byId, now, options.pins);
+  await attachPractice(items, byId, facetsById, now, options.pins);
   return { items, skipped };
 }

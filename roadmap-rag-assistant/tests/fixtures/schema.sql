@@ -39,6 +39,7 @@ CREATE TABLE "RoadmapItem" (
     "reviewIntervalDays" REAL,
     "nextReviewAt" DATETIME,
     "easeScore" REAL,
+    "reviewFacet" TEXT,
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" DATETIME NOT NULL,
     CONSTRAINT "RoadmapItem_roadmapId_fkey" FOREIGN KEY ("roadmapId") REFERENCES "Roadmap" ("id") ON DELETE CASCADE ON UPDATE CASCADE,

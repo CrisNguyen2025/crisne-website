@@ -85,6 +85,7 @@ describe('Real SQLite transaction atomicity for PATCH /api/v1/roadmaps/items/[id
           "reviewIntervalDays" REAL,
           "nextReviewAt" DATETIME,
           "easeScore" REAL,
+          "reviewFacet" TEXT,
           "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
           "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
         )`,
@@ -154,6 +155,7 @@ describe('Real SQLite transaction atomicity for PATCH /api/v1/roadmaps/items/[id
           "reviewIntervalDays" REAL,
           "nextReviewAt" DATETIME,
           "easeScore" REAL,
+          "reviewFacet" TEXT,
           "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
           "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
         )`,

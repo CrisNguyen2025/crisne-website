@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
+import { extractDigestFacets } from "@/lib/roadmap/digest-content";
 import {
-  cleanDigestLabel,
-  extractDigestPrompt,
-} from "@/lib/roadmap/digest-content";
+  digestTier,
+  formatDigestNextReview,
+  nextReviewFacet,
+  resolveReviewFacet,
+} from "@/lib/roadmap/digest-facets";
 import {
   classifyAndSortDigestKnown,
   formatDigestDueLabel,
-  formatDigestLearningLabel,
   formatDigestUpcomingLabel,
   formatLocalDateKey,
   parseUtcMs,
@@ -153,148 +155,125 @@ describe("digest-order: FSRS-lite classification, timezone, and tie-breaking", (
     const earlierToday = new Date(2026, 11, 16, 7, 30, 0).toISOString();
     const laterTonight = new Date(2026, 11, 16, 21, 15, 0).toISOString();
 
-    expect(formatDigestDueLabel("unscheduled", null, localNow)).toBe(
-      "Chưa có lịch"
-    );
+    expect(formatDigestDueLabel("unscheduled", null, localNow)).toBe("lần đầu");
     expect(formatDigestDueLabel("due", twoDaysAgo, localNow)).toBe(
-      "Quá hạn 2 ngày"
+      "quá 2 ngày"
     );
-    expect(formatDigestDueLabel("due", earlierToday, localNow)).toBe("Đến hạn");
+    expect(formatDigestDueLabel("due", earlierToday, localNow)).toBe("hôm nay");
     expect(formatDigestUpcomingLabel(laterTonight, localNow)).toContain(
       "Hôm nay"
     );
-    expect(formatDigestLearningLabel(twoDaysAgo, localNow)).toBe(
-      "Đang học 2 ngày"
-    );
+    const dayAfter = (days: number) =>
+      new Date(2026, 11, 16 + days, 1).toISOString();
+    expect(formatDigestNextReview(dayAfter(1), localNow)).toBe("ngày mai");
+    expect(formatDigestNextReview(dayAfter(8), localNow)).toBe("24/12");
+    expect(formatDigestNextReview(dayAfter(20), localNow)).toBe("05/01/2027");
     expect(formatLocalDateKey(localNow)).toBe("2026-12-16");
   });
 });
 
-describe("digest-content: safe plain-text prompt extraction", () => {
-  it("picks first qualifying h2/h3 with matching ADR-0014 anchor and skips reference/code-only sections", () => {
+describe("digest-facets: tiers and rotation", () => {
+  it("maps intervals to tiers at each boundary", () => {
+    expect([null, 0, 6.9, 7, 20.9, 21, 59.9, 60].map(digestTier)).toEqual([
+      0, 1, 1, 2, 2, 3, 3, 4,
+    ]);
+  });
+
+  it("rotates on success, stays on lapse and skips facets the lesson lacks", () => {
+    const all = ["overview", "mechanism", "practice", "limits"] as const;
+    expect(nextReviewFacet(all, "overview", "good")).toBe("mechanism");
+    expect(nextReviewFacet(all, "limits", "hard")).toBe("overview");
+    expect(nextReviewFacet(all, "practice", "lapse")).toBe("practice");
+    expect(nextReviewFacet(["overview", "limits"], "overview", "easy")).toBe(
+      "limits"
+    );
+    expect(nextReviewFacet(["limits"], "limits", "good")).toBe("limits");
+    expect(nextReviewFacet([], null, "good")).toBeNull();
+    expect(resolveReviewFacet(["mechanism", "limits"], null)).toBe("mechanism");
+    expect(resolveReviewFacet(["mechanism", "limits"], "unknown")).toBe(
+      "mechanism"
+    );
+    expect(resolveReviewFacet(["overview", "limits"], "mechanism")).toBe(
+      "limits"
+    );
+    expect(resolveReviewFacet([], "limits")).toBeNull();
+  });
+});
+
+describe("digest-content: facets and blocks", () => {
+  const text = (value: string) =>
+    `<p>${value} dài đủ để thành một đoạn đọc được.</p>`;
+
+  it("finds the four facets in order, whatever the heading order", () => {
     const html = [
-      "<h2>Tài liệu tham khảo</h2>",
-      "<p>Đây là danh sách tài liệu tham khảo dài hơn hai mươi ký tự để kiểm tra bỏ qua.</p>",
-      "<h2>Mục chỉ có code</h2>",
-      "<pre><code>const a = 1; const b = 2;</code></pre>",
-      "<h2>Cosine similarity &amp; Dot Product</h2>",
-      '<p>Cosine similarity đo góc giữa hai vector embedding trong không gian nhiều chiều.<span data-provenance-ref="uuid-1"></span></p>',
-      "<p>Công thức chuẩn hoá độ dài giúp so sánh văn bản dài và ngắn ổn định hơn.<script>alert(1)</script></p>",
-    ].join("");
-
-    const prompt = extractDigestPrompt(html, "Vector Embeddings");
-    expect(prompt).not.toBeNull();
-    expect(prompt).toMatchObject({
-      kind: "heading",
-      promptTopic: "Cosine similarity & Dot Product",
-      anchor: "cosine-similarity-dot-product",
-      truncated: false,
-    });
-    expect(prompt?.excerptParagraphs[0]).toContain("Cosine similarity đo góc");
-    expect(prompt?.excerptParagraphs.join(" ")).not.toContain("<script>");
-    expect(prompt?.excerptParagraphs.join(" ")).not.toContain("alert(1)");
-  });
-
-  it("falls back to intro when headings are absent or empty and returns null for code-only/image-only content", () => {
-    const introOnly =
-      "<p>Hybrid search kết hợp điểm từ khoá BM25 và tìm kiếm ngữ nghĩa bằng vector để tăng độ phủ.</p>";
-    const introPrompt = extractDigestPrompt(introOnly, "Hybrid Search");
-    expect(introPrompt).toEqual({
-      kind: "intro",
-      promptTopic: "Hybrid Search",
-      excerptParagraphs: [
-        "Hybrid search kết hợp điểm từ khoá BM25 và tìm kiếm ngữ nghĩa bằng vector để tăng độ phủ.",
-      ],
-      anchor: null,
-      truncated: false,
-    });
-
-    expect(
-      extractDigestPrompt("<pre><code>npm test</code></pre>", "Code Only")
-    ).toBeNull();
-    expect(
-      extractDigestPrompt(
-        '<p><img src="https://example.com/a.png" /></p>',
-        "Image Only"
-      )
-    ).toBeNull();
-    expect(
-      extractDigestPrompt("<p>https://example.com/only-link</p>", "Link Only")
-    ).toBeNull();
-    expect(extractDigestPrompt("   ", "Empty")).toBeNull();
-  });
-
-  it("truncates excerpts longer than 480 characters cleanly", () => {
-    const longText =
-      "Vector quantization giúp nén bộ nhớ chỉ mục xuống nhiều lần. "
-        .repeat(15)
-        .trim();
-    const prompt = extractDigestPrompt(
-      `<h2>Nén vector</h2><p>${longText}</p>`,
-      "Quantization"
-    );
-    expect(prompt?.truncated).toBe(true);
-    expect(prompt?.excerptParagraphs[0].length).toBeLessThanOrEqual(480);
-    expect(prompt?.excerptParagraphs[0].endsWith("…")).toBe(true);
-  });
-
-  it("cleans generic template headings into intro prompts, expands colon lists, decodes entities, and truncates on word boundary", () => {
-    expect(cleanDigestLabel("01. Tầng Dữ liệu ·")).toBe("Tầng Dữ liệu");
-    expect(cleanDigestLabel("2.1) Bước xử lý:")).toBe("Bước xử lý");
-
-    const templateHtml = [
+      "<h2>4. Lưu ý &amp; Trade-offs</h2>",
+      text("Bẫy"),
+      '<h2>Ví dụ Áp dụng Thực tế</h2><pre><code class="language-ts">const a = 1 &lt; 2;\n  b();</code></pre>',
       "<h2>Tổng quan &amp; Bài toán</h2>",
-      "<p><span>[!INFO]</span> Router &rarr; chọn nhánh hợp lệ&nbsp;&#8217;nhanh&#8217; cho câu hỏi (https://example.com) ():</p>",
-      "<ul>",
-      "<li>Phân loại câu hỏi theo ngữ cảnh hiện tại của học viên.</li>",
-      "<li>Giữ nguyên lịch sử hội thoại ngắn để giảm độ trễ.</li>",
-      "<li>Mục thứ ba vượt giới hạn hai gạch đầu dòng.</li>",
-      "</ul>",
+      text("Vấn đề"),
+      "<h2>Cơ chế Hoạt động</h2><h3>Chi tiết</h3>",
+      "<table><tr><th>Tên</th><th>Vai trò</th></tr><tr><td>A</td><td>Một</td></tr></table>",
+      "<h2>Nguồn tham khảo</h2>",
+      text("Liên kết"),
     ].join("");
-    const introPrompt = extractDigestPrompt(
-      templateHtml,
-      "01. Kiến trúc Router"
+    const facets = extractDigestFacets(html, "01. Router");
+    expect(facets.map((f) => f.prompt.facet)).toEqual([
+      "overview",
+      "mechanism",
+      "practice",
+      "limits",
+    ]);
+    expect(facets[0].prompt.question).toBe("Router giải quyết việc gì?");
+    expect(facets[1].prompt.blocks).toEqual([
+      { kind: "table", header: ["Tên", "Vai trò"], rows: [["A", "Một"]] },
+    ]);
+    expect(facets[2].prompt.blocks).toEqual([
+      { kind: "code", text: "const a = 1 < 2;\n  b();" },
+    ]);
+    expect(facets[1].anchors).toHaveLength(2);
+  });
+
+  it("reads Lexical code blocks and never returns markup or scripts", () => {
+    const [facet] = extractDigestFacets(
+      `<h2>Cơ chế</h2>${text("Chạy")}<code class="block" spellcheck="false">if (a) {<br>  b();<br>}</code><p>Đoạn an toàn<script>alert(1)</script> &lt;img src=x&gt; hiện như chữ.</p>`,
+      "Bài"
     );
-    expect(introPrompt).toMatchObject({
-      kind: "intro",
-      promptTopic: "Kiến trúc Router",
-      anchor: "tong-quan-bai-toan",
-      truncated: true,
+    expect(facet.prompt.blocks[1]).toEqual({
+      kind: "code",
+      text: "if (a) {\n  b();\n}",
     });
-    expect(introPrompt?.excerptParagraphs[0]).toBe(
-      "Router → chọn nhánh hợp lệ ’nhanh’ cho câu hỏi:"
-    );
-    expect(introPrompt?.excerptParagraphs).toHaveLength(3);
-    expect(introPrompt?.excerptParagraphs[1]).toMatch(/^• Phân loại/);
-    expect(introPrompt?.excerptParagraphs[2]).toMatch(/^• Giữ nguyên/);
+    expect(JSON.stringify(facet.prompt.blocks)).not.toContain("alert");
+  });
 
-    const matchingHeading = extractDigestPrompt(
-      "<h2>Vector Indexing</h2><p>Chỉ mục vector tăng tốc tìm kiếm láng giềng gần nhất trên tập lớn.</p>",
-      "Vector Indexing"
+  it("clips long text, code and tables, and drops a lead-in without its target", () => {
+    const row = "<tr><td>x</td></tr>";
+    const [{ prompt }] = extractDigestFacets(
+      `<h2>Cơ chế</h2><p>${"từng chữ một ".repeat(80)}</p><p>Các bước được liệt kê như sau:</p><pre>${"dòng\n".repeat(30)}</pre><pre>khối hai</pre><table>${row.repeat(9)}</table>`,
+      "Bài"
     );
-    expect(matchingHeading?.kind).toBe("intro");
+    expect(prompt.truncated).toBe(true);
+    const [first, code, table] = prompt.blocks;
+    expect(first.kind === "text" && first.text.length).toBeLessThanOrEqual(480);
+    expect(code.kind === "code" && code.text.split("\n")).toHaveLength(15);
+    expect(table.kind === "table" && table.rows).toHaveLength(5);
+  });
 
-    const numberedHeading = extractDigestPrompt(
-      "<h3>1. Mẫu Donut / Slot Composition:</h3><p>Truyền Server Component qua children giúp tránh kéo mã server xuống client.</p>",
-      "Ranh giới RSC"
+  it("falls back to the first readable section, and to nothing without text", () => {
+    const [only] = extractDigestFacets(
+      `<h2>Cosine</h2>${text("Đo góc")}`,
+      "Vector"
     );
-    expect(numberedHeading).toMatchObject({
-      kind: "heading",
-      promptTopic: "Mẫu Donut / Slot Composition",
+    expect(only.prompt).toMatchObject({
+      facet: null,
+      question: "Bạn còn nhớ gì về Cosine?",
+      anchor: "cosine",
     });
-
-    const words = Array.from({ length: 70 }, (_, i) => `token${i}word`).join(
-      " "
+    expect(
+      extractDigestFacets("<pre><code>npm test</code></pre>", "Code")
+    ).toEqual([]);
+    expect(extractDigestFacets("<p>https://example.com/x</p>", "Link")).toEqual(
+      []
     );
-    const truncated = extractDigestPrompt(
-      `<h2>Long</h2><p>${words}</p>`,
-      "Long Lesson"
-    );
-    expect(truncated?.truncated).toBe(true);
-    const out = truncated?.excerptParagraphs[0] ?? "";
-    expect(out.endsWith("…")).toBe(true);
-    const withoutEllipsis = out.slice(0, -1);
-    expect(words.startsWith(withoutEllipsis)).toBe(true);
-    expect(words[withoutEllipsis.length]).toBe(" ");
+    expect(extractDigestFacets(null, "Trống")).toEqual([]);
   });
 });

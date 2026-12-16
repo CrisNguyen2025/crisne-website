@@ -105,8 +105,15 @@ export function classifyAndSortDigestKnown<T extends DigestKnownSortable>(
   }
 
   const due = sortByTimestampThenId(dueEntries, (entry) => entry.nextMs);
-  const unscheduled = sortByTimestampThenId(unscheduledEntries, (entry) => entry.statusMs, true);
-  const upcoming = sortByTimestampThenId(upcomingEntries, (entry) => entry.nextMs);
+  const unscheduled = sortByTimestampThenId(
+    unscheduledEntries,
+    (entry) => entry.statusMs,
+    true
+  );
+  const upcoming = sortByTimestampThenId(
+    upcomingEntries,
+    (entry) => entry.nextMs
+  );
 
   return {
     due,
@@ -126,8 +133,10 @@ export function selectDigestLearningItems<T extends DigestLearningSortable>(
   const candidates: DigestSelectedLearning<T>[] = [];
 
   for (const item of items) {
-    if (!item.id?.trim() || normalizeStatus(item.status) !== "learning") continue;
-    const activeSinceMs = parseUtcMs(item.statusUpdatedAt) ?? parseUtcMs(item.updatedAt);
+    if (!item.id?.trim() || normalizeStatus(item.status) !== "learning")
+      continue;
+    const activeSinceMs =
+      parseUtcMs(item.statusUpdatedAt) ?? parseUtcMs(item.updatedAt);
     if (activeSinceMs === null) continue;
     candidates.push({
       item,
@@ -138,7 +147,8 @@ export function selectDigestLearningItems<T extends DigestLearningSortable>(
 
   candidates.sort((a, b) => {
     if (a.isStale !== b.isStale) return a.isStale ? -1 : 1;
-    if (a.activeSinceMs !== b.activeSinceMs) return a.activeSinceMs - b.activeSinceMs;
+    if (a.activeSinceMs !== b.activeSinceMs)
+      return a.activeSinceMs - b.activeSinceMs;
     return compareIds(a.item.id, b.item.id);
   });
 
@@ -163,14 +173,17 @@ export function formatDigestDueLabel(
   nextReviewAt: string | null,
   now: Date
 ): string {
-  if (bucket === "unscheduled") return "Chưa có lịch";
+  if (bucket === "unscheduled") return "lần đầu";
   const dueMs = parseUtcMs(nextReviewAt);
-  if (dueMs === null) return "Đến hạn";
+  if (dueMs === null) return "hôm nay";
   const overdueDays = localCalendarDayDiff(new Date(dueMs), now);
-  return overdueDays >= 1 ? `Quá hạn ${overdueDays} ngày` : "Đến hạn";
+  return overdueDays >= 1 ? `quá ${overdueDays} ngày` : "hôm nay";
 }
 
-export function formatDigestUpcomingLabel(nextReviewAt: string, now: Date): string {
+export function formatDigestUpcomingLabel(
+  nextReviewAt: string,
+  now: Date
+): string {
   const ms = parseUtcMs(nextReviewAt);
   if (ms === null) return "";
   const date = new Date(ms);
@@ -182,11 +195,4 @@ export function formatDigestUpcomingLabel(nextReviewAt: string, now: Date): stri
     return `Hôm nay, ${time}`;
   }
   return new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium" }).format(date);
-}
-
-export function formatDigestLearningLabel(activeSince: string, now: Date): string {
-  const ms = parseUtcMs(activeSince);
-  if (ms === null) return "Đang học";
-  const days = Math.max(0, localCalendarDayDiff(new Date(ms), now));
-  return days === 0 ? "Đang học hôm nay" : `Đang học ${days} ngày`;
 }

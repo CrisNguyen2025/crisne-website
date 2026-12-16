@@ -130,3 +130,20 @@ it("uses one batched query for 3 Lessons, provides A/B/C and falls back on failu
   expect(await load()).toEqual([undefined, undefined, undefined]);
   spy.mockRestore();
 });
+
+it("asks only a question that belongs to the facet being reviewed", async () => {
+  const { id, questions } = practiceFixtures[0];
+  const { quote } = questions[0].evidence;
+  await prisma.roadmapItem.update({
+    where: { id },
+    data: {
+      content: `<h2>Tổng quan</h2><p>Phần mở đầu đủ dài để dùng làm đáp án.</p><h2>Cơ chế</h2><p>${quote}</p>`,
+    },
+  });
+  expect((await put(id, await draft())).status).toBe(200);
+  const ask = async (facet: string) =>
+    (await reconcileDigestLessons({ ids: [id], facets: { [id]: facet } }))
+      .items[0];
+  expect((await ask("overview")).practice).toBeUndefined();
+  expect((await ask("mechanism")).practice?.question.evidence.quote).toBe(quote);
+});

@@ -18,12 +18,8 @@ function orderOptions(
   }
   return ids;
 }
-export function prepareRound(
-  items: DigestReviewItem[],
-  mixed: boolean
-): PracticeRound {
+export function prepareRound(items: DigestReviewItem[]): PracticeRound {
   const round: PracticeRound = {};
-  if (!mixed) return round;
   for (const { id, practice } of items) {
     if (!practice) continue;
     const { question, revision } = practice;
@@ -40,10 +36,7 @@ export function pinnedQuestions(round: PracticeRound = {}) {
     Object.entries(round).map(([key, item]) => [key, item.questionId])
   );
 }
-export function matchesPractice(
-  item: DigestReviewItem,
-  attempt?: PracticeAttempt
-) {
+function matchesPractice(item: DigestReviewItem, attempt?: PracticeAttempt) {
   const set = item.practice;
   if (
     !set ||
@@ -72,36 +65,6 @@ export function reconcilePractice(
   }
   return { kept, changed };
 }
-export function practiceResult(
-  viewed: DigestReviewItem[],
-  round: PracticeRound
-) {
-  let correct = 0,
-    answered = 0,
-    shown = 0,
-    recall = 0;
-  for (const item of viewed) {
-    const attempt = round[item.id];
-    if (!matchesPractice(item, attempt)) {
-      recall++;
-      continue;
-    }
-    if (attempt.first == null) {
-      shown++;
-      continue;
-    }
-    answered++;
-    if (attempt.first === item.practice?.question.correctOptionId) correct++;
-  }
-  return [
-    answered && `Đúng ${correct}/${answered} câu đã trả lời`,
-    shown && `Xem lời giải ${shown}`,
-    recall && `Nhẩm ${recall}`,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-}
-
 export function activePractice(
   card: DigestReviewItem | null,
   round: PracticeRound

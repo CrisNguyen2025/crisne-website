@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { BookOpen, Check, Square, Undo2 } from "lucide-react";
+import { BookOpen, Check, Square } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import type { DigestTopicOption } from "@/lib/roadmap/digest-types";
@@ -27,12 +27,7 @@ export function DigestTopicSheet({
   onSelectTopic: (slug: string | null) => void;
 }) {
   return (
-    <Sheet
-      open={open}
-      onClose={onClose}
-      side="bottom"
-      label="Chọn Topic ôn nhẩm"
-    >
+    <Sheet open={open} onClose={onClose} side="bottom" label="Chọn Topic">
       <div className={SHEET_HEADER_CLASS}>
         <h2 className="text-base font-semibold text-foreground">Chọn Topic</h2>
         <Button
@@ -96,24 +91,15 @@ export function DigestSessionMenuSheet({
   open,
   onClose,
   sourceHref,
-  canUndo,
-  onUndo,
   onFinish,
 }: {
   open: boolean;
   onClose: () => void;
   sourceHref: string;
-  canUndo: boolean;
-  onUndo: () => void;
   onFinish: () => void;
 }) {
   return (
-    <Sheet
-      open={open}
-      onClose={onClose}
-      side="bottom"
-      label="Tuỳ chọn phiên ôn nhẩm"
-    >
+    <Sheet open={open} onClose={onClose} side="bottom" label="Tuỳ chọn phiên">
       <div className={SHEET_HEADER_CLASS}>
         <h2 className="text-base font-semibold text-foreground">
           Tuỳ chọn phiên
@@ -139,20 +125,6 @@ export function DigestSessionMenuSheet({
           <BookOpen className="size-4 shrink-0" aria-hidden="true" />
           <span>Mở bài trong Lesson Reader</span>
         </Link>
-        {canUndo && (
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => {
-              onClose();
-              onUndo();
-            }}
-            className="min-h-12 w-full justify-start gap-3 rounded-xl px-4 text-sm font-medium cursor-pointer"
-          >
-            <Undo2 className="size-4 shrink-0" aria-hidden="true" />
-            <span>Quay lại bước trước</span>
-          </Button>
-        )}
         <Button
           type="button"
           variant="destructive"

@@ -1,801 +1,411 @@
 "use client";
 
-import React, {
-  useCallback,
-  useEffect,
-  useMemo,
-  useReducer,
-  useRef,
-  useState,
-  useTransition,
-} from "react";
-import { DigestPracticeView } from "./DigestPracticeView";
+import { useState, type ReactNode } from "react";
+import { ChevronDown, MoreHorizontal } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import {
-  pinnedQuestions,
-  prepareRound,
-  reconcilePractice,
-  practiceResult,
-  activePractice,
-} from "@/lib/roadmap/digest-practice";
-import { useRouter } from "next/navigation";
+  useDigestWorkspace,
+  type DigestWorkspaceProps,
+} from "@/hooks/use-digest-workspace";
 import {
-  loadDigestOverviewAction,
-  reconcileDigestSessionAction,
-} from "@/app/digest/actions";
+  digestTier,
+  formatDigestFacet,
+  formatDigestNextReview,
+  previewDigestSchedule,
+} from "@/lib/roadmap/digest-facets";
+import { formatDigestDueLabel } from "@/lib/roadmap/digest-order";
+import { activePractice } from "@/lib/roadmap/digest-practice";
 import {
-  clearDigestSession,
-  loadDigestSession,
-  loadDigestSessionSize,
-  useMixedMode,
-  storeMixedMode,
-  saveDigestSession,
-  saveDigestSessionSize,
-} from "@/hooks/use-digest-session-storage";
-import type { DigestSwipeDirection } from "@/hooks/use-digest-swipe";
-import { formatLocalDateKey } from "@/lib/roadmap/digest-order";
-import {
-  createInitialDigestState,
-  digestReducer,
-  resolveSwipeAction,
+  currentLessonId,
+  lapsedIds,
+  type DigestSessionState,
 } from "@/lib/roadmap/digest-reducer";
-import {
-  DIGEST_ALL_TOPICS,
-  type DigestOverview,
-  type DigestReconcileSkipped,
-  type DigestReviewItem,
-  type DigestSessionSize,
-  type StoredDigestSession,
+import type {
+  DigestOverview,
+  DigestReviewItem,
+  DigestReviewOutcome,
 } from "@/lib/roadmap/digest-types";
-import { DIGEST_PATH, lessonPath } from "@/lib/roadmap/paths";
-import { DigestSessionView } from "./DigestSessionView";
+import { lessonPath } from "@/lib/roadmap/paths";
+import { DigestCardView, formatTierMove } from "./DigestCardView";
+import { DIGEST_TEXT_BUTTON, DigestFrame, type DigestRow } from "./DigestFrame";
 import { DigestSessionMenuSheet, DigestTopicSheet } from "./DigestSheets";
-import { DigestSummaryView } from "./DigestSummaryView";
-import { DigestTodayView } from "./DigestTodayView";
+import type { DigestTone } from "./DigestStairs";
+import { DigestSummaryView, summaryHeadline } from "./DigestSummaryView";
+import {
+  DigestMessage,
+  DigestTodaySkeleton,
+  DigestTodayView,
+  todayHeadline,
+} from "./DigestTodayView";
 
-interface DigestWorkspaceProps {
-  ownerKey: string;
-  initialTopicSlug?: string;
-  initialOverview: DigestOverview | null;
-  initialError: string | null;
+type DigestSession = ReturnType<typeof useDigestWorkspace>;
+type DigestSheet = "topic" | "menu" | null;
+
+/** Kết quả của bài đang xem đáp án, trước khi ghi. Ôn nhẩm chưa bấm thì chưa có. */
+function previewOutcome(
+  state: DigestSessionState,
+  card: DigestReviewItem
+): DigestReviewOutcome | null {
+  if (state.pending) return state.pending.outcome;
+  if (!state.revealed || state.retry) return null;
+  const practice = activePractice(card, state.practice);
+  if (!practice) return null;
+  return practice.attempt.selected === practice.question.correctOptionId
+    ? state.grade
+    : "lapse";
 }
 
-function formatReconcileNotice(skipped: DigestReconcileSkipped): string | null {
-  const parts: string[] = [];
-  if (skipped.deleted > 0) parts.push(`${skipped.deleted} bài đã xoá`);
-  if (skipped.reviewed > 0)
-    parts.push(`${skipped.reviewed} bài đã ôn nơi khác`);
-  if (skipped.movedOrInvalid > 0)
-    parts.push(`${skipped.movedOrInvalid} bài đổi phạm vi`);
-  if (skipped.noPrompt > 0)
-    parts.push(`${skipped.noPrompt} bài thiếu trích đoạn`);
-  if (parts.length === 0) return null;
-  return `Đã bỏ qua ${parts.join(", ")}.`;
+function toneOf(
+  state: DigestSessionState,
+  outcome: DigestReviewOutcome | null,
+  isCurrent: boolean
+): DigestTone {
+  if (outcome) return outcome === "lapse" ? "lapsed" : "remembered";
+  return state.phase === "active" && !isCurrent ? "waiting" : "open";
 }
 
-function buildCardsMap(
-  items: DigestReviewItem[]
-): Record<string, DigestReviewItem> {
-  const map: Record<string, DigestReviewItem> = {};
-  for (const item of items) {
-    map[item.id] = item;
-  }
-  return map;
-}
-
-function resolveResumedCursor(
-  saved: StoredDigestSession,
-  validIds: string[]
-): { index: number; revealed: boolean } {
-  if (saved.phase === "summary") {
-    return { index: validIds.length, revealed: false };
-  }
-  const currentId = saved.queueIds[saved.index];
-  const keptIndex = currentId ? validIds.indexOf(currentId) : -1;
-  if (keptIndex >= 0) {
-    return { index: keptIndex, revealed: saved.revealed };
-  }
-  const validSet = new Set(validIds);
-  const survivedBefore = saved.queueIds
-    .slice(0, Math.max(0, saved.index))
-    .filter((id) => validSet.has(id)).length;
-  return { index: survivedBefore, revealed: false };
-}
-
-function shouldRefreshOnResume(
-  notice: string | null,
-  validCount: number,
-  savedCount: number,
-  previousCount: number,
-  initialOverview: DigestOverview | null
-): boolean {
-  if (notice || validCount !== savedCount) return true;
-  return (
-    previousCount > 0 &&
-    initialOverview?.kind === "ready" &&
-    Boolean(initialOverview.hasMoreCandidates)
-  );
-}
-
-function collectPromptlessIds(
-  cardsById: Record<string, DigestReviewItem>,
-  topicScope: string
-): string[] {
-  const ids: string[] = [];
-  for (const card of Object.values(cardsById)) {
-    if (card.prompt !== null) continue;
-    if (
-      topicScope !== DIGEST_ALL_TOPICS &&
-      card.roadmapSlug.toLowerCase() !== topicScope
-    ) {
-      continue;
-    }
-    ids.push(card.id);
-  }
-  return ids;
-}
-
-export function DigestWorkspace({
-  ownerKey,
-  initialTopicSlug,
-  initialOverview,
-  initialError,
-}: DigestWorkspaceProps) {
-  const router = useRouter();
-  const mixed = useMixedMode(ownerKey);
-  const initialScope =
-    initialTopicSlug?.trim().toLowerCase() || DIGEST_ALL_TOPICS;
-
-  const [overview, setOverview] = useState<DigestOverview | null>(
-    initialOverview
-  );
-  const [error, setError] = useState<string | null>(initialError);
-  const [resumeError, setResumeError] = useState<string | null>(null);
-  const [cardsById, setCardsById] = useState<Record<string, DigestReviewItem>>(
-    () =>
-      initialOverview?.kind === "ready"
-        ? buildCardsMap(initialOverview.reviewItems)
-        : {}
-  );
-  const [state, dispatch] = useReducer(digestReducer, initialScope, (scope) =>
-    createInitialDigestState(scope, 3)
-  );
-  const [isPending, startTransition] = useTransition();
-  const [isTopicSheetOpen, setIsTopicSheetOpen] = useState(false);
-  const [isSessionMenuOpen, setIsSessionMenuOpen] = useState(false);
-  const [hasSeenSwipeHint, setHasSeenSwipeHint] = useState(false);
-  const [enterDirection, setEnterDirection] = useState<
-    "left" | "right" | "none"
-  >("none");
-  const initialOverviewRef = useRef(initialOverview);
-
-  useEffect(() => {
-    initialOverviewRef.current = initialOverview;
-  }, [initialOverview]);
-
-  const handleUnauthorized = useCallback(
-    (topicScope: string) => {
-      clearDigestSession();
-      dispatch({ type: "finish", topicScope });
-      const callbackUrl =
-        topicScope !== DIGEST_ALL_TOPICS
-          ? `${DIGEST_PATH}?topic=${encodeURIComponent(topicScope)}`
-          : DIGEST_PATH;
-      router.replace(`/login?callbackUrl=${encodeURIComponent(callbackUrl)}`);
-    },
-    [router]
-  );
-
-  const fetchOverview = useCallback(
-    async (scope: string, excludeIds?: string[]) => {
-      const res = await loadDigestOverviewAction({
-        topicSlug: scope === DIGEST_ALL_TOPICS ? undefined : scope,
-        excludeIds,
-      }).catch(() => null);
-      if (!res?.ok) {
-        if (res?.unauthorized) handleUnauthorized(scope);
-        else setError(res?.error ?? "Không thể tải danh sách ôn tập.");
-        return null;
-      }
-      if (res.ownerKey !== ownerKey) {
-        handleUnauthorized(scope);
-        return null;
-      }
-      const next = res.overview;
-      setError(null);
-      setOverview(next);
-      if (next.kind !== "ready") return null;
-      // Refresh the candidate cache without replacing a pinned question in the active round.
-      setCardsById((prev) => ({ ...buildCardsMap(next.reviewItems), ...prev }));
-      return next;
-    },
-    [handleUnauthorized, ownerKey]
-  );
-
-  const refreshOverview = useCallback(
-    (slug: string | null, excludeIds?: string[]) => {
-      setOverview(null);
-      startTransition(async () => {
-        await fetchOverview(slug ?? DIGEST_ALL_TOPICS, excludeIds);
-      });
-    },
-    [fetchOverview]
-  );
-
-  const attemptResume = useCallback(
-    (saved: StoredDigestSession) => {
-      startTransition(async () => {
-        const res = await reconcileDigestSessionAction({
-          ids: saved.queueIds,
-          pins: pinnedQuestions(saved.v === 2 ? saved.practice : undefined),
-          topicSlug:
-            saved.topicScope === DIGEST_ALL_TOPICS
-              ? undefined
-              : saved.topicScope,
-          startedAt: saved.startedAt,
-        }).catch(() => null);
-        if (!res || !res.ok) {
-          if (res?.unauthorized) {
-            handleUnauthorized(saved.topicScope);
-            return;
-          }
-          setResumeError(res?.error ?? "Không thể kiểm tra lại phiên ôn.");
-          return;
-        }
-        if (res.ownerKey !== ownerKey) {
-          clearDigestSession();
-          return;
-        }
-        setResumeError(null);
-        setCardsById((prev) => ({ ...prev, ...buildCardsMap(res.items) }));
-        const validIds = res.items.map((item) => item.id);
-        const notice = formatReconcileNotice(res.skipped);
-        const previousIds = saved.previousIds ?? [];
-        if (
-          shouldRefreshOnResume(
-            notice,
-            validIds.length,
-            saved.queueIds.length,
-            previousIds.length,
-            initialOverviewRef.current
-          )
-        ) {
-          refreshOverview(
-            saved.topicScope,
-            validIds.length && previousIds.length ? previousIds : undefined
-          );
-        }
-        if (validIds.length === 0) {
-          setCardsById({});
-          clearDigestSession();
-          dispatch({
-            type: "resume",
-            topicScope: saved.topicScope,
-            sessionSize: saved.sessionSize,
-            startedAt: saved.startedAt,
-            queueIds: [],
-            index: 0,
-            revealed: false,
-            viewedIds: [],
-            deferredIds: [],
-            phase: "active",
-            notice,
-          });
-          return;
-        }
-        const cursor = resolveResumedCursor(saved, validIds);
-        const { kept, changed } = reconcilePractice(
-          res.items,
-          saved.v === 2 ? saved.practice : {}
-        );
-        const current = validIds[cursor.index];
-        dispatch({
-          type: "resume",
-          topicScope: saved.topicScope,
-          sessionSize: saved.sessionSize,
-          startedAt: saved.startedAt,
-          previousIds,
-          queueIds: validIds,
-          index: cursor.index,
-          practice: kept,
-          revealed:
-            changed && saved.practice?.[current] && !kept[current]
-              ? false
-              : cursor.revealed,
-          viewedIds: saved.viewedIds,
-          deferredIds: saved.deferredIds,
-          phase: saved.phase,
-          notice: changed
-            ? "Câu hỏi đã thay đổi. Bài này chuyển về ôn nhẩm."
-            : notice,
-        });
-      });
-    },
-    [handleUnauthorized, ownerKey, refreshOverview]
-  );
-
-  useEffect(() => {
-    const preferredSize = loadDigestSessionSize(ownerKey);
-    dispatch({ type: "set_size", size: preferredSize });
-    const dayKey = formatLocalDateKey(new Date());
-    const saved = loadDigestSession(ownerKey, initialScope, dayKey);
-    if (saved && saved.queueIds.length > 0) {
-      attemptResume(saved);
-    }
-  }, [attemptResume, initialScope, ownerKey]);
-
-  useEffect(() => {
-    if (
-      state.phase === "home" ||
-      !state.startedAt ||
-      state.queueIds.length === 0
-    ) {
-      return;
-    }
-    const versions: Record<string, string> = {};
-    for (const id of state.queueIds) {
-      const card = cardsById[id];
-      if (card) versions[id] = card.version;
-    }
-    saveDigestSession({
-      v: 2,
-      practice: state.practice,
-      ownerKey,
-      topicScope: state.topicScope,
-      dayKey: formatLocalDateKey(new Date()),
-      startedAt: state.startedAt,
-      sessionSize: state.sessionSize,
-      previousIds: state.previousIds,
-      queueIds: state.queueIds,
-      versions,
-      index: state.index,
-      revealed: state.revealed,
-      viewedIds: state.viewedIds,
-      deferredIds: state.deferredIds,
-      phase: state.phase,
-    });
-  }, [cardsById, ownerKey, state]);
-
-  const reconcileActiveSession = useCallback(
-    (refresh = false) => {
-      if (state.phase === "home" || state.queueIds.length === 0) return;
-      startTransition(async () => {
-        const res = await reconcileDigestSessionAction({
-          ids: state.queueIds,
-          pins: pinnedQuestions(state.practice),
-          topicSlug:
-            state.topicScope === DIGEST_ALL_TOPICS
-              ? undefined
-              : state.topicScope,
-          startedAt: state.startedAt ?? undefined,
-        }).catch(() => null);
-        if (!res || !res.ok) {
-          if (res?.unauthorized) {
-            handleUnauthorized(state.topicScope);
-          } else {
-            setOverview(null);
-            setCardsById({});
-            setIsSessionMenuOpen(false);
-            dispatch({ type: "finish", topicScope: state.topicScope });
-            setResumeError("Không thể kiểm tra lại phiên ôn.");
-          }
-          return;
-        }
-        if (res.ownerKey !== ownerKey) {
-          handleUnauthorized(state.topicScope);
-          return;
-        }
-        setCardsById((prev) => ({ ...prev, ...buildCardsMap(res.items) }));
-        const validIds = res.items.map((item) => item.id);
-        if (refresh || validIds.length !== state.queueIds.length) {
-          refreshOverview(
-            state.topicScope,
-            validIds.length && state.previousIds.length
-              ? state.previousIds
-              : undefined
-          );
-        }
-        if (validIds.length === 0) {
-          setCardsById({});
-          clearDigestSession();
-        }
-        dispatch({
-          type: "reconcile_queue",
-          items: res.items,
-          validIds,
-          notice: formatReconcileNotice(res.skipped),
-        });
-      });
-    },
-    [
-      handleUnauthorized,
-      ownerKey,
-      refreshOverview,
-      state.phase,
-      state.practice,
-      state.previousIds,
-      state.queueIds,
-      state.startedAt,
-      state.topicScope,
-    ]
-  );
-
-  useEffect(() => {
-    const onPageShow = (event: PageTransitionEvent) => {
-      if (!event.persisted) return;
-      if (state.phase === "home") {
-        const activeSlug =
-          state.topicScope === DIGEST_ALL_TOPICS ? null : state.topicScope;
-        refreshOverview(activeSlug);
-      } else {
-        reconcileActiveSession();
-      }
-    };
-    const onVisibilityChange = () => {
-      if (document.visibilityState === "visible" && state.phase !== "home") {
-        reconcileActiveSession();
-      }
-    };
-    const onRoadmapUpdated = () => {
-      if (state.phase === "home") {
-        const activeSlug =
-          state.topicScope === DIGEST_ALL_TOPICS ? null : state.topicScope;
-        setCardsById({});
-        refreshOverview(activeSlug);
-      } else {
-        reconcileActiveSession(true);
-      }
-    };
-
-    window.addEventListener("pageshow", onPageShow);
-    document.addEventListener("visibilitychange", onVisibilityChange);
-    window.addEventListener("roadmap:updated", onRoadmapUpdated);
-    return () => {
-      window.removeEventListener("pageshow", onPageShow);
-      document.removeEventListener("visibilitychange", onVisibilityChange);
-      window.removeEventListener("roadmap:updated", onRoadmapUpdated);
-    };
-  }, [reconcileActiveSession, refreshOverview, state.phase, state.topicScope]);
-
-  const handleSelectTopic = (slug: string | null) => {
-    const normalized = slug?.trim().toLowerCase() || null;
-    const nextScope = normalized ?? DIGEST_ALL_TOPICS;
-    clearDigestSession();
-    setCardsById({});
-    setEnterDirection("none");
-    dispatch({ type: "finish", topicScope: nextScope });
-    router.replace(
-      normalized
-        ? `${DIGEST_PATH}?topic=${encodeURIComponent(normalized)}`
-        : DIGEST_PATH
-    );
-    refreshOverview(normalized);
+function buildRow(
+  state: DigestSessionState,
+  item: DigestReviewItem,
+  position: number,
+  now: Date
+): DigestRow {
+  const isCurrent = currentLessonId(state) === item.id;
+  const record = state.records[item.id];
+  const preview = isCurrent && !record ? previewOutcome(state, item) : null;
+  const after =
+    record?.after ??
+    (preview && previewDigestSchedule(item.schedule, preview, now));
+  const outcome = record?.outcome ?? preview;
+  const base = {
+    id: item.id,
+    number: position + 1,
+    title: item.title,
+    tier: digestTier((after ?? item.schedule).reviewIntervalDays),
+    tone: toneOf(state, outcome, isCurrent),
+    isCurrent,
   };
-
-  const handleSelectSize = (size: DigestSessionSize) => {
-    saveDigestSessionSize(ownerKey, size);
-    dispatch({ type: "set_size", size });
-  };
-
-  const handleStartSession = () => {
-    if (!overview || overview.kind !== "ready") return;
-    const eligible = overview.reviewItems
-      .filter((item) => item.prompt !== null)
-      .slice(0, state.sessionSize)
-      .map((item) => item.id);
-    if (eligible.length === 0 && overview.hasMoreCandidates) {
-      startNextBatch();
-      return;
-    }
-    setCardsById(buildCardsMap(overview.reviewItems));
-    setHasSeenSwipeHint(false);
-    setEnterDirection("none");
-    dispatch({
-      type: "start",
-      queueIds: eligible,
-      practice: prepareRound(
-        overview.reviewItems.filter((item) => eligible.includes(item.id)),
-        mixed
+  if (after) {
+    const before = record?.before ?? item.schedule;
+    return {
+      ...base,
+      detail: formatTierMove(
+        before.reviewIntervalDays,
+        after.reviewIntervalDays
       ),
-      topicScope: state.topicScope,
-    });
-  };
-
-  const handleStartSingle = (item: DigestReviewItem) => {
-    if (!item.prompt) return;
-    setCardsById((prev) => ({ ...prev, [item.id]: item }));
-    setHasSeenSwipeHint(false);
-    setEnterDirection("none");
-    dispatch({
-      type: "start",
-      queueIds: [item.id],
-      practice: prepareRound([item], mixed),
-      topicScope: state.topicScope,
-    });
-  };
-
-  const handleSwipe = useCallback(
-    (direction: DigestSwipeDirection) => {
-      const actionType = resolveSwipeAction(state.revealed, direction);
-      if (actionType === "advance") {
-        setHasSeenSwipeHint(true);
-        setEnterDirection("right");
-      } else if (actionType === "defer") {
-        if (state.revealed) setHasSeenSwipeHint(true);
-        setEnterDirection("left");
-      } else {
-        setEnterDirection("none");
-      }
-      dispatch({ type: actionType });
-    },
-    [state.revealed]
-  );
-
-  const handleFinish = () => {
-    clearDigestSession();
-    setCardsById({});
-    setEnterDirection("none");
-    dispatch({ type: "finish" });
-    const activeSlug =
-      state.topicScope === DIGEST_ALL_TOPICS ? null : state.topicScope;
-    refreshOverview(activeSlug);
-  };
-
-  const activeCard =
-    state.phase === "active"
-      ? (cardsById[state.queueIds[state.index] ?? ""] ?? null)
-      : null;
-
-  const viewedItems = useMemo(
-    () =>
-      state.viewedIds
-        .map((id) => cardsById[id])
-        .filter((item): item is DigestReviewItem => Boolean(item)),
-    [cardsById, state.viewedIds]
-  );
-
-  const deferredItems = useMemo(
-    () =>
-      state.deferredIds
-        .map((id) => cardsById[id])
-        .filter((item): item is DigestReviewItem => Boolean(item)),
-    [cardsById, state.deferredIds]
-  );
-
-  const eligibleOutsideSession = useMemo(() => {
-    if (!overview || overview.kind !== "ready") return [];
-    const used = new Set([...state.previousIds, ...state.queueIds]);
-    return overview.reviewItems.filter(
-      (item) => item.prompt !== null && !used.has(item.id)
-    );
-  }, [overview, state.previousIds, state.queueIds]);
-
-  const hasMore = overview?.kind === "ready" && overview.hasMoreCandidates;
-  const nextBatchCount = Math.min(
-    state.sessionSize,
-    eligibleOutsideSession.length
-  );
-
-  const startNextBatch = () => {
-    const start = (items: DigestReviewItem[]) => {
-      const queueIds = items.slice(0, state.sessionSize).map((item) => item.id);
-      if (!queueIds.length) return;
-      setHasSeenSwipeHint(false);
-      setEnterDirection("none");
-      dispatch({
-        type: "start",
-        queueIds,
-        practice: prepareRound(items.slice(0, state.sessionSize), mixed),
-        topicScope: state.topicScope,
-      });
+      when: formatDigestNextReview(after.nextReviewAt, now),
     };
-    if (nextBatchCount && !error) {
-      start(eligibleOutsideSession);
-      return;
-    }
-    startTransition(async () => {
-      const used = new Set([
-        ...state.previousIds,
-        ...state.queueIds,
-        ...collectPromptlessIds(cardsById, state.topicScope),
-      ]);
-      const next = await fetchOverview(state.topicScope, [...used]);
-      if (next)
-        setCardsById((prev) => ({
-          ...prev,
-          ...buildCardsMap(next.reviewItems),
-        }));
-      if (next)
-        start(
-          next.reviewItems.filter((item) => item.prompt && !used.has(item.id))
-        );
-    });
+  }
+  if (state.deferredIds.includes(item.id))
+    return { ...base, detail: "Để sau, giữ nguyên lịch", when: "" };
+  return {
+    ...base,
+    detail: formatDigestFacet(item.prompt?.facet ?? null),
+    when: formatDigestDueLabel(item.bucket, item.schedule.nextReviewAt, now),
   };
+}
 
-  const activeScopeSlug =
-    state.topicScope === DIGEST_ALL_TOPICS ? null : state.topicScope;
-  const topicsList = overview ? overview.topics : [];
-  const activeSourceBase = activeCard
-    ? lessonPath(activeCard.roadmapSlug, activeCard.slug)
-    : "/";
-  const activeSourceHref = activeCard?.prompt?.anchor
-    ? `${activeSourceBase}#${activeCard.prompt.anchor}`
-    : activeSourceBase;
+function countOtherTiers(
+  overview: DigestOverview | null,
+  rows: DigestRow[]
+): number[] {
+  const counts = [0, 0, 0, 0, 0];
+  if (overview?.kind !== "ready") return counts;
+  const inRound = new Set(rows.map((row) => row.id));
+  for (const { id, reviewIntervalDays } of overview.knownIntervals) {
+    if (!inRound.has(id)) counts[digestTier(reviewIntervalDays)] += 1;
+  }
+  return counts;
+}
 
-  const active = activePractice(activeCard, state.practice);
-  let phaseView: React.ReactNode;
-  if (activeCard && active) {
-    const { attempt, question } = active;
-    const { questionId, revision } = attempt;
-    phaseView = (
-      <DigestPracticeView
-        key={activeCard.id}
-        card={activeCard}
-        question={question}
-        attempt={attempt}
-        index={state.index}
-        total={state.queueIds.length}
-        revealed={state.revealed}
-        canUndo={state.lastSnapshot !== null}
-        onChoose={(option) =>
-          dispatch({
-            type: "choose",
-            lessonId: activeCard.id,
-            questionId,
-            revision,
-            option,
-          })
-        }
-        onDefer={() => dispatch({ type: "defer" })}
-        onAdvance={() => dispatch({ type: "advance" })}
-        onUndo={() => dispatch({ type: "undo" })}
-        onRetry={() => dispatch({ type: "retry_practice" })}
-        onFinish={handleFinish}
-      />
+function sourceHref(card: DigestReviewItem): string {
+  const path = lessonPath(card.roadmapSlug, card.slug);
+  return card.prompt?.anchor ? `${path}#${card.prompt.anchor}` : path;
+}
+
+/** Nội dung cột phải của Hôm nay, theo thứ tự ưu tiên của lỗi. */
+function HomeBody({
+  overview,
+  planned,
+  now,
+  error,
+  resumeError,
+  isLoading,
+  onResume,
+  onDiscard,
+  onReload,
+  onShowAll,
+  onStart,
+}: {
+  overview: DigestOverview | null;
+  planned: DigestReviewItem[];
+  now: Date;
+  error: string | null;
+  resumeError: string | null;
+  isLoading: boolean;
+  onResume: () => void;
+  onDiscard: () => void;
+  onReload: () => void;
+  onShowAll: () => void;
+  onStart: () => void;
+}) {
+  const action = (
+    label: string,
+    onClick: () => void,
+    variant: "default" | "outline" = "default"
+  ) => (
+    <Button
+      type="button"
+      variant={variant}
+      disabled={isLoading}
+      onClick={onClick}
+      className="h-11 px-4 cursor-pointer"
+    >
+      {label}
+    </Button>
+  );
+  if (resumeError)
+    return (
+      <DigestMessage text={resumeError} isAlert>
+        {action("Thử tiếp tục lại", onResume)}
+        {action("Bắt đầu mới", onDiscard, "outline")}
+      </DigestMessage>
     );
-  } else if (state.phase === "active" && activeCard) {
-    phaseView = (
-      <DigestSessionView
-        card={activeCard}
-        index={state.index}
-        total={state.queueIds.length}
-        revealed={state.revealed}
-        canUndo={state.lastSnapshot !== null}
-        hasSeenSwipeHint={hasSeenSwipeHint}
-        isSheetOpen={isTopicSheetOpen || isSessionMenuOpen}
-        resumeNotice={state.resumeNotice}
-        enterDirection={enterDirection}
-        onDismissNotice={() => dispatch({ type: "clear_notice" })}
-        onReveal={() => dispatch({ type: "reveal" })}
-        onAdvance={() => {
-          setHasSeenSwipeHint(true);
-          setEnterDirection("right");
-          dispatch({ type: "advance" });
-        }}
-        onDefer={() => {
-          if (state.revealed) setHasSeenSwipeHint(true);
-          setEnterDirection("left");
-          dispatch({ type: "defer" });
-        }}
-        onUndo={() => {
-          setEnterDirection("left");
-          dispatch({ type: "undo" });
-        }}
-        onFinish={handleFinish}
-        onOpenMenu={() => setIsSessionMenuOpen(true)}
-        onSwipe={handleSwipe}
-      />
+  if (error)
+    return (
+      <DigestMessage text={error} isAlert>
+        {action("Thử lại", onReload)}
+      </DigestMessage>
     );
-  } else if (state.phase === "summary") {
-    phaseView = (
+  if (!overview) return <DigestTodaySkeleton />;
+  if (overview.kind === "invalid_topic")
+    return (
+      <DigestMessage
+        text={`Topic “${overview.requestedTopicSlug}” không tồn tại`}
+        detail="Chọn Topic khác, hoặc ôn toàn bộ kho."
+      >
+        {action("Xem tất cả Topic", onShowAll)}
+      </DigestMessage>
+    );
+  return (
+    <DigestTodayView
+      overview={overview}
+      planned={planned}
+      now={now}
+      isLoading={isLoading}
+      onStart={onStart}
+    />
+  );
+}
+
+interface ScreenProps {
+  session: DigestSession;
+  rows: DigestRow[];
+  onOpenSheet: (sheet: DigestSheet) => void;
+}
+
+function UndoButton({ session }: { session: DigestSession }) {
+  if (!session.canUndo) return null;
+  return (
+    <Button
+      type="button"
+      variant="link"
+      disabled={session.isSaving}
+      onClick={session.undo}
+      data-testid="digest-undo-btn"
+      className={DIGEST_TEXT_BUTTON}
+    >
+      Hoàn tác
+    </Button>
+  );
+}
+
+function SessionScreen({
+  session,
+  rows,
+  card,
+  isSheetOpen,
+  onOpenSheet,
+}: ScreenProps & { card: DigestReviewItem; isSheetOpen: boolean }) {
+  const { state } = session;
+  const total = state.queueIds.length;
+  const isRetry = state.retry !== null;
+  const isLast = !isRetry && state.index + 1 === total;
+  return (
+    <DigestFrame
+      isSession
+      label={
+        isRetry ? "Ôn lại bài quên" : `Bài ${state.index + 1} trên ${total}`
+      }
+      headline={`${total} bài cần ôn`}
+      otherCounts={countOtherTiers(session.overview, rows)}
+      rows={rows}
+      notice={state.resumeNotice}
+      onDismissNotice={session.clearNotice}
+      actions={
+        <>
+          <UndoButton session={session} />
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label="Tuỳ chọn phiên"
+            onClick={() => onOpenSheet("menu")}
+            className="size-11 rounded-xl cursor-pointer"
+          >
+            <MoreHorizontal className="size-5" aria-hidden="true" />
+          </Button>
+        </>
+      }
+    >
+      <DigestCardView
+        card={card}
+        practice={activePractice(card, state.practice)}
+        revealed={state.revealed}
+        grade={state.grade}
+        now={session.now}
+        isRetry={isRetry}
+        isSaving={session.isSaving}
+        pendingOutcome={state.pending?.outcome ?? null}
+        error={session.saveError}
+        isSheetOpen={isSheetOpen}
+        nextLabel={isLast ? "Xem kết quả" : "Bài tiếp"}
+        onChoose={(option) => session.choose(card.id, option)}
+        onReveal={session.reveal}
+        onGrade={session.setGrade}
+        onSubmit={session.submit}
+        onDefer={session.defer}
+        onUndo={session.undo}
+      />
+    </DigestFrame>
+  );
+}
+
+function SummaryScreen({ session, rows }: Omit<ScreenProps, "onOpenSheet">) {
+  const { state, planned, error } = session;
+  const headline = summaryHeadline(
+    Object.values(state.records),
+    state.queueIds.length,
+    state.retried
+  );
+  return (
+    <DigestFrame
+      label="Hết lượt"
+      headline={headline}
+      otherCounts={countOtherTiers(session.overview, rows)}
+      rows={rows}
+      notice={state.resumeNotice}
+      onDismissNotice={session.clearNotice}
+      actions={<UndoButton session={session} />}
+    >
       <DigestSummaryView
-        practiceLine={
-          Object.keys(state.practice).length
-            ? practiceResult(viewedItems, state.practice)
-            : undefined
-        }
-        total={state.queueIds.length}
-        viewedItems={viewedItems}
-        deferredItems={deferredItems}
-        outsideRemaining={eligibleOutsideSession.length}
-        hasMore={Boolean(hasMore)}
-        isPending={isPending}
-        error={error}
-        nextBatchCount={nextBatchCount}
-        canUndo={state.lastSnapshot !== null}
-        onUndo={() => {
-          setEnterDirection("left");
-          dispatch({ type: "undo" });
-        }}
-        onReviewDeferred={() => {
-          setHasSeenSwipeHint(false);
-          setEnterDirection("none");
-          dispatch({
-            type: "start",
-            queueIds: state.deferredIds,
-            practice: reconcilePractice(deferredItems, state.practice).kept,
-            topicScope: state.topicScope,
-          });
-        }}
-        onStartNextBatch={startNextBatch}
-        onFinish={handleFinish}
+        headline={headline}
+        lapseCount={state.retried ? 0 : lapsedIds(state).length}
+        nextCount={planned.length}
+        canContinue={planned.length > 0 || session.hasMore || error !== null}
+        error={session.saveError ?? error}
+        isLoading={session.isLoading || session.isSaving}
+        onRetryLapsed={session.startRetry}
+        onContinue={session.start}
+        onFinish={session.finish}
       />
-    );
-  } else {
-    phaseView = (
-      <DigestTodayView
-        mixed={mixed}
-        onModeChange={(value) => {
-          storeMixedMode(ownerKey, value);
-        }}
+    </DigestFrame>
+  );
+}
+
+function HomeScreen({ session, rows, onOpenSheet }: ScreenProps) {
+  const { overview, readyOverview, planned, error, resumeError } = session;
+  const hasLessons = Boolean(readyOverview?.knownIntervals.length);
+  const topicTitle = readyOverview?.activeTopic?.title ?? "Tất cả Topic";
+  return (
+    <DigestFrame
+      label="Hôm nay"
+      headline={
+        readyOverview ? todayHeadline(readyOverview, planned.length) : undefined
+      }
+      otherCounts={hasLessons ? countOtherTiers(overview, rows) : null}
+      rows={error || resumeError ? [] : rows}
+      notice={session.state.resumeNotice}
+      onDismissNotice={session.clearNotice}
+      actions={
+        overview && (
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={session.isLoading}
+            onClick={() => onOpenSheet("topic")}
+            data-testid="digest-topic-picker"
+            className="h-11 min-w-0 shrink gap-1 rounded-xl px-2 text-base font-normal text-muted-foreground cursor-pointer"
+          >
+            <span className="truncate">{topicTitle}</span>
+            <ChevronDown className="size-4" aria-hidden="true" />
+          </Button>
+        )
+      }
+    >
+      <HomeBody
         overview={overview}
+        planned={planned}
+        now={session.now}
         error={error}
         resumeError={resumeError}
-        resumeNotice={state.resumeNotice}
-        isLoading={isPending}
-        sessionSize={state.sessionSize}
-        onRetry={() => refreshOverview(activeScopeSlug)}
-        onRetryResume={() => {
-          const saved = loadDigestSession(
-            ownerKey,
-            state.topicScope,
-            formatLocalDateKey(new Date())
-          );
-          if (saved) attemptResume(saved);
-          if (!overview) refreshOverview(activeScopeSlug);
-        }}
-        onDiscardSavedSession={() => {
-          clearDigestSession();
-          setResumeError(null);
-          if (!overview) refreshOverview(activeScopeSlug);
-        }}
-        onDismissNotice={() => dispatch({ type: "clear_notice" })}
-        onOpenTopicSheet={() => setIsTopicSheetOpen(true)}
-        onSelectSize={handleSelectSize}
-        onSelectTopic={handleSelectTopic}
-        onStartSingle={handleStartSingle}
-        onStartSession={handleStartSession}
+        isLoading={session.isLoading}
+        onResume={session.resume}
+        onDiscard={session.discardSaved}
+        onReload={session.reload}
+        onShowAll={() => session.selectTopic(null)}
+        onStart={session.start}
+      />
+    </DigestFrame>
+  );
+}
+
+export function DigestWorkspace(props: DigestWorkspaceProps) {
+  const session = useDigestWorkspace(props);
+  const { state, activeCard, cardsById, overview, readyOverview } = session;
+  const [openSheet, setOpenSheet] = useState<DigestSheet>(null);
+
+  const roundItems =
+    state.phase === "home"
+      ? session.planned
+      : state.queueIds.flatMap((id) => cardsById[id] ?? []);
+  const rows = roundItems.map((item, i) =>
+    buildRow(state, item, i, session.now)
+  );
+  const screen = { session, rows, onOpenSheet: setOpenSheet };
+
+  let view: ReactNode;
+  if (activeCard)
+    view = (
+      <SessionScreen
+        {...screen}
+        card={activeCard}
+        isSheetOpen={openSheet !== null}
       />
     );
-  }
+  else if (state.phase === "summary")
+    view = <SummaryScreen session={session} rows={rows} />;
+  else view = <HomeScreen {...screen} />;
 
   return (
     <>
-      <div
-        className="sr-only"
-        role="status"
-        aria-live="polite"
-        aria-atomic="true"
-      >
+      <div className="sr-only" role="status" aria-live="polite">
         {state.lastAnnouncement}
       </div>
-
-      {phaseView}
-
+      {view}
       <DigestTopicSheet
-        open={isTopicSheetOpen}
-        onClose={() => setIsTopicSheetOpen(false)}
-        topics={topicsList}
-        activeTopicSlug={
-          overview?.kind === "ready"
-            ? (overview.activeTopic?.slug ?? null)
-            : activeScopeSlug
-        }
-        onSelectTopic={handleSelectTopic}
+        open={openSheet === "topic"}
+        onClose={() => setOpenSheet(null)}
+        topics={overview?.topics ?? []}
+        activeTopicSlug={readyOverview?.activeTopic?.slug ?? null}
+        onSelectTopic={session.selectTopic}
       />
-
-      {activeCard && (
-        <DigestSessionMenuSheet
-          open={isSessionMenuOpen}
-          onClose={() => setIsSessionMenuOpen(false)}
-          sourceHref={activeSourceHref}
-          canUndo={state.lastSnapshot !== null}
-          onUndo={() => {
-            setEnterDirection("left");
-            dispatch({ type: "undo" });
-          }}
-          onFinish={handleFinish}
-        />
-      )}
+      <DigestSessionMenuSheet
+        open={openSheet === "menu" && activeCard !== null}
+        onClose={() => setOpenSheet(null)}
+        sourceHref={activeCard ? sourceHref(activeCard) : "/"}
+        onFinish={session.finish}
+      />
     </>
   );
 }

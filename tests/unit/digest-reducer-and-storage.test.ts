@@ -1,210 +1,104 @@
 // @vitest-environment jsdom
-import fs from "node:fs";
-import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  createInitialDigestState,
-  digestReducer,
-  resolveSwipeAction,
-} from "@/lib/roadmap/digest-reducer";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   clearDigestSession,
   loadDigestSession,
-  loadDigestSessionSize,
   saveDigestSession,
-  saveDigestSessionSize,
 } from "@/hooks/use-digest-session-storage";
+import {
+  createInitialDigestState,
+  digestReducer,
+} from "@/lib/roadmap/digest-reducer";
+import type { StoredDigestSession } from "@/lib/roadmap/digest-types";
 
-describe("digestReducer", () => {
-  it("supports reveal -> advance -> summary and prevents skipping reveal on advance", () => {
-    let state = createInitialDigestState("__all__", 3);
-    state = digestReducer(state, {
-      type: "start",
-      queueIds: ["l1", "l2", "l1"], // duplicate ID deduplicated
-      startedAt: "2026-12-16T03:00:00Z",
-    });
+const session: StoredDigestSession = {
+  v: 3,
+  ownerKey: "owner-a",
+  topicScope: "__all__",
+  dayKey: "2026-12-16",
+  startedAt: "2026-12-16T03:00:00Z",
+  previousIds: [],
+  queueIds: ["a"],
+  index: 0,
+  revealed: false,
+  grade: "good",
+  deferredIds: [],
+  facets: { a: null },
+  practice: {},
+  records: {},
+  pending: null,
+  retry: null,
+  retried: false,
+  phase: "active",
+};
+const load = (owner = "owner-a", scope = "__all__", day = "2026-12-16") =>
+  loadDigestSession(owner, scope, day);
 
-    expect(state.phase).toBe("active");
-    expect(state.queueIds).toEqual(["l1", "l2"]);
-    expect(state.index).toBe(0);
-    expect(state.revealed).toBe(false);
+afterEach(() => {
+  vi.restoreAllMocks();
+  clearDigestSession();
+});
 
-    // Advance before reveal must be a no-op
-    const blocked = digestReducer(state, { type: "advance" });
-    expect(blocked).toBe(state);
-    expect(resolveSwipeAction(false, "right")).toBe("reveal");
-    expect(resolveSwipeAction(true, "right")).toBe("advance");
-    expect(resolveSwipeAction(false, "left")).toBe("defer");
-
-    state = digestReducer(state, { type: "reveal" });
-    expect(state.revealed).toBe(true);
-
-    state = digestReducer(state, { type: "advance" });
-    expect(state.phase).toBe("active");
-    expect(state.index).toBe(1);
-    expect(state.revealed).toBe(false);
-    expect(state.viewedIds).toEqual(["l1"]);
-
-    // Defer on last card transitions to summary and still allows Undo
-    state = digestReducer(state, { type: "defer" });
-    expect(state.phase).toBe("summary");
-    expect(state.viewedIds).toEqual(["l1"]);
-    expect(state.deferredIds).toEqual(["l2"]);
-    expect(state.lastSnapshot).not.toBeNull();
-
-    // Undo from summary restores exact last card & counts (single-step)
-    state = digestReducer(state, { type: "undo" });
-    expect(state.phase).toBe("active");
-    expect(state.index).toBe(1);
-    expect(state.revealed).toBe(false);
-    expect(state.deferredIds).toEqual([]);
-    expect(state.lastSnapshot).toBeNull();
-
-    // Second undo is a no-op
-    const afterSecondUndo = digestReducer(state, { type: "undo" });
-    expect(afterSecondUndo).toBe(state);
+describe("digest session storage", () => {
+  it("returns the session only for the same owner, topic and day", () => {
+    saveDigestSession(session);
+    expect(load()).toEqual(session);
+    expect(load("owner-a", "ai")).toBeNull();
+    expect(load()).toEqual(session);
+    expect(load("owner-b")).toBeNull();
+    expect(load()).toBeNull();
+    saveDigestSession(session);
+    expect(load("owner-a", "__all__", "2026-12-17")).toBeNull();
   });
 
-  it("handles defer-all without loops, reconcile_queue, resume clamping, and finish", () => {
-    let state = createInitialDigestState("ai", 3);
-    state = digestReducer(state, { type: "start", queueIds: ["a", "b", "c"] });
-    state = digestReducer(state, { type: "defer" });
-    state = digestReducer(state, { type: "defer" });
-    state = digestReducer(state, { type: "defer" });
-
-    expect(state.phase).toBe("summary");
-    expect(state.deferredIds).toEqual(["a", "b", "c"]);
-    expect(state.viewedIds).toEqual([]);
-
-    // Reconcile drops deleted 'b'
-    state = digestReducer(state, {
-      type: "reconcile_queue",
-      validIds: ["a", "c"],
-      notice: "Đã bỏ qua 1 bài đã xoá.",
-    });
-    expect(state.queueIds).toEqual(["a", "c"]);
-    expect(state.deferredIds).toEqual(["a", "c"]);
-
-    // Resume clamps out-of-range index to summary and deduplicates disjoint sets
-    const resumed = digestReducer(createInitialDigestState("ai", 3), {
-      type: "resume",
-      topicScope: "ai",
-      sessionSize: 1,
-      startedAt: "2026-12-16T03:00:00Z",
-      queueIds: ["a", "c"],
-      index: 5,
-      revealed: true,
-      viewedIds: ["a", "c"],
-      deferredIds: ["c"],
-      phase: "active",
-    });
-    expect(resumed.phase).toBe("summary");
-    expect(resumed.viewedIds).toEqual(["a"]);
-    expect(resumed.deferredIds).toEqual(["c"]);
-
-    const finished = digestReducer(resumed, { type: "finish" });
-    expect(finished.phase).toBe("home");
-    expect(finished.queueIds).toEqual([]);
+  it.each([
+    "{",
+    "null",
+    JSON.stringify({ ...session, v: 2 }),
+    JSON.stringify({ ...session, queueIds: [1] }),
+  ])("drops unreadable or older data: %s", (raw) => {
+    window.sessionStorage.setItem("cgent:digest:session:v3", raw);
+    expect(load()).toBeNull();
   });
 
-  it("contains zero network or DB mutation calls in digest-reducer.ts", () => {
-    const src = fs.readFileSync(
-      path.resolve(process.cwd(), "lib/roadmap/digest-reducer.ts"),
-      "utf-8"
-    );
-    expect(src).not.toMatch(/\bfetch\s*\(/);
-    expect(src).not.toContain("prisma");
-    expect(src).not.toContain("markReviewed");
-    expect(src).not.toContain("updateItemStatus");
-    expect(src).not.toContain("nextReviewAt");
+  it("keeps working in memory when sessionStorage is blocked", () => {
+    for (const method of ["getItem", "setItem"] as const)
+      vi.spyOn(Storage.prototype, method).mockImplementation(() => {
+        throw new DOMException("Blocked", "SecurityError");
+      });
+    saveDigestSession(session);
+    expect(load()?.queueIds).toEqual(["a"]);
   });
 });
 
-describe("use-digest-session-storage", () => {
-  beforeEach(() => {
-    clearDigestSession();
-    window.sessionStorage.clear();
-  });
-
-  afterEach(() => {
-    vi.restoreAllMocks();
-    clearDigestSession();
-    window.sessionStorage.clear();
-  });
-
-  it("persists only metadata (no lesson titles, excerpts, or tokens) and clears on owner or day mismatch", () => {
-    saveDigestSession({
-      v: 1,
-      ownerKey: "owner-a",
-      topicScope: "__all__",
-      dayKey: "2026-12-16",
-      startedAt: "2026-12-16T03:00:00Z",
-      sessionSize: 3,
-      queueIds: ["id-1", "id-2"],
-      versions: { "id-1": "v1", "id-2": "v2" },
-      index: 1,
-      revealed: true,
-      viewedIds: ["id-1"],
-      deferredIds: [],
-      phase: "active",
-    });
-
-    const raw = window.sessionStorage.getItem("cgent:digest:session:v1") ?? "";
-    expect(raw).toContain("id-1");
-    expect(raw).not.toContain("Cosine");
-    expect(raw).not.toContain("excerpt");
-
-    expect(loadDigestSession("owner-a", "__all__", "2026-12-16")?.index).toBe(1);
-    expect(loadDigestSession("owner-a", "ai", "2026-12-16")).toBeNull();
-    // Switching Owner clears previous session so nothing leaks after logout/switch
-    expect(loadDigestSession("owner-b", "__all__", "2026-12-16")).toBeNull();
-    expect(window.sessionStorage.getItem("cgent:digest:session:v1")).toBeNull();
-
-    saveDigestSession({
-      v: 1,
-      ownerKey: "owner-a",
-      topicScope: "__all__",
-      dayKey: "2026-12-15",
-      startedAt: "2026-12-15T03:00:00Z",
-      sessionSize: 1,
-      queueIds: ["id-1"],
-      versions: { "id-1": "v1" },
-      index: 0,
-      revealed: false,
-      viewedIds: [],
-      deferredIds: [],
-      phase: "active",
-    });
-    expect(loadDigestSession("owner-a", "__all__", "2026-12-16")).toBeNull();
-  });
-
-  it("falls back to RAM when sessionStorage throws and isolates sessionSize preference by owner", () => {
-    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
-      throw new DOMException("Blocked", "SecurityError");
-    });
-    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
-      throw new DOMException("Blocked", "SecurityError");
-    });
-
-    saveDigestSessionSize("owner-a", 1);
-    expect(loadDigestSessionSize("owner-a")).toBe(1);
-    expect(loadDigestSessionSize("owner-b")).toBe(3);
-
-    saveDigestSession({
-      v: 1,
-      ownerKey: "owner-a",
-      topicScope: "__all__",
-      dayKey: "2026-12-16",
-      startedAt: "2026-12-16T03:00:00Z",
-      sessionSize: 1,
-      queueIds: ["id-ram"],
-      versions: { "id-ram": "v1" },
-      index: 0,
-      revealed: false,
-      viewedIds: [],
-      deferredIds: [],
-      phase: "active",
-    });
-    expect(loadDigestSession("owner-a", "__all__", "2026-12-16")?.queueIds).toEqual(["id-ram"]);
+describe("digestReducer guards", () => {
+  it("ignores answers, grades and records that do not belong to the open card", () => {
+    const home = createInitialDigestState("__all__");
+    expect(digestReducer(home, { type: "reveal" })).toBe(home);
+    expect(digestReducer(home, { type: "undo" })).toBe(home);
+    expect(
+      digestReducer(home, {
+        type: "start",
+        items: [],
+        practice: {},
+        startedAt: "",
+      })
+    ).toBe(home);
+    expect(
+      digestReducer(home, { type: "choose", lessonId: "a", option: null })
+    ).toBe(home);
+    expect(
+      digestReducer(home, {
+        type: "recorded",
+        lessonId: "a",
+        schedule: {
+          reviewIntervalDays: 1,
+          easeScore: 2,
+          nextReviewAt: null,
+          statusUpdatedAt: null,
+          reviewFacet: null,
+        },
+      })
+    ).toBe(home);
   });
 });

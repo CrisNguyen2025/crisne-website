@@ -1,234 +1,92 @@
-"use client";
-
-import React, { useEffect, useRef } from "react";
-import Link from "next/link";
-import { ArrowUpRight, Home, Undo2 } from "lucide-react";
-import { Button, buttonVariants } from "@/components/ui/button";
-import type { DigestReviewItem } from "@/lib/roadmap/digest-types";
-import { lessonPath } from "@/lib/roadmap/paths";
+import { Button } from "@/components/ui/button";
+import { digestTier } from "@/lib/roadmap/digest-facets";
+import type { DigestReviewRecord } from "@/lib/roadmap/digest-types";
 import { cn } from "@/lib/utils";
+import { DIGEST_MAIN_BUTTON, DIGEST_TEXT_BUTTON } from "./DigestFrame";
 
-interface DigestSummaryViewProps {
-  practiceLine?: string;
-  total: number;
-  viewedItems: DigestReviewItem[];
-  deferredItems: DigestReviewItem[];
-  outsideRemaining: number;
-  hasMore: boolean;
-  isPending: boolean;
-  error: string | null;
-  nextBatchCount: number;
-  canUndo: boolean;
-  onUndo: () => void;
-  onReviewDeferred: () => void;
-  onStartNextBatch: () => void;
-  onFinish: () => void;
-}
-
-function SummaryItemList({
-  heading,
-  items,
-}: {
-  heading: string;
-  items: DigestReviewItem[];
-}) {
-  if (items.length === 0) return null;
-  return (
-    <section className="space-y-2">
-      <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-        {heading}
-      </h2>
-      <ul className="editorial-paper divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
-        {items.map((item) => {
-          const href = lessonPath(item.roadmapSlug, item.slug);
-          return (
-            <li
-              key={item.id}
-              className="flex flex-wrap items-center justify-between gap-2 px-4 py-3"
-            >
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium text-foreground">
-                  {item.title}
-                </p>
-                <p className="truncate text-xs text-muted-foreground">
-                  {item.roadmapTitle}
-                </p>
-              </div>
-              <Link
-                href={href}
-                aria-label={`Mở bài ${item.title}`}
-                className={cn(
-                  buttonVariants({ variant: "outline", size: "sm" }),
-                  "min-h-10 shrink-0 gap-1 rounded-xl px-3 text-xs font-medium"
-                )}
-              >
-                <span>Mở bài</span>
-                <ArrowUpRight className="size-3.5" aria-hidden="true" />
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-    </section>
+export function summaryHeadline(
+  records: DigestReviewRecord[],
+  total: number,
+  isRetried: boolean
+): string {
+  if (isRetried) return "Đã ôn lại bài quên";
+  const ups = records.filter(
+    ({ before, after }) =>
+      digestTier(after.reviewIntervalDays) >
+      digestTier(before.reviewIntervalDays)
   );
+  const lapses = records.filter((record) => record.outcome === "lapse").length;
+  const raised = ups.filter((record) => record.outcome !== "lapse").length;
+  if (total > 1 && raised === total) return `Cả ${total} bài đã lên bậc`;
+  const lines = [
+    raised > 0 && `${raised} bài lên bậc`,
+    lapses > 0 && `${lapses} bài gặp lại mai`,
+  ].filter(Boolean);
+  if (lines.length > 0) return lines.join("\n");
+  return records.length > 0 ? "Giữ vững bậc cũ" : "Chưa ôn bài nào";
 }
 
 export function DigestSummaryView({
-  practiceLine,
-  total,
-  viewedItems,
-  deferredItems,
-  outsideRemaining,
-  hasMore,
-  isPending,
+  headline,
+  lapseCount,
+  nextCount,
+  canContinue,
   error,
-  nextBatchCount,
-  canUndo,
-  onUndo,
-  onReviewDeferred,
-  onStartNextBatch,
+  isLoading,
+  onRetryLapsed,
+  onContinue,
   onFinish,
-}: DigestSummaryViewProps) {
-  const headingRef = useRef<HTMLHeadingElement>(null);
-
-  useEffect(() => {
-    headingRef.current?.focus({ preventScroll: true });
-  }, []);
-
-  const hasDeferred = deferredItems.length > 0;
-  const canContinue = nextBatchCount > 0 || hasMore || Boolean(error);
-  const nextLabel = nextBatchCount
-    ? `Mở lượt mới (${nextBatchCount} bài)`
-    : "Tải lượt tiếp theo";
-
+}: {
+  headline: string;
+  // 0 khi không có bài quên hoặc đã ôn lại
+  lapseCount: number;
+  nextCount: number;
+  canContinue: boolean;
+  error: string | null;
+  isLoading: boolean;
+  onRetryLapsed: () => void;
+  onContinue: () => void;
+  onFinish: () => void;
+}) {
+  let mainLabel =
+    nextCount > 0 ? `Ôn tiếp ${nextCount} bài` : "Tải lượt tiếp theo";
+  if (error) mainLabel = "Thử lại";
+  if (lapseCount > 0) mainLabel = `Ôn lại ${lapseCount} bài quên`;
+  const hasNext = lapseCount > 0 || canContinue;
   return (
-    <div className="flex min-h-dvh w-full flex-col bg-background text-foreground">
-      <header className="shrink-0 border-b border-border/80 bg-card px-4 pt-[max(1.25rem,env(safe-area-inset-top))] pb-4 sm:px-6">
-        <div className="mx-auto w-full max-w-2xl">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h1
-                ref={headingRef}
-                tabIndex={-1}
-                className="text-xl font-semibold tracking-tight text-foreground outline-none"
-              >
-                {practiceLine === undefined
-                  ? "Hết lượt ôn nhẩm"
-                  : "Hết lượt luyện tập"}
-              </h1>
-              <p
-                data-testid="digest-summary-line"
-                className="mt-1.5 text-sm tabular-nums text-muted-foreground"
-              >
-                {[
-                  practiceLine ?? `Đã xem ${viewedItems.length}/${total}`,
-                  `Để sau ${deferredItems.length}`,
-                  "Chưa đổi lịch ôn",
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </p>
-            </div>
-
-            {canUndo && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={isPending}
-                onClick={onUndo}
-                data-testid="digest-summary-undo-btn"
-                className="min-h-10 shrink-0 gap-1.5 rounded-xl px-3 text-xs font-medium cursor-pointer"
-              >
-                <Undo2 className="size-3.5" aria-hidden="true" />
-                <span>Hoàn tác</span>
-              </Button>
-            )}
-          </div>
-
-          {error && (
-            <p role="alert" className="mt-1.5 text-xs text-destructive">
-              {error}
-            </p>
-          )}
-          {!error && !hasMore && outsideRemaining > 0 && (
-            <p className="mt-1 text-xs tabular-nums text-muted-foreground">
-              {`Còn ${outsideRemaining} bài khác`}
-            </p>
-          )}
-        </div>
-      </header>
-
-      <main id="main-content" className="flex-1 bg-muted/40 px-4 py-5 sm:px-6">
-        <div className="mx-auto w-full max-w-2xl space-y-6">
-          <SummaryItemList heading="Để sau" items={deferredItems} />
-          <SummaryItemList heading="Đã xem" items={viewedItems} />
-        </div>
-      </main>
-
-      <footer className="sticky bottom-0 shrink-0 border-t border-border/80 bg-card px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6 sm:pb-4">
-        <div className="mx-auto w-full max-w-2xl space-y-2">
-          {hasDeferred && (
-            <Button
-              type="button"
-              disabled={isPending}
-              onClick={onReviewDeferred}
-              data-testid="digest-review-deferred-btn"
-              className="min-h-11 w-full rounded-xl text-sm font-semibold cursor-pointer"
-            >
-              {`Xem lại ${deferredItems.length} bài`}
-            </Button>
-          )}
-          {!hasDeferred && canContinue && (
-            <Button
-              type="button"
-              disabled={isPending}
-              onClick={onStartNextBatch}
-              data-testid="digest-next-batch-btn"
-              className="min-h-11 w-full rounded-xl text-sm font-semibold cursor-pointer"
-            >
-              {error ? "Thử lại" : nextLabel}
-            </Button>
-          )}
-          {!hasDeferred && !canContinue && (
-            <Button
-              type="button"
-              disabled={isPending}
-              onClick={onFinish}
-              data-testid="digest-finish-btn"
-              className="min-h-11 w-full rounded-xl text-sm font-semibold cursor-pointer"
-            >
-              Kết thúc
-            </Button>
-          )}
-
-          <div className="grid grid-cols-2 gap-2">
-            {(hasDeferred || canContinue) && (
-              <Button
-                type="button"
-                variant="outline"
-                disabled={isPending}
-                onClick={onFinish}
-                data-testid="digest-finish-btn"
-                className="min-h-11 rounded-xl text-sm font-medium cursor-pointer"
-              >
-                Kết thúc
-              </Button>
-            )}
-            <Link
-              href="/"
-              className={cn(
-                buttonVariants({ variant: "outline" }),
-                "min-h-11 gap-1.5 rounded-xl text-sm font-medium",
-                !hasDeferred && !canContinue && "col-span-2"
-              )}
-            >
-              <Home className="size-4" aria-hidden="true" />
-              <span>Về trang chủ</span>
-            </Link>
-          </div>
-        </div>
-      </footer>
+    <div className="mt-auto flex flex-col gap-1.5 pt-6 lg:mt-0 lg:pt-36">
+      <p
+        aria-hidden="true"
+        className="mb-10 hidden text-3xl font-semibold tracking-tight whitespace-pre-line lg:block"
+      >
+        {headline}
+      </p>
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      {hasNext && (
+        <Button
+          type="button"
+          disabled={isLoading}
+          onClick={lapseCount > 0 ? onRetryLapsed : onContinue}
+          data-testid="digest-continue-btn"
+          className={DIGEST_MAIN_BUTTON}
+        >
+          {mainLabel}
+        </Button>
+      )}
+      <Button
+        type="button"
+        variant={hasNext ? "link" : "default"}
+        disabled={isLoading}
+        onClick={onFinish}
+        data-testid="digest-finish-btn"
+        className={cn(hasNext ? DIGEST_TEXT_BUTTON : DIGEST_MAIN_BUTTON)}
+      >
+        Xong hôm nay
+      </Button>
     </div>
   );
 }

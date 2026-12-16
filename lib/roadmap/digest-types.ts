@@ -1,18 +1,38 @@
 import type { PracticeQuestion } from "@/packages/cgent-mcp/src/practice-contract";
+import type { FsrsReviewOutcome } from "./fsrs";
+
 export const DIGEST_ALL_TOPICS = "__all__";
 export const DIGEST_REVIEW_FETCH_LIMIT = 24;
 export const DIGEST_MAX_EXCLUDE_IDS = 500;
-export const DIGEST_INITIAL_VISIBLE_COUNT = 3;
+export const DIGEST_SESSION_SIZE = 3;
 
-export type DigestSessionSize = 1 | 3;
+export type DigestFacet = "overview" | "mechanism" | "practice" | "limits";
+export type DigestReviewOutcome = FsrsReviewOutcome;
+export type DigestGrade = Exclude<DigestReviewOutcome, "lapse">;
 export type DigestReviewBucket = "due" | "unscheduled";
 
+export type DigestBlock =
+  | { kind: "text"; text: string }
+  | { kind: "bullet"; text: string }
+  | { kind: "code"; text: string }
+  | { kind: "table"; header: string[]; rows: string[][] };
+
 export interface DigestPrompt {
-  kind: "heading" | "intro";
-  promptTopic: string;
-  excerptParagraphs: string[];
+  // null = không nhận ra mặt nào, dùng đoạn đầu bài
+  facet: DigestFacet | null;
+  question: string;
+  blocks: DigestBlock[];
   anchor: string | null;
   truncated: boolean;
+}
+
+/** Lịch ôn Owner-only của một Lesson (ADR-0025, ADR-0036). Mốc thời gian là ISO. */
+export interface DigestSchedule {
+  reviewIntervalDays: number | null;
+  easeScore: number | null;
+  nextReviewAt: string | null;
+  statusUpdatedAt: string | null;
+  reviewFacet: string | null;
 }
 
 export interface DigestTopicOption {
@@ -30,9 +50,7 @@ export interface DigestReviewItem {
   roadmapSlug: string;
   roadmapTitle: string;
   bucket: DigestReviewBucket;
-  nextReviewAt: string | null;
-  statusUpdatedAt: string | null;
-  version: string;
+  schedule: DigestSchedule;
   prompt: DigestPrompt | null;
 }
 
@@ -63,6 +81,11 @@ export interface DigestTargetSuggestion {
   roadmapTitle: string;
 }
 
+export interface DigestKnownInterval {
+  id: string;
+  reviewIntervalDays: number | null;
+}
+
 export interface DigestReadyOverview {
   kind: "ready";
   topics: DigestTopicOption[];
@@ -73,6 +96,7 @@ export interface DigestReadyOverview {
   reviewableTotal: number;
   totalLessonsInScope: number;
   reviewItems: DigestReviewItem[];
+  knownIntervals: DigestKnownInterval[];
   hasMoreCandidates?: boolean;
   nextUpcoming: DigestUpcomingItem | null;
   learningItems: DigestLearningItem[];
@@ -95,21 +119,45 @@ export interface DigestReconcileSkipped {
   noPrompt: number;
 }
 
+export interface DigestReviewRecord {
+  outcome: DigestReviewOutcome;
+  before: DigestSchedule;
+  after: DigestSchedule;
+}
+
+/** Một lần chấm đã gửi mà chưa biết kết quả. Thử lại phải giữ nguyên `reviewedAt`. */
+export interface DigestPendingReview {
+  lessonId: string;
+  facet: DigestFacet | null;
+  outcome: DigestReviewOutcome;
+  reviewedAt: string;
+  before: DigestSchedule;
+}
+
+export interface DigestRetryRound {
+  ids: string[];
+  index: number;
+}
+
+/** Chỉ id, số và mốc thời gian. Không lưu tên hay nội dung Lesson. */
 export interface StoredDigestSession {
-  v: 1 | 2;
-  practice?: PracticeRound;
+  v: 3;
   ownerKey: string;
   topicScope: string;
   dayKey: string;
   startedAt: string;
-  sessionSize: DigestSessionSize;
-  previousIds?: string[];
+  previousIds: string[];
   queueIds: string[];
-  versions: Record<string, string>;
   index: number;
   revealed: boolean;
-  viewedIds: string[];
+  grade: DigestGrade;
   deferredIds: string[];
+  facets: Record<string, DigestFacet | null>;
+  practice: PracticeRound;
+  records: Record<string, DigestReviewRecord>;
+  pending: DigestPendingReview | null;
+  retry: DigestRetryRound | null;
+  retried: boolean;
   phase: "active" | "summary";
 }
 
@@ -117,8 +165,7 @@ export interface PracticeAttempt {
   questionId: string;
   revision: number;
   order: string[];
-  // undefined = unanswered, null = opened the explanation first.
-  first?: string | null;
+  // undefined = chưa trả lời, null = "Không nhớ"
   selected?: string | null;
 }
 export type PracticeRound = Record<string, PracticeAttempt>;

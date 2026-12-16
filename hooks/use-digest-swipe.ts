@@ -26,7 +26,7 @@ const SAMPLE_INTERVAL_MS = 16;
 const CANCEL_VELOCITY = -0.25;
 const RELEASE_EASING = "cubic-bezier(0.22, 1, 0.36, 1)";
 const INTERACTIVE_OR_SCROLL_SELECTOR =
-  'a, button, [role="button"], [role="link"], [role="menuitem"], pre, code.block';
+  'a, button, [role="button"], [role="link"], [role="menuitem"], pre, table, code.block';
 
 export type DigestSwipeDirection = "left" | "right";
 export type DigestSwipeLockResult = "pending" | "drag" | "ignore";

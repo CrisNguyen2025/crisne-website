@@ -34,6 +34,8 @@
   --color-input: var(--input);
   --color-border: var(--border);
   --color-destructive: var(--destructive);
+  --color-review-lapse: var(--review-lapse);
+  --color-review-lapse-foreground: var(--review-lapse-foreground);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
@@ -124,6 +126,10 @@ html {
   --status-known: oklch(0.44 0.12 155);
   --status-known-bg: oklch(0.952 0.025 155);
   --status-known-border: oklch(0.84 0.06 155);
+
+  /* Bài vừa quên ở /digest (ADR-0036) */
+  --review-lapse: #9a4a00;
+  --review-lapse-foreground: #ffffff;
 
   /* Unified Editorial & Callout tokens */
   --editorial-sidebar: #f5f5f7;
@@ -230,6 +236,10 @@ html {
   --status-known: oklch(0.77 0.11 155);
   --status-known-bg: oklch(0.25 0.04 155);
   --status-known-border: oklch(0.38 0.07 155);
+
+  /* Bài vừa quên ở /digest (ADR-0036) */
+  --review-lapse: #ffb340;
+  --review-lapse-foreground: #09090b;
 
   --editorial-sidebar: #141416;
   --editorial-sidebar-hover: rgb(255 255 255 / 6%);

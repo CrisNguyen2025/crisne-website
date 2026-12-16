@@ -64,6 +64,7 @@ model RoadmapItem {
   reviewIntervalDays Float?
   nextReviewAt       DateTime?
   easeScore          Float?
+  reviewFacet        String? // Mặt của Lesson sẽ hỏi lần sau ở /digest (ADR-0036)
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 

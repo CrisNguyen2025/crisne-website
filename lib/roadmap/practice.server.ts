@@ -7,7 +7,8 @@ import {
   type PracticeQuestion,
 } from "@/packages/cgent-mcp/src/practice-contract";
 import { plainTextExcerpt, withHeadingIds } from "./content-utils";
-import type { DigestReviewItem } from "./digest-types";
+import type { DigestFacetSource } from "./digest-content";
+import type { DigestFacet, DigestReviewItem } from "./digest-types";
 
 type Source = { title: string; content: string | null };
 function normalize(text: string) {
@@ -66,10 +67,24 @@ function choice(
   return candidates.find((q) => !used.has(q.kind)) ?? candidates[0];
 }
 
+/** Câu không xác định được mặt thì tính vào mặt đầu tiên, để không câu nào bị bỏ quên. */
+function facetOfQuestion(
+  { evidence }: PracticeQuestion,
+  facets: DigestFacetSource[]
+): DigestFacet | null {
+  const quote = normalize(evidence.quote);
+  const match =
+    facets.find((f) => evidence.anchor && f.anchors.includes(evidence.anchor)) ??
+    facets.find((f) => normalize(f.text).includes(quote)) ??
+    facets[0];
+  return match?.prompt.facet ?? null;
+}
+
 // Only one question per eligible Lesson crosses the server/client boundary.
 export async function attachPractice(
   items: DigestReviewItem[],
   sources: Map<string, Source>,
+  facetsById: Map<string, DigestFacetSource[]>,
   now: Date,
   pins?: Record<string, string>
 ) {
@@ -85,8 +100,11 @@ export async function attachPractice(
     const set = byId.get(item.id);
     const source = sources.get(item.id);
     if (!set || !source || practiceHash(source) !== set.sourceHash) continue;
+    const facets = facetsById.get(item.id) ?? [];
     const question = choice(
-      parseSet(set.payload, source),
+      parseSet(set.payload, source).filter(
+        (q) => facetOfQuestion(q, facets) === item.prompt?.facet
+      ),
       pins?.[item.id],
       used,
       day
