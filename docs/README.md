@@ -53,6 +53,7 @@ Core docs được ghi trong buổi `/grill-with-docs` hoặc khi Owner yêu c�
 | [0033](adr/0033-directed-prerequisite-dag-and-mobile-ide-distill-queue.md) | Đồ thị `prerequisite` Có hướng (DAG) và Hàng đợi Staging Mobile-to-IDE (`ideStage`) | accepted |
 | [0034](adr/0034-gmail-newsletter-news-sync-and-techstack-watch.md) | Đồng bộ Gmail Newsletter vào `/news` (Opt-in) và Giám sát Techstack (`Techstack Watch` & `SemVer Radar`) | accepted |
 | [0035](adr/0035-agent-authored-news-capture-extract-only-job.md) | Capture `/news` do Coding Agent tự tóm tắt và job `extract` không gọi LLM | accepted |
+| [0036](adr/0036-digest-writes-review-schedule-by-lesson-facet.md) | `/digest` ghi lịch ôn và hỏi theo từng mục của Lesson | accepted |
 
 ## Sơ đồ Mermaid
 
