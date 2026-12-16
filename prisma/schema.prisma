@@ -70,6 +70,7 @@ model RoadmapItem {
   provenances   KnowledgeProvenance[]
   relationsFrom KnowledgeRelation[] @relation("RelationFrom")
   relationsTo   KnowledgeRelation[] @relation("RelationTo")
+  practiceSet   LessonPracticeSet?
   publication   Publication?
 
   @@unique([roadmapId, title])
@@ -464,4 +465,13 @@ model NewsDecision {
 
 model NewsBlockedUrl {
   canonicalUrl String @id
+}
+
+// Owner-only authored questions. Never included in Lesson HTML or RAG exports.
+model LessonPracticeSet {
+  lessonId   String @id
+  lesson     RoadmapItem @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  sourceHash String
+  revision   Int
+  payload    String
 }

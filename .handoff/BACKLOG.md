@@ -21,6 +21,8 @@ Chỉ mục việc đang mở. Mỗi dòng trỏ tới nơi chứa chi tiết, k
 
 ## Kế hoạch Đang Chờ Duyệt & Phạm vi Tạm Hoãn
 
+- **Digest · Hôm nay** · [P0–P1, chờ thử thiết bị thật](./specs/TASK-digest-one-hand-01.md) · [Phiên một tay](./PLAN-digest-one-hand.md) · [P2 A/B/C đã lưu 9 câu được duyệt trên Turso, chờ QA thiết bị thật](./PLAN-digest-interactive-abc.md).
+
 - **Lộ trình Chiến lược CGent Giai đoạn Kế tiếp (`Phase 6 → Phase 9`, `COMPLETED`, đã merge vào `main`):** [`.handoff/PLAN-cgent-next-horizon.md`](./PLAN-cgent-next-horizon.md) (đã hoàn tất `ADR-0033` + `ADR-0034`, `KH-1..4`, `CB-1..4`, `NW-1..4`).
 - **Cris AI & Portfolio** (`/portfolio`, `components/floating-bot/**`, `hooks/use-floating-chat.ts`): giữ ngoài phạm vi theo `AGENTS.md` cho tới khi hệ sinh thái CGent/Cbot hoàn tất; chấp nhận khả năng lệch tông màu `--color-steel*` trên `/portfolio` sau khi hợp nhất token Phase 2.
 - **Agent CQRS Pha 2:** phần chính đã thực hiện ở Phase 8 (`CB-1` gỡ `draftNewsLesson`, gắn telemetry `cbot_readonly_mode`, dọn `PY-RUFF C901`); cờ `CBOT_READONLY_MODE` vẫn giữ mặc định `true` để tương thích ngược cấu hình deploy: `docs/adr/0031-agent-cqrs-readonly-cbot-and-mcp-write-plane.md`.

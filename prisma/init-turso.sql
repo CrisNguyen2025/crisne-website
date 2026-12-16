@@ -517,3 +517,11 @@ CREATE INDEX IF NOT EXISTS "NewsUndo_expiresAt_idx" ON "NewsUndo"("expiresAt");
 CREATE INDEX IF NOT EXISTS "NewsUndo_itemId_idx" ON "NewsUndo"("itemId");
 CREATE INDEX IF NOT EXISTS "NewsDecision_sourceId_decidedAt_idx" ON "NewsDecision"("sourceId", "decidedAt");
 CREATE INDEX IF NOT EXISTS "NewsDecision_decidedAt_idx" ON "NewsDecision"("decidedAt");
+
+CREATE TABLE IF NOT EXISTS "LessonPracticeSet" (
+    "lessonId" TEXT NOT NULL PRIMARY KEY,
+    "sourceHash" TEXT NOT NULL,
+    "revision" INTEGER NOT NULL,
+    "payload" TEXT NOT NULL,
+    CONSTRAINT "LessonPracticeSet_lessonId_fkey" FOREIGN KEY ("lessonId") REFERENCES "RoadmapItem" ("id") ON DELETE CASCADE ON UPDATE CASCADE
+);

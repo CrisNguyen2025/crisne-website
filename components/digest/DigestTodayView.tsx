@@ -26,6 +26,8 @@ import { lessonPath, topicPath } from "@/lib/roadmap/paths";
 import { cn } from "@/lib/utils";
 
 interface DigestTodayViewProps {
+  mixed: boolean;
+  onModeChange: (value: boolean) => void;
   overview: DigestOverview | null;
   error: string | null;
   resumeError: string | null;
@@ -113,7 +115,36 @@ function SessionSizeToggle({
   );
 }
 
+function PracticeControls({
+  mixed,
+  onModeChange,
+}: {
+  mixed: boolean;
+  onModeChange: (value: boolean) => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-center gap-x-3">
+      <Button
+        type="button"
+        variant="outline"
+        className="min-h-11 gap-2 px-4 text-sm"
+        aria-pressed={mixed}
+        aria-label="Kết hợp câu hỏi và ôn nhẩm"
+        onClick={() => onModeChange(!mixed)}
+      >
+        {mixed ? "Kết hợp" : "Chỉ ôn nhẩm"}{" "}
+        <RefreshCw aria-hidden className="size-4" />
+      </Button>
+      <span className="text-xs text-muted-foreground">Không đổi lịch ôn</span>
+    </div>
+  );
+}
+
 function renderPrimaryBottomAction(props: {
+  label: string;
+  mixed: boolean;
+  hasQuestions: boolean;
+  onModeChange: (value: boolean) => void;
   overview: DigestOverview;
   hasPrompts: boolean;
   plannedCount: number;
@@ -151,7 +182,7 @@ function renderPrimaryBottomAction(props: {
             data-testid="digest-start-btn"
             className="min-h-11 flex-1 rounded-xl text-sm font-semibold cursor-pointer sm:flex-none sm:min-w-52 sm:px-6"
           >
-            {`Ôn nhẩm ${plannedCount} bài`}
+            {props.label}
           </Button>
           <SessionSizeToggle
             sessionSize={sessionSize}
@@ -159,9 +190,16 @@ function renderPrimaryBottomAction(props: {
             onSelectSize={onSelectSize}
           />
         </div>
-        <p className="text-center text-xs text-muted-foreground">
-          Ôn nhẩm · không đổi lịch ôn
-        </p>
+        {props.hasQuestions ? (
+          <PracticeControls
+            mixed={props.mixed}
+            onModeChange={props.onModeChange}
+          />
+        ) : (
+          <p className="text-center text-xs text-muted-foreground">
+            Ôn nhẩm · không đổi lịch ôn
+          </p>
+        )}
       </div>
     );
   }
@@ -552,6 +590,8 @@ function NextLearningSectionCard({
 }
 
 export function DigestTodayView({
+  mixed,
+  onModeChange,
   overview,
   error,
   resumeError,
@@ -581,6 +621,9 @@ export function DigestTodayView({
   const primarySource =
     eligiblePromptItems.length > 0 ? eligiblePromptItems : allReviewItems;
   const plannedCount = Math.min(sessionSize, eligiblePromptItems.length);
+  const hasQuestions = eligiblePromptItems
+    .slice(0, plannedCount)
+    .some((item) => item.practice);
   const visibleItems = showAllReview
     ? primarySource
     : primarySource.slice(0, DIGEST_INITIAL_VISIBLE_COUNT);
@@ -713,7 +756,7 @@ export function DigestTodayView({
             </section>
           )}
 
-          {!error && overview === null && <TodaySkeleton />}
+          {!error && !resumeError && overview === null && <TodaySkeleton />}
 
           {!error && overview?.kind === "invalid_topic" && (
             <section className="editorial-paper rounded-2xl border border-border bg-card p-5">
@@ -792,6 +835,10 @@ export function DigestTodayView({
         <footer className="sticky bottom-0 shrink-0 border-t border-border/80 bg-card px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6 sm:pb-4">
           <div className="mx-auto w-full max-w-2xl">
             {renderPrimaryBottomAction({
+              mixed,
+              onModeChange,
+              hasQuestions,
+              label: `${hasQuestions && mixed ? "Bắt đầu" : "Ôn nhẩm"} ${plannedCount} bài`,
               overview,
               hasPrompts: eligiblePromptItems.length > 0,
               plannedCount,

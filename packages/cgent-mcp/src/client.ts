@@ -704,6 +704,13 @@ export class CgentGatewayClient {
     );
   }
 
+  async lessonPractice(lessonId: string, body?: unknown) {
+    return this.requestJson(
+      `/api/v1/roadmaps/items/${encodeURIComponent(lessonId)}/practice`,
+      body ? {method:"PUT", body} : undefined
+    );
+  }
+
   async deleteLesson(lessonId: string): Promise<{ success: boolean }> {
     return this.requestJson(
       `/api/v1/roadmaps/items/${encodeURIComponent(lessonId)}`,

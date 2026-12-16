@@ -1,3 +1,4 @@
+import { registerPracticeTools } from "./tools/practice-tools.js";
 import dns from "node:dns";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { CgentGatewayClient, type FetchLike } from "./client.js";
@@ -42,5 +43,6 @@ export function createCgentMcpServer(
   registerReadTools(server, getClient);
   registerChangeTools(server, getClient);
   registerMemoryAndNewsTools(server, getClient);
+  registerPracticeTools(server, getClient);
   return server;
 }

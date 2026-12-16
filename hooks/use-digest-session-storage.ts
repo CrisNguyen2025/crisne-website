@@ -1,5 +1,6 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
 import type {
   DigestSessionSize,
   StoredDigestSession,
@@ -55,11 +56,25 @@ function isVersionsRecord(value: unknown): value is Record<string, string> {
   return Object.values(value).every((v) => typeof v === "string");
 }
 
+function validRound(raw: unknown) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return false;
+  return Object.values(raw).every(
+    (item) =>
+      item &&
+      typeof item.questionId === "string" &&
+      Number.isInteger(item.revision) &&
+      isStringArray(item.order) &&
+      [item.first, item.selected].every(
+        (id) => id == null || item.order.includes(id)
+      )
+  );
+}
+
 function isValidStoredSession(value: unknown): value is StoredDigestSession {
   if (!value || typeof value !== "object") return false;
   const obj = value as Record<string, unknown>;
   return (
-    obj.v === 1 &&
+    (obj.v === 1 || (obj.v === 2 && validRound(obj.practice))) &&
     typeof obj.ownerKey === "string" &&
     typeof obj.topicScope === "string" &&
     typeof obj.dayKey === "string" &&
@@ -79,7 +94,18 @@ function isValidStoredSession(value: unknown): value is StoredDigestSession {
 
 export function saveDigestSession(session: StoredDigestSession): void {
   const sanitized: StoredDigestSession = {
-    v: 1,
+    v: session.v,
+    practice:
+      session.v === 2
+        ? Object.fromEntries(
+            Object.entries(session.practice ?? {}).map(
+              ([id, { questionId, revision, order, first, selected }]) => [
+                id,
+                { questionId, revision, order, first, selected },
+              ]
+            )
+          )
+        : undefined,
     ownerKey: session.ownerKey,
     topicScope: session.topicScope,
     dayKey: session.dayKey,
@@ -154,5 +180,33 @@ export function loadDigestSessionSize(ownerKey: string): DigestSessionSize {
   } catch {
     removeRawStorage(PREF_KEY);
     return 3;
+  }
+}
+
+const MODE_KEY = "cgent:digest:mode:v1";
+const modeListeners = new Set<() => void>();
+function subscribeMode(listener: () => void) {
+  modeListeners.add(listener);
+  return () => {
+    modeListeners.delete(listener);
+  };
+}
+export function useMixedMode(ownerKey: string) {
+  return useSyncExternalStore(
+    subscribeMode,
+    () => loadMixedMode(ownerKey),
+    () => true
+  );
+}
+export function storeMixedMode(ownerKey: string, mixed: boolean) {
+  writeRawStorage(MODE_KEY, JSON.stringify({ ownerKey, mixed }));
+  for (const listener of modeListeners) listener();
+}
+function loadMixedMode(ownerKey: string) {
+  try {
+    const saved = JSON.parse(readRawStorage(MODE_KEY) ?? "null");
+    return saved?.ownerKey !== ownerKey || saved.mixed !== false;
+  } catch {
+    return true;
   }
 }

@@ -9,6 +9,7 @@ import { lessonPath } from "@/lib/roadmap/paths";
 import { cn } from "@/lib/utils";
 
 interface DigestSummaryViewProps {
+  practiceLine?: string;
   total: number;
   viewedItems: DigestReviewItem[];
   deferredItems: DigestReviewItem[];
@@ -73,6 +74,7 @@ function SummaryItemList({
 }
 
 export function DigestSummaryView({
+  practiceLine,
   total,
   viewedItems,
   deferredItems,
@@ -110,13 +112,21 @@ export function DigestSummaryView({
                 tabIndex={-1}
                 className="text-xl font-semibold tracking-tight text-foreground outline-none"
               >
-                Hết lượt ôn nhẩm
+                {practiceLine === undefined
+                  ? "Hết lượt ôn nhẩm"
+                  : "Hết lượt luyện tập"}
               </h1>
               <p
                 data-testid="digest-summary-line"
                 className="mt-1.5 text-sm tabular-nums text-muted-foreground"
               >
-                {`Đã xem ${viewedItems.length}/${total} · Để sau ${deferredItems.length} · Chưa đổi lịch ôn`}
+                {[
+                  practiceLine ?? `Đã xem ${viewedItems.length}/${total}`,
+                  `Để sau ${deferredItems.length}`,
+                  "Chưa đổi lịch ôn",
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
               </p>
             </div>
 

@@ -1,4 +1,9 @@
-import type { DigestSessionSize } from "./digest-types";
+import { reconcilePractice } from "./digest-practice";
+import type {
+  DigestSessionSize,
+  PracticeRound,
+  DigestReviewItem,
+} from "./digest-types";
 
 export interface DigestUndoSnapshot {
   phase: "active" | "summary";
@@ -9,6 +14,7 @@ export interface DigestUndoSnapshot {
 }
 
 export interface DigestSessionState {
+  practice: PracticeRound;
   phase: "home" | "active" | "summary";
   topicScope: string;
   sessionSize: DigestSessionSize;
@@ -29,16 +35,26 @@ export type DigestAction =
   | { type: "set_size"; size: DigestSessionSize }
   | {
       type: "start";
+      practice?: PracticeRound;
       queueIds: string[];
       topicScope?: string;
       startedAt?: string;
     }
+  | {
+      type: "choose";
+      lessonId: string;
+      questionId: string;
+      revision: number;
+      option: string | null;
+    }
   | { type: "reveal" }
   | { type: "advance" }
   | { type: "defer" }
+  | { type: "retry_practice" }
   | { type: "undo" }
   | {
       type: "resume";
+      practice?: PracticeRound;
       topicScope: string;
       sessionSize: DigestSessionSize;
       startedAt: string;
@@ -51,7 +67,12 @@ export type DigestAction =
       phase: "active" | "summary";
       notice?: string | null;
     }
-  | { type: "reconcile_queue"; validIds: string[]; notice?: string | null }
+  | {
+      type: "reconcile_queue";
+      validIds: string[];
+      items?: DigestReviewItem[];
+      notice?: string | null;
+    }
   | { type: "finish"; topicScope?: string }
   | { type: "clear_notice" };
 
@@ -98,6 +119,7 @@ export function createInitialDigestState(
 ): DigestSessionState {
   return {
     phase: "home",
+    practice: {},
     topicScope,
     sessionSize,
     startedAt: null,
@@ -153,6 +175,7 @@ function handleStart(
     state,
     {
       phase: "active",
+      practice: action.practice ?? {},
       topicScope,
       sessionSize: state.sessionSize,
       previousIds:
@@ -168,7 +191,7 @@ function handleStart(
       lastSnapshot: null,
       resumeNotice: null,
     },
-    `Bắt đầu lượt ôn nhẩm ${queueIds.length} bài. Bài 1/${queueIds.length}.`
+    `Bắt đầu lượt ôn ${queueIds.length} bài. Bài 1/${queueIds.length}.`
   );
 }
 
@@ -181,6 +204,8 @@ function handleStepMove(
 
   const currentId = state.queueIds[state.index];
   if (!currentId) return state;
+  if (kind === "defer" && state.revealed && state.practice[currentId])
+    return state;
 
   const snapshot = createUndoSnapshot(state);
   const viewedIds =
@@ -289,6 +314,7 @@ function handleResume(
     state,
     {
       phase,
+      practice: action.practice ?? {},
       topicScope: action.topicScope,
       sessionSize: action.sessionSize,
       previousIds: uniqueIds(action.previousIds ?? []),
@@ -398,6 +424,59 @@ function handleReconcileQueue(
   );
 }
 
+function chooseOption(
+  state: DigestSessionState,
+  action: Extract<DigestAction, { type: "choose" }>
+) {
+  const { lessonId, questionId, revision, option } = action;
+  if (
+    state.phase !== "active" ||
+    state.revealed ||
+    state.queueIds[state.index] !== lessonId
+  )
+    return state;
+  const attempt = state.practice[lessonId];
+  if (
+    !attempt ||
+    questionId !== attempt.questionId ||
+    revision !== attempt.revision
+  )
+    return state;
+  if (option !== null && !attempt.order.includes(option)) return state;
+  const first = attempt.first === undefined ? option : attempt.first;
+  return withAnnouncement(
+    state,
+    {
+      ...state,
+      practice: {
+        ...state.practice,
+        [lessonId]: { ...attempt, first, selected: option },
+      },
+      revealed: true,
+      lastSnapshot: createUndoSnapshot(state),
+    },
+    "Đã mở lời giải."
+  );
+}
+
+function reconcileRound(
+  state: DigestSessionState,
+  action: Extract<DigestAction, { type: "reconcile_queue" }>
+) {
+  const next = handleReconcileQueue(state, action);
+  if (!action.items || next.phase === "home") return next;
+  const { kept, changed } = reconcilePractice(action.items, state.practice);
+  if (!changed) return { ...next, practice: kept };
+  const id = next.queueIds[next.index];
+  return {
+    ...next,
+    practice: kept,
+    lastSnapshot: null,
+    revealed: state.practice[id] && !kept[id] ? false : next.revealed,
+    resumeNotice: "Câu hỏi đã thay đổi. Bài này chuyển về ôn nhẩm.",
+  };
+}
+
 export function digestReducer(
   state: DigestSessionState,
   action: DigestAction
@@ -407,7 +486,10 @@ export function digestReducer(
       return { ...state, sessionSize: action.size };
     case "start":
       return handleStart(state, action);
+    case "choose":
+      return chooseOption(state, action);
     case "reveal": {
+      if (state.practice[state.queueIds[state.index]]) return state;
       if (state.phase !== "active" || state.revealed) return state;
       return withAnnouncement(
         state,
@@ -424,12 +506,24 @@ export function digestReducer(
       return handleStepMove(state, "advance");
     case "defer":
       return handleStepMove(state, "defer");
+    case "retry_practice":
+      if (
+        state.phase !== "active" ||
+        !state.revealed ||
+        !state.practice[state.queueIds[state.index]]
+      )
+        return state;
+      return withAnnouncement(
+        state,
+        { ...state, revealed: false, lastSnapshot: null },
+        "Luyện lại câu này."
+      );
     case "undo":
       return handleUndo(state);
     case "resume":
       return handleResume(state, action);
     case "reconcile_queue":
-      return handleReconcileQueue(state, action);
+      return reconcileRound(state, action);
     case "finish":
       return {
         ...createInitialDigestState(

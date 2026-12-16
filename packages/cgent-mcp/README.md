@@ -45,7 +45,7 @@ Thêm đoạn ngắn sau vào cấu hình hướng dẫn toàn cục trên máy 
 - Khi đúc kết bài học mới từ IDE về CGent: dùng `cgent_save_lesson` ở chế độ `writeMode="append"` hoặc `"replace_h2"` (kèm `targetSectionH2` để viết lại sạch một mục) giúp bảo toàn `Provenance`, chỉ dùng `replace` khi Owner xác nhận rõ.
 ```
 
-## 4. MCP Resource & Danh sách 21 Công cụ
+## 4. MCP Resource & Danh sách 23 Công cụ
 
 - **Resource (`mimeType: "text/markdown"`):**
   - `cgent://contracts/editorial`: hợp đồng biên tập & tóm tắt chuẩn `Cbot` + `news-ingest-worker` (3 khung `## H2`, ngân sách `400-800` từ, quy tắc chống AI-slop, quy trình Coding Agent tự tổng hợp `existing_h2` / `replace_h2` / `new_h2` + `1 News -> N Lessons` ở `0` server LLM token, và các chốt chặn `validateLessonMarkdown`).
@@ -67,3 +67,9 @@ Sau khi cập nhật chạy `yarn mcp:build` và kết nối lại cgent. Dùng 
 3. Tự tổng hợp theo `cgent://contracts/editorial`. Ghi bằng `cgent_update_news_summary`, `cgent_analyze_news` hoặc `cgent_process_news_batch` với `items` tối đa 20 bài. Mỗi bài cần `newsItemId`, `expectedUpdatedAt`, `title`, `tldr`, `takeaways` và `tags`. Phân tích sâu có thêm `whyItMatters`, `signalLevel`, `caveats` và `codeOrCommands`. Khi một bài xung đột, cả lô được hoàn tác. Đọc lại bài trước khi thử tiếp. Chỉ đặt `replaceReady=true` khi Owner đã đồng ý thay bản đang dùng.
 4. So sánh nội dung với các Lesson. Dùng `cgent_distill_news_to_lesson` với `action=match` và `matchMode=keyword` rồi đưa đề xuất. Khi được duyệt, tự soạn draft, giữ Provenance và đặt `useCbotDraft=false`.
 5. Dùng `cgent_manage_news_sources` với `action=list` để xem lịch. Khi Owner yêu cầu, dùng `action=update` kèm `sourceId` và các trường cần đổi trong `fetchHour` (0–23, Việt Nam), `fetchIntervalDays` (1, 3, 7), `enabled`.
+
+## Câu hỏi luyện tập trong Digest
+
+1. Đọc Lesson qua `cgent_get_lesson` rồi gọi `cgent_get_lesson_practice({lessonId})` để lấy văn bản chuẩn, heading, `sourceHash`, `revision` và bộ câu hiện có.
+2. Soạn tối đa một câu mỗi loại. Dùng `true_false` với hai lựa chọn cố định true/Đúng, false/Sai. Dùng `comparison` cho hai khái niệm và `scenario` cho ba phương án. Mỗi câu có `prompt`, `id`, `kind`, `options` (id, text, reason cho từng đáp án sai), `correctOptionId`, `explanation`, `evidence.quote` trích nguyên văn và tùy chọn `evidence.anchor`. Không đủ bằng chứng thì bỏ câu. Xem [mẫu](../../tests/fixtures/digest-practice.ts).
+3. Đưa toàn bộ đề, đáp án, giải thích và nguồn cho Owner duyệt. Chỉ khi đã duyệt, gọi `cgent_save_lesson_practice` với `lessonId`, `schemaVersion=1`, `questions`, `sourceHash`, `expectedRevision` bằng revision đã đọc và `confirmReviewed=true`. Lệnh thay thế cả bộ. Nếu 409, đọc và duyệt lại. Digest tự chuyển về ôn nhẩm nếu nội dung thay đổi.

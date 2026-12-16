@@ -1,3 +1,4 @@
+import type { PracticeQuestion } from "@/packages/cgent-mcp/src/practice-contract";
 export const DIGEST_ALL_TOPICS = "__all__";
 export const DIGEST_REVIEW_FETCH_LIMIT = 24;
 export const DIGEST_MAX_EXCLUDE_IDS = 500;
@@ -21,6 +22,7 @@ export interface DigestTopicOption {
 }
 
 export interface DigestReviewItem {
+  practice?: { question: PracticeQuestion; revision: number };
   id: string;
   slug: string;
   title: string;
@@ -94,7 +96,8 @@ export interface DigestReconcileSkipped {
 }
 
 export interface StoredDigestSession {
-  v: 1;
+  v: 1 | 2;
+  practice?: PracticeRound;
   ownerKey: string;
   topicScope: string;
   dayKey: string;
@@ -109,3 +112,13 @@ export interface StoredDigestSession {
   deferredIds: string[];
   phase: "active" | "summary";
 }
+
+export interface PracticeAttempt {
+  questionId: string;
+  revision: number;
+  order: string[];
+  // undefined = unanswered, null = opened the explanation first.
+  first?: string | null;
+  selected?: string | null;
+}
+export type PracticeRound = Record<string, PracticeAttempt>;

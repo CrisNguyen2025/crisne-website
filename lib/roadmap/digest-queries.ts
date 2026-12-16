@@ -1,3 +1,4 @@
+import { attachPractice } from "./practice.server";
 import { prisma } from "@/lib/prisma";
 import { isMissingTableError } from "@/lib/provenance/relations";
 import { extractDigestPrompt } from "./digest-content";
@@ -297,6 +298,11 @@ export async function loadDigestOverview(options?: {
     )
     .filter((item): item is DigestReviewItem => item !== null);
 
+  await attachPractice(
+    reviewItems,
+    new Map(combinedRows.map((r) => [r.id, r])),
+    now
+  );
   const nextUpcoming: DigestUpcomingItem | null =
     nextUpcomingRow && nextUpcomingRow.nextReviewAt && nextUpcomingRow.roadmap
       ? {
@@ -410,6 +416,7 @@ function classifyReconcileRow(
 export async function reconcileDigestLessons(options: {
   ids: string[];
   topicSlug?: string;
+  pins?: Record<string, string>;
   startedAt?: string;
   now?: Date;
 }): Promise<{ items: DigestReviewItem[]; skipped: DigestReconcileSkipped }> {
@@ -452,5 +459,6 @@ export async function reconcileDigestLessons(options: {
     }
   }
 
+  await attachPractice(items, byId, now, options.pins);
   return { items, skipped };
 }

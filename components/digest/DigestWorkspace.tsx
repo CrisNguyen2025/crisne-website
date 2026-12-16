@@ -9,6 +9,14 @@ import React, {
   useState,
   useTransition,
 } from "react";
+import { DigestPracticeView } from "./DigestPracticeView";
+import {
+  pinnedQuestions,
+  prepareRound,
+  reconcilePractice,
+  practiceResult,
+  activePractice,
+} from "@/lib/roadmap/digest-practice";
 import { useRouter } from "next/navigation";
 import {
   loadDigestOverviewAction,
@@ -18,6 +26,8 @@ import {
   clearDigestSession,
   loadDigestSession,
   loadDigestSessionSize,
+  useMixedMode,
+  storeMixedMode,
   saveDigestSession,
   saveDigestSessionSize,
 } from "@/hooks/use-digest-session-storage";
@@ -131,6 +141,7 @@ export function DigestWorkspace({
   initialError,
 }: DigestWorkspaceProps) {
   const router = useRouter();
+  const mixed = useMixedMode(ownerKey);
   const initialScope =
     initialTopicSlug?.trim().toLowerCase() || DIGEST_ALL_TOPICS;
 
@@ -193,7 +204,8 @@ export function DigestWorkspace({
       setError(null);
       setOverview(next);
       if (next.kind !== "ready") return null;
-      setCardsById((prev) => ({ ...prev, ...buildCardsMap(next.reviewItems) }));
+      // Refresh the candidate cache without replacing a pinned question in the active round.
+      setCardsById((prev) => ({ ...buildCardsMap(next.reviewItems), ...prev }));
       return next;
     },
     [handleUnauthorized, ownerKey]
@@ -214,6 +226,7 @@ export function DigestWorkspace({
       startTransition(async () => {
         const res = await reconcileDigestSessionAction({
           ids: saved.queueIds,
+          pins: pinnedQuestions(saved.v === 2 ? saved.practice : undefined),
           topicSlug:
             saved.topicScope === DIGEST_ALL_TOPICS
               ? undefined
@@ -270,6 +283,11 @@ export function DigestWorkspace({
           return;
         }
         const cursor = resolveResumedCursor(saved, validIds);
+        const { kept, changed } = reconcilePractice(
+          res.items,
+          saved.v === 2 ? saved.practice : {}
+        );
+        const current = validIds[cursor.index];
         dispatch({
           type: "resume",
           topicScope: saved.topicScope,
@@ -278,11 +296,17 @@ export function DigestWorkspace({
           previousIds,
           queueIds: validIds,
           index: cursor.index,
-          revealed: cursor.revealed,
+          practice: kept,
+          revealed:
+            changed && saved.practice?.[current] && !kept[current]
+              ? false
+              : cursor.revealed,
           viewedIds: saved.viewedIds,
           deferredIds: saved.deferredIds,
           phase: saved.phase,
-          notice,
+          notice: changed
+            ? "Câu hỏi đã thay đổi. Bài này chuyển về ôn nhẩm."
+            : notice,
         });
       });
     },
@@ -313,7 +337,8 @@ export function DigestWorkspace({
       if (card) versions[id] = card.version;
     }
     saveDigestSession({
-      v: 1,
+      v: 2,
+      practice: state.practice,
       ownerKey,
       topicScope: state.topicScope,
       dayKey: formatLocalDateKey(new Date()),
@@ -336,6 +361,7 @@ export function DigestWorkspace({
       startTransition(async () => {
         const res = await reconcileDigestSessionAction({
           ids: state.queueIds,
+          pins: pinnedQuestions(state.practice),
           topicSlug:
             state.topicScope === DIGEST_ALL_TOPICS
               ? undefined
@@ -347,7 +373,10 @@ export function DigestWorkspace({
             handleUnauthorized(state.topicScope);
           } else {
             setOverview(null);
-            setError("Không thể kiểm tra lại danh sách ôn tập.");
+            setCardsById({});
+            setIsSessionMenuOpen(false);
+            dispatch({ type: "finish", topicScope: state.topicScope });
+            setResumeError("Không thể kiểm tra lại phiên ôn.");
           }
           return;
         }
@@ -371,6 +400,7 @@ export function DigestWorkspace({
         }
         dispatch({
           type: "reconcile_queue",
+          items: res.items,
           validIds,
           notice: formatReconcileNotice(res.skipped),
         });
@@ -381,6 +411,7 @@ export function DigestWorkspace({
       ownerKey,
       refreshOverview,
       state.phase,
+      state.practice,
       state.previousIds,
       state.queueIds,
       state.startedAt,
@@ -455,11 +486,16 @@ export function DigestWorkspace({
       startNextBatch();
       return;
     }
+    setCardsById(buildCardsMap(overview.reviewItems));
     setHasSeenSwipeHint(false);
     setEnterDirection("none");
     dispatch({
       type: "start",
       queueIds: eligible,
+      practice: prepareRound(
+        overview.reviewItems.filter((item) => eligible.includes(item.id)),
+        mixed
+      ),
       topicScope: state.topicScope,
     });
   };
@@ -472,6 +508,7 @@ export function DigestWorkspace({
     dispatch({
       type: "start",
       queueIds: [item.id],
+      practice: prepareRound([item], mixed),
       topicScope: state.topicScope,
     });
   };
@@ -544,7 +581,12 @@ export function DigestWorkspace({
       if (!queueIds.length) return;
       setHasSeenSwipeHint(false);
       setEnterDirection("none");
-      dispatch({ type: "start", queueIds, topicScope: state.topicScope });
+      dispatch({
+        type: "start",
+        queueIds,
+        practice: prepareRound(items.slice(0, state.sessionSize), mixed),
+        topicScope: state.topicScope,
+      });
     };
     if (nextBatchCount && !error) {
       start(eligibleOutsideSession);
@@ -557,6 +599,11 @@ export function DigestWorkspace({
         ...collectPromptlessIds(cardsById, state.topicScope),
       ]);
       const next = await fetchOverview(state.topicScope, [...used]);
+      if (next)
+        setCardsById((prev) => ({
+          ...prev,
+          ...buildCardsMap(next.reviewItems),
+        }));
       if (next)
         start(
           next.reviewItems.filter((item) => item.prompt && !used.has(item.id))
@@ -574,8 +621,38 @@ export function DigestWorkspace({
     ? `${activeSourceBase}#${activeCard.prompt.anchor}`
     : activeSourceBase;
 
+  const active = activePractice(activeCard, state.practice);
   let phaseView: React.ReactNode;
-  if (state.phase === "active" && activeCard) {
+  if (activeCard && active) {
+    const { attempt, question } = active;
+    const { questionId, revision } = attempt;
+    phaseView = (
+      <DigestPracticeView
+        key={activeCard.id}
+        card={activeCard}
+        question={question}
+        attempt={attempt}
+        index={state.index}
+        total={state.queueIds.length}
+        revealed={state.revealed}
+        canUndo={state.lastSnapshot !== null}
+        onChoose={(option) =>
+          dispatch({
+            type: "choose",
+            lessonId: activeCard.id,
+            questionId,
+            revision,
+            option,
+          })
+        }
+        onDefer={() => dispatch({ type: "defer" })}
+        onAdvance={() => dispatch({ type: "advance" })}
+        onUndo={() => dispatch({ type: "undo" })}
+        onRetry={() => dispatch({ type: "retry_practice" })}
+        onFinish={handleFinish}
+      />
+    );
+  } else if (state.phase === "active" && activeCard) {
     phaseView = (
       <DigestSessionView
         card={activeCard}
@@ -611,6 +688,11 @@ export function DigestWorkspace({
   } else if (state.phase === "summary") {
     phaseView = (
       <DigestSummaryView
+        practiceLine={
+          Object.keys(state.practice).length
+            ? practiceResult(viewedItems, state.practice)
+            : undefined
+        }
         total={state.queueIds.length}
         viewedItems={viewedItems}
         deferredItems={deferredItems}
@@ -630,6 +712,7 @@ export function DigestWorkspace({
           dispatch({
             type: "start",
             queueIds: state.deferredIds,
+            practice: reconcilePractice(deferredItems, state.practice).kept,
             topicScope: state.topicScope,
           });
         }}
@@ -640,6 +723,10 @@ export function DigestWorkspace({
   } else {
     phaseView = (
       <DigestTodayView
+        mixed={mixed}
+        onModeChange={(value) => {
+          storeMixedMode(ownerKey, value);
+        }}
         overview={overview}
         error={error}
         resumeError={resumeError}
@@ -654,10 +741,12 @@ export function DigestWorkspace({
             formatLocalDateKey(new Date())
           );
           if (saved) attemptResume(saved);
+          if (!overview) refreshOverview(activeScopeSlug);
         }}
         onDiscardSavedSession={() => {
           clearDigestSession();
           setResumeError(null);
+          if (!overview) refreshOverview(activeScopeSlug);
         }}
         onDismissNotice={() => dispatch({ type: "clear_notice" })}
         onOpenTopicSheet={() => setIsTopicSheetOpen(true)}

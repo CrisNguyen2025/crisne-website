@@ -9,6 +9,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { practiceFixtures } from "../fixtures/digest-practice";
 import { expectNoA11yViolations } from "../setup/a11y";
 
 const routerMock = vi.hoisted(() => ({
@@ -150,7 +151,12 @@ function makeReadyOverview(
 
 function dispatchPointer(
   target: EventTarget,
-  type: "pointerdown" | "pointermove" | "pointerup" | "pointercancel",
+  type:
+    | "pointerdown"
+    | "pointermove"
+    | "pointerup"
+    | "pointercancel"
+    | "lostpointercapture",
   opts: {
     clientX: number;
     clientY: number;
@@ -200,6 +206,8 @@ function SwipeHarness({
 describe("DigestWorkspace UI, flows, resume, and accessibility", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    actionsMock.loadDigestOverviewAction.mockReset();
+    actionsMock.reconcileDigestSessionAction.mockReset();
     clearDigestSession();
     window.sessionStorage.clear();
   });
@@ -209,6 +217,84 @@ describe("DigestWorkspace UI, flows, resume, and accessibility", () => {
     vi.restoreAllMocks();
     clearDigestSession();
     window.sessionStorage.clear();
+  });
+
+  function practiceView() {
+    const items = practiceFixtures.map((fixture, i) =>
+      makeCard(fixture.id, {
+        title: fixture.title,
+        practice: { revision: 1, question: fixture.questions[i] },
+      })
+    );
+    const renderView = () =>
+      render(
+        <DigestWorkspace
+          ownerKey="owner"
+          initialOverview={makeReadyOverview({ reviewItems: items })}
+          initialError={null}
+        />
+      );
+    const view = renderView();
+    fireEvent.click(screen.getByTestId("digest-start-btn"));
+    return { view, renderView, items };
+  }
+
+  it("grades the first answer only and distinguishes a reveal from a scored response", async () => {
+    const { view } = practiceView();
+    const tap = (name: string) =>
+      fireEvent.click(screen.getByRole("button", { name }));
+    expect(screen.queryByText("Tìm kiếm")).toBeNull();
+    await expectNoA11yViolations(view.container);
+    tap("Đúng");
+    expect(screen.getByText(/Bạn chọn/)).toBeTruthy();
+    tap("Luyện lại");
+    tap("Sai");
+    tap("Bài tiếp");
+    tap("Xem lời giải");
+    tap("Bài tiếp");
+    tap("40%");
+    tap("Hoàn tất lượt");
+    expect(screen.getByTestId("digest-summary-line").textContent).toContain(
+      "Đúng 1/2 câu đã trả lời · Xem lời giải 1"
+    );
+    expect(
+      window.sessionStorage.getItem("cgent:digest:session:v1")
+    ).not.toContain("correctOptionId");
+  });
+
+  it("resumes a choice without storing any question text and drops a revised question", async () => {
+    const { view, renderView, items } = practiceView();
+    fireEvent.click(screen.getByRole("button", { name: "Sai" }));
+    const stored = window.sessionStorage.getItem("cgent:digest:session:v1");
+    expect(stored).not.toContain("Reranking");
+    expect(JSON.parse(stored ?? "{}").v).toBe(2);
+    view.unmount();
+    const skipped = { deleted: 0, reviewed: 0, noPrompt: 0, movedOrInvalid: 0 };
+    actionsMock.reconcileDigestSessionAction.mockResolvedValueOnce({
+      ok: true,
+      ownerKey: "owner",
+      items,
+      skipped,
+    });
+    const resumed = renderView();
+    await screen.findByText("Lời giải");
+    fireEvent.click(screen.getByRole("button", { name: "Luyện lại" }));
+    fireEvent.click(screen.getByRole("button", { name: "Đúng" }));
+    const retried = JSON.parse(
+      window.sessionStorage.getItem("cgent:digest:session:v1") ?? "{}"
+    );
+    expect(retried.practice[items[0].id].first).toBe("false");
+    resumed.unmount();
+    actionsMock.reconcileDigestSessionAction.mockResolvedValueOnce({
+      ok: true,
+      ownerKey: "owner",
+      items: items.map((item) => ({ ...item, practice: undefined })),
+      skipped,
+    });
+    renderView();
+    await screen.findByText(/Câu hỏi đã thay đổi/);
+    expect(screen.queryByText("Lời giải")).toBeNull();
+    expect(screen.getByTestId("digest-primary-btn")).toBeTruthy();
   });
 
   function finishCards(count: number) {
@@ -404,9 +490,11 @@ describe("DigestWorkspace UI, flows, resume, and accessibility", () => {
         initialError={null}
       />
     );
-    fireEvent.click(
-      screen.getByRole("button", { name: "Tìm bài có đoạn trích" })
-    );
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole("button", { name: "Tìm bài có đoạn trích" })
+      );
+    });
     await screen.findByText("Bài 1/1");
     expect(screen.getByText("Lesson 2")).toBeTruthy();
     expect(actionsMock.loadDigestOverviewAction).toHaveBeenCalledWith({
@@ -432,6 +520,32 @@ describe("DigestWorkspace UI, flows, resume, and accessibility", () => {
     expect(screen.getByRole("button", { name: "Thử lại" })).toBeTruthy();
     expect(screen.queryByTestId("digest-start-btn")).toBeNull();
     expect(screen.queryByText("Lesson 1")).toBeNull();
+  });
+
+  it("hides an active question when verification fails and resumes after retry", async () => {
+    const { items } = practiceView();
+    actionsMock.reconcileDigestSessionAction.mockRejectedValueOnce(
+      new Error("offline")
+    );
+    await act(async () => {
+      window.dispatchEvent(new Event("roadmap:updated"));
+    });
+    expect(screen.queryByRole("button", { name: "Sai" })).toBeNull();
+    actionsMock.reconcileDigestSessionAction.mockResolvedValueOnce({
+      ok: true,
+      ownerKey: "owner",
+      items,
+      skipped: { deleted: 0, reviewed: 0, noPrompt: 0, movedOrInvalid: 0 },
+    });
+    actionsMock.loadDigestOverviewAction.mockResolvedValueOnce({
+      ok: true,
+      ownerKey: "owner",
+      overview: makeReadyOverview({ reviewItems: items }),
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Thử tiếp tục lại" }));
+    });
+    expect(screen.getByRole("button", { name: "Sai" })).toBeTruthy();
   });
 
   it("shows resume recovery when reconcileDigestSessionAction rejects on mount", async () => {
@@ -501,7 +615,13 @@ describe("DigestWorkspace UI, flows, resume, and accessibility", () => {
     });
     fireEvent.click(screen.getByTestId("digest-topic-picker"));
     fireEvent.click(screen.getByRole("button", { name: "AI Engineering" }));
-    await screen.findByRole("button", { name: "Tìm bài có đoạn trích" });
+    await waitFor(() =>
+      expect(
+        screen
+          .getByRole("button", { name: "Tìm bài có đoạn trích" })
+          .hasAttribute("disabled")
+      ).toBe(false)
+    );
 
     actionsMock.loadDigestOverviewAction.mockResolvedValueOnce({
       ok: true,
@@ -512,9 +632,11 @@ describe("DigestWorkspace UI, flows, resume, and accessibility", () => {
         hasMoreCandidates: false,
       }),
     });
-    fireEvent.click(
-      screen.getByRole("button", { name: "Tìm bài có đoạn trích" })
-    );
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole("button", { name: "Tìm bài có đoạn trích" })
+      );
+    });
     await screen.findByText("Lesson a-2");
     expect(actionsMock.loadDigestOverviewAction).toHaveBeenLastCalledWith({
       topicSlug: "ai",
@@ -532,7 +654,13 @@ describe("DigestWorkspace UI, flows, resume, and accessibility", () => {
       }),
     });
     fireEvent.click(screen.getByTestId("digest-finish-btn"));
-    await screen.findByRole("button", { name: "Tìm bài có đoạn trích" });
+    await waitFor(() =>
+      expect(
+        screen
+          .getByRole("button", { name: "Tìm bài có đoạn trích" })
+          .hasAttribute("disabled")
+      ).toBe(false)
+    );
 
     actionsMock.loadDigestOverviewAction.mockResolvedValueOnce({
       ok: true,
@@ -543,9 +671,11 @@ describe("DigestWorkspace UI, flows, resume, and accessibility", () => {
         hasMoreCandidates: false,
       }),
     });
-    fireEvent.click(
-      screen.getByRole("button", { name: "Tìm bài có đoạn trích" })
-    );
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole("button", { name: "Tìm bài có đoạn trích" })
+      );
+    });
     await screen.findByText("Lesson a-4");
     expect(actionsMock.loadDigestOverviewAction).toHaveBeenLastCalledWith({
       topicSlug: "ai",
@@ -958,7 +1088,9 @@ describe("DigestWorkspace UI, flows, resume, and accessibility", () => {
       ownerKey: "owner-1",
       overview: mixedOverview,
     });
-    fireEvent.click(screen.getByRole("button", { name: "Dừng phiên" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Dừng phiên" }));
+    });
     fireEvent.click(
       await screen.findByRole("button", { name: /Prompt Caching/ })
     );
@@ -976,6 +1108,30 @@ describe("useDigestSwipe gesture guards and thresholds", () => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
+
+  it.each(["child", "stage", "cancel"])(
+    "handles touch capture loss on %s",
+    (origin) => {
+      const onSwipe = vi.fn();
+      render(<SwipeHarness onSwipe={onSwipe} />);
+      const stage = screen.getByTestId("swipe-stage");
+      const child = screen.getByText("Đoạn văn bản ôn nhẩm");
+      vi.spyOn(stage, "getBoundingClientRect").mockReturnValue(
+        new DOMRect(0, 0, 390, 600)
+      );
+      dispatchPointer(child, "pointerdown", { clientX: 270, clientY: 200 });
+      dispatchPointer(child, "pointermove", { clientX: 235, clientY: 200 });
+      dispatchPointer(
+        origin === "stage" ? stage : child,
+        origin === "cancel" ? "pointercancel" : "lostpointercapture",
+        { clientX: 200, clientY: 200 }
+      );
+      dispatchPointer(stage, "pointermove", { clientX: 95, clientY: 200 });
+      dispatchPointer(stage, "pointerup", { clientX: 80, clientY: 200 });
+      if (origin === "child") expect(onSwipe).toHaveBeenCalledWith("left");
+      else expect(onSwipe).not.toHaveBeenCalled();
+    }
+  );
 
   it("evaluates axis lock (8px, 1.5x) and release threshold (20%) purely", () => {
     expect(evaluateSwipeLock(5, 2)).toBe("pending");

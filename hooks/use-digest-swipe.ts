@@ -424,6 +424,14 @@ export function useDigestSwipe({
     };
 
     const onPointerCancel = (e: PointerEvent) => {
+      // Touch starts with implicit capture on the child. Moving capture to
+      // the stage bubbles a loss from that child while the drag is still live.
+      if (
+        e.type === "lostpointercapture" &&
+        e.target !== stage &&
+        mode === "drag"
+      )
+        return;
       activePointers.delete(e.pointerId);
       if (isExiting) return;
       abortDrag(true);

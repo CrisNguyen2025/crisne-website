@@ -1,3 +1,4 @@
+import { practiceFixtures } from "../fixtures/digest-practice";
 import path from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
@@ -160,8 +161,29 @@ describe("packages/cgent-mcp config & markdown helpers", () => {
   });
 });
 
-describe("CGent MCP Server — 21 tools over InMemoryTransport", () => {
-  it("advertises exactly 21 tools (6 readOnlyHint=true, 15 readOnlyHint=false)", async () => {
+describe("CGent MCP Server — 23 tools over InMemoryTransport", () => {
+  it("reads and saves an approved Digest set through the Owner gateway", async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => jsonResponse({revision: 1}));
+    const {client, close} = await setupInMemoryMcp(fetchMock);
+    try {
+      const lessonId = "lesson-1";
+      await client.callTool({name: "cgent_get_lesson_practice", arguments: {lessonId}});
+      const args = {lessonId, questions: practiceFixtures[0].questions,
+        schemaVersion: 1, sourceHash: "a".repeat(64), expectedRevision: 0};
+      const denied = await client.callTool({name: "cgent_save_lesson_practice", arguments: args});
+      expect(denied.isError).toBe(true);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const result = await client.callTool({name: "cgent_save_lesson_practice",
+        arguments: {...args, confirmReviewed: true}});
+      expect(result.isError).toBeFalsy();
+      expect(String(fetchMock.mock.calls[1][0])).toContain("/api/v1/roadmaps/items/lesson-1/practice");
+      expect(fetchMock.mock.calls[1][1].method).toBe("PUT");
+    } finally {
+      await close();
+    }
+  });
+
+  it("advertises exactly 23 tools (7 readOnlyHint=true, 16 readOnlyHint=false)", async () => {
     const fetchMock = vi.fn();
     const { client, close } = await setupInMemoryMcp(fetchMock);
     try {
@@ -188,6 +210,8 @@ describe("CGent MCP Server — 21 tools over InMemoryTransport", () => {
         "cgent_save_owner_memory",
         "cgent_capture_news_url",
         "cgent_distill_news_to_lesson",
+        "cgent_get_lesson_practice",
+        "cgent_save_lesson_practice",
       ]);
 
       const readTools = tools.filter(
@@ -196,8 +220,8 @@ describe("CGent MCP Server — 21 tools over InMemoryTransport", () => {
       const changeTools = tools.filter(
         (t) => t.annotations?.readOnlyHint === false
       );
-      expect(readTools).toHaveLength(6);
-      expect(changeTools).toHaveLength(15);
+      expect(readTools).toHaveLength(7);
+      expect(changeTools).toHaveLength(16);
     } finally {
       await close();
     }
@@ -1249,7 +1273,7 @@ describe("CGent MCP compiled stdio binary smoke test", () => {
     try {
       await client.connect(transport);
       const { tools } = await client.listTools();
-      expect(tools).toHaveLength(21);
+      expect(tools).toHaveLength(23);
     } finally {
       await client.close();
     }

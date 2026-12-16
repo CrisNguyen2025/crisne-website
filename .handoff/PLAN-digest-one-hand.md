@@ -1,6 +1,6 @@
 # Digest · Ôn từng bài bằng một tay
 
-**Trạng thái DRAFT** · 16/12/2026 · Đối chiếu commit `67d1bde`. Đề xuất sản phẩm, chưa triển khai hay thử trên thiết bị. Các con số về kích cỡ phiên và cử chỉ là giả thuyết để thử.
+**P0–P1 đã triển khai · 16/12/2026**. Bản flashcard tại `0595ec9` còn chờ thử thiết bị thật. Xem [spec P1](./specs/TASK-digest-one-hand-01.md) và [triển khai P2 A/B/C](./PLAN-digest-interactive-abc.md). Phần dưới giữ thiết kế ban đầu tại `67d1bde`.
 
 ## Quyết định sản phẩm
 

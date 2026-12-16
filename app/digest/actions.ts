@@ -23,6 +23,7 @@ const LoadDigestInputSchema = z.object({
 });
 
 const ReconcileDigestInputSchema = z.object({
+  pins: z.record(z.string().max(128), z.string().max(64)).optional(),
   ids: z
     .array(z.string().trim().min(1).max(128))
     .max(DIGEST_REVIEW_FETCH_LIMIT),
@@ -80,6 +81,7 @@ export async function loadDigestOverviewAction(input: {
 }
 
 export async function reconcileDigestSessionAction(input: {
+  pins?: Record<string, string>;
   ids: string[];
   topicSlug?: string;
   startedAt?: string;
@@ -101,6 +103,7 @@ export async function reconcileDigestSessionAction(input: {
   try {
     const { items, skipped } = await reconcileDigestLessons({
       ids: parsed.data.ids,
+      pins: parsed.data.pins,
       topicSlug: parsed.data.topicSlug || undefined,
       startedAt: parsed.data.startedAt,
     });

@@ -67,6 +67,11 @@
         "lib/roadmap/digest-content.ts",
         "lib/roadmap/digest-reducer.ts",
         "lib/roadmap/digest-queries.ts",
+        "lib/roadmap/digest-practice.ts",
+        "lib/roadmap/practice.server.ts",
+        "components/digest/DigestPracticeView.tsx",
+        "packages/cgent-mcp/src/practice-contract.ts",
+        "packages/cgent-mcp/src/tools/practice-tools.ts",
         "lib/roadmap/editorial-health.ts",
         "lib/roadmap/resolveRoadmap.ts",
         "lib/roadmap/rag-reindex.ts",
@@ -105,6 +110,7 @@
         "Roadmap",
         "RoadmapSection",
         "RoadmapItem",
+        "LessonPracticeSet",
         "KnowledgeRelation"
       ]
     },
@@ -554,6 +560,28 @@
       "summary": "Lấy chi tiết topic cùng danh sách section và lesson",
       "handler": "app/api/v1/roadmaps/[slug]/route.ts#GET",
       "triggersFlow": "N/A"
+    },
+    {
+      "id": "EP_API_LESSON_PRACTICE_PUT",
+      "type": "api_route",
+      "path": "/api/v1/roadmaps/items/[id]/practice",
+      "method": "PUT",
+      "authRequirement": "owner_only",
+      "domainId": "roadmap-learning",
+      "summary": "Lưu bộ câu A/B/C đã được Owner duyệt, kiểm tra sourceHash và revision",
+      "handler": "app/api/v1/roadmaps/items/[id]/practice/route.ts#PUT",
+      "triggersFlow": "FLOW_CGENT_STDIO_MCP"
+    },
+    {
+      "id": "EP_API_LESSON_PRACTICE_GET",
+      "type": "api_route",
+      "path": "/api/v1/roadmaps/items/[id]/practice",
+      "method": "GET",
+      "authRequirement": "owner_only",
+      "domainId": "roadmap-learning",
+      "summary": "Đọc nguồn Lesson, hash, revision và bộ câu hỏi hiện hành",
+      "handler": "app/api/v1/roadmaps/items/[id]/practice/route.ts#GET",
+      "triggersFlow": "FLOW_CGENT_STDIO_MCP"
     },
     {
       "id": "EP_UI_DIGEST",
@@ -1881,7 +1909,7 @@
           "layer": "Domain_Logic",
           "component": "lib/roadmap/digest-queries.ts",
           "functionOrMethod": "loadDigestOverview",
-          "action": "Đọc giới hạn bài known đến hạn + chưa hẹn (dùng chung điều kiện với owner-signals), tách số liệu, sắp xếp ổn định, trích đoạn an toàn và bỏ raw HTML",
+          "action": "Đọc giới hạn bài known đến hạn + chưa hẹn (dùng chung điều kiện với owner-signals), tách số liệu, sắp xếp ổn định, trích đoạn an toàn, đọc LessonPracticeSet theo lô và chọn tối đa một câu hợp lệ mỗi Lesson",
           "callsNext": "lib/roadmap/digest-content.ts#extractDigestPrompt",
           "dataPassed": "DigestOverview (reviewItems without raw HTML, dueCount, unscheduledCount, learningItems, suggestedTarget)"
         },
@@ -1890,9 +1918,9 @@
           "layer": "Presentation_UI",
           "component": "components/digest/DigestWorkspace.tsx",
           "functionOrMethod": "DigestWorkspace",
-          "action": "Quản lý vòng đời Hôm nay -> Phiên nhẩm -> Tổng kết bằng digestReducer, cử chỉ useDigestSwipe và khôi phục metadata qua reconcileDigestSessionAction",
+          "action": "Quản lý vòng đời Hôm nay -> Phiên kết hợp A/B/C hoặc nhẩm -> Tổng kết bằng digestReducer, cử chỉ useDigestSwipe và khôi phục metadata qua reconcileDigestSessionAction",
           "callsNext": "lib/roadmap/digest-reducer.ts#digestReducer",
-          "dataPassed": "StoredDigestSession (IDs, versions, index, revealed, viewedIds, deferredIds only)"
+          "dataPassed": "StoredDigestSession (IDs, versions, index, revealed, viewedIds, deferredIds, practice IDs and order)"
         },
         {
           "order": 4,
@@ -1905,7 +1933,7 @@
         }
       ],
       "invariants": [
-        "Ôn nhẩm trên /digest không ghi DB, không đổi FSRS nextReviewAt/status và không gọi LLM",
+        "Làm câu hỏi hoặc ôn nhẩm trên /digest không ghi DB, không đổi FSRS nextReviewAt/status và không gọi LLM",
         "Visitor không bao giờ truy cập được /digest hoặc Server Actions của /digest (redirect/unauthorized trước mọi truy vấn Prisma)",
         "sessionStorage chỉ lưu ID/phiên bản/con trỏ theo ownerKey và ngày, xoá ngay khi đổi Owner hoặc hết hạn",
         "Đường dẫn Quiz mở đúng Lesson Reader theo /[topicSlug]/[lessonSlug] (ADR-0014)"
@@ -3147,7 +3175,7 @@
       "name": "Cầu nối MCP cục bộ (stdio) — Mặt phẳng Ghi & Chưng cất của Coding Agent IDE (ADR-0027..ADR-0031)",
       "domainId": "roadmap-assistant-abot",
       "actor": "Owner",
-      "trigger": "Coding Agent trên IDE (Claude Code, Antigravity, Cursor, Codex) đọc resource cgent://contracts/editorial hoặc gọi một trong 16 công cụ trên packages/cgent-mcp qua giao thức stdio",
+      "trigger": "Coding Agent trên IDE (Claude Code, Antigravity, Cursor, Codex) đọc resource cgent://contracts/editorial hoặc gọi một trong 23 công cụ trên packages/cgent-mcp qua giao thức stdio",
       "preconditions": [
         "CGENT_BASE_URL và CGENT_ADMIN_API_KEY (hoặc ADMIN_API_KEY) hợp lệ được cấu hình trên máy Owner",
         "packages/cgent-mcp đã được biên dịch bằng yarn mcp:build"
@@ -3158,7 +3186,7 @@
           "layer": "Presentation_UI",
           "component": "packages/cgent-mcp/src/server.ts",
           "functionOrMethod": "createCgentMcpServer",
-          "action": "Đăng ký MCP Resource cgent://contracts/editorial, 3 MCP Workflow Prompts (cgent-distill-saved, cgent-resolve-contradictions, cgent-fill-radar-gaps), 6 Read tools (readOnlyHint=true, hỗ trợ view='staged' & includeRawText từ R2, strip publicationToken trên /news) và 10 Change tools (readOnlyHint=false): chạy runtime guard validateLessonMarkdown, hỗ trợ writeMode='replace_h2' (replaceH2InLessonHtml), đặt mặc định useCbotDraft=false để Coding Agent tự tổng hợp draft (existing_h2 | replace_h2 | new_h2) & phân phối 1 News -> N Lessons với 0 LLM token server, khoá confirmDelete=true",
+          "action": "Đăng ký MCP Resource cgent://contracts/editorial, 3 MCP Workflow Prompts (cgent-distill-saved, cgent-resolve-contradictions, cgent-fill-radar-gaps), 7 Read tools (readOnlyHint=true, hỗ trợ view='staged' & includeRawText từ R2, strip publicationToken trên /news) và 16 Change tools (readOnlyHint=false, bao gồm cgent_save_lesson_practice sau xác nhận nguồn và revision): chạy runtime guard validateLessonMarkdown, hỗ trợ writeMode='replace_h2' (replaceH2InLessonHtml), đặt mặc định useCbotDraft=false để Coding Agent tự tổng hợp draft (existing_h2 | replace_h2 | new_h2) & phân phối 1 News -> N Lessons với 0 LLM token server, khoá confirmDelete=true",
           "callsNext": "packages/cgent-mcp/src/client.ts#CgentGatewayClient",
           "dataPassed": "Validated MCP tool arguments"
         },
@@ -3254,6 +3282,16 @@
         "@@unique([roadmapId, title]): Tên chương là duy nhất trong cùng một Topic (ADR-0024)",
         "Tồn tại độc lập kể cả khi có 0 bài học và có thứ tự order riêng biệt so với thứ tự tạo bài"
       ]
+    },
+    {
+      "id": "MODEL_LESSON_PRACTICE_SET",
+      "name": "LessonPracticeSet",
+      "source": "prisma",
+      "table": "LessonPracticeSet",
+      "domainId": "roadmap-learning",
+      "fields": ["lessonId", "sourceHash", "revision", "payload"],
+      "relations": ["lesson -> RoadmapItem"],
+      "invariants": ["Chỉ Owner. Một bộ mỗi Lesson. Không đưa vào nội dung Lesson, Publication hay RAG."]
     },
     {
       "id": "MODEL_ROADMAP_ITEM",
