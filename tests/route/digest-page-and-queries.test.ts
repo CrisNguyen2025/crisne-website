@@ -216,6 +216,49 @@ describe("/digest page auth, actions, and bounded queries", () => {
     }
   });
 
+  it("skips empty content stubs in paginated reviewItems while keeping full reviewableTotal", async () => {
+    const topic = await prisma.roadmap.create({
+      data: { slug: "stubs", title: "Stubs", order: 1 },
+    });
+    await prisma.roadmapItem.createMany({
+      data: [
+        {
+          id: "stub-null",
+          roadmapId: topic.id,
+          slug: "stub-null",
+          title: "Stub Null",
+          status: "known",
+          content: null,
+        },
+        {
+          id: "stub-empty",
+          roadmapId: topic.id,
+          slug: "stub-empty",
+          title: "Stub Empty",
+          status: "known",
+          content: "",
+        },
+        {
+          id: "real-1",
+          roadmapId: topic.id,
+          slug: "real-1",
+          title: "Real Lesson",
+          status: "known",
+          content: "<p>Nội dung đầy đủ để tạo thẻ ôn nhẩm cho người học.</p>",
+        },
+      ],
+    });
+
+    const ov = await loadDigestOverview({ topicSlug: "stubs" });
+    expect(ov.kind).toBe("ready");
+    if (ov.kind === "ready") {
+      expect(ov.unscheduledCount).toBe(3);
+      expect(ov.reviewableTotal).toBe(3);
+      expect(ov.reviewItems.map((item) => item.id)).toEqual(["real-1"]);
+      expect(ov.hasMoreCandidates).toBe(false);
+    }
+  });
+
   it("loads due + unscheduled counts, stable order, learning/target fallback, and strips raw HTML with zero writes", async () => {
     const now = new Date("2026-12-16T10:00:00Z");
     const updateSpy = vi.spyOn(prisma.roadmapItem, "update");

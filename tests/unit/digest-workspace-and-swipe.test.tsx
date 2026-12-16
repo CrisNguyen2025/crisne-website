@@ -578,15 +578,27 @@ describe("DigestWorkspace UI, flows, resume, and accessibility", () => {
     fireEvent.click(screen.getByRole("button", { name: "Xem thêm 1" }));
     expect(screen.getByText("Duplicate Name")).toBeTruthy();
 
-    // Open size sheet & test Escape closes it
-    fireEvent.click(screen.getByTestId("digest-size-btn"));
+    // Switch session size directly via segmented toggle & close topic dialog with Escape
+    fireEvent.click(screen.getByTestId("digest-size-1"));
     expect(
-      screen.getByRole("dialog", { name: "Đổi số bài mỗi lượt" })
+      screen.getByTestId("digest-size-1").getAttribute("aria-checked")
+    ).toBe("true");
+    expect(screen.getByTestId("digest-start-btn").textContent).toBe(
+      "Ôn nhẩm 1 bài"
+    );
+    fireEvent.click(screen.getByTestId("digest-size-3"));
+    expect(screen.getByTestId("digest-start-btn").textContent).toBe(
+      "Ôn nhẩm 3 bài"
+    );
+
+    fireEvent.click(screen.getByTestId("digest-topic-picker"));
+    expect(
+      screen.getByRole("dialog", { name: "Chọn Topic ôn nhẩm" })
     ).toBeTruthy();
     fireEvent.keyDown(document, { key: "Escape" });
     await waitFor(() =>
       expect(
-        screen.queryByRole("dialog", { name: "Đổi số bài mỗi lượt" })
+        screen.queryByRole("dialog", { name: "Chọn Topic ôn nhẩm" })
       ).toBeNull()
     );
 
@@ -663,8 +675,8 @@ describe("DigestWorkspace UI, flows, resume, and accessibility", () => {
     fireEvent.click(screen.getByTestId("digest-defer-btn"));
     fireEvent.click(screen.getByTestId("digest-defer-btn"));
 
-    const quizLinks = screen.getAllByRole("link", { name: "Làm Quiz" });
-    expect(quizLinks.map((a) => a.getAttribute("href"))).toEqual([
+    const openLinks = screen.getAllByRole("link", { name: /Mở bài/ });
+    expect(openLinks.map((a) => a.getAttribute("href"))).toEqual([
       "/ai/cache",
       "/backend/cache-backend",
     ]);
@@ -839,6 +851,118 @@ describe("DigestWorkspace UI, flows, resume, and accessibility", () => {
       )
     );
     expect(window.sessionStorage.getItem("cgent:digest:session:v1")).toBeNull();
+  });
+
+  it("supports tap-to-reveal, keyboard shortcuts, single intro heading, direct row start, promptless toggle, and client skeleton", async () => {
+    // 1. Client skeleton renders when overview is null without error
+    const skelView = render(
+      <DigestWorkspace
+        ownerKey="owner-1"
+        initialOverview={null}
+        initialError={null}
+      />
+    );
+    expect(
+      screen.getByRole("status", { name: "Đang tải danh sách ôn tập" })
+    ).toBeTruthy();
+    skelView.unmount();
+
+    // 2. Promptless toggle, direct row tap, single intro heading, tap-to-reveal & keyboard shortcuts
+    const mixedOverview = makeReadyOverview({
+      reviewItems: [
+        makeCard("intro-1", {
+          title: "Compaction Strategy",
+          slug: "compaction-strategy",
+          prompt: {
+            kind: "intro",
+            promptTopic: "Compaction Strategy",
+            excerptParagraphs: [
+              "Compaction tóm tắt hội thoại cũ để giữ context window ổn định.",
+            ],
+            anchor: null,
+            truncated: false,
+          },
+        }),
+        makeCard("h-2", { title: "Prompt Caching", slug: "prompt-caching" }),
+        makeCard("code-3", {
+          title: "Code Stub",
+          slug: "code-stub",
+          prompt: null,
+        }),
+      ],
+    });
+    render(
+      <DigestWorkspace
+        ownerKey="owner-1"
+        initialOverview={mixedOverview}
+        initialError={null}
+      />
+    );
+
+    expect(screen.queryByText("Code Stub")).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: /1 bài chưa có đoạn trích/ })
+    );
+    expect(screen.getByText("Code Stub")).toBeTruthy();
+    expect(
+      screen
+        .getByRole("link", { name: "Mở Compaction Strategy trong Reader" })
+        .getAttribute("href")
+    ).toBe("/ai/compaction-strategy");
+
+    // Start 3-card session on intro-1 to verify single <h1>, tap-to-reveal, and keyboard shortcuts
+    fireEvent.click(screen.getByTestId("digest-start-btn"));
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Compaction Strategy" })
+    ).toBeTruthy();
+
+    const stage = screen.getByTestId("digest-swipe-stage");
+    vi.spyOn(stage, "getBoundingClientRect").mockReturnValue({
+      left: 0,
+      right: 390,
+      top: 0,
+      bottom: 600,
+      width: 390,
+      height: 600,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+    const promptEl = screen.getByText("Bạn còn nhớ gì về");
+    act(() => {
+      dispatchPointer(promptEl, "pointerdown", { clientX: 160, clientY: 200 });
+      dispatchPointer(stage, "pointerup", { clientX: 160, clientY: 200 });
+    });
+    expect(screen.getByRole("region", { name: "Đoạn gốc" })).toBeTruthy();
+
+    // ArrowRight advances to h-2; ArrowLeft defers h-2 -> moves to Summary when ending 2-card? Queue has 2 eligible cards!
+    fireEvent.keyDown(document, { key: "ArrowRight" });
+    expect(screen.getByText("Bài 2/2")).toBeTruthy();
+    fireEvent.keyDown(document, { key: "ArrowLeft" });
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Hết lượt ôn nhẩm" })
+    ).toBeTruthy();
+
+    // Z restores when inside active session after undo->Space check
+    fireEvent.click(screen.getByTestId("digest-summary-undo-btn"));
+    expect(screen.getByText("Bài 2/2")).toBeTruthy();
+    fireEvent.keyDown(document, { key: " " });
+    expect(screen.getByRole("region", { name: "Đoạn gốc" })).toBeTruthy();
+    fireEvent.keyDown(document, { key: "z" });
+    expect(screen.queryByRole("region", { name: "Đoạn gốc" })).toBeNull();
+
+    // Clicking a row on Hôm nay opens single-card session directly
+    actionsMock.loadDigestOverviewAction.mockResolvedValueOnce({
+      ok: true,
+      ownerKey: "owner-1",
+      overview: mixedOverview,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Dừng phiên" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Prompt Caching/ })
+    );
+    expect(screen.getByText("Bài 1/1")).toBeTruthy();
   });
 });
 

@@ -4,6 +4,7 @@ import React, { Suspense } from "react";
 import { usePathname } from "next/navigation";
 import { NEWS_PATH } from "@/lib/news/paths";
 import { PUBLICATION_PATH_PREFIX } from "@/lib/publication/paths";
+import { DIGEST_PATH } from "@/lib/roadmap/paths";
 import { FloatingChatBot } from "@/components/floating-bot/FloatingChatBotWrapper";
 import { RoadmapAssistantChatbot } from "@/components/roadmap/RoadmapAssistantChatbotWrapper";
 
@@ -15,6 +16,8 @@ function ChatbotInner() {
   if (
     pathname === NEWS_PATH ||
     pathname?.startsWith(`${NEWS_PATH}/`) ||
+    pathname === DIGEST_PATH ||
+    pathname?.startsWith(`${DIGEST_PATH}/`) ||
     pathname?.startsWith("/share") ||
     pathname?.startsWith(PUBLICATION_PATH_PREFIX)
   ) {

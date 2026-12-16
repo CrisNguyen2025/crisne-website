@@ -38,12 +38,7 @@ import {
 } from "@/lib/roadmap/digest-types";
 import { DIGEST_PATH, lessonPath } from "@/lib/roadmap/paths";
 import { DigestSessionView } from "./DigestSessionView";
-import {
-  DigestRowMenuSheet,
-  DigestSessionMenuSheet,
-  DigestSizeSheet,
-  DigestTopicSheet,
-} from "./DigestSheets";
+import { DigestSessionMenuSheet, DigestTopicSheet } from "./DigestSheets";
 import { DigestSummaryView } from "./DigestSummaryView";
 import { DigestTodayView } from "./DigestTodayView";
 
@@ -155,10 +150,11 @@ export function DigestWorkspace({
   );
   const [isPending, startTransition] = useTransition();
   const [isTopicSheetOpen, setIsTopicSheetOpen] = useState(false);
-  const [isSizeSheetOpen, setIsSizeSheetOpen] = useState(false);
-  const [rowMenuItem, setRowMenuItem] = useState<DigestReviewItem | null>(null);
   const [isSessionMenuOpen, setIsSessionMenuOpen] = useState(false);
   const [hasSeenSwipeHint, setHasSeenSwipeHint] = useState(false);
+  const [enterDirection, setEnterDirection] = useState<
+    "left" | "right" | "none"
+  >("none");
   const initialOverviewRef = useRef(initialOverview);
 
   useEffect(() => {
@@ -206,7 +202,6 @@ export function DigestWorkspace({
   const refreshOverview = useCallback(
     (slug: string | null, excludeIds?: string[]) => {
       setOverview(null);
-      setRowMenuItem(null);
       startTransition(async () => {
         await fetchOverview(slug ?? DIGEST_ALL_TOPICS, excludeIds);
       });
@@ -435,6 +430,7 @@ export function DigestWorkspace({
     const nextScope = normalized ?? DIGEST_ALL_TOPICS;
     clearDigestSession();
     setCardsById({});
+    setEnterDirection("none");
     dispatch({ type: "finish", topicScope: nextScope });
     router.replace(
       normalized
@@ -460,6 +456,7 @@ export function DigestWorkspace({
       return;
     }
     setHasSeenSwipeHint(false);
+    setEnterDirection("none");
     dispatch({
       type: "start",
       queueIds: eligible,
@@ -471,6 +468,7 @@ export function DigestWorkspace({
     if (!item.prompt) return;
     setCardsById((prev) => ({ ...prev, [item.id]: item }));
     setHasSeenSwipeHint(false);
+    setEnterDirection("none");
     dispatch({
       type: "start",
       queueIds: [item.id],
@@ -481,8 +479,14 @@ export function DigestWorkspace({
   const handleSwipe = useCallback(
     (direction: DigestSwipeDirection) => {
       const actionType = resolveSwipeAction(state.revealed, direction);
-      if (state.revealed) {
+      if (actionType === "advance") {
         setHasSeenSwipeHint(true);
+        setEnterDirection("right");
+      } else if (actionType === "defer") {
+        if (state.revealed) setHasSeenSwipeHint(true);
+        setEnterDirection("left");
+      } else {
+        setEnterDirection("none");
       }
       dispatch({ type: actionType });
     },
@@ -492,6 +496,7 @@ export function DigestWorkspace({
   const handleFinish = () => {
     clearDigestSession();
     setCardsById({});
+    setEnterDirection("none");
     dispatch({ type: "finish" });
     const activeSlug =
       state.topicScope === DIGEST_ALL_TOPICS ? null : state.topicScope;
@@ -538,6 +543,7 @@ export function DigestWorkspace({
       const queueIds = items.slice(0, state.sessionSize).map((item) => item.id);
       if (!queueIds.length) return;
       setHasSeenSwipeHint(false);
+      setEnterDirection("none");
       dispatch({ type: "start", queueIds, topicScope: state.topicScope });
     };
     if (nextBatchCount && !error) {
@@ -578,24 +584,25 @@ export function DigestWorkspace({
         revealed={state.revealed}
         canUndo={state.lastSnapshot !== null}
         hasSeenSwipeHint={hasSeenSwipeHint}
-        isSheetOpen={
-          isTopicSheetOpen ||
-          isSizeSheetOpen ||
-          Boolean(rowMenuItem) ||
-          isSessionMenuOpen
-        }
+        isSheetOpen={isTopicSheetOpen || isSessionMenuOpen}
         resumeNotice={state.resumeNotice}
+        enterDirection={enterDirection}
         onDismissNotice={() => dispatch({ type: "clear_notice" })}
         onReveal={() => dispatch({ type: "reveal" })}
         onAdvance={() => {
           setHasSeenSwipeHint(true);
+          setEnterDirection("right");
           dispatch({ type: "advance" });
         }}
         onDefer={() => {
           if (state.revealed) setHasSeenSwipeHint(true);
+          setEnterDirection("left");
           dispatch({ type: "defer" });
         }}
-        onUndo={() => dispatch({ type: "undo" })}
+        onUndo={() => {
+          setEnterDirection("left");
+          dispatch({ type: "undo" });
+        }}
         onFinish={handleFinish}
         onOpenMenu={() => setIsSessionMenuOpen(true)}
         onSwipe={handleSwipe}
@@ -613,9 +620,13 @@ export function DigestWorkspace({
         error={error}
         nextBatchCount={nextBatchCount}
         canUndo={state.lastSnapshot !== null}
-        onUndo={() => dispatch({ type: "undo" })}
+        onUndo={() => {
+          setEnterDirection("left");
+          dispatch({ type: "undo" });
+        }}
         onReviewDeferred={() => {
           setHasSeenSwipeHint(false);
+          setEnterDirection("none");
           dispatch({
             type: "start",
             queueIds: state.deferredIds,
@@ -650,9 +661,9 @@ export function DigestWorkspace({
         }}
         onDismissNotice={() => dispatch({ type: "clear_notice" })}
         onOpenTopicSheet={() => setIsTopicSheetOpen(true)}
-        onOpenSizeSheet={() => setIsSizeSheetOpen(true)}
+        onSelectSize={handleSelectSize}
         onSelectTopic={handleSelectTopic}
-        onOpenRowMenu={(item) => setRowMenuItem(item)}
+        onStartSingle={handleStartSingle}
         onStartSession={handleStartSession}
       />
     );
@@ -683,26 +694,16 @@ export function DigestWorkspace({
         onSelectTopic={handleSelectTopic}
       />
 
-      <DigestSizeSheet
-        open={isSizeSheetOpen}
-        onClose={() => setIsSizeSheetOpen(false)}
-        sessionSize={state.sessionSize}
-        onSelectSize={handleSelectSize}
-      />
-
-      <DigestRowMenuSheet
-        item={rowMenuItem}
-        onClose={() => setRowMenuItem(null)}
-        onStartSingle={handleStartSingle}
-      />
-
       {activeCard && (
         <DigestSessionMenuSheet
           open={isSessionMenuOpen}
           onClose={() => setIsSessionMenuOpen(false)}
           sourceHref={activeSourceHref}
           canUndo={state.lastSnapshot !== null}
-          onUndo={() => dispatch({ type: "undo" })}
+          onUndo={() => {
+            setEnterDirection("left");
+            dispatch({ type: "undo" });
+          }}
           onFinish={handleFinish}
         />
       )}

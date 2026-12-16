@@ -37,6 +37,10 @@ const REVIEW_ITEM_SELECT = {
   roadmap: { select: { slug: true, title: true } },
 } as const;
 
+const POPULATED_CONTENT_FILTER = {
+  AND: [{ content: { not: null } }, { content: { not: "" } }],
+};
+
 interface RawReviewRow {
   id: string;
   slug: string;
@@ -217,13 +221,18 @@ export async function loadDigestOverview(options?: {
     prisma.roadmapItem.count({ where: unscheduledWhere }),
     prisma.roadmapItem.count({ where: scopeWhere }),
     prisma.roadmapItem.findMany({
-      where: { ...dueWhere, ...pageFilter },
+      where: { ...dueWhere, ...pageFilter, ...POPULATED_CONTENT_FILTER },
       orderBy: [{ nextReviewAt: "asc" }, { id: "asc" }],
       take: DIGEST_REVIEW_FETCH_LIMIT + 1,
       select: REVIEW_ITEM_SELECT,
     }),
     prisma.roadmapItem.findMany({
-      where: { ...unscheduledWhere, ...pageFilter, statusUpdatedAt: null },
+      where: {
+        ...unscheduledWhere,
+        ...pageFilter,
+        ...POPULATED_CONTENT_FILTER,
+        statusUpdatedAt: null,
+      },
       orderBy: [{ id: "asc" }],
       take: DIGEST_REVIEW_FETCH_LIMIT + 1,
       select: REVIEW_ITEM_SELECT,
@@ -232,6 +241,7 @@ export async function loadDigestOverview(options?: {
       where: {
         ...unscheduledWhere,
         ...pageFilter,
+        ...POPULATED_CONTENT_FILTER,
         statusUpdatedAt: { not: null },
       },
       orderBy: [{ statusUpdatedAt: "asc" }, { id: "asc" }],

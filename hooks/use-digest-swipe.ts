@@ -1,7 +1,10 @@
 "use client";
 
 import { useEffect, useRef, type RefObject } from "react";
-import { shouldIgnoreSwipeStart } from "@/hooks/use-swipe-drawer";
+import {
+  computeSwipeVelocity,
+  shouldIgnoreSwipeStart,
+} from "@/hooks/use-swipe-drawer";
 import { prefersReducedMotion } from "@/lib/utils";
 
 const AXIS_LOCK_PX = 8;
@@ -9,11 +12,18 @@ const AXIS_LOCK_RATIO = 1.5;
 const COMMIT_RATIO = 0.2;
 const EDGE_GUARD_PX = 24;
 const MAX_SHIFT_PX = 108;
+const MAX_ROTATE_DEG = 3.5;
 const SHIFT_FACTOR = 0.65;
 const OPACITY_DROP = 0.16;
 const CLICK_SUPPRESS_MS = 400;
 const COMMIT_COOLDOWN_MS = 240;
 const SNAP_MS = 180;
+const EXIT_MS = 160;
+const FLICK_VELOCITY = 0.35;
+const FLICK_MIN_PX = 36;
+const FLICK_MIN_MS = 16;
+const SAMPLE_INTERVAL_MS = 16;
+const CANCEL_VELOCITY = -0.25;
 const RELEASE_EASING = "cubic-bezier(0.22, 1, 0.36, 1)";
 const INTERACTIVE_OR_SCROLL_SELECTOR =
   'a, button, [role="button"], [role="link"], [role="menuitem"], pre, code.block';
@@ -21,7 +31,10 @@ const INTERACTIVE_OR_SCROLL_SELECTOR =
 export type DigestSwipeDirection = "left" | "right";
 export type DigestSwipeLockResult = "pending" | "drag" | "ignore";
 
-export function evaluateSwipeLock(dx: number, dy: number): DigestSwipeLockResult {
+export function evaluateSwipeLock(
+  dx: number,
+  dy: number
+): DigestSwipeLockResult {
   const absX = Math.abs(dx);
   const absY = Math.abs(dy);
   if (absX < AXIS_LOCK_PX && absY < AXIS_LOCK_PX) {
@@ -44,7 +57,10 @@ export function evaluateSwipeRelease(
 }
 
 function hasActiveTextSelection(): boolean {
-  if (typeof window === "undefined" || typeof window.getSelection !== "function") {
+  if (
+    typeof window === "undefined" ||
+    typeof window.getSelection !== "function"
+  ) {
     return false;
   }
   const selection = window.getSelection();
@@ -65,6 +81,15 @@ function shouldIgnoreDigestTarget(
     }
   }
   return false;
+}
+
+function shouldIgnoreMouseTarget(
+  target: EventTarget | null,
+  stage: HTMLElement
+): boolean {
+  if (!(target instanceof Element)) return false;
+  const blocked = target.closest("[data-no-mouse-swipe]");
+  return Boolean(blocked && stage.contains(blocked));
 }
 
 function isNearEdge(clientX: number, rect: DOMRect): boolean {
@@ -110,18 +135,74 @@ function applyDragVisuals(
   content: HTMLElement,
   dx: number,
   stageWidth: number
-): void {
+): boolean {
   const ready = evaluateSwipeRelease(dx, stageWidth) !== null;
   stage.dataset.swipeDirection = dx >= 0 ? "right" : "left";
   stage.dataset.swipeReady = ready ? "true" : "false";
-  if (prefersReducedMotion()) {
-    return;
+  if (!prefersReducedMotion()) {
+    const progress = Math.min(
+      1,
+      Math.abs(dx) / Math.max(1, stageWidth * COMMIT_RATIO)
+    );
+    const shift = Math.max(
+      -MAX_SHIFT_PX,
+      Math.min(MAX_SHIFT_PX, dx * SHIFT_FACTOR)
+    );
+    const rot = (shift / MAX_SHIFT_PX) * MAX_ROTATE_DEG;
+    content.style.transition = "none";
+    content.style.transform = `translate3d(${shift.toFixed(1)}px, 0, 0) rotate(${rot.toFixed(2)}deg)`;
+    content.style.opacity = (1 - progress * OPACITY_DROP).toFixed(4);
   }
-  const progress = Math.min(1, Math.abs(dx) / Math.max(1, stageWidth * COMMIT_RATIO));
-  const shift = Math.max(-MAX_SHIFT_PX, Math.min(MAX_SHIFT_PX, dx * SHIFT_FACTOR));
-  content.style.transition = "none";
-  content.style.transform = `translate3d(${shift.toFixed(1)}px, 0, 0)`;
-  content.style.opacity = (1 - progress * OPACITY_DROP).toFixed(4);
+  return ready;
+}
+
+function resolveFlickDirection(
+  dx: number,
+  now: number,
+  startT: number,
+  currSampleT: number,
+  prevSampleT: number,
+  currSampleX: number,
+  prevSampleX: number
+): DigestSwipeDirection | null {
+  if (
+    Math.abs(dx) < FLICK_MIN_PX ||
+    now - startT < FLICK_MIN_MS ||
+    currSampleT <= startT
+  ) {
+    return null;
+  }
+  const sign = dx > 0 ? 1 : -1;
+  const velocity = computeSwipeVelocity(
+    now,
+    startT,
+    currSampleT,
+    prevSampleT,
+    currSampleX,
+    prevSampleX,
+    sign,
+    Math.abs(dx)
+  );
+  if (velocity >= CANCEL_VELOCITY && velocity > FLICK_VELOCITY) {
+    return sign > 0 ? "right" : "left";
+  }
+  return null;
+}
+
+function animateSwipeExit(
+  stage: HTMLElement,
+  content: HTMLElement,
+  direction: DigestSwipeDirection,
+  onDone: () => void
+): number {
+  const sign = direction === "right" ? 1 : -1;
+  stage.dataset.swipeDirection = "";
+  stage.dataset.swipeReady = "false";
+  content.getBoundingClientRect();
+  content.style.transition = `transform ${EXIT_MS}ms ${RELEASE_EASING}, opacity ${EXIT_MS}ms ease-out`;
+  content.style.transform = `translate3d(${sign * 115}%, 0, 0) rotate(${sign * 4}deg)`;
+  content.style.opacity = "0";
+  return window.setTimeout(onDone, EXIT_MS);
 }
 
 interface UseDigestSwipeOptions {
@@ -129,6 +210,8 @@ interface UseDigestSwipeOptions {
   contentRef: RefObject<HTMLElement | null>;
   enabled: boolean;
   onSwipe: (direction: DigestSwipeDirection) => void;
+  onTap?: () => void;
+  shouldExit?: (direction: DigestSwipeDirection) => boolean;
 }
 
 export function useDigestSwipe({
@@ -136,11 +219,17 @@ export function useDigestSwipe({
   contentRef,
   enabled,
   onSwipe,
+  onTap,
+  shouldExit,
 }: UseDigestSwipeOptions): void {
   const onSwipeRef = useRef(onSwipe);
+  const onTapRef = useRef(onTap);
+  const shouldExitRef = useRef(shouldExit);
 
   useEffect(() => {
     onSwipeRef.current = onSwipe;
+    onTapRef.current = onTap;
+    shouldExitRef.current = shouldExit;
   });
 
   useEffect(() => {
@@ -156,8 +245,16 @@ export function useDigestSwipe({
     let primaryPointerId: number | null = null;
     let startX = 0;
     let startY = 0;
+    let startT = 0;
+    let prevSampleX = 0;
+    let prevSampleT = 0;
+    let currSampleX = 0;
+    let currSampleT = 0;
     let stageWidth = 360;
     let resetTimer = 0;
+    let exitTimer = 0;
+    let isExiting = false;
+    let wasThresholdReady = false;
     let suppressClickUntil = 0;
     let cooldownUntil = 0;
 
@@ -168,10 +265,19 @@ export function useDigestSwipe({
       }
     };
 
+    const cancelExitTimer = () => {
+      if (exitTimer) {
+        window.clearTimeout(exitTimer);
+        exitTimer = 0;
+      }
+      isExiting = false;
+    };
+
     const abortDrag = (shouldSnap: boolean) => {
       const wasDragging = mode === "drag";
       mode = "ignore";
       primaryPointerId = null;
+      wasThresholdReady = false;
       cancelResetTimer();
       if (shouldSnap && wasDragging) {
         resetTimer = snapSwipeBack(stage, content);
@@ -181,7 +287,13 @@ export function useDigestSwipe({
     };
 
     const onPointerDown = (e: PointerEvent) => {
-      if (e.pointerType === "mouse") return;
+      if (isExiting) return;
+      if (
+        e.pointerType === "mouse" &&
+        (e.button !== 0 || shouldIgnoreMouseTarget(e.target, stage))
+      ) {
+        return;
+      }
       cancelResetTimer();
       clearSwipeStyles(stage, content);
       activePointers.add(e.pointerId);
@@ -192,7 +304,10 @@ export function useDigestSwipe({
       }
 
       const rect = stage.getBoundingClientRect();
-      if (isNearEdge(e.clientX, rect) || shouldIgnoreDigestTarget(e.target, stage)) {
+      if (
+        isNearEdge(e.clientX, rect) ||
+        shouldIgnoreDigestTarget(e.target, stage)
+      ) {
         mode = "ignore";
         return;
       }
@@ -200,17 +315,31 @@ export function useDigestSwipe({
       primaryPointerId = e.pointerId;
       startX = e.clientX;
       startY = e.clientY;
+      startT = performance.now();
+      prevSampleX = startX;
+      prevSampleT = startT;
+      currSampleX = startX;
+      currSampleT = startT;
+      wasThresholdReady = false;
       stageWidth = rect.width || window.innerWidth || 360;
       mode = "pending";
     };
 
     const onPointerMove = (e: PointerEvent) => {
-      if (e.pointerType === "mouse" || e.pointerId !== primaryPointerId) return;
+      if (isExiting || e.pointerId !== primaryPointerId) return;
       if (activePointers.size > 1 || hasActiveTextSelection()) {
         abortDrag(true);
         return;
       }
       if (mode === "idle" || mode === "ignore") return;
+
+      const now = performance.now();
+      if (now - currSampleT >= SAMPLE_INTERVAL_MS) {
+        prevSampleX = currSampleX;
+        prevSampleT = currSampleT;
+        currSampleX = e.clientX;
+        currSampleT = now;
+      }
 
       const dx = e.clientX - startX;
       const dy = e.clientY - startY;
@@ -226,18 +355,23 @@ export function useDigestSwipe({
         }
       }
 
-      applyDragVisuals(stage, content, dx, stageWidth);
+      const ready = applyDragVisuals(stage, content, dx, stageWidth);
+      if (ready && !wasThresholdReady && typeof navigator !== "undefined") {
+        navigator.vibrate?.(8);
+      }
+      wasThresholdReady = ready;
     };
 
     const onPointerUp = (e: PointerEvent) => {
-      if (e.pointerType === "mouse") return;
       activePointers.delete(e.pointerId);
-      if (e.pointerId !== primaryPointerId) return;
+      if (isExiting || e.pointerId !== primaryPointerId) return;
 
+      const wasPending = mode === "pending";
       const wasDragging = mode === "drag";
       const dx = e.clientX - startX;
       mode = "idle";
       primaryPointerId = null;
+      wasThresholdReady = false;
       try {
         if (stage.hasPointerCapture?.(e.pointerId)) {
           stage.releasePointerCapture(e.pointerId);
@@ -248,14 +382,38 @@ export function useDigestSwipe({
 
       if (!wasDragging) {
         clearSwipeStyles(stage, content);
+        if (wasPending && !hasActiveTextSelection()) {
+          onTapRef.current?.();
+        }
         return;
       }
 
-      suppressClickUntil = performance.now() + CLICK_SUPPRESS_MS;
-      const direction = evaluateSwipeRelease(dx, stageWidth);
       const now = performance.now();
+      suppressClickUntil = now + CLICK_SUPPRESS_MS;
+      const direction =
+        evaluateSwipeRelease(dx, stageWidth) ??
+        resolveFlickDirection(
+          dx,
+          now,
+          startT,
+          currSampleT,
+          prevSampleT,
+          currSampleX,
+          prevSampleX
+        );
       if (direction && now >= cooldownUntil) {
         cooldownUntil = now + COMMIT_COOLDOWN_MS;
+        if (shouldExitRef.current?.(direction) && !prefersReducedMotion()) {
+          cancelExitTimer();
+          isExiting = true;
+          exitTimer = animateSwipeExit(stage, content, direction, () => {
+            isExiting = false;
+            exitTimer = 0;
+            clearSwipeStyles(stage, content);
+            onSwipeRef.current(direction);
+          });
+          return;
+        }
         clearSwipeStyles(stage, content);
         onSwipeRef.current(direction);
         return;
@@ -267,6 +425,7 @@ export function useDigestSwipe({
 
     const onPointerCancel = (e: PointerEvent) => {
       activePointers.delete(e.pointerId);
+      if (isExiting) return;
       abortDrag(true);
       if (activePointers.size === 0) {
         mode = "idle";
@@ -275,6 +434,7 @@ export function useDigestSwipe({
 
     const onWindowCancel = () => {
       activePointers.clear();
+      cancelExitTimer();
       abortDrag(true);
       mode = "idle";
     };
@@ -304,6 +464,7 @@ export function useDigestSwipe({
 
     return () => {
       cancelResetTimer();
+      cancelExitTimer();
       stage.removeEventListener("pointerdown", onPointerDown);
       stage.removeEventListener("pointermove", onPointerMove);
       stage.removeEventListener("pointerup", onPointerUp);
