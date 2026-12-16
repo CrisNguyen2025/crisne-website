@@ -1023,7 +1023,8 @@ describe("LectureShell & editorial pages", () => {
       />
     );
     expect(screen.queryByRole("button", { name: "Tạo topic" })).toBeNull();
-    expect(screen.getByTestId("home-digest-btn")).toBeTruthy();
+    const digestLink = screen.getByTestId("home-digest-btn");
+    expect(digestLink.getAttribute("href")).toBe("/digest");
     homeView.unmount();
 
     // 2. TopicEditorialPage (with items): no topic/section CUD menus

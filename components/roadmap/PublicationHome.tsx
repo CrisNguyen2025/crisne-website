@@ -24,11 +24,10 @@ import { useCanWrite } from "@/hooks/use-can-write";
 import { MOBILE_VIEWPORT_QUERY, useMediaQuery } from "@/hooks/use-media-query";
 import { NEWS_PATH } from "@/lib/news/paths";
 import { NAV_FORWARD } from "@/lib/navigation/transition-types";
-import { triggerAbotPrompt } from "@/lib/roadmap/abot-trigger";
-import { lessonPath, topicPath } from "@/lib/roadmap/paths";
+import { DIGEST_PATH, lessonPath, topicPath } from "@/lib/roadmap/paths";
 import { ENABLE_SEARCH_FEATURES } from "@/lib/search/feature-flag";
 import { openGlobalSearch } from "@/lib/search/search-controller";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { CGentLogo } from "@/components/ui/cgent-logo";
 import { CountUpNumber } from "@/components/ui/count-up-number";
 import { DesignMenu } from "@/components/design-menu";
@@ -233,22 +232,24 @@ export function PublicationHome({
           <div className="flex shrink-0 items-center gap-2">
             {canWrite && (
               <>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="lg"
+                <Link
+                  href={DIGEST_PATH}
+                  prefetch={true}
+                  transitionTypes={NAV_FORWARD}
                   data-testid="home-digest-btn"
-                  onClick={() => triggerAbotPrompt("/digest")}
-                  aria-label="Bản tin ôn tập (/digest)"
-                  title="Mở bản tin ôn tập FSRS-lite (/digest)"
-                  className="h-9 cursor-pointer gap-1.5 bg-card px-2.5 text-xs font-medium sm:px-3"
+                  aria-label="Hôm nay — Ôn nhẩm (/digest)"
+                  title="Mở trang Hôm nay để ôn nhẩm một tay (/digest)"
+                  className={cn(
+                    buttonVariants({ variant: "outline", size: "lg" }),
+                    "h-9 cursor-pointer gap-1.5 bg-card px-2.5 text-xs font-medium sm:px-3"
+                  )}
                 >
                   <CalendarCheck
                     className="size-4 shrink-0 text-[var(--editorial-accent)] sm:size-3.5"
                     aria-hidden="true"
                   />
-                  <span>Digest</span>
-                </Button>
+                  <span>Hôm nay</span>
+                </Link>
                 {ENABLE_SEARCH_FEATURES && (
                   <Button
                     type="button"

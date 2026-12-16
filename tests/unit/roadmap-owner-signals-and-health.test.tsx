@@ -7,8 +7,10 @@ import { NextRequest } from "next/server";
 const prismaMock = vi.hoisted(() => ({
   roadmap: { findUnique: vi.fn() },
   roadmapSection: { findMany: vi.fn() },
+  roadmapItem: { count: vi.fn(), findMany: vi.fn() },
+  newsItem: { count: vi.fn() },
   knowledgeProvenance: { findMany: vi.fn() },
-  knowledgeRelation: { findMany: vi.fn() },
+  knowledgeRelation: { findMany: vi.fn(), count: vi.fn() },
 }));
 
 const writeAccessMock = vi.hoisted(() => ({
@@ -68,6 +70,7 @@ vi.mock("@/components/design-menu", () => ({
 
 import { GET as getTopicBySlug } from "@/app/api/v1/roadmaps/[slug]/route";
 import { PublicationHome } from "@/components/roadmap/PublicationHome";
+import { loadOwnerActionSignals } from "@/lib/roadmap/owner-signals";
 import {
   computeLessonContentMetrics,
   loadTopicEditorialHealth,
@@ -227,7 +230,7 @@ describe("PublicationHome overview cards", () => {
     expect(savedLink.textContent).toContain("3");
   });
 
-  it("hides News card from Visitors", () => {
+  it("hides News card and Hôm nay (/digest) link from Visitors", () => {
     render(
       <PublicationHome
         topics={[]}
@@ -239,6 +242,34 @@ describe("PublicationHome overview cards", () => {
     );
 
     expect(screen.queryByRole("link", { name: /News/ })).toBeNull();
+    expect(screen.queryByTestId("home-digest-btn")).toBeNull();
     expect(screen.queryByTestId("owner-action-strip")).toBeNull();
+  });
+
+  it("preserves loadOwnerActionSignals contract with extracted due and stale query builders", async () => {
+    prismaMock.knowledgeRelation.findMany.mockResolvedValue([]);
+    prismaMock.knowledgeRelation.count.mockResolvedValue(0);
+    prismaMock.roadmapItem.count.mockResolvedValueOnce(2).mockResolvedValueOnce(1);
+    prismaMock.roadmapItem.findMany.mockResolvedValueOnce([
+      {
+        id: "due-1",
+        slug: "embeddings",
+        title: "Embeddings",
+        nextReviewAt: new Date("2026-12-14T00:00:00Z"),
+        roadmap: { slug: "ai", title: "AI" },
+      },
+    ]);
+    prismaMock.newsItem.count.mockResolvedValueOnce(3).mockResolvedValueOnce(1);
+
+    const signals = await loadOwnerActionSignals({
+      topicSlug: "ai",
+      now: new Date("2026-12-16T10:00:00Z"),
+    });
+
+    expect(signals.dueReviewCount).toBe(2);
+    expect(signals.staleLearningCount).toBe(1);
+    expect(signals.dueReviewLessons).toHaveLength(1);
+    expect(signals.pendingNewsCount).toBe(3);
+    expect(signals.stagedNewsCount).toBe(1);
   });
 });

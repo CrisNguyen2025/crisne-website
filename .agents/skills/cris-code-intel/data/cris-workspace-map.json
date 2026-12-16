@@ -62,11 +62,21 @@
         "lib/roadmap/titles.ts",
         "lib/roadmap/queries.ts",
         "lib/roadmap/owner-signals.ts",
+        "lib/roadmap/digest-types.ts",
+        "lib/roadmap/digest-order.ts",
+        "lib/roadmap/digest-content.ts",
+        "lib/roadmap/digest-reducer.ts",
+        "lib/roadmap/digest-queries.ts",
         "lib/roadmap/editorial-health.ts",
         "lib/roadmap/resolveRoadmap.ts",
         "lib/roadmap/rag-reindex.ts",
         "logic/roadmap/roadmapService.ts",
         "components/roadmap/PublicationHome.tsx",
+        "components/digest/DigestWorkspace.tsx",
+        "hooks/use-digest-swipe.ts",
+        "hooks/use-digest-session-storage.ts",
+        "app/digest/page.tsx",
+        "app/digest/actions.ts",
         "components/roadmap/TopicEditorialPage.tsx",
         "components/roadmap/LessonEditorialReader.tsx",
         "components/roadmap/LectureShell.tsx",
@@ -544,6 +554,17 @@
       "summary": "Lấy chi tiết topic cùng danh sách section và lesson",
       "handler": "app/api/v1/roadmaps/[slug]/route.ts#GET",
       "triggersFlow": "N/A"
+    },
+    {
+      "id": "EP_UI_DIGEST",
+      "type": "page",
+      "path": "/digest",
+      "method": "GET",
+      "authRequirement": "owner_only",
+      "domainId": "roadmap-learning",
+      "summary": "Trang Hôm nay (/digest, Owner-only, noindex) cho phép Owner ôn nhẩm 1 hoặc 3 bài bằng một tay từ Home, xem đoạn gốc, để sau, hoàn tác và mở Lesson Reader/Quiz",
+      "handler": "app/digest/page.tsx#DigestPage",
+      "triggersFlow": "FLOW_DIGEST_ONE_HAND_RECALL"
     },
     {
       "id": "EP_API_ROADMAP_ITEM_CREATE",
@@ -1833,6 +1854,67 @@
         "Status string không hợp lệ (ví dụ 'mastered' hay 'in_progress' nhận 400 Bad Request)"
       ],
       "relatedAdrs": ["ADR-0010"]
+    },
+    {
+      "id": "FLOW_DIGEST_ONE_HAND_RECALL",
+      "name": "Phiên ôn nhẩm một tay (/digest) — Hôm nay, Vuốt/Nút, Hoàn tác & Tiếp tục phiên",
+      "domainId": "roadmap-learning",
+      "actor": "Owner",
+      "trigger": "Owner bấm nút Hôm nay (home-digest-btn) trên PublicationHome hoặc mở /digest",
+      "preconditions": [
+        "Session đăng nhập là Owner tại app/digest/auth.ts#getDigestOwnerKey (Visitor bị redirect về /login)",
+        "Slug 'digest' nằm trong lib/roadmap/paths.ts#RESERVED_TOPIC_SLUGS",
+        "Mỗi bài trong lượt ôn nhẩm có ít nhất một đoạn trích plain-text hợp lệ từ extractDigestPrompt"
+      ],
+      "steps": [
+        {
+          "order": 1,
+          "layer": "Routing_Gateway",
+          "component": "app/digest/page.tsx",
+          "functionOrMethod": "DigestPage",
+          "action": "Kiểm quyền Owner qua getDigestOwnerKey trước khi truy vấn DB; gọi loadDigestOverview theo ?topic=",
+          "callsNext": "lib/roadmap/digest-queries.ts#loadDigestOverview",
+          "dataPassed": "{ ownerKey, initialOverview, initialTopicSlug }"
+        },
+        {
+          "order": 2,
+          "layer": "Domain_Logic",
+          "component": "lib/roadmap/digest-queries.ts",
+          "functionOrMethod": "loadDigestOverview",
+          "action": "Đọc giới hạn bài known đến hạn + chưa hẹn (dùng chung điều kiện với owner-signals), tách số liệu, sắp xếp ổn định, trích đoạn an toàn và bỏ raw HTML",
+          "callsNext": "lib/roadmap/digest-content.ts#extractDigestPrompt",
+          "dataPassed": "DigestOverview (reviewItems without raw HTML, dueCount, unscheduledCount, learningItems, suggestedTarget)"
+        },
+        {
+          "order": 3,
+          "layer": "Presentation_UI",
+          "component": "components/digest/DigestWorkspace.tsx",
+          "functionOrMethod": "DigestWorkspace",
+          "action": "Quản lý vòng đời Hôm nay -> Phiên nhẩm -> Tổng kết bằng digestReducer, cử chỉ useDigestSwipe và khôi phục metadata qua reconcileDigestSessionAction",
+          "callsNext": "lib/roadmap/digest-reducer.ts#digestReducer",
+          "dataPassed": "StoredDigestSession (IDs, versions, index, revealed, viewedIds, deferredIds only)"
+        },
+        {
+          "order": 4,
+          "layer": "Routing_Gateway",
+          "component": "app/digest/actions.ts",
+          "functionOrMethod": "reconcileDigestSessionAction",
+          "action": "Kiểm lại quyền Owner và loại bỏ bài đã xoá, đổi Topic hoặc đã ôn ở nơi khác trước khi khôi phục phiên",
+          "callsNext": "lib/roadmap/digest-queries.ts#reconcileDigestLessons",
+          "dataPassed": "{ ownerKey, items, skipped }"
+        }
+      ],
+      "invariants": [
+        "Ôn nhẩm trên /digest không ghi DB, không đổi FSRS nextReviewAt/status và không gọi LLM",
+        "Visitor không bao giờ truy cập được /digest hoặc Server Actions của /digest (redirect/unauthorized trước mọi truy vấn Prisma)",
+        "sessionStorage chỉ lưu ID/phiên bản/con trỏ theo ownerKey và ngày, xoá ngay khi đổi Owner hoặc hết hạn",
+        "Đường dẫn Quiz mở đúng Lesson Reader theo /[topicSlug]/[lessonSlug] (ADR-0014)"
+      ],
+      "failureModes": [
+        "Topic trên URL ?topic= không tồn tại -> hiển thị thông báo rõ và lựa chọn xem tất cả, không tự trộn toàn bộ kho",
+        "Mất mạng hoặc lỗi DB -> hiển thị lỗi kèm nút Thử lại, không báo 'Đã ôn xong hôm nay'"
+      ],
+      "relatedAdrs": ["ADR-0010", "ADR-0014", "ADR-0025", "ADR-0031"]
     },
     {
       "id": "FLOW_LESSON_CONTENT_EDIT",

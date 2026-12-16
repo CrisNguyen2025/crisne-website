@@ -64,7 +64,7 @@ describe('paths', () => {
   });
 
   it('reserves the first path segments the app already uses', () => {
-    for (const slug of ['api', 'lessons', 'topic', 'news', 'portfolio', 'login', '_next', ' News ']) {
+    for (const slug of ['api', 'lessons', 'topic', 'news', 'digest', 'portfolio', 'login', '_next', ' News ', ' Digest ']) {
       expect(isReservedTopicSlug(slug)).toBe(true);
     }
     expect(isReservedTopicSlug('ai')).toBe(false);
@@ -175,6 +175,8 @@ describe('getRoadmapPageContext', () => {
 
   it('ignores pages that are not a Topic or Lesson', () => {
     stubPage('/portfolio');
+    expect(getRoadmapPageContext()).toBeUndefined();
+    stubPage('/digest');
     expect(getRoadmapPageContext()).toBeUndefined();
     stubPage('/');
     expect(getRoadmapPageContext()).toBeUndefined();

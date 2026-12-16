@@ -13,8 +13,11 @@ export const RESERVED_TOPIC_SLUGS: readonly string[] = [
   'news',
   'feed-ingestion',
   'share',
+  'digest',
   '_next',
 ];
+
+export const DIGEST_PATH = '/digest';
 
 export function isReservedTopicSlug(slug: string): boolean {
   return RESERVED_TOPIC_SLUGS.includes(slug.trim().toLowerCase());

@@ -2,8 +2,48 @@ import { prisma } from "@/lib/prisma";
 import { isMissingTableError } from "@/lib/provenance/relations";
 
 const MS_PER_DAY = 86_400_000;
-const STALE_LEARNING_DAYS = 14;
+export const STALE_LEARNING_DAYS = 14;
 const DUE_REVIEW_PREVIEW_LIMIT = 5;
+
+function buildTopicScope(topicSlug?: string) {
+  return topicSlug ? { roadmap: { slug: topicSlug } } : {};
+}
+
+export function buildDueReviewWhere(topicSlug: string | undefined, now: Date) {
+  return {
+    status: "known" as const,
+    nextReviewAt: { lte: now },
+    ...buildTopicScope(topicSlug),
+  };
+}
+
+export function buildUnscheduledKnownWhere(topicSlug: string | undefined) {
+  return {
+    status: "known" as const,
+    nextReviewAt: null,
+    ...buildTopicScope(topicSlug),
+  };
+}
+
+export function buildUpcomingReviewWhere(topicSlug: string | undefined, now: Date) {
+  return {
+    status: "known" as const,
+    nextReviewAt: { gt: now },
+    ...buildTopicScope(topicSlug),
+  };
+}
+
+export function buildStaleLearningWhere(topicSlug: string | undefined, now: Date) {
+  const staleCutoff = new Date(now.getTime() - STALE_LEARNING_DAYS * MS_PER_DAY);
+  return {
+    status: "learning" as const,
+    OR: [
+      { statusUpdatedAt: { lte: staleCutoff } },
+      { statusUpdatedAt: null, updatedAt: { lte: staleCutoff } },
+    ],
+    ...buildTopicScope(topicSlug),
+  };
+}
 
 export interface OwnerDueReviewLessonDto {
   id: string;
@@ -185,21 +225,8 @@ async function loadReviewAndStaleSignals(
     return { dueReviewCount: 0, dueReviewLessons: [], staleLearningCount: 0 };
   }
 
-  const topicScope = topicSlug ? { roadmap: { slug: topicSlug } } : {};
-  const dueWhere = {
-    status: "known",
-    nextReviewAt: { lte: now },
-    ...topicScope,
-  };
-  const staleCutoff = new Date(now.getTime() - STALE_LEARNING_DAYS * MS_PER_DAY);
-  const staleWhere = {
-    status: "learning",
-    OR: [
-      { statusUpdatedAt: { lte: staleCutoff } },
-      { statusUpdatedAt: null, updatedAt: { lte: staleCutoff } },
-    ],
-    ...topicScope,
-  };
+  const dueWhere = buildDueReviewWhere(topicSlug, now);
+  const staleWhere = buildStaleLearningWhere(topicSlug, now);
 
   try {
     const [dueCountRaw, dueRowsRaw, staleCountRaw] = await Promise.all([

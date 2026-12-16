@@ -91,7 +91,7 @@ describe("Mobile 1-tap /digest button (Owner-only, keyboard-safe)", () => {
     expect(blurSpy).toHaveBeenCalled();
   });
 
-  it("opens a closed Cbot drawer and runs /digest when triggerAbotPrompt('/digest') fires on Home", async () => {
+  it("opens a closed Cbot drawer and runs /digest when triggerAbotPrompt('/digest') fires via external prompt bridge", async () => {
     const sentMessages: string[] = [];
     vi.stubGlobal(
       "fetch",
