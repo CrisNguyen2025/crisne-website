@@ -43,7 +43,7 @@ describe("Phase 4 multi-source discovery schemas & lazySummarize cron ingest", (
     expect(parseNewsSourceLazySummarize("{}")).toBe(false);
   });
 
-  it("stores cron item as metadata_only partial without creating an IngestJob when lazySummarize is enabled", async () => {
+  it("stores cron item as metadata_only partial without creating an IngestJob by default", async () => {
     const res = await enqueueNewsUrl(
       {
         url: "https://nextjs.org/blog/next-16-lazy-test",
@@ -55,7 +55,6 @@ describe("Phase 4 multi-source discovery schemas & lazySummarize cron ingest", (
         lookupFn: publicLookup,
         preloadedSourceDomains: ["nextjs.org"],
         skipWake: true,
-        lazySummarize: true,
       }
     );
 

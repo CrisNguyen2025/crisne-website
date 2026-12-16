@@ -160,8 +160,8 @@ describe("packages/cgent-mcp config & markdown helpers", () => {
   });
 });
 
-describe("CGent MCP Server — 16 tools over InMemoryTransport", () => {
-  it("advertises exactly 16 tools (6 readOnlyHint=true, 10 readOnlyHint=false)", async () => {
+describe("CGent MCP Server — 21 tools over InMemoryTransport", () => {
+  it("advertises exactly 21 tools (6 readOnlyHint=true, 15 readOnlyHint=false)", async () => {
     const fetchMock = vi.fn();
     const { client, close } = await setupInMemoryMcp(fetchMock);
     try {
@@ -180,6 +180,11 @@ describe("CGent MCP Server — 16 tools over InMemoryTransport", () => {
         "cgent_delete_lesson",
         "cgent_manage_sections",
         "cgent_manage_lesson_relation",
+        "cgent_extract_news",
+        "cgent_update_news_summary",
+        "cgent_analyze_news",
+        "cgent_process_news_batch",
+        "cgent_manage_news_sources",
         "cgent_save_owner_memory",
         "cgent_capture_news_url",
         "cgent_distill_news_to_lesson",
@@ -192,10 +197,37 @@ describe("CGent MCP Server — 16 tools over InMemoryTransport", () => {
         (t) => t.annotations?.readOnlyHint === false
       );
       expect(readTools).toHaveLength(6);
-      expect(changeTools).toHaveLength(10);
+      expect(changeTools).toHaveLength(15);
     } finally {
       await close();
     }
+  });
+
+  it("forwards agent filters, revisions, source settings and extraction through MCP", async()=>{
+    const fetchMock=vi.fn().mockImplementation(async()=>jsonResponse({items:[]}));
+    const {client,close}=await setupInMemoryMcp(fetchMock);
+    try{
+      const ref={newsItemId:"news-1",expectedUpdatedAt:"2026-12-16T00:00:00.000Z"};
+      const item={...ref,title:"News test",tldr:"Summary from agent",takeaways:["Source verified"],tags:["news"]};
+      const calls=[
+        ["cgent_list_news",{view:"all",agentState:"unprocessed"}],
+        ["cgent_extract_news",ref],
+        ["cgent_process_news_batch",{items:[item]}],
+        ["cgent_update_news_summary",item],
+        ["cgent_analyze_news",{...item,replaceReady:true}],
+        ["cgent_manage_news_sources",{action:"update",sourceId:"rss",fetchHour:12}],
+      ] as const;
+      for(const [name,args] of calls){
+        const result=await client.callTool({name,arguments:args});
+        expect(result.isError).not.toBe(true);
+      }
+      expect(String(fetchMock.mock.calls[0][0])).toContain("agentState=unprocessed");
+      expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({action:"extract",item:ref});
+      expect(JSON.parse(fetchMock.mock.calls[2][1].body)).toEqual({action:"analyze",items:[item]});
+      expect(JSON.parse(fetchMock.mock.calls[5][1].body)).toEqual({fetchHour:12});
+      const prompt=await client.getPrompt({name:"cgent-process-news",arguments:{scope:"failed"}});
+      expect(JSON.stringify(prompt.messages)).toContain("agentState=failed");
+    } finally{await close();}
   });
 
   it("sends the Agent CQRS mutation contract as server instructions on initialize", async () => {
@@ -989,6 +1021,7 @@ describe("CGent MCP Server — 16 tools over InMemoryTransport", () => {
     try {
       const { prompts } = await client.listPrompts();
       expect(prompts.map((p) => p.name)).toEqual([
+        "cgent-process-news",
         "cgent-distill-saved",
         "cgent-resolve-contradictions",
         "cgent-fill-radar-gaps",
@@ -1216,7 +1249,7 @@ describe("CGent MCP compiled stdio binary smoke test", () => {
     try {
       await client.connect(transport);
       const { tools } = await client.listTools();
-      expect(tools).toHaveLength(16);
+      expect(tools).toHaveLength(21);
     } finally {
       await client.close();
     }

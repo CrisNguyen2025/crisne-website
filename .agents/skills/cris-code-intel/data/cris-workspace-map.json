@@ -332,6 +332,11 @@
         "app/api/news/route.ts",
         "app/api/news/bulk/route.ts",
         "app/api/news/lifecycle/route.ts",
+        "app/api/news/agent/route.ts",
+        "lib/news/agent.ts",
+        "components/news/NewsAgentActions.tsx",
+        "packages/cgent-mcp/src/news-contract.ts",
+        "packages/cgent-mcp/src/tools/news-agent-tools.ts",
         "lib/news/lifecycle.ts",
         "lib/news/lifecycle-contract.ts",
         "lib/news/manage.ts",
@@ -879,6 +884,17 @@
       "domainId": "private-news",
       "summary": "Đánh dấu đã đọc hàng loạt các NewsItem chưa đọc khớp bộ lọc hiện tại",
       "handler": "app/api/news/mark-read/route.ts#POST",
+      "triggersFlow": "FLOW_NEWS_FEED_BROWSE_AND_STATE"
+    },
+    {
+      "id": "EP_API_NEWS_AGENT",
+      "type": "api_route",
+      "path": "/api/news/agent",
+      "method": "POST",
+      "authRequirement": "owner_only",
+      "domainId": "private-news",
+      "summary": "Yêu cầu snapshot hoặc ghi phân tích do Coding Agent soạn cho tối đa 20 News Item cron",
+      "handler": "app/api/news/agent/route.ts#POST",
       "triggersFlow": "FLOW_NEWS_FEED_BROWSE_AND_STATE"
     },
     {
@@ -2144,7 +2160,7 @@
           "layer": "AI_Orchestration",
           "component": "news-ingest-worker/news_worker/processor.py",
           "functionOrMethod": "process_single_job",
-          "action": "Claim job qua API (kèm IngestJob.preset, ClaimedJob.extractionMethod và skipHeavyMedia — tự tắt khi NewsSource.configJson.autoDeepSummarize=true mà vẫn giữ forceDeep=false để ưu tiên caption trước Whisper/Vision), chạy extract_content (tầng 1 -> Whisper -> Vision trong /tmp rồi xoá sạch), clip_content_structured / map-reduce (<= 3 chunk), gọi summarizer theo source profile + preset kèm post-validation & 1-shot repair trong 180s wall budget trả về JSON",
+          "action": "Claim job qua API (kèm IngestJob.preset, ClaimedJob.extractionMethod và skipHeavyMedia). Tin cron chỉ cho phép extract lấy snapshot, bỏ qua Whisper, Vision và summarizer. Với luồng xử lý thủ công ngoài cron, chạy extract_content (tầng 1 -> Whisper -> Vision trong /tmp rồi xoá sạch), clip_content_structured / map-reduce (<= 3 chunk), gọi summarizer theo source profile + preset kèm post-validation & 1-shot repair trong 180s wall budget trả về JSON",
           "callsNext": "app/api/news/jobs/[id]/complete/route.ts#POST",
           "dataPassed": "JobCompleteReadyPayload | JobCompletePartialPayload | JobCompleteExtractedPayload | JobCompleteFailedPayload"
         },
@@ -2354,13 +2370,14 @@
           "layer": "Domain_Logic",
           "component": "lib/news/rss-fetcher.ts",
           "functionOrMethod": "syncNewsSourcesCron",
-          "action": "Ưu tiên quét nguồn theo thứ tự lastFetchedAt ASC (chống bỏ đói nguồn cuối khi chạm timeBudgetMs); tải XML qua fetchFeedWithCacheSafely (chống SSRF + ETag/If-Modified-Since 304) cho nguồn RSS, hoặc xếp SourceDiscoveryJob cho nguồn discovery (tiktok_profile dò dư buffer +3 video ghim với fallback Snowflake ID, rồi lib/news/source-discovery.ts#completeSourceDiscoveryJob lọc publishedAt >= NewsSource.configJson.crawlSince trước khi cắt maxItems), truyền publishedAt vào enqueueNewsUrl với origin='cron' và chỉ wake worker 1 lần ở cuối batch",
+          "action": "Ưu tiên quét nguồn theo thứ tự lastFetchedAt ASC (chống bỏ đói nguồn cuối khi chạm timeBudgetMs); tải XML qua fetchFeedWithCacheSafely (chống SSRF + ETag/If-Modified-Since 304) cho nguồn RSS, hoặc xếp SourceDiscoveryJob cho nguồn discovery (tiktok_profile dò dư buffer +3 video ghim với fallback Snowflake ID, rồi lib/news/source-discovery.ts#completeSourceDiscoveryJob lọc publishedAt >= NewsSource.configJson.crawlSince trước khi cắt maxItems), truyền publishedAt vào enqueueNewsUrl với origin='cron' và chỉ đánh thức worker khi cần discovery",
           "callsNext": "lib/news/ingest.ts#enqueueNewsUrl",
           "dataPassed": "{ url, title, publishedAt, origin: 'cron', sourceId, tags }"
         }
       ],
       "invariants": [
-        "Bài mới từ cron luôn có reviewStatus='draft'",
+        "Cron tạo bản nháp partial/metadata_only, không tạo IngestJob. Chỉ Owner yêu cầu extract. Coding Agent ghi phân tích qua POST /api/news/agent.",
+        "Giờ Việt Nam theo fetchHour và fetchIntervalDays. Quét bù sau giờ hẹn và giữ nextFetchAt trong lúc quét.",
         "Nguồn pausedUntil chưa đến hạn được bỏ qua khi quét chung. Bài đã có canonicalUrl, bị chặn bởi NewsBlockedUrl hoặc đang có NewsDismissedTombstone còn hạn không bị cron kéo lại (manual/share re-add tự xoá tombstone)",
         "Nguồn tiktok_profile có crawlSince chỉ nhận bài có publishedAt >= crawlSince (fallback Snowflake ID, fail-closed nếu thiếu ngày đăng)",
         "Cron xoá tối đa 500 bài dismissed tới hạn, giữ KnowledgeProvenance và snapshot đang tham chiếu. Dọn NewsUndo hết hạn và NewsDecision sau 30 ngày.",
@@ -2396,7 +2413,7 @@
           "layer": "OS_PWA",
           "component": "public/sw.js",
           "functionOrMethod": "handleQuickShare",
-          "action": "Tách link (url rồi text), gọi fetch POST /api/ingest kèm cookie ngay trong waitUntil, trả trang HTML tĩnh Dark Obsidian #07080C (không Next.js, không splash); trang hỏi GET /share/quick/status?id=; nếu kết quả có tiktokProfile chưa theo dõi tự động thì tạm dừng auto-close để Owner chọn 'Chỉ video này' hoặc '+ Cả kênh @handle' (gọi POST/PATCH /api/news/sources với autoDeepSummarize=true + crawlSince), ngược lại bật Smart Auto-Close",
+          "action": "Tách link (url rồi text), gọi fetch POST /api/ingest kèm cookie ngay trong waitUntil, trả trang HTML tĩnh Dark Obsidian #07080C (không Next.js, không splash); trang hỏi GET /share/quick/status?id=; nếu kết quả có tiktokProfile chưa theo dõi tự động thì tạm dừng auto-close để Owner chọn 'Chỉ video này' hoặc '+ Cả kênh @handle' (gọi POST/PATCH /api/news/sources với lazySummarize=true và crawlSince), ngược lại bật Smart Auto-Close",
           "callsNext": "app/api/ingest/route.ts",
           "dataPassed": "{ url, origin: 'share' }"
         },

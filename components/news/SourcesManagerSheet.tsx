@@ -87,6 +87,7 @@ function formatPullTime(lastFetchedAt: string | null): string {
 function getFetchSchedule(source: NewsSourceDto): FetchSchedule {
   const interval = FetchIntervalDaysSchema.safeParse(source.fetchIntervalDays);
   return {
+    fetchHour: source.fetchHour ?? 7,
     fetchIntervalDays: interval.success ? interval.data : DEFAULT_FETCH_SCHEDULE.fetchIntervalDays,
   };
 }
@@ -111,8 +112,6 @@ function NewsSourceEditForm({
   const initialTier2: SourceTier2Options = {
     allowExternalLinks: Boolean(source.allowExternalLinks),
     defaultTopicSlug: source.defaultTopicSlug ?? "",
-    lazySummarize: Boolean(source.lazySummarize),
-    autoDeepSummarize: Boolean(source.autoDeepSummarize),
     crawlSince: source.crawlSince ?? null,
     maxItemsPerScan: source.maxItemsPerScan ?? 5,
   };
@@ -158,6 +157,7 @@ function NewsSourceEditForm({
       if (nextDomain && nextDomain !== source.domain) patch.domain = nextDomain;
     }
 
+    if (schedule.fetchHour !== initialSchedule.fetchHour) patch.fetchHour = schedule.fetchHour;
     if (schedule.fetchIntervalDays !== initialSchedule.fetchIntervalDays) {
       patch.fetchIntervalDays = schedule.fetchIntervalDays;
     }
@@ -167,12 +167,6 @@ function NewsSourceEditForm({
     const nextTopic = tier2.defaultTopicSlug.trim();
     if (nextTopic !== initialTier2.defaultTopicSlug) {
       patch.defaultTopicSlug = nextTopic || null;
-    }
-    if (Boolean(tier2.lazySummarize) !== Boolean(initialTier2.lazySummarize)) {
-      patch.lazySummarize = Boolean(tier2.lazySummarize);
-    }
-    if (Boolean(tier2.autoDeepSummarize) !== Boolean(initialTier2.autoDeepSummarize)) {
-      patch.autoDeepSummarize = Boolean(tier2.autoDeepSummarize);
     }
     const isDiscovery =
       isDiscoverySourceType(source.sourceType) ||
@@ -231,9 +225,6 @@ function NewsSourceEditForm({
         isTikTokProfile={
           isDiscoverySourceType(source.sourceType) ||
           isDiscoverySourceType(link.preview?.sourceType)
-        }
-        showAutoDeepSummarize={
-          (link.preview?.sourceType ?? source.sourceType) === "tiktok_profile"
         }
         disabled={isSaving}
       />
@@ -497,16 +488,11 @@ function SourceCard({
       <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 pl-4 text-xs text-muted-foreground">
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 leading-relaxed">
           <span className="rounded-md bg-muted/70 px-1.5 py-0.5 font-medium text-foreground/80">
-            {formatFetchInterval(source.fetchIntervalDays)}
+            {formatFetchInterval(source.fetchIntervalDays)} · {String(source.fetchHour ?? 7).padStart(2,"0")}:00 VN
           </span>
           {source.sourceType === "tiktok_profile" && (
             <span className="rounded-md bg-[var(--editorial-accent-soft)] px-1.5 py-0.5 font-medium text-[var(--editorial-accent)]">
               TikTok · tối đa {source.maxItemsPerScan ?? 5} video
-            </span>
-          )}
-          {source.sourceType === "tiktok_profile" && source.autoDeepSummarize && (
-            <span className="rounded-md bg-[var(--status-known-bg)] px-1.5 py-0.5 font-medium text-[var(--status-known)]">
-              Tự tóm tắt
             </span>
           )}
           {source.allowExternalLinks && (
@@ -619,8 +605,7 @@ function buildCreateSourcePayload(
     enabled: true,
     ...schedule,
     ...(tier2.allowExternalLinks ? { allowExternalLinks: true } : {}),
-    ...(tier2.lazySummarize ? { lazySummarize: true } : {}),
-    ...(tier2.autoDeepSummarize ? { autoDeepSummarize: true } : {}),
+    lazySummarize: true,
     ...(topicSlug ? { defaultTopicSlug: topicSlug } : {}),
   };
 }
@@ -1346,7 +1331,6 @@ export function SourcesManagerSheet({
                 value={createTier2}
                 onChange={setCreateTier2}
                 isTikTokProfile={isDiscoverySourceType(createLink.preview?.sourceType)}
-                showAutoDeepSummarize={createLink.preview?.sourceType === "tiktok_profile"}
                 disabled={isCreating}
               />
 

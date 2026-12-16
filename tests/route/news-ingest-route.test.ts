@@ -701,7 +701,7 @@ describe("news ingest & job routes", () => {
         existingSourceId: createdSource.id,
         existingSourceName: "TikTok @trihuynh.dev2026",
         existingSourceEnabled: true,
-        existingAutoDeepSummarize: true,
+        existingAutoDeepSummarize: false,
       });
 
       vi.stubGlobal(

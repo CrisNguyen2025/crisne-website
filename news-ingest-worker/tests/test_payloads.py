@@ -212,11 +212,13 @@ async def test_extract_job_reports_snapshot_without_llm(monkeypatch: pytest.Monk
     summarize = AsyncMock(side_effect=AssertionError("extract jobs must not call the LLM"))
     monkeypatch.setattr(processor, "summarize_content", summarize)
     client = AsyncMock()
-    job = make_job().model_copy(update={"kind": "extract", "skipHeavyMedia": True})
+    job = make_job().model_copy(update={"kind": "extract", "origin": "cron", "analysisPass": "vision", "forceDeep": True})
 
     outcome = await processor.process_single_job(job, client, Settings())
 
     assert outcome == "extracted"
+    guarded = processor.extract_content.await_args.args[0]
+    assert guarded.skipHeavyMedia and not guarded.forceDeep and guarded.analysisPass == "default"
     summarize.assert_not_awaited()
     sent = client.complete_job.await_args.args[1]
     assert isinstance(sent, JobCompleteExtractedPayload)
@@ -248,3 +250,17 @@ async def test_extract_job_without_text_falls_back_to_partial(monkeypatch: pytes
 def test_claimed_job_accepts_extract_kind() -> None:
     job = ClaimedJob.model_validate({**make_job().model_dump(), "kind": "extract"})
     assert job.kind == "extract"
+
+
+@pytest.mark.parametrize("kind", ["process", "summarize"])
+async def test_cron_legacy_job_never_runs_models(monkeypatch: pytest.MonkeyPatch, kind: str) -> None:
+    extract = AsyncMock()
+    summarize = AsyncMock()
+    monkeypatch.setattr(processor, "extract_content", extract)
+    monkeypatch.setattr(processor, "summarize_content", summarize)
+    job = make_job().model_copy(update={"kind": kind, "origin": "cron", "rawText": "Existing text"})
+    client = AsyncMock()
+    assert await processor.process_single_job(job, client, Settings()) == "partial"
+    extract.assert_not_awaited()
+    summarize.assert_not_awaited()
+    client.complete_job.assert_awaited_once()

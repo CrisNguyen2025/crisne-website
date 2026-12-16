@@ -86,9 +86,23 @@ async function resolveTopicSourceIds(topicSlug?: string): Promise<string[] | und
   return rows.map((row) => row.id);
 }
 
+function addAgentConditions(
+  state: NewsFeedQueryParams["agentState"],
+  conditions: Prisma.NewsItemWhereInput[],
+) {
+  if (!state) return;
+  conditions.push({ origin: "cron", reviewStatus: { not: "dismissed" } });
+  if (state === "agent_processed") {
+    conditions.push({ analyses: { some: { isActive: true, label: "Coding Agent" } } });
+  } else {
+    conditions.push({ ingestStatus: state === "failed" ? "failed" : "partial" });
+  }
+}
+
 function buildFeedFilterWhere(
   params: Pick<
     NewsFeedQueryParams,
+    | "agentState"
     | "shelf"
     | "archivedFrom"
     | "archivedTo"
@@ -105,6 +119,7 @@ function buildFeedFilterWhere(
   options: { includeTags?: boolean; normalizedQuery?: string; topicSourceIds?: string[] } = {},
 ): Prisma.NewsItemWhereInput {
   const andConditions: Prisma.NewsItemWhereInput[] = [];
+  addAgentConditions(params.agentState, andConditions);
   addShelfConditions(params, andConditions);
   if (options.topicSourceIds !== undefined) {
     andConditions.push({ sourceId: { in: options.topicSourceIds } });
@@ -203,7 +218,7 @@ function accumulateNewsCountGroup(
 }
 
 export async function computeNewsCounts(): Promise<NewsCountsDto> {
-  const [groups, archivedCount, stagedCount] = await Promise.all([
+  const [groups, archivedCount, stagedCount, blockedCount] = await Promise.all([
     prisma.newsItem.groupBy({
       by: ["reviewStatus", "ingestStatus", "readState", "isSaved"],
       _count: { _all: true },
@@ -214,6 +229,16 @@ export async function computeNewsCounts(): Promise<NewsCountsDto> {
     prisma.newsItem.count({
       where: buildViewWhere("staged"),
     }),
+    prisma.newsItem.count({
+      where: {
+        reviewStatus: { not: "dismissed" },
+        ingestStatus: "partial",
+        OR: [
+          { extractionError: { contains: "[IP_BLOCKED]" } },
+          { extractionError: { contains: "Your IP address is blocked" } },
+        ],
+      },
+    }),
   ]);
 
   const counts: NewsCountsDto = {
@@ -222,6 +247,7 @@ export async function computeNewsCounts(): Promise<NewsCountsDto> {
     processing: 0,
     ready: 0,
     partial: 0,
+    blocked: blockedCount,
     failed: 0,
     draft: 0,
     unread: 0,
@@ -609,12 +635,12 @@ export async function getNewsItemById(id: string): Promise<NewsItemDto | null> {
 export async function loadNewsItemRawText(
   id: string,
   maxChars = 12_000,
-): Promise<{ rawText: string | null; rawTextTruncated: boolean }> {
+): Promise<{ rawText: string | null; rawTextTruncated: boolean; rawTextSource: "snapshot" | "feed" | null }> {
   const row = await prisma.newsItem.findUnique({
     where: { id },
     select: { extractedTextR2Key: true, feedFallbackText: true },
   });
-  if (!row) return { rawText: null, rawTextTruncated: false };
+  if (!row) return { rawText: null, rawTextTruncated: false, rawTextSource: null };
 
   let fullText: string | null = null;
   if (row.extractedTextR2Key) {
@@ -624,18 +650,20 @@ export async function loadNewsItemRawText(
       console.warn("[news] R2 raw text read failed, falling back to feedFallbackText:", error);
     }
   }
+  const rawTextSource = fullText ? "snapshot" : "feed";
   if (!fullText && row.feedFallbackText?.trim()) {
     fullText = row.feedFallbackText.trim();
   }
-  if (!fullText) return { rawText: null, rawTextTruncated: false };
+  if (!fullText) return { rawText: null, rawTextTruncated: false, rawTextSource: null };
 
   const safeLimit = Math.min(24_000, Math.max(500, maxChars));
   if (fullText.length <= safeLimit) {
-    return { rawText: fullText, rawTextTruncated: false };
+    return { rawText: fullText, rawTextTruncated: false, rawTextSource };
   }
   return {
     rawText: `${fullText.slice(0, safeLimit).trimEnd()}…`,
     rawTextTruncated: true,
+    rawTextSource,
   };
 }
 
@@ -656,6 +684,8 @@ export async function activateNewsItemAnalysis(
       author: true,
       personalNote: true,
       tags: true,
+      summaryMeta: true,
+      updatedAt: true,
     },
   });
   if (!existing) return null;
@@ -683,13 +713,13 @@ export async function activateNewsItemAnalysis(
       data: { isActive: true },
     }),
     prisma.newsItem.update({
-      where: { id: newsItemId },
+      where: { id: newsItemId, updatedAt: existing.updatedAt },
       data: {
         title: target.title,
         normalizedTitle: normalizeTitleForCompare(target.title),
         tldr: target.tldr,
         takeaways: target.takeaways,
-        summaryMeta: target.summaryMeta,
+        summaryMeta: mergeIdeStageIntoSummaryMeta(target.summaryMeta, parseNewsSummaryMeta(existing.summaryMeta)?.ideStage ?? null),
         extractionMethod: target.extractionMethod,
         searchText: nextSearchText,
       },

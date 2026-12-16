@@ -522,6 +522,7 @@ export interface NewsCountsDto {
   processing: number;
   ready: number;
   partial: number;
+  blocked?: number;
   failed: number;
   draft: number;
   unread: number;
@@ -553,6 +554,7 @@ export interface NewsFeedQueryParams {
   sourceId?: string;
   topicSlug?: string;
   ingestStatus?: IngestStatus;
+  agentState?: "unprocessed" | "agent_processed" | "failed";
   q?: string;
   sort?: NewsFeedSort;
   limit?: number;
@@ -1028,8 +1030,8 @@ export function serializeNewsSource(
     domain: row.domain,
     sourceType,
     maxItemsPerScan: parseNewsSourceMaxItems(row.configJson, 5),
-    lazySummarize: parseNewsSourceLazySummarize(row.configJson),
-    autoDeepSummarize: parseNewsSourceAutoDeepSummarize(row.configJson),
+    lazySummarize: true,
+    autoDeepSummarize: false,
     crawlSince: parseNewsSourceCrawlSince(row.configJson),
     enabled: row.enabled,
     fetchIntervalDays: row.fetchIntervalDays,

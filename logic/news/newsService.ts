@@ -342,8 +342,8 @@ export async function followTikTokNewsSource(
   if (profile.existingSourceId) {
     const updated = await updateNewsSource(profile.existingSourceId, {
       enabled: true,
-      autoDeepSummarize: true,
-      lazySummarize: false,
+      autoDeepSummarize: false,
+      lazySummarize: true,
     });
     return { source: updated.source, alreadyExists: false };
   }
@@ -360,8 +360,8 @@ export async function followTikTokNewsSource(
       maxItemsPerScan: 5,
       fetchIntervalDays: 1,
       fetchHour: NEWS_SOURCE_DEFAULT_FETCH_HOUR,
-      autoDeepSummarize: true,
-      lazySummarize: false,
+      autoDeepSummarize: false,
+      lazySummarize: true,
     }),
   });
   if (res.status === 409) {

@@ -47,12 +47,35 @@ def _is_stale_job_conflict(exc: BaseException) -> bool:
     return isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code == 409
 
 
+async def _prepare_job(job: ClaimedJob, client: NextJsJobClient) -> ClaimedJob | None:
+    """Prevent stale jobs and explicit media passes from bypassing scan-only mode."""
+    if job.origin == "cron" and job.kind != "extract":
+        await client.complete_job(
+            job.jobId,
+            JobCompletePartialPayload(
+                attempt=job.attempts,
+                extractionMethod="metadata_only",
+                extractionError="[AWAITING_ANALYSIS] Chờ Coding Agent phân tích.",
+            ),
+        )
+        return None
+    if job.kind == "extract":
+        return job.model_copy(
+            update={"analysisPass": "default", "forceDeep": False, "skipHeavyMedia": True}
+        )
+    return job
+
+
 async def process_single_job(
     job: ClaimedJob,
     client: NextJsJobClient,
     settings: Settings,
 ) -> str:
     try:
+        prepared = await _prepare_job(job, client)
+        if prepared is None:
+            return "partial"
+        job = prepared
         if job.kind == "summarize":
             bundled = (
                 compose_multimodal_text(

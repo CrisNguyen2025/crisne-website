@@ -1,11 +1,21 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { BookmarkCheck, CheckCheck, EyeOff, Loader2, RotateCw, Trash2, X } from "lucide-react";
+import {
+  BookmarkCheck,
+  CheckCheck,
+  EyeOff,
+  Loader2,
+  RotateCw,
+  Trash2,
+  X,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { BulkNewsActionType } from "@/lib/news/schemas";
+import { NewsAgentActions } from "./NewsAgentActions";
+import type { NewsItemDto, BulkNewsActionType } from "@/lib/news/schemas";
 
 interface NewsBulkActionBarProps {
+  items?: NewsItemDto[];
   view?: string;
   selectedCount: number;
   totalVisibleCount: number;
@@ -17,6 +27,7 @@ interface NewsBulkActionBarProps {
 
 export function NewsBulkActionBar({
   view,
+  items = [],
   selectedCount,
   totalVisibleCount,
   isBusy,
@@ -38,6 +49,13 @@ export function NewsBulkActionBar({
       aria-label="Thao tác hàng loạt"
       className="shrink-0 border-t border-border bg-card px-3 py-2.5 sm:px-4"
     >
+      {items.length === selectedCount && (
+        <NewsAgentActions
+          key={items.map((item) => item.id).join(",")}
+          items={items}
+          busy={isBusy}
+        />
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2 pb-2 text-xs">
         <span className="font-medium text-foreground tabular-nums">
           Đã chọn {selectedCount}/{totalVisibleCount}
@@ -100,11 +118,24 @@ export function NewsBulkActionBar({
           variant="outline"
           size="xs"
           disabled={isBusy || selectedCount === 0}
-          onClick={() => onAction("reingest")}
+          onClick={() =>
+            onAction(
+              items.some((item) => item.origin === "cron")
+                ? "stage_ide"
+                : "reingest"
+            )
+          }
+          hidden={
+            view === "dismissed" && items.some((item) => item.origin === "cron")
+          }
           className="h-8 gap-1 px-2.5 text-xs cursor-pointer"
         >
           <RotateCw className="size-3.5" aria-hidden="true" />
-          <span>Thử lại</span>
+          <span>
+            {items.some((item) => item.origin === "cron")
+              ? "Lưu vào IDE"
+              : "Thử lại"}
+          </span>
         </Button>
         {view !== "dismissed" && (
           <>

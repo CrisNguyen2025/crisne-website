@@ -49,7 +49,7 @@ export function TechstackSourceSuggestions({
         enabled: true,
         sourceType: "github_release",
         crawlSince: new Date().toISOString(),
-        lazySummarize: false,
+        lazySummarize: true,
       });
       setAddedRepos((prev) => new Set(prev).add(suggestion.repoSlug));
       onAdded();

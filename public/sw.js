@@ -997,7 +997,7 @@ const SHARE_PAGE_HTML = `<!doctype html>
     if (!box || !titleEl || !subEl || !actionsEl || !videoOnlyBtn || !followBtn) return false;
 
     var alreadyAuto = Boolean(
-      profile.existingSourceId && profile.existingSourceEnabled && profile.existingAutoDeepSummarize
+      profile.existingSourceId && profile.existingSourceEnabled
     );
     box.hidden = false;
     if (alreadyAuto) {
@@ -1011,12 +1011,12 @@ const SHARE_PAGE_HTML = `<!doctype html>
     var needsEnable = Boolean(profile.existingSourceId);
     box.className = "source-box";
     titleEl.textContent = needsEnable
-      ? "Bật tự tóm tắt cho " + profile.handle + "?"
+      ? "Bật theo dõi cho " + profile.handle + "?"
       : "Lưu thêm nguồn " + profile.handle + "?";
     subEl.hidden = false;
-    subEl.textContent = "Video mới đăng từ lúc lưu sẽ tự crawl theo lịch và tóm tắt về News.";
+    subEl.textContent = "Chỉ lấy thông tin video mới. Bạn chọn bài để Coding Agent phân tích.";
     actionsEl.hidden = false;
-    followBtn.textContent = needsEnable ? "Bật tự tóm tắt" : "+ Cả kênh " + profile.handle;
+    followBtn.textContent = needsEnable ? "Bật theo dõi" : "+ Cả kênh " + profile.handle;
 
     videoOnlyBtn.onclick = function () {
       tryCloseImmediate();
@@ -1030,7 +1030,7 @@ const SHARE_PAGE_HTML = `<!doctype html>
         : boot.sourcesPath;
       var method = needsEnable ? "PATCH" : "POST";
       var payload = needsEnable
-        ? { enabled: true, autoDeepSummarize: true, lazySummarize: false }
+        ? { enabled: true, autoDeepSummarize: false, lazySummarize: true }
         : {
             name: "TikTok " + profile.handle,
             feedUrl: profile.profileUrl,
@@ -1040,8 +1040,8 @@ const SHARE_PAGE_HTML = `<!doctype html>
             maxItemsPerScan: 5,
             fetchIntervalDays: 1,
             fetchHour: 7,
-            autoDeepSummarize: true,
-            lazySummarize: false
+            autoDeepSummarize: false,
+            lazySummarize: true
           };
       fetch(endpoint, {
         method: method,
@@ -1069,7 +1069,7 @@ const SHARE_PAGE_HTML = `<!doctype html>
           subEl.hidden = true;
           actionsEl.hidden = true;
           document.getElementById("title").textContent = "Đã theo dõi " + profile.handle;
-          document.getElementById("detail").textContent = "Video mới đăng từ lúc này sẽ tự crawl & tóm tắt về News.";
+          document.getElementById("detail").textContent = "Video mới sẽ xuất hiện trong News để bạn chọn phân tích.";
           triggerHaptic(14);
           closeCancelled = false;
           body.removeAttribute("data-close-cancelled");

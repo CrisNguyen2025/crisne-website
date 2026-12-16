@@ -222,6 +222,20 @@ describe("news feed UI components", () => {
     return { props, ...render(<NewsReaderPanel {...props} />) };
   }
 
+  it("offers agent handoff and extraction for cron drafts without a server retry", () => {
+    const errors = vi.spyOn(console, "error");
+    try {
+      renderPanel(makeItem({ origin: "cron", ingestStatus: "partial", extractionMethod: "metadata_only" }), { onRetry: vi.fn(), onLifecycleChange: vi.fn() });
+      expect(screen.getByText("Chưa phân tích")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Chép lệnh Agent" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Chỉ trích xuất" })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Thử lại" })).toBeNull();
+      expect(errors.mock.calls.flat().join(" ")).not.toContain("same key");
+    } finally {
+      errors.mockRestore();
+    }
+  });
+
   it("shows a retry button only for failed or partial items with an extraction error", () => {
     const failed = makeItem({
       ingestStatus: "partial",
@@ -640,14 +654,14 @@ describe("news feed UI components", () => {
     fireEvent.change(screen.getByLabelText("Link trang hoặc feed"), {
       target: { value: "https://vercel.com/blog" },
     });
-    // Schedule defaults to every day via segmented pills; the daily cron sets the hour, so there is no hour field
+    // Automatic scans use the per-source Vietnam hour.
     const intervalGroup = screen.getByRole("radiogroup", { name: "Tần suất quét tự động" });
     expect(
       within(intervalGroup)
         .getByRole("radio", { name: "Mỗi ngày" })
         .getAttribute("aria-checked")
     ).toBe("true");
-    expect(screen.queryByLabelText("Giờ quét (giờ VN)")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Giờ quét (Việt Nam)"), { target: { value: "13" } });
     fireEvent.click(within(intervalGroup).getByRole("radio", { name: "Mỗi 3 ngày" }));
     fireEvent.click(screen.getByRole("button", { name: "Thêm nguồn" }));
 
@@ -659,6 +673,8 @@ describe("news feed UI components", () => {
         domain: "vercel.com",
         enabled: true,
         fetchIntervalDays: 3,
+        fetchHour: 13,
+        lazySummarize: true,
       });
     });
 
@@ -741,6 +757,7 @@ describe("news feed UI components", () => {
       domain: "goonnguyen.substack.com",
       enabled: true,
       fetchIntervalDays: 1,
+      lazySummarize: true,
     });
   });
 
@@ -2186,7 +2203,7 @@ describe("news feed UI components", () => {
     // Open Filter sheet and exercise source filter + ingestStatus + 3-way sort cycle
     fireEvent.click(screen.getByRole("button", { name: "Lọc" }));
     fireEvent.click(screen.getByRole("button", { name: "Anthropic Blog" }));
-    fireEvent.click(screen.getByRole("button", { name: "Thiếu tóm tắt" }));
+    fireEvent.click(screen.getByRole("button", { name: "Chưa phân tích" }));
     fireEvent.click(screen.getByRole("button", { name: "Mới nhất" }));
 
     await waitFor(() => {

@@ -42,6 +42,7 @@ import { lessonPath } from "@/lib/roadmap/paths";
 import { cn, prefersReducedMotion } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { PublicationControl } from "@/components/publication/PublicationControl";
+import { NewsAgentActions } from "./NewsAgentActions";
 import { NewsItemActions } from "./NewsLifecycle";
 import { EmphasisText } from "./EmphasisText";
 import { NewsDecisionBar, type NewsDismissStage, type NewsSaveStage } from "./NewsDecisionBar";
@@ -2102,6 +2103,7 @@ export function NewsReaderPanel({
 
             <h1 className={flags.titleClassName}>{formatNewsTitle(displayedItem)}</h1>
 
+            <NewsAgentActions key={`agent-${item.id}`} items={[item]} busy={flags.isActionBusy} />
             <ReaderActionToolbar
               item={item}
               canEditSummary={flags.canEditSummary}
@@ -2109,8 +2111,8 @@ export function NewsReaderPanel({
               isActionBusy={flags.isActionBusy}
               isRetrying={isRetrying}
               onToggleEditSummary={() => setIsEditingSummary((open) => !open)}
-              onResummarize={onResummarize}
-              onAnalyzePass={onAnalyzePass}
+              onResummarize={item.origin === "cron" ? undefined : onResummarize}
+              onAnalyzePass={item.origin === "cron" ? undefined : onAnalyzePass}
               onSendToLesson={onSendToLesson}
               onOpenExternal={onOpenExternal}
             />
@@ -2157,14 +2159,14 @@ export function NewsReaderPanel({
                 isDismissing={flags.isDismissInFlight}
                 isRetrying={isRetrying}
                 isWorking={flags.isWorking}
-                canRetry={flags.canRetry}
+                canRetry={item.origin !== "cron" && flags.canRetry}
                 onThumbLoad={coverState.handleLoad}
                 onThumbError={coverState.handleError}
                 onOpenItem={onOpenItem}
                 onDismiss={onDismiss}
                 onRetry={onRetry}
                 onAnalyzePass={
-                  onAnalyzePass ? (target, pass) => onAnalyzePass(target, pass) : undefined
+                  item.origin !== "cron" && onAnalyzePass ? (target, pass) => onAnalyzePass(target, pass) : undefined
                 }
               />
             )}

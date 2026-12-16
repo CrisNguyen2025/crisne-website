@@ -345,6 +345,7 @@ export interface NewsIdeStageDto {
 }
 
 export interface CompactNewsItemDto {
+  updatedAt?: string;
   id: string;
   title: string;
   sourceUrl: string;
@@ -376,6 +377,7 @@ export interface NewsDetailDto extends CompactNewsItemDto {
   updatedAt: string;
   rawText?: string | null;
   rawTextTruncated?: boolean;
+  rawTextSource?: "snapshot" | "feed" | null;
 }
 
 export interface ProcessBatchStatementInput {

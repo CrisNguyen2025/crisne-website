@@ -34,7 +34,7 @@ export const ORIGIN_OPTIONS: { value: "" | NewsOrigin; label: string }[] = [
 
 export const INGEST_STATUS_FILTER_OPTIONS: { value: IngestStatus; label: string }[] = [
   { value: "ready", label: "Đã tóm tắt" },
-  { value: "partial", label: "Thiếu tóm tắt" },
+  { value: "partial", label: "Chưa phân tích" },
   { value: "failed", label: "Lỗi" },
 ];
 
@@ -52,7 +52,7 @@ export const SIGNAL_LEVEL_LABELS: Record<SignalLevel, string> = {
 
 export const INGEST_STATUS_LABELS: Partial<Record<IngestStatus, string>> = {
   ready: "Đã tóm tắt",
-  partial: "Thiếu tóm tắt",
+  partial: "Chưa phân tích",
   failed: "Lỗi",
   queued: "Trong hàng đợi",
   processing: "Đang tóm tắt",

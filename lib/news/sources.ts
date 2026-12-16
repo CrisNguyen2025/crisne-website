@@ -116,26 +116,6 @@ function parseConfigObject(raw: string): Record<string, unknown> {
   return {};
 }
 
-function applySummaryModeConfig(
-  base: Record<string, unknown>,
-  lazySummarize: boolean | undefined,
-  autoDeepSummarize: boolean | undefined
-): void {
-  // autoDeepSummarize and lazySummarize are mutually exclusive
-  if (autoDeepSummarize === true) {
-    base.autoDeepSummarize = true;
-    base.lazySummarize = false;
-    return;
-  }
-  if (lazySummarize === true) {
-    base.lazySummarize = true;
-    base.autoDeepSummarize = false;
-    return;
-  }
-  if (lazySummarize !== undefined) base.lazySummarize = lazySummarize;
-  if (autoDeepSummarize !== undefined) base.autoDeepSummarize = autoDeepSummarize;
-}
-
 function applyCrawlSinceConfig(
   base: Record<string, unknown>,
   crawlSince: string | null | undefined
@@ -269,7 +249,9 @@ function mergeSourceConfigJson(
 
   const base = parseConfigObject(existingRaw);
   if (maxItemsPerScan !== undefined) base.maxItemsPerScan = maxItemsPerScan;
-  applySummaryModeConfig(base, lazySummarize, autoDeepSummarize);
+  // Accept legacy settings without allowing them to enable worker AI.
+  base.lazySummarize = true;
+  base.autoDeepSummarize = false;
   applyCrawlSinceConfig(base, crawlSince);
   return Object.keys(base).length > 0 ? JSON.stringify(base) : "{}";
 }

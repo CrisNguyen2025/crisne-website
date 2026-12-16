@@ -31,17 +31,26 @@ File liên quan: `components/news/NewsFeedClient.tsx`, `NewsCard.tsx`, `NewsComp
 | N25 | Share lại đúng link vừa lưu | "Đã có trong News", không tạo bài trùng |
 | N26 | Đăng xuất trên PWA rồi share | Sheet báo "Cần đăng nhập" kèm nút; đăng nhập xong quay về `/share?url=...` và lưu được bài |
 | N27 | Share video TikTok từ kênh chưa theo dõi (link chuẩn hoặc `vt.tiktok.com` / `tiktok.com/t/...`) → chọn `Chỉ video này` | Auto-close tạm dừng cho tới khi chọn; bấm `Chỉ video này` đóng ngay, video có trong `/news`, không tạo thêm `News Source` |
-| N28 | Share video TikTok từ kênh chưa theo dõi (VD `@trihuynh.dev2026`) → chọn `+ Cả kênh @handle` → vào Quản lý nguồn bấm `Quét ngay` khi chưa có video mới | Nguồn `tiktok_profile` được tạo với `Tự tóm tắt` bật và mốc `crawlSince` hiển thị; bấm `Quét ngay` trả `0` video cũ/ghim bị kéo vào Inbox |
-| N29 | Share lại video từ kênh đã theo dõi (`autoDeepSummarize = true`); kênh đăng video mới sau mốc `crawlSince` và cron/`Quét ngay` chạy | `/share` hiện `Đang tự động theo dõi @handle` và tự đóng bình thường; video mới về `/news` Inbox kèm `tldr`/`takeaways` (caption dài dùng `description`, caption ngắn tự chạy Whisper/Vision) |
-
+| N28 | Share video TikTok từ kênh chưa theo dõi rồi chọn cả kênh | Tạo nguồn quét metadata với mốc crawlSince. Quét ngay bỏ qua video cũ và ghim trước mốc. |
+| N29 | Share lại từ kênh đang bật, sau đó quét video mới | Share nhận diện đã theo dõi. Video mới do cron tạo không có job tóm tắt. |
 | N30 | Mở Lưu trữ, ghim bài, sửa bản rút gọn rồi lọc Đã ghim và reload | Bài vẫn ghim, đúng bản rút gọn, tóm tắt gốc được giữ |
 | N31 | Đã bỏ qua trên mobile, gia hạn rồi Lưu và Hoàn tác | Mốc xoá tăng 14 ngày, về Saved rồi Dismissed, giữ hạn đã tăng |
 | N32 | Lưu trữ trên mobile, Đưa lại Đã lưu và Hoàn tác | Bài còn lưu, ngày archive trở về đúng mốc cũ |
 | N33 | Chọn nhiều trong Archive đã lọc, mở Hỏi Cbot | Hiện đúng các nguồn đã chọn trước khi gửi |
 | N34 | Dọn tất cả khi có 2 bài, huỷ tại bước xác nhận | Hiện đúng số bài và số liên kết, huỷ giữ nguyên cả hai |
 | N35 | Chọn Đưa vào Lesson từ menu một bài Lưu trữ, huỷ bằng Escape rồi mở Nguồn tin trong Đã bỏ qua | Sheet có đúng một nguồn, bài giữ mốc lưu trữ và bảng 30 ngày mở được |
+| N36 | Mở tin cron chưa phân tích, chép lệnh, ghi qua MCP và tải lại trên desktop. Mở tin khác trên mobile | Đúng ID, bài đã ghi hiện ready, mobile có thao tác trích xuất riêng |
 
 ## Ghi kết quả
+
+### Lần chạy 2026-12-16 · thay đổi cục bộ trên `c8849cb`
+
+Chrome headless qua Playwright, Next.js dev 3489 với Owner dev, SQLite mẫu riêng, cgent MCP stdio. Không gọi provider hoặc R2 thật.
+
+| Case | Kết quả | Bằng chứng |
+|---|---|---|
+| N36 | Pass sau sửa cảnh báo | 1280×800 chép đúng ID. MCP list trả 2 tin chờ. process_news_batch ghi 1 tin, truy vấn agent_processed và reload cùng hiện ready. 390×844 thấy Chỉ trích xuất. Lượt đầu cảnh báo trùng key, đã tách key cho thao tác Agent. Chạy lại với agent3 không còn cảnh báo. Test hồi quy trong tests/unit/news-feed-ui.test.tsx và tests/route/news-agent.test.ts. |
+
 
 ### Lần chạy 2026-12-15 · thay đổi cục bộ trên `0fad22b`
 

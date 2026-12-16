@@ -246,6 +246,7 @@ describe("news sources CRUD & cron RSS sync routes", () => {
       data: { lastFetchedAt: new Date() },
     });
 
+    await prisma.newsSource.updateMany({ data: { fetchHour: 0 } });
     // Authenticate cron using CRON_SECRET bearer header even when requireWriteAccess would reject
     vi.stubEnv("CRON_SECRET", "super-cron-secret");
     writeAccess.requireWriteAccess.mockResolvedValue(
@@ -293,6 +294,8 @@ describe("news sources CRUD & cron RSS sync routes", () => {
     expect(items[0].canonicalUrl).toBe("https://custom-eng.blog/posts/post-1");
     expect(items[0].reviewStatus).toBe("draft");
     expect(items[0].origin).toBe("cron");
+    expect(items.every(row=>row.ingestStatus==="partial" && row.extractionMethod==="metadata_only")).toBe(true);
+    expect(await prisma.ingestJob.count()).toBe(0);
     expect(items[0].sourceId).toBe(okSource.id);
     expect(items[0].publishedAt?.toISOString()).toBe(POST_1_PUBLISHED_AT.toISOString());
     expect(JSON.parse(items[0].tags)).toEqual([]);
@@ -553,6 +556,7 @@ describe("news sources CRUD & cron RSS sync routes", () => {
       })
     );
     const source = (await sourceRes.json()).source;
+    await prisma.newsSource.updateMany({ data: { fetchHour: 0 } });
 
     const now = Date.now();
     const oldDismissedAt = new Date(now - 15 * 86_400_000);
@@ -648,6 +652,7 @@ describe("news sources CRUD & cron RSS sync routes", () => {
       })
     );
     const flakySource = (await createdRes.json()).source;
+    await prisma.newsSource.updateMany({ data: { fetchHour: 0 } });
     writeAccess.requireWriteAccess.mockResolvedValue(
       new Response("Unauthorized", { status: 401 })
     );

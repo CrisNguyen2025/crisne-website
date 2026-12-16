@@ -96,6 +96,7 @@ function toCompactNewsItem(raw: RawNewsItemDto): CompactNewsItemDto {
   const ideStage = extractIdeStage(raw.summaryMeta);
   return {
     id: raw.id,
+    updatedAt: raw.updatedAt,
     title: raw.title,
     sourceUrl: raw.sourceUrl,
     domain: raw.domain,
@@ -819,7 +820,18 @@ export class CgentGatewayClient {
     );
   }
 
+  async processAgentNews(command: import("./news-contract.js").AgentCommand) {
+    return this.requestJson("/api/news/agent", { method:"POST", body:command, timeoutMs: Math.max(this.config.timeoutMs, 45000) });
+  }
+
+  async newsSources(sourceId?:string,patch?:{fetchHour?:number;fetchIntervalDays?:number;enabled?:boolean}) {
+    if(!sourceId) return this.requestJson("/api/news/sources", {method:"GET"});
+    return this.requestJson(`/api/news/sources/${encodeURIComponent(sourceId)}`, {method:"PATCH", body:patch});
+  }
+
   async listNewsFeed(params: {
+    agentState?: "unprocessed" | "failed" | "agent_processed";
+    cursor?: string;
     view?: NewsFeedView;
     ingestStatus?: NewsIngestStatus;
     tag?: string;
@@ -839,6 +851,8 @@ export class CgentGatewayClient {
       params: {
         view: params.view,
         ingestStatus: params.ingestStatus,
+        agentState: params.agentState,
+        cursor: params.cursor,
         tag: params.tag,
         q: params.q,
         limit: params.limit ?? 15,
@@ -848,6 +862,7 @@ export class CgentGatewayClient {
     return {
       count: items.length,
       items,
+      ...(res.hasMore ? {nextCursor:items.at(-1)?.id} : {}),
       ...(res.counts ? { counts: res.counts } : {}),
       ...(res.hasMore !== undefined ? { hasMore: res.hasMore } : {}),
     };
@@ -862,6 +877,7 @@ export class CgentGatewayClient {
       item: RawNewsItemDto;
       rawText?: string | null;
       rawTextTruncated?: boolean;
+      rawTextSource?: "snapshot" | "feed" | null;
     }>(`/api/news/${encodeURIComponent(newsItemId)}`, {
       params: includeRawText
         ? {
@@ -876,6 +892,7 @@ export class CgentGatewayClient {
       ...detail,
       rawText: res.rawText ?? null,
       rawTextTruncated: Boolean(res.rawTextTruncated),
+      rawTextSource: res.rawTextSource ?? null,
     };
   }
 

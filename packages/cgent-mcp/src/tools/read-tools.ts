@@ -318,7 +318,7 @@ export function registerReadTools(
           .optional()
           .default(false)
           .describe(
-            "When newsItemId is set, include extracted R2 rawText snapshot (up to maxRawChars) for accurate technical synthesis"
+            "When newsItemId is set, include rawText and rawTextSource. A feed excerpt or truncated snapshot may be incomplete. Verify against the original before writing."
           ),
         maxRawChars: z
           .number()
@@ -330,6 +330,8 @@ export function registerReadTools(
           .describe(
             "Optional max character cap when includeRawText=true (500..24000, default 12000)"
           ),
+        agentState: z.enum(["unprocessed","failed","agent_processed"]).optional().describe("Active cron items. Use view=all to include saved items."),
+        cursor: z.string().min(1).max(64).optional(),
         ingestStatus: z
           .enum(NEWS_INGEST_STATUSES)
           .optional()
@@ -344,7 +346,7 @@ export function registerReadTools(
       },
       annotations: READ_ONLY_ANNOTATIONS,
     },
-    async ({ newsItemId, view, includeRawText, maxRawChars, ingestStatus, tag, q, limit }) => {
+    async ({ newsItemId, view, includeRawText, maxRawChars, ingestStatus, agentState, cursor, tag, q, limit }) => {
       try {
         const client = getClient();
         if (newsItemId?.trim()) {
@@ -359,6 +361,8 @@ export function registerReadTools(
         const feed = await client.listNewsFeed({
           view: view ?? "inbox",
           ingestStatus,
+          agentState,
+          cursor,
           tag: tag?.trim().toLowerCase() || undefined,
           q: q?.trim() || undefined,
           limit: limit ?? 15,

@@ -39,9 +39,9 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
     }
 
     const maxRawChars = parseMaxRawChars(req.nextUrl.searchParams.get("maxRawChars"));
-    const { rawText, rawTextTruncated } = await loadNewsItemRawText(id, maxRawChars);
+    const { rawText, rawTextTruncated, rawTextSource } = await loadNewsItemRawText(id, maxRawChars);
     return NextResponse.json(
-      { item, rawText, rawTextTruncated },
+      { item, rawText, rawTextTruncated, rawTextSource },
       { headers: { "Cache-Control": "no-store, max-age=0" } },
     );
   } catch (error) {

@@ -1,3 +1,4 @@
+import { registerNewsAgentTools } from "./news-agent-tools.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { CgentApiError, type CgentGatewayClient } from "../client.js";
@@ -917,6 +918,7 @@ export function registerMemoryAndNewsTools(
   server: McpServer,
   getClient: () => CgentGatewayClient
 ): void {
+  registerNewsAgentTools(server, getClient);
   server.registerTool(
     "cgent_save_owner_memory",
     {

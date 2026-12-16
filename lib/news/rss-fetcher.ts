@@ -9,7 +9,6 @@ import {
   type CronSyncSummary,
   type NewsSourceScanItemDto,
   isDiscoverySourceType,
-  parseNewsSourceLazySummarize,
 } from "./schemas";
 import {
   type HostLookupFn,
@@ -731,22 +730,16 @@ export function selectFreshEntries(
   }
   return { entries: selected, skippedStale, skippedOverCap };
 }
-// The daily cron fires anywhere within its hour, so runs are 23-25h apart. A slack of 22h counts
-// cron days instead of exact hours: a daily source pulls every run unless it was pulled in the last 2h,
-// and a 3-day source never pulls on day 2 (at most 48h59m elapsed, below 3 days - 22h = 50h).
-const FETCH_INTERVAL_SLACK_MS = 22 * HOUR_MS;
-
-/**
- * True when the daily cron run at `now` should pull this source: roughly `fetchIntervalDays`
- * have passed since the last pull (or it was never pulled).
- */
+// Compare Vietnam calendar days. A delayed trigger catches up once, even across midnight.
 export function isNewsSourceDue(
-  source: { fetchIntervalDays: number; lastFetchedAt: Date | null },
+  source: { fetchIntervalDays: number; fetchHour?: number; lastFetchedAt: Date | null },
   now: number = Date.now()
 ): boolean {
-  if (!source.lastFetchedAt) return true;
-  const elapsedMs = now - source.lastFetchedAt.getTime();
-  return elapsedMs >= source.fetchIntervalDays * DAY_MS - FETCH_INTERVAL_SLACK_MS;
+  const localDay = (ms: number) => Math.floor((ms + 7 * HOUR_MS) / DAY_MS);
+  const dueDay = source.lastFetchedAt
+    ? localDay(source.lastFetchedAt.getTime()) + source.fetchIntervalDays
+    : localDay(now);
+  return now >= dueDay * DAY_MS + ((source.fetchHour ?? 7) - 7) * HOUR_MS;
 }
 
 const MAX_EXTERNAL_LINKS_PER_SYNC = 10;
@@ -850,7 +843,6 @@ async function ingestSingleFeedEntry(
         lookupFn: opts.lookupFn,
         fetchFn: opts.fetchFn,
         skipWake: true,
-        lazySummarize: parseNewsSourceLazySummarize(source.configJson),
       }
     );
     if (res.status === "queued") {
@@ -1092,6 +1084,31 @@ function resolveCronScanMode(options: { onlyDue?: boolean; sourceId?: string }):
   return options.sourceId ? "manual" : "manual_all";
 }
 
+// Old pending worker jobs must not strand items in the queue after the cutover.
+// Leave live leases alone. Expired attempts become pending on the next worker poll.
+async function releaseLegacyCronQueue() {
+  const jobs = await prisma.ingestJob.findMany({
+    where: { status: "pending", kind: { not: "extract" }, newsItem: { origin: "cron" } },
+    select: { id: true, newsItemId: true },
+    take: 100,
+  });
+  if (!jobs.length) return;
+  await prisma.$transaction(async (tx) => {
+    await tx.ingestJob.updateMany({
+      where: { id: { in: jobs.map((job) => job.id) }, status: "pending" },
+      data: { status: "done", stage: "superseded", lockedUntil: null },
+    });
+    await tx.newsItem.updateMany({
+      where: {
+        id: { in: jobs.map((job) => job.newsItemId) },
+        ingestStatus: { in: ["queued", "processing"] },
+        jobs: { none: { status: { in: ["pending", "running"] } } },
+      },
+      data: { ingestStatus: "partial", extractionError: null },
+    });
+  });
+}
+
 export async function syncNewsSourcesCron(
   options: {
     sourceId?: string;
@@ -1107,6 +1124,7 @@ export async function syncNewsSourcesCron(
   } = {}
 ): Promise<CronSyncSummary> {
   const startedAt = Date.now();
+  if (options.onlyDue && !options.sourceId) await releaseLegacyCronQueue();
   const timeBudgetMs = options.timeBudgetMs ?? DEFAULT_CRON_TIME_BUDGET_MS;
   const maxItems = Math.min(
     Math.max(1, options.maxItemsPerSource ?? resolveDefaultCronMaxItems()),
@@ -1159,6 +1177,14 @@ export async function syncNewsSourcesCron(
       };
       return;
     }
+    if (options.onlyDue && !options.sourceId && !options.force) {
+      // Reserve against overlapping hourly and daily triggers. A crashed scan expires.
+      const lease = await prisma.newsSource.updateMany({
+        where: { id: source.id, enabled: true, updatedAt: source.updatedAt },
+        data: { nextFetchAt: new Date(Date.now() + 5 * 60_000) },
+      });
+      if (!lease.count) return;
+    }
     if (isDiscoverySourceType(source.sourceType)) {
       const { enqueueSourceDiscoveryJob } = await import("./source-discovery");
       await enqueueSourceDiscoveryJob(source, scanMode, options.maxItemsPerSource);
@@ -1185,13 +1211,13 @@ export async function syncNewsSourcesCron(
   const totalQueued = finalResults.reduce((acc, r) => acc + r.queued, 0);
   const totalDuplicates = finalResults.reduce((acc, r) => acc + r.duplicates, 0);
 
-  if (totalQueued > 0 || discoveryScheduled) {
+  if (discoveryScheduled) {
     notifyNewsWorker();
   }
 
   const rssResultsForHistory = finalResults.filter((item) => {
     const matchedSource = sources.find((s) => s.id === item.sourceId);
-    return matchedSource?.sourceType !== "tiktok_profile";
+    return matchedSource && !isDiscoverySourceType(matchedSource.sourceType);
   });
   try {
     if (rssResultsForHistory.length > 0) {
@@ -1203,7 +1229,7 @@ export async function syncNewsSourcesCron(
   }
 
   return {
-    sourcesProcessed: sources.length,
+    sourcesProcessed: finalResults.length,
     totalQueued,
     totalDuplicates,
     results: finalResults,

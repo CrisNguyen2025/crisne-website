@@ -72,7 +72,7 @@ describe("Facebook URL guard + Phase 2 TikTok @creator SourceDiscoveryJob queue"
     );
   });
 
-  it("detects TikTok @creator source, queues SourceDiscoveryJob on cron, deduplicates, and claims videos in Default light mode", async () => {
+  it("detects TikTok @creator source, queues SourceDiscoveryJob on cron, deduplicates, and stores metadata only", async () => {
     writeAccess.requireWriteAccess.mockResolvedValueOnce(
       NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     );
@@ -157,7 +157,7 @@ describe("Facebook URL guard + Phase 2 TikTok @creator SourceDiscoveryJob queue"
     expect(completedSummary.queued).toBe(2);
     expect(completedSummary.duplicates).toBe(1);
 
-    // Claim the resulting IngestJob -> verify it runs in Default light mode (skipHeavyMedia = true!)
+    // Discovery must not enqueue processing.
     const itemClaimRes = await claimItemJobPost(
       new NextRequest("http://localhost/api/news/jobs/claim", {
         method: "POST",
@@ -166,12 +166,12 @@ describe("Facebook URL guard + Phase 2 TikTok @creator SourceDiscoveryJob queue"
       })
     );
     const itemJob = (await itemClaimRes.json()).job;
-    expect(itemJob.origin).toBe("cron");
-    expect(itemJob.analysisPass).toBe("default");
-    expect(itemJob.skipHeavyMedia).toBe(true);
+    expect(itemJob).toBeNull();
+    expect(await prisma.ingestJob.count()).toBe(0);
+    expect(await prisma.newsItem.count({where:{ingestStatus:"partial",extractionMethod:"metadata_only"}})).toBe(2);
   });
 
-  it("filters pinned/old and undated TikTok videos by crawlSince, decodes Snowflake fallback, and disables skipHeavyMedia when autoDeepSummarize is enabled", async () => {
+  it("filters pinned/old and undated TikTok videos by crawlSince, decodes Snowflake fallback, and ignores legacy autoDeepSummarize", async () => {
     const source = await createNewsSource(
       {
         name: "TikTok @trihuynh.dev2026",
@@ -184,8 +184,8 @@ describe("Facebook URL guard + Phase 2 TikTok @creator SourceDiscoveryJob queue"
       },
       { lookupFn: publicLookup }
     );
-    expect(source.autoDeepSummarize).toBe(true);
-    expect(source.lazySummarize).toBe(false);
+    expect(source.autoDeepSummarize).toBe(false);
+    expect(source.lazySummarize).toBe(true);
     expect(source.crawlSince).toBe("2026-12-10T00:00:00.000Z");
 
     await syncNewsSourcesCron({ sourceId: source.id, lookupFn: publicLookup });
@@ -251,26 +251,15 @@ describe("Facebook URL guard + Phase 2 TikTok @creator SourceDiscoveryJob queue"
     expect(storedItems.map((i) => i.title)).toEqual(["Cloudflare Git in TS", "Claude Code tests"]);
     expect(storedItems[0].publishedAt?.toISOString()).toBe("2026-12-12T16:47:53.000Z");
 
-    // Claim the resulting IngestJob -> skipHeavyMedia is false while forceDeep stays false (caption-first!)
-    const itemClaimRes = await claimItemJobPost(
-      new NextRequest("http://localhost/api/news/jobs/claim", {
-        method: "POST",
-        body: JSON.stringify({ supportedKinds: ["process", "summarize"] }),
-        headers: { "Content-Type": "application/json" },
-      })
-    );
-    const itemJob = (await itemClaimRes.json()).job;
-    expect(itemJob.origin).toBe("cron");
-    expect(itemJob.forceDeep).toBe(false);
-    expect(itemJob.skipHeavyMedia).toBe(false);
-
-    // Toggling lazySummarize ON clears autoDeepSummarize and vice versa
+    expect(await prisma.ingestJob.count()).toBe(0);
+    expect(storedItems.every(row=>row.ingestStatus==="partial")).toBe(true);
+    // Older clients may still send either configuration.
     const toggledLazy = await updateNewsSource(source.id, { lazySummarize: true }, { lookupFn: publicLookup });
     expect(toggledLazy?.lazySummarize).toBe(true);
     expect(toggledLazy?.autoDeepSummarize).toBe(false);
 
     const toggledAuto = await updateNewsSource(source.id, { autoDeepSummarize: true }, { lookupFn: publicLookup });
-    expect(toggledAuto?.autoDeepSummarize).toBe(true);
-    expect(toggledAuto?.lazySummarize).toBe(false);
+    expect(toggledAuto?.autoDeepSummarize).toBe(false);
+    expect(toggledAuto?.lazySummarize).toBe(true);
   });
 });

@@ -18,6 +18,7 @@ import {
   Sparkles,
   Youtube,
 } from "lucide-react";
+import { pendingAgentLabel } from "./news-agent-status";
 import { Button } from "@/components/ui/button";
 import { DISMISSED_PURGE_DAYS } from "@/lib/news/purge-constants";
 import type { NewsItemDto, NewsPlatform } from "@/lib/news/schemas";
@@ -117,6 +118,10 @@ function resolveCardStatusPill(item: NewsItemDto): CardStatusPill | null {
       icon: Loader2,
       spin: true,
     };
+  }
+  if (item.ingestStatus === "partial" && item.origin === "cron") {
+    const label = pendingAgentLabel(item);
+    return { label, ariaLabel: label, className: "bg-muted text-muted-foreground", icon: Clock };
   }
   if (item.ingestStatus === "partial") {
     if (item.extractionError?.includes("[AWAITING_ANALYSIS]")) {

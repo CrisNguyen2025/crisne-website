@@ -39,7 +39,6 @@ import {
   formatAnalysisRunLabel,
   normalizeTagList,
   parseJsonStringArray,
-  parseNewsSourceAutoDeepSummarize,
   serializeNewsItem,
   serializeNewsItemAnalysis,
   serializeNewsSummaryMeta,
@@ -51,7 +50,6 @@ const JOB_LEASE_DURATION_MS = 12 * 60_000;
 
 export interface EnqueueNewsOptions extends ResolveUrlOptions {
   skipWake?: boolean;
-  lazySummarize?: boolean;
   preloadedSourceDomains?: string[];
 }
 
@@ -111,7 +109,7 @@ async function resolveShareTikTokProfile(
     ? await sourceDelegate
         .findUnique({
           where: { feedUrl: profile.profileUrl },
-          select: { id: true, name: true, enabled: true, configJson: true },
+          select: { id: true, name: true, enabled: true },
         })
         .catch(() => null)
     : null;
@@ -122,7 +120,7 @@ async function resolveShareTikTokProfile(
     existingSourceId: existing?.id ?? null,
     existingSourceName: existing?.name ?? null,
     existingSourceEnabled: Boolean(existing?.enabled),
-    existingAutoDeepSummarize: parseNewsSourceAutoDeepSummarize(existing?.configJson),
+    existingAutoDeepSummarize: false,
   };
 }
 
@@ -272,7 +270,7 @@ async function createNewsItemAndOptionalJob(params: {
         personalNote: initialPersonalNote,
         searchText: buildNewsSearchText({
           title: initialTitle,
-          tldr: agentSummary?.tldr ?? null,
+          tldr: agentSummary?.tldr ?? lazyTldr,
           domain: validated.domain,
           personalNote: initialPersonalNote,
           tags: initialTags,
@@ -375,12 +373,7 @@ export async function enqueueNewsUrl(
   const initialPersonalNote = input.personalNote?.trim() || null;
   const publishedAt = parseOptionalPublishedAt(input.publishedAt);
   const agentSummary = resolveAgentSummary(input);
-  const isLazyCron = Boolean(
-    !agentSummary &&
-      urlOptions.lazySummarize &&
-      input.origin === "cron" &&
-      !saveImmediately
-  );
+  const isLazyCron = input.origin === "cron" && !agentSummary;
 
   try {
     const created = await createNewsItemAndOptionalJob({
@@ -428,11 +421,11 @@ export async function reingestNewsItem(
 ): Promise<{ item: NewsItemDto; jobId: string } | null> {
   const existing = await prisma.newsItem.findUnique({
     where: { id: newsItemId },
-    select: { id: true },
+    select: { id: true, origin: true },
   });
   if (!existing) return null;
 
-  const jobKind = options.kind ?? "process";
+  const jobKind = existing.origin === "cron" ? "extract" : options.kind ?? "process";
   const preset = options.preset ?? null;
   const analysisPass =
     options.analysisPass ?? (jobKind === "summarize" ? "preset" : "default");
@@ -451,7 +444,7 @@ export async function reingestNewsItem(
     const item = await tx.newsItem.update({
       where: { id: newsItemId },
       data: {
-        ingestStatus: "queued",
+        ...(jobKind === "extract" ? {} : { ingestStatus: "queued" }),
         extractionError: null,
       },
       include: { analyses: { orderBy: { createdAt: "asc" } } },
@@ -461,10 +454,10 @@ export async function reingestNewsItem(
         newsItemId: item.id,
         status: "pending",
         kind: jobKind,
-        preset,
-        analysisPass,
+        preset: jobKind === "extract" ? null : preset,
+        analysisPass: jobKind === "extract" ? "default" : analysisPass,
         stage: jobKind === "summarize" ? "summarizing" : "queued",
-        forceDeep,
+        forceDeep: jobKind !== "extract" && forceDeep,
       },
     });
     return { item, job };
@@ -490,10 +483,14 @@ export async function triggerNewsAnalysisPass(
 } | null> {
   const existing = await prisma.newsItem.findUnique({
     where: { id: newsItemId },
-    select: { id: true, extractedTextR2Key: true, feedFallbackText: true },
+    select: { id: true, origin: true, extractedTextR2Key: true, feedFallbackText: true },
   });
   if (!existing) return null;
 
+  if (existing.origin === "cron") {
+    const result = await reingestNewsItem(newsItemId, false, { kind: "extract" });
+    return result ? { mode: "reingest", ...result } : null;
+  }
   if (input.passType === "preset") {
     const bundle = await getNewsSignalBundle(newsItemId).catch(() => null);
     const hasBundleSignal = Boolean(
@@ -565,6 +562,7 @@ export async function reingestBlockedNewsItems(
   const candidates = await prisma.newsItem.findMany({
     where: {
       ingestStatus: "partial",
+      reviewStatus: { not: "dismissed" },
       OR: [
         { extractionError: { contains: "[IP_BLOCKED]" } },
         { extractionError: { contains: "Your IP address is blocked" } },
@@ -656,7 +654,7 @@ async function reclaimLeaseBucket(
     });
     newsItemIds = Array.from(new Set(matched.map((job) => job.newsItemId)));
   }
-  // Items behind an extract job already hold the Agent-Authored summary, so they stay ready (ADR-0035)
+  // Lease expiry must not change whether an item has an Agent-authored summary.
   const extractItemIds = new Set(
     bucket.filter((job) => job.kind === "extract").map((job) => job.newsItemId)
   );
@@ -743,16 +741,6 @@ async function loadClaimedJobInputs(
   return { rawText, existingSignals };
 }
 
-function shouldSkipHeavyMediaForClaim(
-  origin: string,
-  forceDeep: boolean,
-  parsedPass: AnalysisPassType | null,
-  allowHeavyMediaOnCron = false
-): boolean {
-  if (origin !== "cron" || forceDeep || allowHeavyMediaOnCron) return false;
-  return !parsedPass || parsedPass === "default";
-}
-
 export async function claimNextIngestJob(
   supportedKinds: IngestJobKind[] = ["process", "summarize"]
 ): Promise<ClaimedJobDto | null> {
@@ -768,15 +756,10 @@ export async function claimNextIngestJob(
       status: "pending",
       nextRunAt: { lte: now },
       kind: { in: kinds },
+      OR: [{ newsItem: { origin: { not: "cron" } } }, { kind: "extract" }],
     },
     orderBy: { createdAt: "asc" },
-    include: {
-      newsItem: {
-        include: {
-          source: { select: { configJson: true } },
-        },
-      },
-    },
+    include: { newsItem: true },
   });
 
   if (!candidate) return null;
@@ -786,7 +769,7 @@ export async function claimNextIngestJob(
       ? candidate.kind
       : "process";
   const initialStage = jobKind === "summarize" ? "summarizing" : "extracting";
-  // An extract job runs behind an item that is already ready with the Agent-Authored summary
+  // Snapshot extraction preserves both pending analysis and Agent-authored summaries.
   const keepItemStatus = jobKind === "extract";
   const leaseUntil = new Date(now.getTime() + JOB_LEASE_DURATION_MS);
   const didClaim = await prisma.$transaction(async (tx) => {
@@ -822,25 +805,14 @@ export async function claimNextIngestJob(
   );
   const parsedPass =
     AnalysisPassTypeSchema.safeParse(candidate.analysisPass).data ?? null;
-  const allowHeavyMediaOnCron = parseNewsSourceAutoDeepSummarize(
-    candidate.newsItem.source?.configJson
-  );
-  // Whisper/Vision are paid model calls, so an extract job never runs them (ADR-0035)
-  const skipHeavyMedia =
-    jobKind === "extract" ||
-    shouldSkipHeavyMediaForClaim(
-      candidate.newsItem.origin,
-      candidate.forceDeep,
-      parsedPass,
-      allowHeavyMediaOnCron
-    );
+  const skipHeavyMedia = jobKind === "extract";
 
   return {
     jobId: candidate.id,
     newsItemId: candidate.newsItemId,
     kind: jobKind,
     preset: SummarizePresetSchema.safeParse(candidate.preset).data ?? null,
-    analysisPass: parsedPass,
+    analysisPass: jobKind === "extract" ? "default" : parsedPass,
     extractionMethod:
       ExtractionMethodSchema.safeParse(candidate.newsItem.extractionMethod)
         .data ?? null,
@@ -849,7 +821,7 @@ export async function claimNextIngestJob(
     domain: candidate.newsItem.domain,
     platform: candidate.newsItem.platform,
     origin: candidate.newsItem.origin,
-    forceDeep: candidate.forceDeep,
+    forceDeep: jobKind !== "extract" && candidate.forceDeep,
     skipHeavyMedia,
     feedFallbackText: candidate.newsItem.feedFallbackText ?? null,
     rawText,
@@ -895,6 +867,7 @@ function hasExistingSummaryContent(newsItem: {
 }
 
 type IngestJobContext = {
+  kind: string;
   id: string;
   preset: string | null;
   analysisPass: string | null;
@@ -902,6 +875,7 @@ type IngestJobContext = {
   maxAttempts: number;
   newsItemId: string;
   newsItem: {
+    ingestStatus: string;
     canonicalUrl?: string | null;
     domain: string;
     personalNote: string | null;
@@ -1083,7 +1057,7 @@ function buildExtractedIngestOutcome(
       }),
       extractionMethod: payload.extractionMethod,
       extractionError: null,
-      ingestStatus: "ready",
+      ingestStatus: job.newsItem.ingestStatus === "ready" ? "ready" : "partial",
       extractedAt: new Date(),
       normalizedTitle:
         normalizeTitleForCompare(resolvedTitle) || job.newsItem.normalizedTitle,
@@ -1109,7 +1083,10 @@ async function buildIngestOutcomeUpdate(
     return buildExtractedIngestOutcome(job, payload);
   }
 
-  const preserveReady = hasExistingSummaryContent(job.newsItem);
+  // A feed excerpt in tldr does not constitute an Agent-authored analysis.
+  const preserveReady = job.kind === "extract"
+    ? job.newsItem.ingestStatus === "ready"
+    : hasExistingSummaryContent(job.newsItem);
   if (payload.outcome === "partial") {
     return buildPartialIngestOutcome(job, payload, preserveReady);
   }
@@ -1118,7 +1095,7 @@ async function buildIngestOutcomeUpdate(
     const backoffMs = Math.max(1, job.attempts) * 60_000;
     return {
       slugTitleForAllocation: null,
-      itemData: { ingestStatus: "queued", extractionError: payload.error },
+      itemData: { ...(job.kind === "extract" ? {} : { ingestStatus: "queued" }), extractionError: payload.error },
       jobData: {
         status: "pending",
         stage: "retry_scheduled",
@@ -1288,6 +1265,9 @@ export async function completeIngestJob(
     throw new IngestJobConflictError();
   }
 
+  if (job.kind === "extract" && payload.outcome === "ready") {
+    throw new IngestJobConflictError("Snapshot jobs cannot replace Agent analysis");
+  }
   const outcome = await buildIngestOutcomeUpdate(job, payload);
   const r2Key = await maybeStoreRawSnapshotKey(job.newsItemId, payload);
   if (r2Key) {

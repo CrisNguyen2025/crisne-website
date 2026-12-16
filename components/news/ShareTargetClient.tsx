@@ -43,8 +43,7 @@ function isActivelyFollowed(profile: ShareTikTokProfileDto | null): boolean {
   return Boolean(
     profile &&
       profile.existingSourceId &&
-      profile.existingSourceEnabled &&
-      profile.existingAutoDeepSummarize
+      profile.existingSourceEnabled
   );
 }
 
@@ -122,7 +121,7 @@ function resolveStatusCopy(
     if (sourceFollowStatus === "followed" && state.tiktokProfile) {
       return {
         heading: `Đã theo dõi ${state.tiktokProfile.handle}`,
-        detail: "Video mới đăng từ lúc này sẽ tự crawl & tóm tắt về News.",
+        detail: "Video mới sẽ xuất hiện trong News để bạn chọn phân tích.",
       };
     }
     if (state.isDuplicate) {
@@ -423,11 +422,11 @@ function ShareSourceChoicePanel({
         <div className="min-w-0 flex-1">
           <p className="truncate text-xs font-semibold text-foreground">
             {isExistingNeedsEnable
-              ? `Bật tự tóm tắt cho ${profile.handle}?`
+              ? `Bật theo dõi cho ${profile.handle}?`
               : `Lưu thêm nguồn ${profile.handle}?`}
           </p>
           <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-            Video mới đăng từ lúc lưu sẽ tự crawl theo lịch và tóm tắt về News.
+            Chỉ lấy thông tin video mới. Bạn chọn bài để Coding Agent phân tích.
           </p>
         </div>
       </div>
@@ -455,7 +454,7 @@ function ShareSourceChoicePanel({
         >
           {isSaving && <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />}
           <span className="truncate">
-            {isExistingNeedsEnable ? "Bật tự tóm tắt" : `+ Cả kênh ${profile.handle}`}
+            {isExistingNeedsEnable ? "Bật theo dõi" : `+ Cả kênh ${profile.handle}`}
           </span>
         </Button>
       </div>

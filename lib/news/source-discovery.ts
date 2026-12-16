@@ -12,12 +12,10 @@ import {
   NewsSourceTypeSchema,
   isDiscoverySourceType,
   parseNewsSourceCrawlSince,
-  parseNewsSourceLazySummarize,
   parseNewsSourceMaxItems,
 } from "./schemas";
 import { recordNewsSourceScans } from "./source-scans";
 import { UrlGuardError } from "./url-guard";
-import { notifyNewsWorker } from "./worker-trigger";
 
 const DISCOVERY_LEASE_MS = 3 * 60_000;
 const BASE_FAILURE_BACKOFF_MS = 30 * 60_000;
@@ -296,8 +294,7 @@ async function enqueueDiscoveredItems(
   items: DiscoveredItemInput[],
   sourceId: string,
   sourceDomain: string,
-  preloadedDomains: string[],
-  lazySummarize: boolean
+  preloadedDomains: string[]
 ) {
   let queued = 0;
   let duplicates = 0;
@@ -318,7 +315,6 @@ async function enqueueDiscoveredItems(
         },
         {
           skipWake: true,
-          lazySummarize,
           preloadedSourceDomains: preloadedDomains,
           extraAllowedDomains: [sourceDomain, "tiktok.com", "github.com", "youtube.com", "youtu.be"],
         }
@@ -373,7 +369,6 @@ export async function completeSourceDiscoveryJob(
     where: { enabled: true },
     select: { domain: true },
   });
-  const lazySummarize = parseNewsSourceLazySummarize(job.source.configJson);
   const crawlSinceIso = parseNewsSourceCrawlSince(job.source.configJson);
   const crawlSinceMs = crawlSinceIso ? Date.parse(crawlSinceIso) : null;
   const sourceType =
@@ -387,12 +382,8 @@ export async function completeSourceDiscoveryJob(
     filtered.items,
     job.sourceId,
     job.source.domain,
-    allEnabled.map((s) => s.domain),
-    lazySummarize
+    allEnabled.map((s) => s.domain)
   );
-  if (counts.queued > 0 && !lazySummarize) {
-    notifyNewsWorker();
-  }
 
   const finished = await prisma.sourceDiscoveryJob.updateMany({
     where: { id: job.id, status: "running", attempts: job.attempts },

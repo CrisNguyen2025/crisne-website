@@ -6,5 +6,5 @@
  */
 export const NEWS_CRON_SCHEDULE = {
   cron: "20 22 * * *",
-  label: "05:20 hằng ngày (giờ VN), theo tần suất của từng nguồn",
+  label: "Theo giờ từng nguồn (VN), quét bù khi cron chạy trễ. Vercel dự phòng lúc 05:20",
 } as const;

@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useId, useState } from "react";
-import dayjs from "dayjs";
 import { AlertTriangle, ChevronDown, Loader2, Search, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -275,6 +274,7 @@ export function FeedLinkField({ link, disabled = false }: FeedLinkFieldProps) {
 }
 
 export interface FetchSchedule {
+  fetchHour?: number;
   fetchIntervalDays: 1 | 3 | 7;
 }
 
@@ -284,7 +284,6 @@ interface FetchScheduleFieldsProps {
   disabled?: boolean;
 }
 
-/** Interval of the automatic cron pull; the daily cron itself sets the hour (see `NEWS_CRON_SCHEDULE`). */
 export function FetchScheduleFields({
   value,
   onChange,
@@ -292,6 +291,12 @@ export function FetchScheduleFields({
 }: FetchScheduleFieldsProps) {
   return (
     <div className="space-y-1.5">
+      <label className="flex items-center justify-between gap-2 text-sm">
+        Giờ quét (Việt Nam)
+        <select className="rounded-lg border border-input bg-card px-2 py-1" disabled={disabled} value={value.fetchHour ?? 7} onChange={event=>onChange({...value,fetchHour:Number(event.target.value)})}>
+          {Array.from({length:24},(_,hour)=><option key={hour} value={hour}>{String(hour).padStart(2,"0")}:00</option>)}
+        </select>
+      </label>
       <RoadmapFieldLabel>Tần suất quét tự động</RoadmapFieldLabel>
       <div
         role="radiogroup"
@@ -331,8 +336,6 @@ export function FetchScheduleFields({
 export interface SourceTier2Options {
   allowExternalLinks: boolean;
   defaultTopicSlug: string;
-  lazySummarize?: boolean;
-  autoDeepSummarize?: boolean;
   crawlSince?: string | null;
   maxItemsPerScan?: number;
 }
@@ -447,111 +450,15 @@ export function SourceTopicSelectField({
   );
 }
 
-function LazySummarizeField({
-  lazySummarize = false,
-  onChangeLazySummarize,
-  disabled = false,
-}: {
-  lazySummarize?: boolean;
-  onChangeLazySummarize: (next: boolean) => void;
-  disabled?: boolean;
-}) {
-  return (
-    <div className="flex items-center justify-between gap-2">
-      <div className="min-w-0">
-        <p className="text-xs font-medium text-foreground">Trì hoãn tóm tắt AI (Lazy Ingest)</p>
-        <p className="text-xs text-muted-foreground">
-          Cron chỉ lưu tiêu đề và mô tả RSS; chỉ gọi LLM khi bấm Tóm tắt hoặc Lưu bài.
-        </p>
-      </div>
-      <Button
-        type="button"
-        role="switch"
-        aria-checked={lazySummarize}
-        aria-label="Trì hoãn tóm tắt AI (Lazy Ingest)"
-        variant="outline"
-        size="xs"
-        disabled={disabled}
-        onClick={() => onChangeLazySummarize(!lazySummarize)}
-        className={cn(
-          "h-7 shrink-0 rounded-full px-2.5 text-xs cursor-pointer",
-          lazySummarize
-            ? "border-[var(--status-known-border)] bg-[var(--status-known-bg)] font-medium text-[var(--status-known)]"
-            : "text-muted-foreground"
-        )}
-      >
-        {lazySummarize ? "Đang bật" : "Đang tắt"}
-      </Button>
-    </div>
-  );
-}
-
-function formatCrawlSince(crawlSince: string | null | undefined): string | null {
-  if (!crawlSince) return null;
-  const parsed = dayjs(crawlSince);
-  return parsed.isValid() ? parsed.format("HH:mm DD/MM/YYYY") : null;
-}
-
-function AutoDeepSummarizeField({
-  autoDeepSummarize = false,
-  crawlSince,
-  onChangeAutoDeepSummarize,
-  disabled = false,
-}: {
-  autoDeepSummarize?: boolean;
-  crawlSince?: string | null;
-  onChangeAutoDeepSummarize: (next: boolean) => void;
-  disabled?: boolean;
-}) {
-  const formattedSince = formatCrawlSince(crawlSince);
-  return (
-    <div className="space-y-1.5 border-b border-border/60 pb-2.5">
-      <div className="flex items-center justify-between gap-2">
-        <div className="min-w-0">
-          <p className="text-xs font-medium text-foreground">Tự động tóm tắt đầy đủ</p>
-          <p className="text-xs text-muted-foreground">
-            Ưu tiên caption nếu đủ dài; tự chạy Whisper/Vision khi video thiếu caption.
-          </p>
-        </div>
-        <Button
-          type="button"
-          role="switch"
-          aria-checked={autoDeepSummarize}
-          aria-label="Tự động tóm tắt đầy đủ"
-          variant="outline"
-          size="xs"
-          disabled={disabled}
-          onClick={() => onChangeAutoDeepSummarize(!autoDeepSummarize)}
-          className={cn(
-            "h-7 shrink-0 rounded-full px-2.5 text-xs cursor-pointer",
-            autoDeepSummarize
-              ? "border-[var(--status-known-border)] bg-[var(--status-known-bg)] font-medium text-[var(--status-known)]"
-              : "text-muted-foreground"
-          )}
-        >
-          {autoDeepSummarize ? "Đang bật" : "Đang tắt"}
-        </Button>
-      </div>
-      {formattedSince && (
-        <p className="text-xs text-muted-foreground">
-          Chỉ crawl video đăng từ {formattedSince}
-        </p>
-      )}
-    </div>
-  );
-}
-
 export function SourceTier2OptionFields({
   value,
   onChange,
   isTikTokProfile = false,
-  showAutoDeepSummarize = false,
   disabled = false,
 }: {
   value: SourceTier2Options;
   onChange: (next: SourceTier2Options) => void;
   isTikTokProfile?: boolean;
-  showAutoDeepSummarize?: boolean;
   disabled?: boolean;
 }) {
   const activeCap = value.maxItemsPerScan ?? 5;
@@ -587,20 +494,6 @@ export function SourceTier2OptionFields({
           </div>
         </div>
       )}
-      {showAutoDeepSummarize && (
-        <AutoDeepSummarizeField
-          autoDeepSummarize={Boolean(value.autoDeepSummarize)}
-          crawlSince={value.crawlSince}
-          onChangeAutoDeepSummarize={(autoDeepSummarize) =>
-            onChange({
-              ...value,
-              autoDeepSummarize,
-              ...(autoDeepSummarize ? { lazySummarize: false } : {}),
-            })
-          }
-          disabled={disabled}
-        />
-      )}
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
           <p className="text-xs font-medium text-foreground">Cho phép link ngoài domain</p>
@@ -630,17 +523,7 @@ export function SourceTier2OptionFields({
         </Button>
       </div>
 
-      <LazySummarizeField
-        lazySummarize={Boolean(value.lazySummarize)}
-        onChangeLazySummarize={(lazySummarize) =>
-          onChange({
-            ...value,
-            lazySummarize,
-            ...(lazySummarize ? { autoDeepSummarize: false } : {}),
-          })
-        }
-        disabled={disabled}
-      />
+      <p className="text-xs text-muted-foreground">Quét tự động chỉ lấy thông tin nguồn. Chọn bài rồi chép lệnh cho Coding Agent để phân tích.</p>
     </div>
   );
 }

@@ -3029,7 +3029,7 @@ export function NewsFeedClient({
             view={view}
             savedCount={displayData.counts.saved}
             unreadInListCount={displayData.items.filter((it) => it.readState === "unread").length}
-            partialCount={displayData.counts.partial}
+            partialCount={displayData.counts.blocked ?? 0}
             hasItems={displayData.items.length > 0}
             isMarkingRead={isMarkingRead}
             isReingestingBlocked={isReingestingBlocked}
@@ -3065,6 +3065,7 @@ export function NewsFeedClient({
           )}
           {isSelectionMode && (
             <NewsBulkActionBar
+              items={displayData.items.filter(item=>checkedIds.has(item.id))}
               view={view}
               selectedCount={checkedIds.size}
               totalVisibleCount={displayData.items.length}

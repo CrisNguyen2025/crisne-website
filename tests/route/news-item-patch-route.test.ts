@@ -512,6 +512,7 @@ describe("news feed query & item [id] GET/PATCH routes", () => {
     expect(rawRes.status).toBe(200);
     const rawBody = await rawRes.json();
     expect(rawBody.rawTextTruncated).toBe(true);
+    expect(rawBody.rawTextSource).toBe("feed");
     expect(rawBody.rawText).toHaveLength(501);
 
     const { loadPublicNewsItem } = await import("@/lib/publication/news-item-adapter");
