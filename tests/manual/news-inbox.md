@@ -40,8 +40,17 @@ File liên quan: `components/news/NewsFeedClient.tsx`, `NewsCard.tsx`, `NewsComp
 | N34 | Dọn tất cả khi có 2 bài, huỷ tại bước xác nhận | Hiện đúng số bài và số liên kết, huỷ giữ nguyên cả hai |
 | N35 | Chọn Đưa vào Lesson từ menu một bài Lưu trữ, huỷ bằng Escape rồi mở Nguồn tin trong Đã bỏ qua | Sheet có đúng một nguồn, bài giữ mốc lưu trữ và bảng 30 ngày mở được |
 | N36 | Mở tin cron chưa phân tích, chép lệnh, ghi qua MCP và tải lại trên desktop. Mở tin khác trên mobile | Đúng ID, bài đã ghi hiện ready, mobile có thao tác trích xuất riêng |
+| N37 | Trên mobile `360×800` và `375×812`, bấm nút RSS ở header, đóng sheet rồi mở ô tìm kiếm. Xem lại ở `1280×800` | Mở đúng sheet `Quản lý nguồn RSS & Cron`, không tràn ngang. Nút RSS ẩn khi ô tìm kiếm đang mở (`< sm`) và ẩn trên `lg` |
 
 ## Ghi kết quả
+
+### Lần chạy 2026-12-17 · thay đổi cục bộ trên `d2dd7e2`
+
+Browser pane của Claude Code, Next.js dev cổng 3334, SQLite rỗng riêng tạo từ `prisma/init-turso.sql`.
+
+| Case | Kết quả | Bằng chứng |
+|---|---|---|
+| N37 | Fail rồi Pass | Lượt đầu ở 360px, khi worker offline, ô nhập chỉ còn 40px vì nút RSS chiếm chỗ. Đã ẩn nút RSS khi ô tìm kiếm mở, đo lại ô nhập 124px (worker không báo offline ở lượt này), `scrollWidth=360`. Sheet mở đúng ở 360 và 375px. Nút ẩn ở 1280px. Chưa thử trên điện thoại thật. |
 
 ### Lần chạy 2026-12-16 · thay đổi cục bộ trên `c8849cb`
 

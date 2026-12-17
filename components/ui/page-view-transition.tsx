@@ -9,7 +9,7 @@ type ViewTransitionComponent = React.ComponentType<{
   children?: ReactNode;
 }>;
 
-// Next.js 16 bundles React Canary with ViewTransition when experimental.viewTransition is enabled.
+// Next.js 16.3+ bundles React Canary with ViewTransition, no config flag needed.
 // In Vitest (react@19.2.4), ViewTransition is undefined, so we fall back cleanly to a Fragment.
 const ReactViewTransition = (
   React as unknown as { ViewTransition?: ViewTransitionComponent }

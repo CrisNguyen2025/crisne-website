@@ -67,6 +67,19 @@ function inlineToMarkdown(html: string): string {
     .trim();
 }
 
+function linksAndEmphasisToMarkdown(html: string): string {
+  return html
+    .replace(
+      /<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi,
+      (_m, href: string, text: string) => {
+        const label = inlineToMarkdown(text) || href;
+        return `[${label}](${href})`;
+      }
+    )
+    .replace(/<(?:strong|b)\b[^>]*>([\s\S]*?)<\/(?:strong|b)>/gi, "**$1**")
+    .replace(/<(?:em|i)\b[^>]*>([\s\S]*?)<\/(?:em|i)>/gi, "*$1*");
+}
+
 function trimTrailingNewlines(input: string): string {
   let end = input.length;
   while (end > 0 && input[end - 1] === "\n") {
@@ -87,7 +100,7 @@ export function normalizeHeadingKey(text: string): string {
 
 function formatCalloutMarkdown(kind: string, inner: string): string {
   const label = kind.toUpperCase();
-  const lines = inlineToMarkdown(inner)
+  const lines = inlineToMarkdown(linksAndEmphasisToMarkdown(inner))
     .split(/\n+/)
     .map((l) => `> ${l.trim()}`)
     .filter((l) => l !== ">");
@@ -123,7 +136,7 @@ function convertTablesToMarkdown(html: string): string {
           /<(?:th|td)\b[^>]*>([\s\S]*?)<\/(?:th|td)>/gi
         )) {
           cells.push(
-            inlineToMarkdown(cellMatch[1])
+            inlineToMarkdown(linksAndEmphasisToMarkdown(cellMatch[1]))
               .replace(/\|/g, "\\|")
               .replace(/\s+/g, " ")
           );
@@ -194,18 +207,7 @@ function convertInlineAndBlocks(input: string): string {
       return `\n\n${hashes} ${inlineToMarkdown(inner)}\n\n`;
     }
   );
-  md = md.replace(
-    /<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi,
-    (_m, href: string, text: string) => {
-      const label = inlineToMarkdown(text) || href;
-      return `[${label}](${href})`;
-    }
-  );
-  md = md.replace(
-    /<(?:strong|b)\b[^>]*>([\s\S]*?)<\/(?:strong|b)>/gi,
-    "**$1**"
-  );
-  md = md.replace(/<(?:em|i)\b[^>]*>([\s\S]*?)<\/(?:em|i)>/gi, "*$1*");
+  md = linksAndEmphasisToMarkdown(md);
   md = md.replace(/<code\b[^>]*>[\s\S]*?<\/code>/gi, (code) =>
     inlineToMarkdown(code)
   );

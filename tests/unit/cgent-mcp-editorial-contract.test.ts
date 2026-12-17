@@ -74,6 +74,11 @@ describe("CGent MCP Editorial Contract Resource, Runtime Guards & Cbot Draft Del
       }
       expect(text).toContain("400-800 từ");
       expect(text).toContain("Cấm đối lập giả");
+      expect(text).toContain("Official-Docs-First");
+      expect(text).toContain("Topic.description");
+      expect(text).toContain("release notes");
+      expect(text).toContain("Kiểm độ phủ 5 câu hỏi");
+      expect(text).toContain("Ghi nguồn bằng link bấm được");
       expect(fetchMock).not.toHaveBeenCalled();
     } finally {
       await close();

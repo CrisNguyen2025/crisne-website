@@ -159,6 +159,27 @@ describe("packages/cgent-mcp config & markdown helpers", () => {
     expect(md).toContain("| Hành động | `<button>` |");
     expect(md).toContain("> Không bọc `<input>` có kiểm soát trong startTransition.");
   });
+
+  it("keeps links, bold and italic inside callouts and table cells when reading Lesson HTML back to Markdown", () => {
+    const source = [
+      "## Nguồn [spec](https://go.dev/ref/spec)",
+      "",
+      "| Chủ đề | Nguồn |",
+      "| --- | --- |",
+      "| **Memory Model** | [go.dev/ref/mem](https://go.dev/ref/mem) |",
+      "",
+      "> [!INFO]",
+      "> **Dùng `wg.Go`** thay *Add/Done*, xem [`wg.Go`](https://go.dev/doc/go1.25?a=1&b=2#sync).",
+    ].join("\n");
+
+    const md = htmlToMarkdown(markdownToLessonHtml(source));
+    expect(md).toContain("| **Memory Model** | [go.dev/ref/mem](https://go.dev/ref/mem) |");
+    expect(md).toContain("> **Dùng `wg.Go`** thay *Add/Done*, xem [`wg.Go`](https://go.dev/doc/go1.25?a=1&b=2#sync).");
+    // Headings stay plain text: replace_h2 matches targetSectionH2 against the heading text
+    expect(md).toContain("## Nguồn spec");
+    // Reading, then writing back, must not lose the links
+    expect(htmlToMarkdown(markdownToLessonHtml(md))).toBe(md);
+  });
 });
 
 describe("CGent MCP Server — 23 tools over InMemoryTransport", () => {

@@ -7,6 +7,7 @@ import {
   ChevronDown,
   Layers,
   Loader2,
+  Rss,
   Search,
   SlidersHorizontal,
   X,
@@ -311,6 +312,7 @@ interface NewsFeedHeaderProps {
   isFilterOpen?: boolean;
   onCheckWorkerHealth?: () => void;
   onToggleFilterOpen?: () => void;
+  onOpenSources?: () => void;
   onSelectView: (view: NewsFeedView) => void;
   onSearchChange: (next: string) => void;
 }
@@ -331,6 +333,7 @@ export function NewsFeedHeader({
   isFilterOpen = false,
   onCheckWorkerHealth,
   onToggleFilterOpen,
+  onOpenSources,
   onSelectView,
   onSearchChange,
 }: NewsFeedHeaderProps) {
@@ -352,7 +355,7 @@ export function NewsFeedHeader({
       className="shrink-0 border-b border-border/80 bg-background"
     >
       <h1 className="sr-only">News</h1>
-      <div className="mx-auto flex h-14 w-full max-w-3xl items-center justify-between gap-1.5 px-4 sm:h-15 sm:gap-2 sm:px-6 xl:max-w-none xl:px-5">
+      <div className="group/header mx-auto flex h-14 w-full max-w-3xl items-center justify-between gap-1.5 px-4 sm:h-15 sm:gap-2 sm:px-6 xl:max-w-none xl:px-5">
         <Link
           href="/"
           prefetch={true}
@@ -386,6 +389,19 @@ export function NewsFeedHeader({
             onCheckWorkerHealth={onCheckWorkerHealth}
             onSelectView={onSelectView}
           />
+          {onOpenSources && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-lg"
+              onClick={onOpenSources}
+              aria-label="Nguồn RSS & Cron"
+              title="Nguồn RSS & Cron"
+              className="size-9 rounded-full text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer lg:hidden max-sm:group-has-[[data-expanded=true]]/header:hidden"
+            >
+              <Rss className="size-4" aria-hidden="true" />
+            </Button>
+          )}
           {onToggleFilterOpen && (
             <Button
               type="button"

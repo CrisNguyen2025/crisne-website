@@ -2983,6 +2983,7 @@ export function NewsFeedClient({
         activeJobsCount={activeJobsCount}
         onCheckWorkerHealth={() => void handleCheckWorkerHealth()}
         onToggleFilterOpen={() => setIsFilterOpen((open) => !open)}
+        onOpenSources={handleOpenSources}
         onSelectView={handleSelectView}
         onSearchChange={handleSearchChange}
       />

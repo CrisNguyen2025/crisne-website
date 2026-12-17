@@ -18,6 +18,9 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: ["192.168.1.*"],
   // No dev "N" badge in the corner: it covers the chat composer on phones. Build errors still show.
   devIndicators: false,
+  // AGENTS.md is hand-written and shared by every coding agent: keep `next dev` from adding its own blocks to it
+  // (agentUpgrade below does the same for upgrade reminders)
+  agentRules: false,
   turbopack: {
     root: path.resolve(__dirname),
   },
@@ -52,7 +55,7 @@ const nextConfig: NextConfig = {
   },
   experimental: {
     optimizePackageImports: ["framer-motion", "lucide-react"],
-    viewTransition: true,
+    agentUpgrade: false,
   },
   compiler: {
     removeConsole: {

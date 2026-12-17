@@ -68,6 +68,14 @@ Nguồn chuẩn duy nhất đồng bộ giữa Cbot (\`lesson_content.py\`, \`ne
 - Chuỗi giữ chỗ chưa hoàn thiện (\`[điền vào đây]\`, \`TODO:\`, hoặc dòng kết thúc bằng \`: ...\`).
 - Khóa bí mật / token nhạy cảm bị lộ trực tiếp trong bài.
 - Bài mới hoặc bài ghi đè toàn văn (\`writeMode="replace"\`) nhưng không có bất kỳ tiêu đề \`## H2\` hoặc \`### H3\` nào.
+
+## 5. Chuẩn Khởi tạo Topic mới & Scan Tài liệu gốc (Official-Docs-First)
+
+1. **Một nguồn chính thống làm bản nền (Phase 1: Base):** Khi tạo \`Topic\` ngôn ngữ hoặc framework (ví dụ Go, Python, Next.js), chốt **1 nguồn tài liệu gốc duy nhất** (\`go.dev/doc\`, \`docs.python.org/3/\`, \`nextjs.org/docs\`), xác định phiên bản ổn định mới nhất, **đọc release notes của phiên bản đó** trước khi biên soạn và ghi phiên bản vào \`Topic.description\`. Nếu Owner dùng bản cũ hơn, ghim URL theo bản đó (ví dụ \`docs.python.org/3.13/\`), vì URL không ghim luôn trỏ tới bản mới nhất. Bản nền chỉ gồm ngôn ngữ lõi, spec, stdlib và toolchain chính thức; thư viện bên thứ ba tách sang \`Topic\` riêng (như \`Backend\`) hoặc bổ sung ở Phase 2 (làm giàu từ \`/news\` và dự án thực tế).
+2. **\`Topic.description\` là đoạn giới thiệu chủ thể, không phải mục lục:** UI hiển thị \`description\` dạng văn bản thuần (\`sm:text-lg\`) ngay dưới \`<h1>\`. Viết **1–2 câu (~100–220 ký tự)** giải thích bản thân chủ thể là gì, điểm cốt lõi và bài toán phù hợp, kèm nguồn gốc chính thống (và ranh giới tách Topic nếu cần). Cấm liệt kê lại danh sách \`Section\` sau dấu \`:\`, cấm nhồi tên API/package lẻ, cấm ngoặc đơn lồng nhiều tầng và cấm dùng backtick Markdown.
+3. **Cấu trúc \`Section\` và \`Lesson\`:** Đối chiếu \`cgent_list_topics\` trước khi tạo để tránh trùng phạm vi. Chia **5–8 \`Section\`** theo trục mục lục tài liệu gốc (không đánh số cứng vào tên \`Section\`), mỗi \`Section\` có \`description\` 1 câu ngắn. Tạo \`Lesson\` với \`status: "target"\`, sắp xếp thứ tự bằng \`reorder_lessons\` và nối đồ thị \`prerequisite\` không chu trình.
+4. **Kiểm độ phủ 5 câu hỏi (không phải khung Section):** Sau khi có dàn ý, xác nhận mỗi câu hỏi sau có ít nhất một \`Lesson\` hoặc mục \`## H2\` trả lời: vì sao có và khi nào nên chọn; hoạt động thế nào; dùng hằng ngày ra sao; giới hạn và bẫy; kiểm thử và vận hành. Không đặt tên hay sắp \`Section\` theo 5W1H, không tạo \`Section\` mở đầu cố định; tối đa một \`Lesson\` mở đầu khi tài liệu gốc có nguồn cho \`Lesson\` đó.
+5. **Ghi nguồn bằng link bấm được, đặt ngay tại câu dùng nguồn:** \`[go.dev/ref/mem](https://go.dev/ref/mem)\`. Nhãn giữ nguyên URL rút gọn để tìm kiếm được; URL trỏ tới đúng trang hoặc anchor. Không ghi nguồn trong backtick, không gom thành mục \`## Nguồn\` cuối bài. \`KnowledgeRelation\` chỉ nối \`Lesson\` với \`Lesson\`; \`KnowledgeProvenance\` dành cho nội dung chưng cất từ \`/news\`.
 `;
 
 const INTERNAL_TAG_RE =

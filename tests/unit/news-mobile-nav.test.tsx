@@ -156,6 +156,33 @@ describe("News mobile navigation and view-only reader cleanup", () => {
     expect(await screen.findByLabelText("Danh sách URL")).toBeTruthy();
   });
 
+  it("opens the RSS sources sheet from a header button that only shows below lg", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(max-width: 767px)",
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ sources: [] }))));
+
+    render(
+      <NuqsTestingAdapter hasMemory>
+        <ToastProvider>
+          <NewsFeedClient
+            initialData={{ items: [], counts: BASE_COUNTS, tags: [], duplicateTitles: {}, hasMore: false }}
+            initialParams={{ view: "inbox", sort: "latest" }}
+            initialWorkerHealth={{ configured: true, status: "ok" }}
+          />
+        </ToastProvider>
+      </NuqsTestingAdapter>
+    );
+
+    const sourcesBtn = screen.getByRole("button", { name: "Nguồn RSS & Cron" });
+    expect(sourcesBtn.className).toContain("lg:hidden");
+    fireEvent.click(sourcesBtn);
+    expect(await screen.findByRole("dialog", { name: "Quản lý nguồn RSS & Cron" })).toBeTruthy();
+  });
+
   it("hides empty note/tag forms on mobile NewsReaderPanel and renders existing note/tags read-only", () => {
     vi.stubGlobal("matchMedia", (query: string) => ({
       matches: query === "(max-width: 767px)",

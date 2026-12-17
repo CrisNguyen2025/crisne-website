@@ -29,6 +29,7 @@ Chỉ mục việc đang mở. Mỗi dòng trỏ tới nơi chứa chi tiết, k
 - **Agent CQRS Pha 2:** phần chính đã thực hiện ở Phase 8 (`CB-1` gỡ `draftNewsLesson`, gắn telemetry `cbot_readonly_mode`, dọn `PY-RUFF C901`); cờ `CBOT_READONLY_MODE` vẫn giữ mặc định `true` để tương thích ngược cấu hình deploy: `docs/adr/0031-agent-cqrs-readonly-cbot-and-mcp-write-plane.md`.
 - Nhánh local cũ chưa xoá bằng `-d` (`feat/pwa-fb-brand-splash` lệch với `origin/feat/pwa-fb-brand-splash`) và các worktree riêng ngoài workspace chính: giữ nguyên cho Owner tự quyết xoá bằng `-D` hoặc `git worktree remove` khi không còn cần đối chiếu.
 
-## Việc Còn Mở trên Dữ liệu CGent (Topic `harness`)
+## Việc Còn Mở trên Dữ liệu CGent
 
 - **Statement-level `KnowledgeProvenance` cho phần còn lại của Topic `harness`:** 4/5 nguồn sơ cấp đã whitelist (`github.com/walkinglabs/learn-harness-engineering`, `anthropic.com/engineering/effective-harnesses-for-long-running-agents`, `github.com/openai/codex`, `github.com/deepseek-ai/deepseek-harness`) đã capture và gắn `KnowledgeProvenance` vào 5 bài cốt lõi; còn `https://openai.com/index/harness-engineering/` kẹt `Lỗi xử lý worker`, và các URL từng bài giảng trên `walkinglabs.github.io` bị chặn bởi whitelist (`Domain "walkinglabs.github.io" chưa nằm trong whitelist`). Cần Owner mở whitelist cho `walkinglabs.github.io` và/hoặc deploy `ADR-0035` (`tldr` + `takeaways` từ Coding Agent) nếu muốn gắn statement-level Provenance cho toàn bộ 21 bài.
+- **Topic `go`, Phase 2:** bài về `crypto` / `tls` / `netip`; biên dịch lại ví dụ generic method bằng Go 1.27 (máy đang có 1.25.6). Chi tiết: [mục 6 của brief](./specs/BRIEF-cgent-topic-5w1h-template.md).
