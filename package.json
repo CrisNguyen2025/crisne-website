@@ -79,6 +79,7 @@
     "lexical": "0.44.0",
     "lucide-react": "0.577.0",
     "marked": "18.0.14",
+    "mermaid": "13.0.0",
     "next": "16.5.2",
     "next-auth": "5.0.0-beta.32",
     "nuqs": "2.10.1",

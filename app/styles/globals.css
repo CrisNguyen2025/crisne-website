@@ -620,6 +620,23 @@ input[type="search"]::-webkit-search-cancel-button {
   margin-bottom: 0.75rem !important;
 }
 
+/* Mermaid diagram drawn after its hidden code block (MermaidDiagrams): my-3, wide diagrams scroll sideways */
+.post-content-view .mermaid-diagram {
+  margin-top: 0.75rem !important;
+  margin-bottom: 0.75rem !important;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+  padding: 0.75rem;
+}
+
+.post-content-view .mermaid-diagram svg {
+  display: block;
+  margin-inline: auto;
+  height: auto;
+}
+
 /* Images: 0.5rem (8px) margin with block display for unified margin collapsing */
 .post-content-view img,
 .post-content-view.prose img,

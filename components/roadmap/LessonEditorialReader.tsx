@@ -69,6 +69,7 @@ import {
   STATUS_TRIGGER_TONE,
 } from "./LessonStatus";
 import { PublicationControl } from "@/components/publication/PublicationControl";
+import { MermaidDiagrams } from "./MermaidDiagrams";
 import { ProvenanceChips } from "./ProvenanceChip";
 import { RelatedLessons } from "./RelatedLessons";
 import { useLessonProvenance } from "./useLessonProvenance";
@@ -882,6 +883,7 @@ export function LessonEditorialReader({
               }}
             />
           )}
+          <MermaidDiagrams container={contentElement} html={rendered.html} />
           {canWrite && (
             <>
               <ProvenanceChips

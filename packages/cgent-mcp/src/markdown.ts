@@ -167,14 +167,17 @@ function convertCodeAndCallouts(html: string): {
   };
 
   let out = html.replace(
-    /<pre\b[^<>]*>([\s\S]*?)<\/pre>/gi,
-    (_m, preInner: string) => {
+    /<pre\b([^<>]*)>([\s\S]*?)<\/pre>/gi,
+    (_m, preAttrs: string, preInner: string) => {
       const codeMatch = /^\s*<code\b([^<>]*)>([\s\S]*?)<\/code>\s*$/i.exec(
         preInner
       );
       const attrs = codeMatch ? codeMatch[1] : "";
       const codeBody = codeMatch ? codeMatch[2] : preInner;
-      const langMatch = /language-([a-z0-9_+-]+)/i.exec(attrs);
+      // The Lexical editor writes the language on <pre data-language>, Markdown on <code class="language-x">
+      const langMatch =
+        /language-([a-z0-9_+-]+)/i.exec(attrs) ??
+        /\bdata-language=["']([a-z0-9_+-]+)["']/i.exec(preAttrs);
       const lang = langMatch ? langMatch[1] : "";
       const raw = trimTrailingNewlines(
         decodeHtmlEntities(
@@ -322,10 +325,17 @@ export function markdownToLessonHtml(
     }
   );
 
-  return sanitizeHtml(withCallouts, {
+  // Lexical reads a code block's language only from <pre data-language>, so a web edit keeps it
+  const withPreLanguage = withCallouts.replace(
+    /<pre>(\s*<code\b[^<>]*\bclass=["'][^"']*\blanguage-([a-z0-9_+-]+))/gi,
+    (_m, codeOpen: string, lang: string) => `<pre data-language="${lang}">${codeOpen}`
+  );
+
+  return sanitizeHtml(withPreLanguage, {
     allowedTags: ALLOWED_LESSON_TAGS,
     allowedAttributes: {
       a: ["href", "target", "rel"],
+      pre: ["data-language"],
       code: ["class"],
       div: ["class"],
       blockquote: ["data-callout-type", "class"],

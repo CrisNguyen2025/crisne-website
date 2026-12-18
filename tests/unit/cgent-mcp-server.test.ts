@@ -132,6 +132,20 @@ describe("packages/cgent-mcp config & markdown helpers", () => {
     expect(merged.html).not.toContain("<hr>");
   });
 
+  it("keeps a code block's language across the Lexical editor (pre data-language) and Markdown", () => {
+    const html = markdownToLessonHtml(
+      "## Cơ chế\n\n```mermaid\nflowchart LR\n  A --> B\n```\n\n```\nplain\n```"
+    );
+    expect(html).toContain('<pre data-language="mermaid"><code class="language-mermaid">');
+    // A block without a language stays a bare <pre>
+    expect(html).toContain("<pre><code>plain");
+
+    // HTML exported by the Lexical CodeNode: language only on <pre>, lines split by <br>
+    const lexicalHtml =
+      '<pre class="code" spellcheck="false" data-language="mermaid"><span>flowchart LR</span><br><span>  A --&gt; B</span></pre>';
+    expect(htmlToMarkdown(lexicalHtml)).toBe("```mermaid\nflowchart LR\n  A --> B\n```");
+  });
+
   it("keeps inline code that looks like HTML tags when reading Lesson HTML back to Markdown", () => {
     const html = markdownToLessonHtml(
       [

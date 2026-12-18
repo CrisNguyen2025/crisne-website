@@ -43,6 +43,11 @@ Nguồn chuẩn duy nhất đồng bộ giữa Cbot (\`lesson_content.py\`, \`ne
    - **Hướng dẫn triển khai (\`implementation\`):** \`## Mục tiêu & Yêu cầu\` -> \`## Các bước triển khai\` -> \`## Kiểm thử & Lỗi thường gặp\`.
 3. **Ngân sách độ dài & Chunking:** Bài độc lập súc tích khoảng **400-800 từ**; mỗi đoạn văn \`<= 900\` ký tự để khớp ngưỡng cắt đoạn vector 3072d của \`HybridRagEngine\`.
 4. **Callout chuẩn Lexical:** Dùng \`> [!INFO]\`, \`> [!WARNING]\`, \`> [!ERROR]\`, \`> [!SUCCESS]\` cho bất biến hoặc cảnh báo kỹ thuật thực chất.
+5. **Sơ đồ Mermaid:** Reader render fenced code block có ngôn ngữ \`mermaid\` thành sơ đồ SVG (\`securityLevel: "strict"\`); sơ đồ lỗi cú pháp hiện lại dạng code.
+   - Đặt sơ đồ trong \`## Cơ chế hoạt động\` hoặc \`## Ví dụ & Áp dụng thực tế\`, ngay sau đoạn văn nó minh hoạ. Không gom sơ đồ ra một mục hay Lesson riêng.
+   - Chỉ dùng \`flowchart\`, \`sequenceDiagram\`, \`stateDiagram-v2\`, \`classDiagram\`, \`erDiagram\`; tối đa khoảng 20 node; nhãn ngắn, tiếng Việt hoặc tên kỹ thuật gốc.
+   - Dòng đầu sau khai báo loại sơ đồ là \`accTitle: <mô tả ngắn>\` cho trình đọc màn hình.
+   - Không dùng \`click\`, \`href\` hay HTML trong nhãn.
 
 ## 2. Văn phong Kỹ sư & Chống AI-Slop (\`summarizer.py\` Contract)
 

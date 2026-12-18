@@ -2,6 +2,7 @@ import { ExternalLink } from "lucide-react";
 import type { PublicLessonDto } from "@/lib/publication/lesson-adapter";
 import { dayjs } from "@/lib/roadmap/date-utils";
 import { PublicationShareActions } from "./PublicationShareActions";
+import { PublicLessonBody } from "./PublicLessonBody";
 
 export function PublicLessonView({ lesson }: { lesson: PublicLessonDto }) {
   const metaParts = [
@@ -27,10 +28,7 @@ export function PublicLessonView({ lesson }: { lesson: PublicLessonDto }) {
       </div>
 
       {lesson.html ? (
-        <div
-          className="post-content-view editorial-prose prose dark:prose-invert mt-7 max-w-none"
-          dangerouslySetInnerHTML={{ __html: lesson.html }}
-        />
+        <PublicLessonBody html={lesson.html} />
       ) : (
         <p className="mt-7 text-sm text-muted-foreground">Bài học chưa có nội dung chi tiết.</p>
       )}
