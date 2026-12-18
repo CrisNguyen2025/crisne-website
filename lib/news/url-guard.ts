@@ -51,6 +51,8 @@ export const DEFAULT_ALLOWED_DOMAINS: readonly string[] = [
   "web.dev",
   "developer.mozilla.org",
   "simonwillison.net",
+  "huynt.dev",
+  "designed-to-scale.vercel.app",
 ];
 
 export const SHORT_LINK_DOMAINS: readonly string[] = [

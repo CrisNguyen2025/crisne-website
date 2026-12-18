@@ -21,6 +21,7 @@ describe("news url-guard", () => {
       expect(isDomainAllowed("docs.custom.dev", allowed)).toBe(true);
       expect(isDomainAllowed("evil-youtube.com", allowed)).toBe(false);
       expect(isDomainAllowed("unknown-site.xyz", allowed)).toBe(false);
+      expect(isDomainAllowed("other-site.vercel.app", allowed)).toBe(false);
     });
 
     it("merges NEWS_ALLOWED_DOMAINS from environment", () => {
@@ -127,6 +128,8 @@ describe("news url-guard", () => {
         "web.dev",
         "developer.mozilla.org",
         "simonwillison.net",
+        "huynt.dev",
+        "designed-to-scale.vercel.app",
       ]) {
         expect(isDomainAllowed(host, allowed), host).toBe(true);
       }
