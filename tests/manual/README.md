@@ -51,6 +51,7 @@ Thư mục này lưu các kịch bản test thủ công **cùng kết quả đã
 | [abot-generation-thinking.md](abot-generation-thinking.md) | Reasoning của model khi soạn câu trả lời, stream `event: thinking`, Owner-only | 2026-12-02 (chưa commit, trên `7c4d9b1`) | G1, G3 Pass; G2 chỉ test tự động; G4 không test được |
 | [lesson-docs-layout.md](lesson-docs-layout.md) | Bố cục docs cho Lesson reader (phương án A): thanh trên, menu trái chữ + mục lục inline, cột đọc 720px, Abot sidebar <1366px | Chưa chạy | Kịch bản mới (L1–L8) |
 | [lesson-mermaid.md](lesson-mermaid.md) | Sơ đồ Mermaid trong Lesson reader và Publication, sample ở Topic Python | 2026-12-18 lần 2 (chưa commit, trên `1bc8754`) | MD1–MD8 Pass (MD7 sau khi sửa lỗi 1) |
+| [lesson-content-viewer.md](lesson-content-viewer.md) | Xem bảng và sơ đồ toàn màn hình trong Lesson: xoay ngang, zoom, ghim tiêu đề | 2026-12-18 (chưa commit, trên `13a9264`) | CV1–CV5, CV7 Pass; CV6 Pass một phần; CV8, CV9 cần máy thật; CV10 chưa chạy |
 | [digest.md](digest.md) | Trang `/digest` Hôm nay & phiên ôn nhẩm một tay P0–P1 (`TASK-digest-one-hand-01`) | 2026-12-16 @ `67d1bde` (chưa commit) | Tự động jsdom/route/axe-core Pass; thiết bị thật (iOS/Android/VoiceOver) & Quiz live chưa chạy |
 
 ## Cách chạy (đã kiểm chứng)
