@@ -5,6 +5,8 @@ import { isEditableTarget, TAB_VIEWS } from "../news-feed-constants";
 interface UseNewsFeedShortcutsOptions {
   isModalOpen: boolean;
   isShortcutsOpen?: boolean;
+  /** Reader is on screen; Left/Right only page through items while it is. */
+  isReaderOpen: boolean;
   selectedItem: NewsItemDto | null;
   busyItemId: string | null;
   onOpenPaste: () => void;
@@ -26,6 +28,19 @@ function openSafeExternalUrl(urlStr: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** Menus keep their own arrow keys, and a dialog above the reader must not page the item behind it. */
+function isArrowKeyTaken(target: EventTarget | null): boolean {
+  if (target instanceof Element && target.closest('[role="menu"], [focusgroup]')) return true;
+  return document.querySelector('[aria-modal="true"]:not([data-swipe-drawer])') !== null;
+}
+
+function getArrowOffset(e: KeyboardEvent): 1 | -1 | null {
+  if (e.shiftKey || e.defaultPrevented) return null;
+  if (e.key === "ArrowRight") return 1;
+  if (e.key === "ArrowLeft") return -1;
+  return null;
 }
 
 function dispatchModalAndSearchShortcut(
@@ -104,6 +119,7 @@ function dispatchNewsItemShortcut(
 export function useNewsFeedShortcuts({
   isModalOpen,
   isShortcutsOpen = false,
+  isReaderOpen,
   selectedItem,
   busyItemId,
   onOpenPaste,
@@ -121,6 +137,13 @@ export function useNewsFeedShortcuts({
         return;
       }
       if (dispatchModalAndSearchShortcut(e, isShortcutsOpen, onToggleShortcutsHelp, onFocusSearch)) {
+        e.preventDefault();
+        return;
+      }
+      const arrowOffset = getArrowOffset(e);
+      if (arrowOffset !== null) {
+        if (!isReaderOpen || isArrowKeyTaken(e.target)) return;
+        onNavigate(arrowOffset);
         e.preventDefault();
         return;
       }
@@ -143,6 +166,7 @@ export function useNewsFeedShortcuts({
   }, [
     busyItemId,
     isModalOpen,
+    isReaderOpen,
     isShortcutsOpen,
     onDismiss,
     onFocusSearch,

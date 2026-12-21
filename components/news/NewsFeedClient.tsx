@@ -2268,10 +2268,11 @@ export function NewsFeedClient({
     [applyReadStateUpdate]
   );
 
-  // Keyboard shortcuts: J/K navigate, S save, X dismiss, O open external, N paste, / search, 1-5 tabs, ? help
+  // Keyboard shortcuts: J/K or Left/Right navigate, S save, X dismiss, O open external, N paste, / search, 1-5 tabs, ? help
   useNewsFeedShortcuts({
     isModalOpen: isPasteOpen || isSourcesOpen || isProcessOpen,
     isShortcutsOpen,
+    isReaderOpen: isPanelVisible,
     selectedItem,
     busyItemId: busyItemId ?? dismissAction?.id ?? saveAction?.id ?? null,
     onOpenPaste: handleOpenPaste,

@@ -6,6 +6,7 @@ import { ROADMAP_MODAL_TITLE_CLASS } from "@/components/roadmap/RoadmapFormPrimi
 
 const SHORTCUTS: { keys: string; description: string }[] = [
   { keys: "J / K", description: "Chuyển tới bài kế / bài trước" },
+  { keys: "← / →", description: "Bài trước / bài kế khi đang mở bài" },
   { keys: "S", description: "Lưu hoặc bỏ lưu bài đang mở" },
   { keys: "X", description: "Bỏ qua bài đang mở" },
   { keys: "O", description: "Mở bài gốc ở tab mới" },

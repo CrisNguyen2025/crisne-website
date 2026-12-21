@@ -358,6 +358,77 @@ describe("MobileNewsDrawer & NewsFeedClient mobile swipe UX", () => {
     expect(screen.queryByRole("button", { name: "Danh sách" })).toBeNull();
   });
 
+  it("pages the open drawer with Left/Right and leaves the keys alone when the drawer is closed, typing, in a menu, or under a dialog", () => {
+    mockMobileViewport();
+    const items = [1, 2, 3].map((n) => makeItem({ id: `news-${n}`, title: `Bài số ${n}` }));
+    const counts = {
+      total: 3,
+      queued: 0,
+      processing: 0,
+      ready: 3,
+      partial: 0,
+      failed: 0,
+      draft: 0,
+      unread: 3,
+      saved: 0,
+      savedArchived: 0,
+      dismissed: 0,
+      queue: 0,
+      inbox: 3,
+      done: 0,
+    };
+    render(
+      <NuqsTestingAdapter hasMemory>
+        <ToastProvider>
+          <NewsFeedClient
+            initialData={{ items, counts, tags: [], duplicateTitles: {}, hasMore: false }}
+            initialParams={{ view: "inbox", sort: "latest" }}
+          />
+        </ToastProvider>
+      </NuqsTestingAdapter>
+    );
+    const expectOpen = (title: string) =>
+      expect(screen.getByRole("dialog", { name: title })).toBeTruthy();
+
+    // fireEvent returns false when the handler called preventDefault
+    expect(fireEvent.keyDown(window, { key: "ArrowRight" })).toBe(true);
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Bài số 1" }));
+    expectOpen("Bài số 1");
+    fireEvent.keyDown(window, { key: "ArrowLeft" });
+    expectOpen("Bài số 1");
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expectOpen("Bài số 2");
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expectOpen("Bài số 3");
+    fireEvent.keyDown(window, { key: "ArrowLeft" });
+    expectOpen("Bài số 2");
+
+    fireEvent.keyDown(window, { key: "ArrowRight", shiftKey: true });
+    fireEvent.keyDown(window, { key: "ArrowRight", altKey: true });
+    expectOpen("Bài số 2");
+
+    const drawer = screen.getByRole("dialog", { name: "Bài số 2" });
+    const input = document.createElement("input");
+    drawer.appendChild(input);
+    fireEvent.keyDown(input, { key: "ArrowRight" });
+    expectOpen("Bài số 2");
+    input.remove();
+
+    fireEvent.click(screen.getByRole("button", { name: "Thao tác khác" }));
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "ArrowRight" });
+    expectOpen("Bài số 2");
+
+    const modal = document.createElement("div");
+    modal.setAttribute("aria-modal", "true");
+    document.body.appendChild(modal);
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    modal.remove();
+    expectOpen("Bài số 2");
+  });
+
   it("renders News heading, opens drawer on first animation frame without re-running stable children, and avoids layout reads during drag", () => {
     mockMobileViewport();
     const rafQueue: FrameRequestCallback[] = [];

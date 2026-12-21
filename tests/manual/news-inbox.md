@@ -41,8 +41,17 @@ File liên quan: `components/news/NewsFeedClient.tsx`, `NewsCard.tsx`, `NewsComp
 | N35 | Chọn Đưa vào Lesson từ menu một bài Lưu trữ, huỷ bằng Escape rồi mở Nguồn tin trong Đã bỏ qua | Sheet có đúng một nguồn, bài giữ mốc lưu trữ và bảng 30 ngày mở được |
 | N36 | Mở tin cron chưa phân tích, chép lệnh, ghi qua MCP và tải lại trên desktop. Mở tin khác trên mobile | Đúng ID, bài đã ghi hiện ready, mobile có thao tác trích xuất riêng |
 | N37 | Trên mobile `360×800` và `375×812`, bấm nút RSS ở header, đóng sheet rồi mở ô tìm kiếm. Xem lại ở `1280×800` | Mở đúng sheet `Quản lý nguồn RSS & Cron`, không tràn ngang. Nút RSS ẩn khi ô tìm kiếm đang mở (`< sm`) và ẩn trên `lg` |
+| N38 | Trên trình duyệt desktop, mở một bài ở khung hẹp (`800px`, drawer) rồi bấm `→`, `→`, `←`. Lặp lại `←` ở `1300px` | `→` sang bài kế, `←` về bài trước, bộ đếm `n/tổng` đổi theo; dừng ở bài đầu/cuối. Không chuyển bài khi đang gõ, đang mở menu hoặc dialog |
 
 ## Ghi kết quả
+
+### Lần chạy 2026-12-21 · thay đổi cục bộ trên `d68fb69`
+
+Browser pane của Claude Code, Next.js dev cổng 3334, SQLite riêng với 3 bài mẫu.
+
+| Case | Kết quả | Bằng chứng |
+|---|---|---|
+| N38 | Pass | 800px: bài 3 → 2 → 1 → 2, bộ đếm `2/3`; 1300px: `←` từ bài 2 về bài 3, bộ đếm `1/3`. Phần chặn (gõ, menu, dialog, bài đầu/cuối) kiểm bằng `tests/unit/news-mobile-swipe-drawer.test.tsx` |
 
 ### Lần chạy 2026-12-17 · thay đổi cục bộ trên `d2dd7e2`
 
