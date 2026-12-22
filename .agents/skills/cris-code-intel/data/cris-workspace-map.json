@@ -836,7 +836,7 @@
       "method": "POST",
       "authRequirement": "owner_only",
       "domainId": "private-news",
-      "summary": "Nhận URL hợp lệ theo whitelist, chuẩn hoá canonicalUrl, dedupe và đưa IngestJob vào hàng đợi Turso",
+      "summary": "Nhận URL thuộc domain công khai bất kỳ từ Owner (vẫn chặn SSRF), chuẩn hoá canonicalUrl, dedupe và đưa IngestJob vào hàng đợi Turso",
       "handler": "app/api/ingest/route.ts#POST",
       "triggersFlow": "FLOW_NEWS_INGEST_PIPELINE"
     },
@@ -2274,7 +2274,7 @@
       "trigger": "Owner dán URL tại /news hoặc gọi POST /api/ingest",
       "preconditions": [
         "Quyền ghi Owner (NextAuth session hoặc ADMIN_API_KEY)",
-        "URL thuộc whitelist domain và không trỏ vào IP nội bộ (SSRF)"
+        "URL thuộc domain công khai và không trỏ vào IP nội bộ (SSRF)"
       ],
       "steps": [
         {
@@ -2299,7 +2299,7 @@
           "layer": "Domain_Logic",
           "component": "lib/news/url-guard.ts",
           "functionOrMethod": "resolveAndValidateUrl",
-          "action": "Kiểm tra whitelist, resolve short link an toàn (chống SSRF), chuẩn hoá canonicalUrl, dedupe trong Turso và tạo NewsItem + IngestJob",
+          "action": "Kiểm tra URL công khai (whitelist chỉ áp cho link từ source tự động), resolve short link an toàn (chống SSRF), chuẩn hoá canonicalUrl, dedupe trong Turso và tạo NewsItem + IngestJob",
           "callsNext": "lib/news/worker-trigger.ts#notifyNewsWorker",
           "dataPassed": "NewsItem (queued) + IngestJob (pending)"
         },
@@ -2324,13 +2324,13 @@
       ],
       "invariants": [
         "Mọi endpoint /api/ingest và /api/news/* đều requireWriteAccess trước khi chạm DB",
-        "URL phải qua whitelist và kiểm tra DNS/IP công khai trước và sau khi resolve redirect",
+        "Mọi URL phải qua kiểm tra DNS/IP công khai trước và sau khi resolve redirect; link từ source tự động còn phải thuộc whitelist, trừ khi bật allowExternalLinks",
         "Không lưu file video/audio/frame sau khi xử lý xong (xoá /tmp trong finally)",
         "LLM chỉ trả về JSON validate bằng Zod/Pydantic, không dùng agent hay tool",
         "Capture có tldr + takeaways do Coding Agent soạn (cgent_capture_news_url) tạo NewsItem ready + IngestJob kind='extract': chỉ worker khai báo supportedKinds có 'extract' mới claim, luôn skipHeavyMedia, không gọi LLM, báo outcome 'extracted' và Next.js giữ nguyên tóm tắt của agent (ADR-0035)"
       ],
       "failureModes": [
-        "Domain không nằm trong whitelist hoặc trỏ về IP nội bộ (403)",
+        "URL trỏ về IP nội bộ hoặc link rút gọn không resolve được (403)",
         "TikTok/YouTube chặn tải media (chuyển sang partial với metadata_only)",
         "Worker hết hạn lease khi xử lý (tự thu hồi khi claimNextIngestJob chạy lại)"
       ],
@@ -2610,7 +2610,7 @@
         }
       ],
       "invariants": [
-        "URL phải thuộc whitelist domain hoặc NewsSource domains",
+        "URL phải thuộc domain công khai (chặn SSRF)",
         "Bài từ share luôn có origin='share'",
         "Service worker không cache trang /news hay response /api; chỉ giữ link chờ gửi trong IndexedDB",
         "Middleware chỉ miễn auth cho đúng /share/quick (chỉ redirect), /share và /share/quick/status vẫn cần Owner",
@@ -2619,7 +2619,7 @@
       ],
       "failureModes": [
         "Nội dung share không có link http(s) → trang báo 'Không thấy link', không gọi API",
-        "Domain không thuộc whitelist → 4xx, trang hiện lý do từ server",
+        "URL trỏ về IP nội bộ hoặc link rút gọn không resolve được → 4xx, trang hiện lý do từ server",
         "Session hết hạn → /api/ingest 401, trang hiện nút đăng nhập với callbackUrl=/share?url=...",
         "Mất mạng / 5xx → link nằm trong IndexedDB, Background Sync gửi lại",
         "Chrome từ chối window.close() (cửa sổ có history) → hiện gợi ý vuốt Back",

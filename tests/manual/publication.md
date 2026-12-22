@@ -67,6 +67,6 @@ Môi trường: `next dev` cổng 3334, DB SQLite tạm (`prisma/test.db.agent-r
 | ID | Kết quả | Ghi chú |
 |---|---|---|
 | PB12 | Pass | 375px: có badge trạng thái và Publish; không có menu sửa/xoá, không đổi được trạng thái. Sau Publish có Copy link / Thu hồi. Clipboard bị chặn trong pane nên toast hiện link |
-| PB13 | Pass (local) | `.md` và `Accept: text/markdown` trả 200 `text/markdown` cho Visitor; thu hồi xong cả hai trả 404. Chưa kiểm trên Vercel |
+| PB13 | Pass | Local: `.md` và `Accept: text/markdown` trả 200 cho Visitor, thu hồi xong cả hai trả 404. Production (`121ed0a`, một link News Item): cả hai trả 200 `text/markdown`, `Accept: text/html` vẫn ra HTML, API đổi token không key trả 401. Chưa thử thu hồi trên production |
 | PB14 | Pass | `Accept` của Chrome và `*/*` trả HTML; có `link rel="alternate"` (href dùng domain production theo `metadataBase`) |
 | PB15 | Pass (một phần) | Gọi thẳng `cgent_read_publication` qua stdio: trả đúng Lesson; link đã thu hồi trả lỗi. Chưa kiểm việc agent tự chọn tool khi dán link |

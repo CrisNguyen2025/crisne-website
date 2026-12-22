@@ -26,7 +26,9 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const result = await enqueueNewsUrl(parsed.data);
+    // Only the Owner reaches this point, so the domain whitelist (meant for links found in feeds)
+    // does not apply; SSRF, protocol and port guards still do.
+    const result = await enqueueNewsUrl(parsed.data, { allowAnyPublicDomain: true });
     return NextResponse.json(result, {
       status: result.status === "queued" ? 202 : 200,
       headers: { "Cache-Control": "no-store, max-age=0" },

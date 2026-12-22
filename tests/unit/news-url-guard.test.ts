@@ -272,6 +272,39 @@ describe("news url-guard", () => {
       ).rejects.toMatchObject({ code: "DOMAIN_NOT_ALLOWED", status: 403 });
     });
 
+    it("with allowAnyPublicDomain accepts any public target but still rejects unresolved short links and private IPs", async () => {
+      const okFetch = vi
+        .fn()
+        .mockResolvedValueOnce(
+          new Response(null, { status: 302, headers: { location: "https://blog.example/post" } })
+        )
+        .mockResolvedValueOnce(new Response(null, { status: 200 }));
+      const result = await resolveAndValidateUrl("https://t.co/ok", {
+        allowAnyPublicDomain: true,
+        lookupFn: publicLookup,
+        fetchFn: okFetch as unknown as typeof fetch,
+      });
+      expect(result.canonicalUrl).toBe("https://blog.example/post");
+
+      const failingFetch = vi.fn(async () => {
+        throw new Error("network down");
+      });
+      await expect(
+        resolveAndValidateUrl("https://bit.ly/down", {
+          allowAnyPublicDomain: true,
+          lookupFn: publicLookup,
+          fetchFn: failingFetch as unknown as typeof fetch,
+        })
+      ).rejects.toMatchObject({ code: "DOMAIN_NOT_ALLOWED", status: 403 });
+
+      await expect(
+        resolveAndValidateUrl("http://169.254.169.254/latest/meta-data/", {
+          allowAnyPublicDomain: true,
+          lookupFn: publicLookup,
+        })
+      ).rejects.toMatchObject({ code: "SSRF_BLOCKED", status: 403 });
+    });
+
     it("resolves tiktok.com/t/* short links through the SSRF redirect guard", async () => {
       const tiktokShortFetch = vi
         .fn()

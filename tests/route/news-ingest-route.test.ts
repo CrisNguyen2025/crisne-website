@@ -92,16 +92,23 @@ describe("news ingest & job routes", () => {
     expect(await prisma.newsItem.count()).toBe(0);
   });
 
-  it("rejects non-whitelisted domains with 403", async () => {
+  it("accepts any public domain from the Owner but still blocks private hosts", async () => {
     const res = await ingestPost(
       jsonRequest("http://localhost/api/ingest", "POST", {
-        url: "https://untrusted-news.example/article-1",
+        url: "https://new-site.example/article-1",
       })
     );
-    expect(res.status).toBe(403);
-    const data = await res.json();
-    expect(data.code).toBe("DOMAIN_NOT_ALLOWED");
-    expect(await prisma.newsItem.count()).toBe(0);
+    expect(res.status).toBe(202);
+    expect((await res.json()).item.domain).toBe("new-site.example");
+
+    const blocked = await ingestPost(
+      jsonRequest("http://localhost/api/ingest", "POST", {
+        url: "http://169.254.169.254/latest/meta-data/",
+      })
+    );
+    expect(blocked.status).toBe(403);
+    expect((await blocked.json()).code).toBe("SSRF_BLOCKED");
+    expect(await prisma.newsItem.count()).toBe(1);
   });
 
   it("queues valid URLs with origin-based reviewStatus and dedupes canonical URLs", async () => {

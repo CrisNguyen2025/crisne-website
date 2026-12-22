@@ -1,6 +1,6 @@
 # PLAN: Publication — agent đọc nhanh link `/p/<token>` và Publish Lesson trên mobile
 
-- **Trạng thái:** `IN_PROGRESS` (Owner duyệt 2026-12-22; code xong và đã commit, chờ deploy và test môi trường thật)
+- **Trạng thái:** `IN_PROGRESS` (Owner duyệt 2026-12-22; Next.js đã deploy (`121ed0a`), còn PB12 trên điện thoại thật và PB15)
 - **Ngày lập:** 2026-12-22 · **Cập nhật:** 2026-12-22
 - **Mốc codebase đối chiếu:** `main` @ `4b269bb`
 - **Phạm vi liên quan:** `knowledge-acquisition`, `roadmap-learning`, `tooling`

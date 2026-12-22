@@ -607,7 +607,16 @@ export async function resolveAndValidateUrl(
     ? await followRedirectsSafely(parsed, allowedDomains, lookupFn, fetchFn, allowAnyPublicDomain)
     : parsed;
 
-  if (!allowAnyPublicDomain && !isDomainAllowed(finalUrl.hostname, allowedDomains)) {
+  const isFinalDomainAllowed = isDomainAllowed(finalUrl.hostname, allowedDomains);
+  // Never store an unresolved t.co/bit.ly link, even when any public domain is accepted
+  if (allowAnyPublicDomain && !isFinalDomainAllowed && isShortLinkHostname(finalUrl.hostname)) {
+    throw new UrlGuardError(
+      "DOMAIN_NOT_ALLOWED",
+      403,
+      `Không mở được link rút gọn "${finalUrl.hostname}". Hãy dán link gốc của bài.`
+    );
+  }
+  if (!allowAnyPublicDomain && !isFinalDomainAllowed) {
     throw new UrlGuardError(
       "DOMAIN_NOT_ALLOWED",
       403,
