@@ -60,11 +60,11 @@ Thêm đoạn ngắn sau vào cấu hình hướng dẫn toàn cục trên máy 
 
 ## News qua Coding Agent
 
-Sau khi cập nhật chạy `yarn mcp:build` và kết nối lại cgent. Dùng prompt `cgent-process-news` với `scope=unprocessed`, `failed` hoặc `staged`. Có thể dán lệnh từ nút **Chép lệnh Agent** trong News.
+Sau khi cập nhật chạy `yarn mcp:build` và kết nối lại cgent. Dùng prompt `cgent-process-news`: mặc định `scope=staged`, chỉ xử lý bài đã **Lưu vào IDE**; thêm `scope=unprocessed` hoặc `failed` khi muốn quét tin cron. Có thể dán lệnh từ nút **Chép lệnh Agent** trong News.
 
 1. Duyệt `cgent_list_news` với `view=all` và `agentState=unprocessed`, `failed` hoặc `agent_processed`. Lọc trước phân trang. Dùng `nextCursor` cho trang sau. Tin dismissed nằm ngoài ba bộ lọc này.
 2. Đọc từng ID với `includeRawText=true`. Kiểm tra `rawTextSource` và `rawTextTruncated`. Đoạn feed có thể chỉ là mô tả. Nếu thiếu dữ liệu, dùng `cgent_extract_news` với `newsItemId` và `expectedUpdatedAt` hoặc đọc URL gốc. Đợi worker hoàn thành và đọc lại phiên bản. Worker không chạy mô hình trên tin cron.
-3. Tự tổng hợp theo `cgent://contracts/editorial`. Ghi bằng `cgent_update_news_summary`, `cgent_analyze_news` hoặc `cgent_process_news_batch` với `items` tối đa 20 bài. Mỗi bài cần `newsItemId`, `expectedUpdatedAt`, `title`, `tldr`, `takeaways` và `tags`. Phân tích sâu có thêm `whyItMatters`, `signalLevel`, `caveats` và `codeOrCommands`. Khi một bài xung đột, cả lô được hoàn tác. Đọc lại bài trước khi thử tiếp. Chỉ đặt `replaceReady=true` khi Owner đã đồng ý thay bản đang dùng.
+3. Tự tổng hợp theo `cgent://contracts/editorial`. Ghi bằng `cgent_update_news_summary`, `cgent_analyze_news` hoặc `cgent_process_news_batch` với `items` tối đa 20 bài. Mỗi bài cần `newsItemId`, `expectedUpdatedAt`, `title`, `tldr`, `takeaways` và `tags`. Bản ghi qua MCP mặc định là bản chi tiết, nên có thêm `whyItMatters`, `signalLevel`, `caveats` và `codeOrCommands` khi nguồn có. Nhận cả bài share (worker chỉ viết bản ngắn cho video share). Khi một bài xung đột, cả lô được hoàn tác. Đọc lại bài trước khi thử tiếp. Chỉ đặt `replaceReady=true` khi Owner đã đồng ý thay bản đang dùng.
 4. So sánh nội dung với các Lesson. Dùng `cgent_distill_news_to_lesson` với `action=match` và `matchMode=keyword` rồi đưa đề xuất. Khi được duyệt, tự soạn draft, giữ Provenance và đặt `useCbotDraft=false`.
 5. Dùng `cgent_manage_news_sources` với `action=list` để xem lịch. Khi Owner yêu cầu, dùng `action=update` kèm `sourceId` và các trường cần đổi trong `fetchHour` (0–23, Việt Nam), `fetchIntervalDays` (1, 3, 7), `enabled`.
 

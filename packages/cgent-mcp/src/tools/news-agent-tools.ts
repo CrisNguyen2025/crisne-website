@@ -25,9 +25,9 @@ export function registerNewsAgentTools(
   server.registerTool(
     "cgent_extract_news",
     {
-      title: "Extract one cron source",
+      title: "Extract one news source",
       description:
-        "Request an extract-only snapshot for an existing cron item. No server AI. Read cgent_list_news with includeRawText again after extraction and refresh updatedAt before writing.",
+        "Request an extract-only snapshot for an existing News Item. No server AI. Read cgent_list_news with includeRawText again after extraction and refresh updatedAt before writing.",
       inputSchema: agentItem.shape,
       annotations,
     },
@@ -47,7 +47,7 @@ export function registerNewsAgentTools(
             ? "Save a deep analysis"
             : "Save a news summary",
         description:
-          "Save your own grounded analysis as the active revision of a cron News Item. Read the original first. Include evidence, impact, caveats and code for deep analysis. Preserves previous revisions. Use replaceReady only with Owner approval.",
+          "Save your own grounded analysis as the active revision of a News Item (cron, shared or pasted). Read the original first. Write the detailed version from cgent://contracts/editorial: mechanisms, numbers, trade-offs, caveats and code found in the source. Preserves previous revisions. Use replaceReady only with Owner approval.",
         inputSchema: agentAnalysis.shape,
         annotations,
       },
@@ -60,9 +60,9 @@ export function registerNewsAgentTools(
   server.registerTool(
     "cgent_process_news_batch",
     {
-      title: "Save up to 20 Agent-authored cron analyses",
+      title: "Save up to 20 Agent-authored analyses",
       description:
-        "Atomic write of original, verified summaries for unprocessed or failed cron items. On conflict read fresh items before retry. No server AI or Lesson mutation.",
+        "Atomic write of original, verified, detailed analyses (see cgent://contracts/editorial) for the News Items the Owner picked. Ready items need replaceReady with Owner approval. On conflict read fresh items before retry. No server AI or Lesson mutation.",
       inputSchema: { items: agentBatch },
       annotations,
     },

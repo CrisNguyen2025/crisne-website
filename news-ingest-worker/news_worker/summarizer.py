@@ -45,8 +45,13 @@ Cụ thể và tự nhiên:
 - Liệt kê đúng số mục bài có, không ép thành bộ ba. Gọi một thứ bằng một tên xuyên suốt, không xoay vòng từ đồng nghĩa.
 - Các takeaways không lặp cùng một kiểu mở câu; mỗi ý là một câu hoàn chỉnh. Không dùng dấu gạch ngang dài (—), dùng dấu phẩy hoặc dấu chấm.
 Lọc nhiễu & Tập trung mục tiêu chính (Signal vs. Noise):
-- Xác định đúng chủ đề kỹ thuật chính (primary target) của bài viết/video; loại bỏ hoàn toàn phần nhiễu hoặc ngoài phạm vi (out-of-scope) lẫn bên trong: đoạn tài trợ/sponsor, quảng cáo sản phẩm/khóa học, mã giảm giá, link affiliate, tuyển dụng, lời kêu gọi đăng ký newsletter/subscribe/follow/comment/link bio/giỏ hàng, intro chào hỏi hay outro xin tương tác, tiểu sử tác giả, và các mục tin phụ không liên quan trong bài digest/roundup.
+- Xác định đúng chủ đề kỹ thuật chính (primary target) của bài viết/video; loại bỏ hoàn toàn phần nhiễu hoặc ngoài phạm vi (out-of-scope) lẫn bên trong: đoạn tài trợ/sponsor, quảng cáo sản phẩm/khóa học, mã giảm giá, link affiliate, tin tuyển dụng chèn trong bài về chủ đề khác, lời kêu gọi đăng ký newsletter/subscribe/follow/comment/link bio/giỏ hàng, intro chào hỏi hay outro xin tương tác, tiểu sử tác giả, và các mục tin phụ không liên quan trong bài digest/roundup.
 - Bỏ các câu khen chung chung, kịch tính hoặc phát ngôn PR không kèm cơ chế, số liệu hay hành động kiểm chứng được.
+Bài tuyển dụng (JD):
+- Khi cả bài là tin tuyển người, nội dung tuyển dụng là chủ đề chính, không phải nhiễu: đặt contentType là "tuyen-dung".
+- Takeaways giữ đủ những gì JD ghi, gộp theo nhóm: vai trò và cấp bậc; kỹ năng bắt buộc; kỹ năng ưu tiên; số năm kinh nghiệm; mức lương; địa điểm và hình thức làm việc; lĩnh vực hoặc dự án; hạn nộp. Giữ nguyên tên công nghệ, không rút thành câu chung chung.
+- Trường nào JD không ghi thì bỏ qua, không suy đoán. Công ty đặt ở đâu không có nghĩa là làm việc ở đó.
+- Không viết ý về cách liên hệ hay nộp CV: tên người tuyển, số điện thoại, email, inbox đều bỏ, vì người đọc đã có link gốc.
 Chuẩn hoá cho Knowledge Hub (K-Hub):
 - Mỗi takeaway phải tự đứng độc lập (self-contained) để ghép được thẳng vào bài học (Lesson): nêu rõ tên công nghệ, thư viện, API, phiên bản hoặc cơ chế ngay trong câu; tránh đại từ mơ hồ như "nó", "công cụ này", "cách trên", "bài viết này".
 - Ưu tiên kiến thức bền vững: kiến trúc, cơ chế hoạt động, đánh đổi (tradeoffs), benchmark/số liệu, thay đổi giữa các phiên bản (version delta, breaking change), API/CLI cụ thể, lỗi thường gặp.
@@ -71,6 +76,7 @@ Trả về JSON đúng schema yêu cầu:
   - "tutorial": hướng dẫn từng bước, giải thích cách làm hoặc cách hoạt động.
   - "tin-moi": tin tức, ra mắt, cập nhật phiên bản, sự kiện; chủ yếu để biết.
   - "quan-diem": ý kiến, nhận định, tranh luận, dự đoán.
+  - "tuyen-dung": tin tuyển người cho một hoặc nhiều vị trí; không dùng cho bài phân tích thị trường việc làm.
 - language: Ngôn ngữ gốc của nội dung ("vi", "en", hoặc "other")."""
 
 GROQ_JSON_INSTRUCTION = (
@@ -218,7 +224,7 @@ def resolve_source_profile(
     if job.platform == "facebook" and extraction_method == "article":
         return (
             "facebook_post",
-            "Profile Bài đăng kỹ thuật Facebook: lọc bỏ câu kêu gọi tương tác/bình luận/inbox; chỉ giữ kinh nghiệm thực tế, công cụ, số liệu và nhận định chuyên môn.",
+            "Profile Bài đăng kỹ thuật Facebook: lọc bỏ câu kêu gọi tương tác/bình luận/inbox; chỉ giữ kinh nghiệm thực tế, công cụ, số liệu và nhận định chuyên môn. Bài tuyển dụng thì liệt kê đủ mọi kỹ năng, công nghệ, dự án và điều kiện làm việc được nêu, không chọn lọc; bỏ email, số điện thoại, inbox và cách nộp CV.",
         )
     if job.platform in {"youtube", "tiktok", "facebook"} or extraction_method in {"captions", "whisper", "vision"}:
         return (
@@ -242,6 +248,32 @@ def resolve_preset_instruction(preset: str | None) -> str:
     if preset == "actionable":
         return "Chế độ Thực chiến / Code: ưu tiên bước áp dụng, cấu hình, CLI/API snippet trong codeOrCommands và caveats khi triển khai."
     return "Chế độ Cân bằng: tóm tắt rõ cốt lõi, vì sao đáng chú ý và các lưu ý chính."
+
+
+MAX_BRIEF_TAKEAWAYS = 3
+BRIEF_INSTRUCTION = (
+    "Chế độ Lướt nhanh: người đọc chỉ cần biết video nói về gì để quyết định có đáng đào sâu hay không. "
+    f"Quy tắc này thay cho quy tắc số ý ở trên: tldr 1-2 câu, tối đa {MAX_BRIEF_TAKEAWAYS} takeaways, ý đáng biết nhất đứng trước, "
+    "mỗi ý một câu dưới 25 từ, không ghép nhiều ý bằng dấu chấm phẩy. whyItMatters đúng 1 câu, hoặc null. caveats và codeOrCommands để mảng rỗng. "
+    "Riêng video tuyển dụng vẫn theo quy tắc Bài tuyển dụng (JD) và giữ đủ thông tin."
+)
+
+
+def is_brief_summary(job: ClaimedJob, extraction_method: str | None = None) -> bool:
+    """First pass of a video the Owner shared: short enough to skim. Passes the Owner asks for later stay full."""
+    if job.origin != "share" or job.kind != "process" or job.preset or job.analysisPass not in (None, "default"):
+        return False
+    # A Facebook post read as text is an article, not a video
+    return job.platform in {"youtube", "tiktok"} or (job.platform == "facebook" and extraction_method != "article")
+
+
+def _trim_to_brief(summary: NewsSummaryOutput) -> NewsSummaryOutput:
+    """Hold the model to BRIEF_INSTRUCTION; job posts keep everything."""
+    if "tuyen-dung" in summary.tags:
+        return summary
+    return summary.model_copy(
+        update={"takeaways": summary.takeaways[:MAX_BRIEF_TAKEAWAYS], "caveats": [], "codeOrCommands": []}
+    )
 
 
 def _clip_content(raw_text: str) -> str:
@@ -294,7 +326,11 @@ def _build_user_prompt(
         clipped = _clip_content(cleaned)
 
     _profile_name, profile_hint = resolve_source_profile(job, extraction_method)
-    preset_hint = resolve_preset_instruction(job.preset)
+    preset_hint = (
+        BRIEF_INSTRUCTION
+        if is_brief_summary(job, extraction_method)
+        else resolve_preset_instruction(job.preset)
+    )
     lines = [
         f"URL: {job.canonicalUrl}",
         f"Domain: {job.domain}",
@@ -541,6 +577,7 @@ async def summarize_content(
         except Exception as exc:
             log.debug("Repair retry skipped after failure for newsItem=%s: %s", job.newsItemId, exc)
 
+    brief = is_brief_summary(job, extraction_method)
     profile_name, _ = resolve_source_profile(job, extraction_method)
     elapsed_ms = int((time.monotonic() - started_at) * 1000)
     tok_meta = getattr(summary, "_tok_usage", None)
@@ -560,9 +597,9 @@ async def summarize_content(
         "Summarized newsItem=%s profile=%s preset=%s chunks=%d retried=%s elapsed_ms=%d",
         job.newsItemId,
         profile_name,
-        job.preset or "balanced",
+        "brief" if brief else job.preset or "balanced",
         chunk_count,
         retried,
         elapsed_ms,
     )
-    return summary
+    return _trim_to_brief(summary) if brief else summary

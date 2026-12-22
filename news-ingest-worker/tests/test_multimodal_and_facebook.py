@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -236,3 +237,24 @@ async def test_discover_tiktok_profile_flat_playlist(monkeypatch: pytest.MonkeyP
     payload = completed[0][1]
     assert len(payload.items) == 2
     assert payload.items[0].url == "https://www.tiktok.com/@ai_creator/video/7700112233"
+
+
+def test_facebook_truncated_description_expands_to_full_post_text() -> None:
+    full = "TUYỂN DỤNG SENIOR AI ENGINEER\n\nYêu cầu kỹ năng:\n- Python, RAG, Fine-tuning 🚀"
+    other = "Bài khác trong nhóm, dài hơn hẳn bài đang đọc. " * 5
+
+    def page(description: str, *texts: str) -> str:
+        body = "".join(f'"message":{{"text":{json.dumps(text)}}}' for text in texts)
+        return f'<meta property="og:description" content="{description}" /><script>{{{body}}}</script>'
+
+    truncated = "TUYỂN DỤNG SENIOR AI ENGINEER Yêu cầu..."
+    expanded = facebook.parse_facebook_html_meta(page(truncated, other, full))
+    assert expanded.description == (
+        "TUYỂN DỤNG SENIOR AI ENGINEER Yêu cầu kỹ năng: - Python, RAG, Fine-tuning 🚀"
+    )
+
+    # No embedded text of this post: keep the short description
+    assert facebook.parse_facebook_html_meta(page(truncated, other)).description == truncated
+    # A complete description is left alone
+    complete = "TUYỂN DỤNG SENIOR AI ENGINEER Yêu cầu"
+    assert facebook.parse_facebook_html_meta(page(complete, full)).description == complete

@@ -387,7 +387,7 @@ interface DistillNewsInput {
   useCbotDraft?: boolean;
 }
 
-const CONTENT_TYPE_TAGS = new Set(["tin-moi", "tip", "tutorial", "quan-diem"]);
+const CONTENT_TYPE_TAGS = new Set(["tin-moi", "tip", "tutorial", "quan-diem", "tuyen-dung"]);
 
 function deriveMatchKeywordQuery(item: {
   title: string;
@@ -1021,7 +1021,7 @@ export function registerMemoryAndNewsTools(
     {
       title: "Capture URL into CGent News Inbox",
       description:
-        "Enqueue an external article, changelog, or documentation URL into the Owner's CGent /news inbox (saving personalNote and up to 5 lowercase tags) for background extraction and Lesson matching. Agent-Authored capture (ADR-0035, 0 server LLM tokens): read the page yourself and pass tldr + takeaways written per cgent://contracts/editorial; the worker then only snapshots the page. Without them the worker summarizes with its own LLM. A duplicate URL keeps its existing summary.",
+        "Enqueue an external article, changelog, or documentation URL into the Owner's CGent /news inbox (saving personalNote and up to 5 lowercase tags) for background extraction and Lesson matching. Agent-Authored capture (ADR-0035, 0 server LLM tokens): read the page yourself and pass tldr + detailed takeaways written per cgent://contracts/editorial; the worker then only snapshots the page. Without them the worker summarizes with its own LLM. A duplicate URL keeps its existing summary.",
       inputSchema: {
         url: z
           .string()

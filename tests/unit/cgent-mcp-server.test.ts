@@ -286,6 +286,10 @@ describe("CGent MCP Server — 23 tools over InMemoryTransport", () => {
       expect(JSON.parse(fetchMock.mock.calls[5][1].body)).toEqual({fetchHour:12});
       const prompt=await client.getPrompt({name:"cgent-process-news",arguments:{scope:"failed"}});
       expect(JSON.stringify(prompt.messages)).toContain("agentState=failed");
+      // Default: only what the Owner staged, never everything the cron collected
+      const byDefault=await client.getPrompt({name:"cgent-process-news",arguments:{}});
+      expect(JSON.stringify(byDefault.messages)).toContain("view=staged");
+      expect(JSON.stringify(byDefault.messages)).not.toContain("agentState=");
     } finally{await close();}
   });
 

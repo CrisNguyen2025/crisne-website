@@ -20,11 +20,10 @@ function requireCurrent(
   if (
     !row ||
     row.updatedAt.toISOString() !== expected ||
-    row.reviewStatus === "dismissed" ||
-    row.origin !== "cron"
+    row.reviewStatus === "dismissed"
   ) {
     throw new NewsConflict(
-      "Bài đã thay đổi hoặc không thuộc danh sách cron đang hoạt động. Đọc lại trước khi ghi."
+      "Bài đã thay đổi hoặc đã bỏ qua. Đọc lại trước khi ghi."
     );
   }
 }

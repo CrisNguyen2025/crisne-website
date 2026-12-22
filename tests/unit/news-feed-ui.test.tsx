@@ -236,6 +236,12 @@ describe("news feed UI components", () => {
     }
   });
 
+  it("offers the Agent command on shared items without the cron-only extract action", () => {
+    renderPanel(makeItem({ origin: "share" }));
+    expect(screen.getByRole("button", { name: "Chép lệnh Agent" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Chỉ trích xuất" })).toBeNull();
+  });
+
   it("shows a retry button only for failed or partial items with an extraction error", () => {
     const failed = makeItem({
       ingestStatus: "partial",
@@ -1813,8 +1819,7 @@ describe("news feed UI components", () => {
       isDismissing: true,
     });
 
-    const status = screen.getByRole("status");
-    expect(status.textContent).toContain("Đang bỏ qua...");
+    expect(screen.getAllByRole("status").some((el) => el.textContent?.includes("Đang bỏ qua..."))).toBe(true);
     const dupBtn = screen.getByRole("button", { name: "Đang bỏ qua..." }) as HTMLButtonElement;
     expect(dupBtn.disabled).toBe(true);
   });
@@ -1971,7 +1976,7 @@ describe("news feed UI components", () => {
     const firstArticle = screen.getByRole("article", { name: first.title });
     expect(firstArticle.getAttribute("data-dismiss-stage")).toBe("dismissing");
     expect(firstArticle.querySelector(".news-dismiss-hairline")).toBeTruthy();
-    expect(screen.getByRole("status").textContent).toContain("Đang bỏ qua...");
+    expect(screen.getAllByRole("status").some((el) => el.textContent?.includes("Đang bỏ qua..."))).toBe(true);
     expect((screen.getByRole("button", { name: "Lưu" }) as HTMLButtonElement).disabled).toBe(true);
 
     resolveDismiss({ item: { ...first, reviewStatus: "dismissed", isSaved: false } });

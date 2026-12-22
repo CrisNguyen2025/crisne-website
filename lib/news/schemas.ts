@@ -60,6 +60,7 @@ export const NewsContentTypeTagSchema = z.enum([
   "tutorial",
   "tin-moi",
   "quan-diem",
+  "tuyen-dung",
 ]);
 export type NewsContentTypeTag = z.infer<typeof NewsContentTypeTagSchema>;
 

@@ -48,7 +48,7 @@ const summary = {
   tags: ["testing"],
   signalLevel: "high",
 };
-describe("Agent cron revision gateway", () => {
+describe("Agent news revision gateway", () => {
   beforeEach(async () => {
     auth.mockResolvedValue(null);
     await prisma.newsItem.deleteMany();
@@ -56,12 +56,32 @@ describe("Agent cron revision gateway", () => {
   afterAll(async () => {
     await prisma.$disconnect();
   });
-  it("checks Owner, validates input and excludes non-cron items", async () => {
+  it("checks Owner, validates input and excludes dismissed items", async () => {
     auth.mockResolvedValueOnce(new Response(null, { status: 401 }));
     expect((await send({})).status).toBe(401);
     expect((await send({ action: "analyze", items: [] })).status).toBe(400);
-    const item = await seed("share", "partial", "share");
+    await seed("gone", "partial", "share");
+    const gone = await prisma.newsItem.update({
+      where: { id: "gone" },
+      data: { reviewStatus: "dismissed" },
+    });
+    const item = {
+      newsItemId: "gone",
+      expectedUpdatedAt: gone.updatedAt.toISOString(),
+    };
     expect((await send({ action: "extract", item })).status).toBe(409);
+  });
+  it("replaces the short summary of a shared video only when confirmed and keeps it in history", async () => {
+    const item = await seed("video", "ready", "share");
+    const analyze = (replaceReady: boolean) =>
+      send({ action: "analyze", items: [{ ...item, ...summary, replaceReady }] });
+    expect((await analyze(false)).status).toBe(409);
+    expect((await analyze(true)).status).toBe(200);
+    const runs = await prisma.newsItemAnalysis.findMany({
+      where: { newsItemId: "video" },
+    });
+    expect(runs.find((run) => run.isActive)?.label).toBe("Coding Agent");
+    expect(runs.find((run) => !run.isActive)?.tldr).toBe("Feed description");
   });
   it("saves and stages without AI, extracts once without promoting the feed snippet to ready", async () => {
     await seed("one");

@@ -27,8 +27,8 @@ SignalLevel = Literal["high", "medium", "low"]
 
 # Exactly one content-type tag leads the tag list so the Owner can filter tips from news.
 # Keep in sync with NEWS_CONTENT_TYPE_TAGS in lib/news/content-type.ts.
-ContentType = Literal["tip", "tutorial", "tin-moi", "quan-diem"]
-CONTENT_TYPE_TAGS: tuple[str, ...] = ("tip", "tutorial", "tin-moi", "quan-diem")
+ContentType = Literal["tip", "tutorial", "tin-moi", "quan-diem", "tuyen-dung"]
+CONTENT_TYPE_TAGS: tuple[str, ...] = ("tip", "tutorial", "tin-moi", "quan-diem", "tuyen-dung")
 GENERIC_NOISE_TAGS = frozenset(
     {
         "news",

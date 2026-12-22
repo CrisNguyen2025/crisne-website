@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 from dataclasses import dataclass, field
 import html as html_lib
+import json
 import re
 import shutil
 import tempfile
@@ -37,6 +38,9 @@ _META_TAG_RE = re.compile(
     re.IGNORECASE,
 )
 _TITLE_TAG_RE = re.compile(r"<title[^>]*>(.*?)</title>", re.IGNORECASE | re.DOTALL)
+# Post body embedded as JSON in the page; og:description only holds the first ~200 characters
+_JSON_TEXT_RE = re.compile(r'"text":"((?:[^"\\]|\\.)*)"')
+_MIN_PREFIX_CHARS = 20
 _LOGIN_WALL_MARKERS = (
     "you must log in to continue",
     "log in or sign up to view",
@@ -81,6 +85,23 @@ def _clean_meta_value(raw: str | None) -> str:
     return re.sub(r"\s+", " ", unescaped).strip()
 
 
+def _expand_truncated_description(raw_html: str, description: str) -> str:
+    """Return the full post text when the page embeds one that starts with the og:description."""
+    prefix = re.sub(r"\s*(?:\.{3}|…)$", "", description)
+    if prefix == description or len(prefix) < _MIN_PREFIX_CHARS:
+        return description
+    best = description
+    for match in _JSON_TEXT_RE.finditer(raw_html):
+        try:
+            text = _clean_meta_value(json.loads(f'"{match.group(1)}"'))
+        except ValueError:
+            continue
+        # The page can embed other posts too: only accept the text of this one
+        if text.startswith(prefix) and len(text) > len(best):
+            best = text
+    return best
+
+
 def parse_facebook_html_meta(raw_html: str) -> FacebookPostMeta:
     meta_map: dict[str, list[str]] = {}
     for match in _META_TAG_RE.finditer(raw_html[:300_000]):
@@ -106,6 +127,7 @@ def parse_facebook_html_meta(raw_html: str) -> FacebookPostMeta:
     is_login_wall = has_wall_marker and len(description) < 40
     if description.casefold() in _GENERIC_FB_TITLES:
         description = ""
+    description = _expand_truncated_description(raw_html, description)
 
     images = list(dict.fromkeys(meta_map.get("og:image") or []))
     return FacebookPostMeta(

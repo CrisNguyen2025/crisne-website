@@ -9,6 +9,7 @@ export const NEWS_CONTENT_TYPE_TAGS = [
   { tag: "tutorial", label: "Hướng dẫn" },
   { tag: "tin-moi", label: "Tin mới" },
   { tag: "quan-diem", label: "Quan điểm" },
+  { tag: "tuyen-dung", label: "Tuyển dụng" },
 ] as const;
 
 /** Display label of the item's content-type tag, or null when it has none. */

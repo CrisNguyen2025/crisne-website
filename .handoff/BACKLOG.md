@@ -10,6 +10,12 @@ Chỉ mục việc đang mở. Mỗi dòng trỏ tới nơi chứa chi tiết, k
 - Thứ tự deploy cho tính năng lưu nguồn TikTok từ `/share` (`ADR-0032`, 0 migration Turso, 0 ENV mới): deploy **Vercel Next.js trước → `news-ingest-worker` sau** (kiểm `MEDIA_PROXY_URL` nếu worker prod chạy trên IP datacenter bị TikTok chặn): `.handoff/PLAN-tiktok-share-channel-auto-summary.md`.
 - Thứ tự deploy cho capture Agent-Authored và job `extract` (`ADR-0035`, 0 migration Turso, 0 ENV mới): deploy **Vercel Next.js trước → `news-ingest-worker` sau**; trong khoảng giữa job `extract` nằm `pending` (item đã `ready`, chưa có snapshot R2). Sau khi worker lên, kiểm tra một lần `cgent_capture_news_url` kèm `tldr` + `takeaways` cho ra job `done` và `extractedTextR2Key`: `docs/adr/0035-agent-authored-news-capture-extract-only-job.md`.
 - Thứ tự deploy hai chiều khi lên bản mới: deploy **Render `roadmap-rag-assistant` → Vercel Next.js → `news-ingest-worker`** (đảm bảo Render có `/mcp/retrieve` & `/mcp/action-queue` trước khi Next.js mở allowlist proxy theo `ADR-0027`, `ADR-0028`): `.handoff/PLAN-cgent-master-roadmap.md`, `.handoff/PLAN-cgent-mcp.md`.
+- **Abot · Quota embedding** (local gặp 429 ngày 2026-12-21): kiểm loại giới hạn của key trên trang quota Gemini và số trace có `embedding_degraded` trên Langfuse. Code liên quan: `roadmap-rag-assistant/rag_service/core/retrieval/hybrid.py` (`_query_embedding`).
+
+## Plan đang làm
+
+- **News · Topic lưu JD từ Facebook** (Phase 2 code xong, chờ deploy **Next.js trước → `news-ingest-worker` sau**; Phase 3 hoãn): `.handoff/PLAN-news-jd-topic.md`.
+- **News · Hai mức tóm tắt** (video share ngắn, bài qua MCP chi tiết; code xong, 0 migration, 0 ENV mới, chờ deploy **Next.js → `news-ingest-worker` → `yarn mcp:build` rồi kết nối lại cgent**). Sau deploy: share một video, kiểm bản ngắn, rồi ghi bản chi tiết qua cgent và xem bản ngắn còn trong lịch sử phân tích. Code: `is_brief_summary` trong `news-ingest-worker/news_worker/summarizer.py`, `lib/news/agent.ts`, `packages/cgent-mcp/src/editorial-contract.ts`.
 
 ## Kịch bản Manual Test trên Thiết bị & OAuth Thật
 

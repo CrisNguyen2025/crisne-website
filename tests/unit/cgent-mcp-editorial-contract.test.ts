@@ -510,7 +510,7 @@ describe("CGent MCP Editorial Contract Resource, Runtime Guards & Cbot Draft Del
             author: null,
             tldr: "middleware.ts renamed to proxy.ts in Next.js 16.",
             takeaways: ["Next.js 16 renames middleware.ts to proxy.ts."],
-            tags: ["nextjs"],
+            tags: ["tuyen-dung", "nextjs"],
             personalNote: null,
             ingestStatus: "ready",
             reviewStatus: "draft",
@@ -580,6 +580,9 @@ describe("CGent MCP Editorial Contract Resource, Runtime Guards & Cbot Draft Del
         matchMode: "keyword",
       });
       expect(fastMatch.results["news-agent-1"].suggestedTopicSlug).toBe("nextjs");
+      // Content-type tags such as "tuyen-dung" must not become the Lesson search keyword
+      expect(String(fetchMock.mock.calls[1][0])).toContain("nextjs");
+      expect(String(fetchMock.mock.calls[1][0])).not.toContain("tuyen-dung");
 
       const blockedDraft = await client.callTool({
         name: "cgent_distill_news_to_lesson",

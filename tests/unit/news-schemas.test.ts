@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { NEWS_CONTENT_TYPE_TAGS } from "@/lib/news/content-type";
 import { buildNewsSearchText } from "@/lib/news/dedupe";
 import {
   CreateNewsSourceSchema,
   IngestRequestSchema,
   JobCompleteRequestSchema,
   MAX_TAKEAWAY_LENGTH,
+  NewsContentTypeTagSchema,
   NewsSummaryOutputSchema,
   UpdateNewsItemSchema,
   UpdateNewsSourceSchema,
@@ -195,5 +197,10 @@ describe("news Zod schemas", () => {
     const parsedCleared = parseNewsSummaryMeta(clearedJson);
     expect(parsedCleared?.signalLevel).toBe("high");
     expect(parsedCleared?.ideStage).toBeUndefined();
+  });
+
+  it("accepts every content-type tag shown in the filter, including recruitment posts", () => {
+    expect(NEWS_CONTENT_TYPE_TAGS.map((type) => type.tag)).toEqual(NewsContentTypeTagSchema.options);
+    expect(NewsContentTypeTagSchema.safeParse("tuyen-dung").success).toBe(true);
   });
 });

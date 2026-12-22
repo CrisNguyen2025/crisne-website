@@ -57,6 +57,15 @@ Nguồn chuẩn duy nhất đồng bộ giữa Cbot (\`lesson_content.py\`, \`ne
 4. **Không dùng gạch ngang dài (\`—\`):** Trong văn xuôi ngoài code block, dùng dấu phẩy, dấu hai chấm hoặc tách câu bằng dấu chấm thay cho dấu \`—\`.
 5. **Mệnh đề tự đứng độc lập (Self-contained):** Gọi thẳng tên công nghệ, hàm, directive, phiên bản trong từng luận điểm; tránh đại từ mơ hồ (*"nó"*, *"công cụ này"*, *"cách trên"*).
 
+### Tóm tắt News Item: bản ngắn và bản chi tiết
+
+- **Bản ngắn (News Worker):** video Owner share từ điện thoại chỉ có \`tldr\` và tối đa 3 takeaways, để lướt và chọn bài.
+- **Bản chi tiết (Coding Agent, mặc định khi ghi qua MCP):** bài đưa tới Coding Agent là bài Owner đã chọn. Đọc nguyên bản nguồn rồi viết:
+  - \`takeaways\`: đủ mọi luận điểm có thật trong nguồn (trần 20 ý), mỗi ý nêu cơ chế, số liệu, API/CLI, phiên bản hoặc trade-off cụ thể.
+  - \`whyItMatters\`: hệ quả thực tế. \`caveats\`: giới hạn, điều kiện áp dụng, breaking change. \`codeOrCommands\`: lệnh hoặc code có trong nguồn.
+  - \`cgent_capture_news_url\` chỉ nhận \`tldr\` và \`takeaways\`, nên đưa lưu ý quan trọng vào takeaways.
+- Độ dài theo lượng thông tin của nguồn. Nguồn mỏng thì viết ít ý, không độn, không lặp \`tldr\`.
+
 ## 3. Luồng Chưng cất \`/news\` -> \`Lesson\` bởi Coding Agent (\`ADR-0017\`, \`ADR-0031\`)
 
 1. **Đối chiếu không tốn LLM server:** Gọi \`cgent_distill_news_to_lesson({ action: "match", newsItemIds })\` (\`matchMode="cbot"\` dùng vector cosine/deterministic clustering hoặc \`matchMode="keyword"\` đọc thẳng DB) rồi đọc bài đích bằng \`cgent_get_lesson\` để nắm dàn ý \`## H2\` và nội dung cũ.

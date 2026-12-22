@@ -162,6 +162,31 @@ def test_system_prompt_has_no_hard_takeaway_count_cap() -> None:
     assert "1-3 ý" not in prompt_lower
 
 
+def test_recruitment_post_keeps_job_details() -> None:
+    assert '"tuyen-dung"' in summarizer.SYSTEM_PROMPT
+    assert "tin tuyển dụng chèn trong bài về chủ đề khác" in summarizer.SYSTEM_PROMPT
+    fb = make_job().model_copy(
+        update={
+            "platform": "facebook",
+            "domain": "facebook.com",
+            "canonicalUrl": "https://facebook.com/groups/1/permalink/2",
+        }
+    )
+    name, hint = summarizer.resolve_source_profile(fb, "article")
+    assert name == "facebook_post"
+    assert "Bài tuyển dụng thì liệt kê đủ mọi kỹ năng" in hint
+
+    summary = NewsSummaryOutput(
+        title="Tuyển Senior AI Engineer",
+        tldr="Công ty tại Texas tuyển Senior AI Engineer làm remote tại Việt Nam.",
+        takeaways=["Kỹ năng bắt buộc: **Python**, **RAG**, **AI Agents**."],
+        tags=["ai-engineer", "tin-moi", "rag"],
+        language="vi",
+        contentType="tuyen-dung",
+    )
+    assert summary.tags == ["tuyen-dung", "ai-engineer", "rag"]
+
+
 def test_source_profile_and_preset_instructions() -> None:
     gh_rel = make_job().model_copy(update={"canonicalUrl": "https://github.com/vercel/next.js/releases/tag/v16.0.0"})
     assert summarizer.resolve_source_profile(gh_rel, "article")[0] == "github_release"
@@ -246,3 +271,62 @@ async def test_map_reduce_summarizes_multi_section_long_article(
 
     assert result.title == "Tổng hợp kiến trúc RAG dài kỳ"
     assert len(prompts_seen) == 4
+
+
+def _shared_video(**overrides: object) -> ClaimedJob:
+    fields: dict[str, object] = {"platform": "tiktok", "origin": "share", "domain": "tiktok.com"}
+    return make_job().model_copy(update={**fields, **overrides})
+
+
+@pytest.mark.parametrize(
+    ("overrides", "method", "expected"),
+    [
+        ({}, "description", True),
+        ({"platform": "youtube", "analysisPass": "default"}, "captions", True),
+        ({"platform": "facebook"}, "whisper", True),
+        ({"platform": "facebook"}, "article", False),
+        ({"platform": "article"}, "article", False),
+        ({"origin": "manual"}, "captions", False),
+        ({"analysisPass": "whisper"}, "whisper", False),
+        ({"kind": "summarize", "preset": "balanced", "analysisPass": "preset"}, "captions", False),
+    ],
+)
+def test_only_the_first_pass_of_a_shared_video_is_brief(
+    overrides: dict[str, object], method: str, expected: bool
+) -> None:
+    job = _shared_video(**overrides)
+    assert summarizer.is_brief_summary(job, method) is expected
+    prompt = summarizer._build_user_prompt(job, "Nội dung video", extraction_method=method)
+    assert ("Chế độ Lướt nhanh" in prompt) is expected
+
+
+@pytest.mark.parametrize(("tag", "kept"), [("rag", 3), ("tuyen-dung", 5)])
+async def test_brief_summary_is_trimmed_except_for_job_posts(
+    monkeypatch: pytest.MonkeyPatch, tag: str, kept: int
+) -> None:
+    summary = NewsSummaryOutput(
+        title="Video mẫu",
+        tldr="Video giải thích cách chia chunk cho RAG.",
+        takeaways=[
+            "**Chunking** theo heading giữ ngữ cảnh của từng mục.",
+            "**BM25** bắt đúng tên hàm và mã lỗi.",
+            "**Reranker** tốn thêm khoảng 200 ms mỗi truy vấn.",
+            "**pgvector** lưu embedding ngay trong PostgreSQL.",
+            "**Langfuse** ghi lại từng bước truy xuất.",
+        ],
+        tags=[tag],
+        language="vi",
+        whyItMatters="Giảm số lần truy xuất sai đoạn.",
+        caveats=["Chỉ thử trên tài liệu tiếng Anh."],
+    )
+
+    async def fake_call(*_args: object) -> object:
+        return summary
+
+    monkeypatch.setattr(summarizer, "_call_llm_with_rotation", fake_call)
+    result = await summarizer.summarize_content(
+        _shared_video(), "Nội dung video", Settings(), extraction_method="captions"
+    )
+    assert result.takeaways == summary.takeaways[:kept]
+    assert len(result.caveats) == (0 if kept == 3 else 1)
+    assert result.whyItMatters == summary.whyItMatters
