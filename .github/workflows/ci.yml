@@ -123,7 +123,8 @@ jobs:
 
   doctor:
     name: Cris Doctor — no new bug/risk findings
-    # Ratchet: findings already in .handoff/doctor/baseline.json pass; a new bug/risk fails the job.
+    # Ratchet: findings already in .handoff/doctor/baseline.json pass; a new bug/risk, a new nit
+    # listed in BLOCKING_NITS (cris-doctor/scripts/lib/baseline.ts) or a check that crashes fails the job.
     # A change that must add one (or upgrades ruff) runs `yarn doctor --update-baseline` and commits the baseline.
     # Quick mode only: offline and deterministic (pip-audit and the test suites stay local, `--mode full`).
     runs-on: ubuntu-latest

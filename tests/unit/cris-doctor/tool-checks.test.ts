@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildBaseline, newFindings } from "../../../.agents/skills/cris-doctor/scripts/lib/baseline";
+import { buildBaseline, gateFailures, newFindings } from "../../../.agents/skills/cris-doctor/scripts/lib/baseline";
 import {
   parseEslintJson,
   parseKnipJson,
@@ -7,7 +7,7 @@ import {
   parseRuffJson,
   parseTscOutput,
 } from "../../../.agents/skills/cris-doctor/scripts/lib/tool-checks";
-import type { Finding } from "../../../.agents/skills/cris-doctor/scripts/lib/types";
+import type { CheckResult, Finding } from "../../../.agents/skills/cris-doctor/scripts/lib/types";
 
 const ROOT = "/repo";
 
@@ -141,5 +141,32 @@ describe("baseline", () => {
     const first = buildBaseline(["DEAD-KNIP"], [{ ...finding("x"), checkId: "DEAD-KNIP" }], null, "abc", "t1");
     const second = buildBaseline(["CONV-ESCAPE-HATCH"], [], first, "def", "t2");
     expect(Object.keys(second.checks["DEAD-KNIP"])).toHaveLength(1);
+  });
+});
+
+describe("--check gate", () => {
+  const nit = (checkId: string): Finding => ({ checkId, severity: "nit", file: "components/a.tsx", line: 1, message: "x" });
+  const result = (id: string, status: CheckResult["status"], findings: Finding[] = []): CheckResult => ({
+    id,
+    title: id,
+    status,
+    findings,
+    durationMs: 0,
+  });
+
+  it("fails on a crashed check, not on a skipped one", () => {
+    const { crashed } = gateFailures([result("BUILD-TSC", "error"), result("PY-RUFF", "skipped")], new Set());
+    expect(crashed.map((r) => r.id)).toEqual(["BUILD-TSC"]);
+  });
+
+  it("blocks new nits of machine-decidable rules only, and never the ones in the baseline", () => {
+    const button = nit("DS-RAW-BUTTON");
+    const naming = nit("CONV-USECASE-NAME");
+    const results = [result("DS-RAW-BUTTON", "warn", [button]), result("CONV-USECASE-NAME", "warn", [naming])];
+
+    expect(gateFailures(results, newFindings([button, naming], null)).blocking).toEqual([button]);
+
+    const baseline = buildBaseline(["DS-RAW-BUTTON"], [button], null, "abc", "t1");
+    expect(gateFailures(results, newFindings([button, naming], baseline)).blocking).toEqual([]);
   });
 });

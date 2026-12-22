@@ -21,13 +21,14 @@ Khám sức khoẻ code của `crisne-website`. Script `yarn doctor` chạy chec
 yarn doctor                              # quick, FE + BE, toàn repo (~30s)
 yarn doctor --target be --scope rag      # chỉ service rag
 yarn doctor --mode full                  # thêm vitest, pytest, pip-audit (cần mạng)
-yarn doctor --since HEAD --check         # chỉ file đang đổi; exit 1 nếu có bug/risk mới so với baseline
+yarn doctor --since HEAD --check         # chỉ file đang đổi; exit 1 nếu có finding mới bị chặn hoặc check bị crash
 yarn doctor --only BE-ROUTE-AUTH,PY-RUFF # chạy vài check
 yarn doctor --update-baseline            # ghi lại baseline (bắt buộc --target all)
 ```
 
 - `--target fe|be|all`. FE = vùng `ui` (`components/`, `hooks/`, `logic/`, trang trong `app/`, file `"use client"` trong `lib/`). BE = `next` (`app/api/`, `lib/`, `prisma/`, `scripts/`, `middleware.ts`, `auth.ts`), `rag`, `worker`.
 - Output: report `.handoff/doctor/DOCTOR-<date>.md`, dữ liệu đầy đủ `.handoff/doctor/latest.json` (cả hai gitignore). Baseline `.handoff/doctor/baseline.json` thì commit.
+- `--check` exit 1 khi có `bug`/`risk` mới, `nit` mới thuộc `BLOCKING_NITS` (`scripts/lib/baseline.ts`), hoặc check bị crash (`error`). `skipped` không làm fail.
 - Check thiếu tool thì báo `skipped` kèm cách cài (ruff, mypy và pip-audit đến từ extra `[dev]` của `roadmap-rag-assistant`). `PY-MYPY` chạy với `--no-site-packages`: chỉ kiểm code của repo, thư viện ngoài coi là `Any`, nên kết quả giống nhau ở mọi máy. `CIRCULAR-IMPORT` chỉ tính import chạy lúc load module (bỏ `import type` và `import()` động). `DEPS-PIP-AUDIT` audit gói đã cài trong `.venv` của từng service, nên kết quả theo máy đang chạy.
 - Không bao giờ vào baseline, lần nào có cũng tính là mới: finding cấp toàn bộ (test suite fail), lỗi `BUILD-TSC` (CI đòi 0 lỗi) và `SEC-SECRET`.
 - Chỉ ghi baseline khi working tree ổn định (tsc và test pass), ngay trước khi commit. Baseline ghi giữa lúc đang sửa dở sẽ nhận luôn finding tạm thời. Vitest có vài test đo thời gian hay flaky; fail ở test khác nhau giữa các lần chạy thì chạy lại trước khi báo.
@@ -41,7 +42,7 @@ yarn doctor --update-baseline            # ghi lại baseline (bắt buộc --ta
    - `BE-ROUTE-AUTH`: route phải tự gọi guard, không chỉ dựa vào middleware (phòng thủ nhiều lớp, ADR-0019).
    - `PY-ROUTE-AUTH`: service FastAPI chỉ phục vụ request có `x-internal-key` hợp lệ; chỉ `/health` được miễn.
    - `BE-RAG-REINDEX`: route ghi `Roadmap`/`RoadmapItem` phải gọi `notifyRoadmapChanged`, nếu không Abot trả lời bằng index cũ.
-5. Check `DS-*` theo `docs/design-system.md`, đều ở mức `nit`: CI báo trong report nhưng không chặn. Khi sửa một file UI, dọn luôn finding `DS-*` của file đó.
+5. Check `DS-*` theo `docs/design-system.md`, đều ở mức `nit`. Finding mới của `DS-ICON-LIB`, `DS-RAW-BUTTON`, `DS-RAW-COLOR`, `DS-STATIC-INLINE-STYLE` bị `--check` chặn; các check `DS-*` khác chỉ báo trong report. Khi sửa một file UI, dọn luôn finding `DS-*` của file đó.
 6. Báo cáo cho user theo mẫu ở mục 6.
 
 ## 4. Mode `full`: phần agent đọc code

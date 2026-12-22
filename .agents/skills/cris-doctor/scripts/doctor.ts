@@ -38,7 +38,7 @@ import {
   tail,
   tempFile,
 } from "./lib/tool-checks";
-import { buildBaseline, newFindings, type Baseline } from "./lib/baseline";
+import { buildBaseline, gateFailures, newFindings, type Baseline } from "./lib/baseline";
 import { renderReport, renderSummaryTable } from "./lib/report";
 import {
   AREAS_BY_TARGET,
@@ -84,7 +84,7 @@ const HELP = `cris-doctor: khám sức khoẻ code FE + BE (chỉ đọc)
   --since <ref>          Chỉ giữ finding ở file đổi so với <ref> (kể cả chưa commit)
   --only ID,...          Chỉ chạy các check này
   --include-cris-ai      Quét cả Cris AI (mặc định bỏ qua theo AGENTS.md)
-  --check                Exit 1 khi có finding bug/risk mới so với baseline
+  --check                Exit 1 khi có finding mới bị chặn (bug, risk, nit trong BLOCKING_NITS) hoặc có check bị crash
   --update-baseline      Ghi baseline (chỉ khi --target all, không --scope/--since/--only)`;
 
 function fail(message: string): never {
@@ -678,13 +678,21 @@ function main(): void {
   if (options.updateBaseline) console.log(`Baseline: ${path.relative(REPO_ROOT, BASELINE_PATH)}`);
 
   if (options.check) {
-    const blocking = findings.filter((finding) => fresh.has(finding) && finding.severity !== "nit");
+    const { crashed, blocking } = gateFailures(results, fresh);
     if (!baseline) console.log("Chưa có baseline: mọi finding được tính là mới.");
-    if (blocking.length > 0) {
-      console.log(`❌ ${blocking.length} finding bug/risk mới so với baseline.`);
-      process.exit(1);
+    if (crashed.length > 0) {
+      console.log(
+        `❌ ${crashed.length} check không chạy được: ${crashed.map((result) => result.id).join(", ")}. Sửa môi trường theo cột Ghi chú rồi chạy lại.`
+      );
     }
-    console.log("✅ Không có finding bug/risk mới.");
+    if (blocking.length > 0) {
+      console.log(`❌ ${blocking.length} finding mới bị chặn so với baseline:`);
+      for (const finding of blocking) {
+        console.log(`  ${finding.checkId} ${finding.file ?? "(toàn bộ)"}${finding.line ? `:${finding.line}` : ""}: ${finding.message}`);
+      }
+    }
+    if (crashed.length > 0 || blocking.length > 0) process.exit(1);
+    console.log("✅ Không có finding mới bị chặn.");
   }
 }
 

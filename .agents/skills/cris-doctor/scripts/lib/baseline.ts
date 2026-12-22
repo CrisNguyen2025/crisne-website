@@ -1,5 +1,5 @@
 import { createHash } from "crypto";
-import type { Finding } from "./types";
+import type { CheckResult, Finding } from "./types";
 
 export interface Baseline {
   version: 1;
@@ -63,4 +63,26 @@ export function newFindings(findings: Finding[], baseline: Baseline | null): Set
     }
   }
   return fresh;
+}
+
+/** Rules a machine can decide: still `nit` in the report, but a new one fails `--check` */
+const BLOCKING_NITS = new Set([
+  "CONV-ESCAPE-HATCH",
+  "DS-ICON-LIB",
+  "DS-RAW-BUTTON",
+  "DS-RAW-COLOR",
+  "DS-STATIC-INLINE-STYLE",
+]);
+
+/** Why `--check` must fail; both lists empty = pass. A check that crashed found nothing, which is not a pass */
+export function gateFailures(
+  results: CheckResult[],
+  fresh: Set<Finding>
+): { crashed: CheckResult[]; blocking: Finding[] } {
+  return {
+    crashed: results.filter((result) => result.status === "error"),
+    blocking: results
+      .flatMap((result) => result.findings)
+      .filter((finding) => fresh.has(finding) && (finding.severity !== "nit" || BLOCKING_NITS.has(finding.checkId))),
+  };
 }
