@@ -827,21 +827,25 @@ export function LessonEditorialReader({
           )}
 
           <div className="mt-5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border pb-4 text-xs text-muted-foreground">
-            {canWrite && canMutate && (
-              <div className="hidden flex-wrap items-center gap-2 md:flex">
-                <LessonStatusMenu
-                  currentStatus={currentStatus}
-                  onChangeStatus={handleChangeStatus}
-                />
+            {canWrite && (
+              <div className="flex flex-wrap items-center gap-2">
+                {canMutate ? (
+                  <div className="hidden md:block">
+                    <LessonStatusMenu
+                      currentStatus={currentStatus}
+                      onChangeStatus={handleChangeStatus}
+                    />
+                  </div>
+                ) : (
+                  <LessonStatusBadge status={currentStatus} />
+                )}
+                {/* Sharing is not editing, so phones get it too (ADR-0022) */}
                 <PublicationControl
                   key={`${lesson.id}:${provenance.publicationToken ?? ""}`}
                   endpoint={`/api/v1/roadmaps/items/${encodeURIComponent(lesson.id)}/publication`}
                   initialToken={provenance.publicationToken}
                 />
               </div>
-            )}
-            {canWrite && !canMutate && (
-              <LessonStatusBadge status={currentStatus} />
             )}
 
             <span className="tabular-nums">

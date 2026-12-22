@@ -44,6 +44,42 @@ const NEWS_INGEST_STATUSES = [
   "failed",
 ] as const;
 
+// A full link, a `/p/<token>` path (optionally `.md`) or the bare 32-character token
+const PUBLICATION_LINK_RE = /(?:^|\/p\/)([A-Za-z0-9_-]{32})(?:\.md)?\/?$/;
+
+export function parsePublicationToken(link: string): string | null {
+  const path = link.trim().split(/[?#]/)[0];
+  return PUBLICATION_LINK_RE.exec(path)?.[1] ?? null;
+}
+
+async function buildLessonPayload(
+  client: CgentGatewayClient,
+  idOrSlug: string,
+  options: { includeProvenance?: boolean; includeRelations?: boolean }
+) {
+  const { includeProvenance, includeRelations } = options;
+  const lesson = await client.getLesson(idOrSlug);
+  const needMeta = Boolean(includeProvenance || includeRelations);
+  const provData = needMeta ? await client.getLessonProvenance(lesson.id) : null;
+
+  const payload = {
+    id: lesson.id,
+    slug: lesson.slug,
+    title: lesson.title,
+    topicSlug: lesson.roadmapSlug,
+    topicTitle: lesson.roadmapTitle,
+    section: lesson.section,
+    status: lesson.status,
+    nextReviewAt: lesson.nextReviewAt,
+    markdown: htmlToMarkdown(lesson.content, {
+      annotateProvenance: includeProvenance,
+    }),
+    ...(includeProvenance && provData ? { provenances: provData.provenances } : {}),
+    ...(includeRelations && provData?.relations ? { relations: provData.relations } : {}),
+  };
+  return { payload, updatedAt: lesson.updatedAt };
+}
+
 export function toToolText(payload: unknown): {
   content: Array<{ type: "text"; text: string }>;
 } {
@@ -233,32 +269,11 @@ export function registerReadTools(
     },
     async ({ idOrSlug, includeProvenance, includeRelations }) => {
       try {
-        const client = getClient();
-        const lesson = await client.getLesson(idOrSlug.trim());
-        const needMeta = Boolean(includeProvenance || includeRelations);
-        const provData = needMeta
-          ? await client.getLessonProvenance(lesson.id)
-          : null;
-
-        return toToolText({
-          id: lesson.id,
-          slug: lesson.slug,
-          title: lesson.title,
-          topicSlug: lesson.roadmapSlug,
-          topicTitle: lesson.roadmapTitle,
-          section: lesson.section,
-          status: lesson.status,
-          nextReviewAt: lesson.nextReviewAt,
-          markdown: htmlToMarkdown(lesson.content, {
-            annotateProvenance: includeProvenance,
-          }),
-          ...(includeProvenance && provData
-            ? { provenances: provData.provenances }
-            : {}),
-          ...(includeRelations && provData?.relations
-            ? { relations: provData.relations }
-            : {}),
+        const { payload } = await buildLessonPayload(getClient(), idOrSlug.trim(), {
+          includeProvenance,
+          includeRelations,
         });
+        return toToolText(payload);
       } catch (error) {
         return toToolError(error);
       }
@@ -368,6 +383,55 @@ export function registerReadTools(
           limit: limit ?? 15,
         });
         return toToolText(feed);
+      } catch (error) {
+        return toToolError(error);
+      }
+    }
+  );
+
+  server.registerTool(
+    "cgent_read_publication",
+    {
+      title: "Read a CGent Publication Link",
+      description:
+        "Read the Owner's own /p/<token> link without a browser. Returns targetType, targetId, updatedAt and the original News Item or Lesson, ready for the write tools.",
+      inputSchema: {
+        link: z.string().min(1).max(500).describe("Full link, /p/<token> path, or token"),
+        includeRawText: z
+          .boolean()
+          .optional()
+          .default(false)
+          .describe("News Item only: include rawText and rawTextSource"),
+      },
+      annotations: READ_ONLY_ANNOTATIONS,
+    },
+    async ({ link, includeRawText }) => {
+      try {
+        const token = parsePublicationToken(link);
+        if (!token) throw new Error("Không phải link Publication dạng /p/<token>.");
+        const client = getClient();
+        const target = await client.resolvePublication(token);
+        if (target.type === "lesson") {
+          const { payload, updatedAt } = await buildLessonPayload(client, target.id, {
+            includeRelations: true,
+          });
+          return toToolText({
+            targetType: target.type,
+            targetId: target.id,
+            updatedAt,
+            lesson: payload,
+          });
+        }
+        const item = await client.getNewsItem(
+          target.id,
+          includeRawText ? { includeRawText: true, maxRawChars: 12_000 } : undefined
+        );
+        return toToolText({
+          targetType: target.type,
+          targetId: target.id,
+          updatedAt: item.updatedAt,
+          item,
+        });
       } catch (error) {
         return toToolError(error);
       }

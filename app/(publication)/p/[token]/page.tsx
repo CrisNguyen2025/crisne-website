@@ -1,9 +1,8 @@
 import { cache } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { resolvePublication } from "@/lib/publication/service";
-import { loadPublicLesson } from "@/lib/publication/lesson-adapter";
-import { loadPublicNewsItem } from "@/lib/publication/news-item-adapter";
+import { loadPublication } from "@/lib/publication/load";
+import { publicationMarkdownPath } from "@/lib/publication/paths";
 import { PublicLessonView } from "@/components/publication/PublicLessonView";
 import { PublicNewsItemView } from "@/components/publication/PublicNewsItemView";
 
@@ -14,22 +13,17 @@ interface PublicationPageProps {
   params: Promise<{ token: string }>;
 }
 
-/** One lookup per request, shared by generateMetadata and the page. Unknown, revoked or hidden → null. */
-const loadPublication = cache(async (token: string) => {
-  const target = await resolvePublication(token);
-  if (!target) return null;
-  if (target.type === "lesson") {
-    const lesson = await loadPublicLesson(target.id);
-    return lesson ? ({ type: "lesson" as const, lesson }) : null;
-  }
-  const item = await loadPublicNewsItem(target.id);
-  return item ? ({ type: "news_item" as const, item }) : null;
-});
+/** One lookup per request, shared by generateMetadata and the page. */
+const loadCachedPublication = cache(loadPublication);
 
 export async function generateMetadata({ params }: PublicationPageProps): Promise<Metadata> {
   const { token } = await params;
-  const publication = await loadPublication(token);
+  const publication = await loadCachedPublication(token);
   if (!publication) return { title: "Không tìm thấy" };
+  const alternates = {
+    canonical: null,
+    types: { "text/markdown": publicationMarkdownPath(token) },
+  };
 
   if (publication.type === "lesson") {
     const { lesson } = publication;
@@ -37,7 +31,7 @@ export async function generateMetadata({ params }: PublicationPageProps): Promis
     return {
       title: lesson.title,
       description,
-      alternates: { canonical: null },
+      alternates,
       openGraph: {
         type: "article",
         title: lesson.title,
@@ -56,7 +50,7 @@ export async function generateMetadata({ params }: PublicationPageProps): Promis
   return {
     title: item.title,
     description,
-    alternates: { canonical: null },
+    alternates,
     openGraph: {
       type: "article",
       title: item.title,
@@ -74,7 +68,7 @@ export async function generateMetadata({ params }: PublicationPageProps): Promis
 
 export default async function PublicationPage({ params }: PublicationPageProps) {
   const { token } = await params;
-  const publication = await loadPublication(token);
+  const publication = await loadCachedPublication(token);
   if (!publication) notFound();
 
   if (publication.type === "lesson") {

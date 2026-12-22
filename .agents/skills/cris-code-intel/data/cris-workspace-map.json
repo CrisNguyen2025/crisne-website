@@ -1072,6 +1072,28 @@
       "triggersFlow": "FLOW_PUBLICATION_LINK"
     },
     {
+      "id": "EP_UI_PUBLICATION_MARKDOWN",
+      "type": "api_route",
+      "path": "/p/[token]/markdown",
+      "method": "GET",
+      "authRequirement": "none",
+      "domainId": "private-news",
+      "summary": "Bản Markdown của Publication cho agent: truy cập qua /p/<token>.md hoặc Accept: text/markdown; cùng allowlist và 404 như trang HTML",
+      "handler": "app/(publication)/p/[token]/markdown/route.ts#GET",
+      "triggersFlow": "FLOW_PUBLICATION_LINK"
+    },
+    {
+      "id": "EP_API_PUBLICATION_RESOLVE_GET",
+      "type": "api_route",
+      "path": "/api/v1/publications/[token]",
+      "method": "GET",
+      "authRequirement": "owner_only",
+      "domainId": "private-news",
+      "summary": "Đổi token Publication thành { type, id } cho tool cgent_read_publication",
+      "handler": "app/api/v1/publications/[token]/route.ts#GET",
+      "triggersFlow": "FLOW_PUBLICATION_LINK"
+    },
+    {
       "id": "EP_API_NEWS_REINGEST_BLOCKED",
       "type": "api_route",
       "path": "/api/news/reingest-blocked",
@@ -2607,7 +2629,7 @@
     },
     {
       "id": "FLOW_PUBLICATION_LINK",
-      "name": "Publication: Owner tạo link unlisted /p/<token> cho News Item, Visitor đọc bản read-only không cần đăng nhập",
+      "name": "Publication: Owner tạo link unlisted /p/<token> cho News Item hoặc Lesson, người có link đọc bản read-only (HTML hoặc Markdown)",
       "domainId": "private-news",
       "actor": "Owner (publish, thu hồi) | Visitor (đọc)",
       "trigger": "Owner bấm Publish / Copy link / Thu hồi trong NewsReaderPanel; Visitor mở link /p/<token>",
@@ -2655,8 +2677,8 @@
           "order": 5,
           "layer": "Presentation_Server",
           "component": "app/(publication)/p/[token]/page.tsx",
-          "functionOrMethod": "loadPublication",
-          "action": "React cache() dùng chung cho generateMetadata và page: resolvePublication (kiểm dạng token trước khi query DB) → loadPublicNewsItem; null → notFound()",
+          "functionOrMethod": "PublicationPage",
+          "action": "React cache() quanh lib/publication/load.ts#loadPublication dùng chung cho generateMetadata và page: resolvePublication (kiểm dạng token trước khi query DB) → adapter theo type; null → notFound()",
           "callsNext": "lib/publication/news-item-adapter.ts#loadPublicNewsItem",
           "dataPassed": "{ type, id }"
         },
@@ -2683,6 +2705,24 @@
           "functionOrMethod": "unpublish",
           "action": "Owner bấm Thu hồi (xác nhận 2 nhịp) → DELETE /api/news/[id]/publication → deleteMany theo newsItemId; publish lại sẽ ra token mới",
           "dataPassed": "{ type: 'news_item', id }"
+        },
+        {
+          "order": 9,
+          "layer": "Routing_Gateway",
+          "component": "app/(publication)/p/[token]/markdown/route.ts",
+          "functionOrMethod": "GET",
+          "action": "next.config.ts rewrite /p/<token>.md và Accept: text/markdown sang route này; dùng loadPublication (cùng allowlist), trả text/markdown, no-store, noindex; null → 404",
+          "callsNext": "lib/publication/load.ts",
+          "dataPassed": "Markdown"
+        },
+        {
+          "order": 10,
+          "layer": "Routing_Gateway",
+          "component": "app/api/v1/publications/[token]/route.ts",
+          "functionOrMethod": "GET",
+          "action": "Owner-only: cgent_read_publication (packages/cgent-mcp/src/tools/read-tools.ts) đổi token thành { type, id } rồi đọc bản gốc qua API News/Lesson sẵn có",
+          "callsNext": "lib/publication/service.ts#resolvePublication",
+          "dataPassed": "{ type, id }"
         }
       ],
       "invariants": [

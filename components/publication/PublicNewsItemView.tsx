@@ -1,32 +1,10 @@
 import { ExternalLink } from "lucide-react";
 import { EmphasisText } from "@/components/news/EmphasisText";
 import type { PublicNewsItemDto } from "@/lib/publication/news-item-adapter";
-import { dayjs } from "@/lib/roadmap/date-utils";
+import { buildPublicNewsMarkdown, formatPublicNewsMeta } from "@/lib/publication/markdown";
 import { PublicationShareActions } from "./PublicationShareActions";
 
 const SECTION_LABEL = "text-xs font-medium uppercase tracking-wide text-muted-foreground";
-
-/** "nextjs.org · Tác giả · 06/10/2026": the source line shown above the title. */
-export function formatPublicNewsMeta(
-  item: Pick<PublicNewsItemDto, "domain" | "author" | "publishedAt">
-): string {
-  const date = item.publishedAt ? dayjs(item.publishedAt).format("DD/MM/YYYY") : null;
-  return [item.domain, item.author, date].filter(Boolean).join(" · ");
-}
-
-function buildPublicNewsMarkdown(item: PublicNewsItemDto): string {
-  const lines = [`# ${item.title}`, "", formatPublicNewsMeta(item)];
-  if (item.sourceHref) lines.push("", `Nguồn: ${item.sourceHref}`);
-  if (item.tldr) lines.push("", `> ${item.tldr}`);
-  if (item.whyItMatters) lines.push("", "## Vì sao đáng chú ý", "", item.whyItMatters);
-  if (item.takeaways.length > 0) {
-    lines.push("", "## Ý chính", "", ...item.takeaways.map((point) => `- ${point}`));
-  }
-  if (item.caveats.length > 0) {
-    lines.push("", "## Lưu ý & Hạn chế", "", ...item.caveats.map((caveat) => `- ${caveat}`));
-  }
-  return lines.join("\n").trim();
-}
 
 export function PublicNewsItemView({ item }: { item: PublicNewsItemDto }) {
   const markdown = buildPublicNewsMarkdown(item);

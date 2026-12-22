@@ -302,6 +302,12 @@ export class CgentGatewayClient {
     throw new CgentApiError(404, `Không tìm thấy Lesson "${idOrSlug}".`);
   }
 
+  async resolvePublication(
+    token: string
+  ): Promise<{ type: "news_item" | "lesson"; id: string }> {
+    return this.requestJson(`/api/v1/publications/${encodeURIComponent(token)}`);
+  }
+
   async getLessonProvenance(
     lessonId: string
   ): Promise<LessonProvenanceResponseDto> {

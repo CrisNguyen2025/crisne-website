@@ -218,7 +218,7 @@ describe("CGent MCP Server — 23 tools over InMemoryTransport", () => {
     }
   });
 
-  it("advertises exactly 23 tools (7 readOnlyHint=true, 16 readOnlyHint=false)", async () => {
+  it("advertises exactly 24 tools (8 readOnlyHint=true, 16 readOnlyHint=false)", async () => {
     const fetchMock = vi.fn();
     const { client, close } = await setupInMemoryMcp(fetchMock);
     try {
@@ -230,6 +230,7 @@ describe("CGent MCP Server — 23 tools over InMemoryTransport", () => {
         "cgent_get_lesson",
         "cgent_get_action_queue",
         "cgent_list_news",
+        "cgent_read_publication",
         "cgent_save_topic",
         "cgent_delete_topic",
         "cgent_save_lesson",
@@ -255,7 +256,7 @@ describe("CGent MCP Server — 23 tools over InMemoryTransport", () => {
       const changeTools = tools.filter(
         (t) => t.annotations?.readOnlyHint === false
       );
-      expect(readTools).toHaveLength(7);
+      expect(readTools).toHaveLength(8);
       expect(changeTools).toHaveLength(16);
     } finally {
       await close();
@@ -1123,6 +1124,63 @@ describe("CGent MCP Server — 23 tools over InMemoryTransport", () => {
     }
   });
 
+  it("resolves a Publication link to the original item and rejects anything else", async () => {
+    const token = "Ip2J0Zdf9gGEEEImbvzCZdivzs70R29i";
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ type: "news_item", id: "news-1" }))
+      .mockResolvedValueOnce(
+        jsonResponse({
+          item: {
+            id: "news-1",
+            title: "Tin",
+            updatedAt: "2026-12-22T00:00:00.000Z",
+            publicationToken: token,
+          },
+        })
+      )
+      .mockResolvedValueOnce(jsonResponse({ type: "lesson", id: "l-1" }))
+      .mockResolvedValueOnce(
+        jsonResponse({
+          item: {
+            id: "l-1",
+            slug: "cache",
+            title: "Cache",
+            content: "<p>Nội dung</p>",
+            roadmapSlug: "nextjs",
+            updatedAt: "2026-12-21T00:00:00.000Z",
+          },
+        })
+      )
+      .mockResolvedValueOnce(jsonResponse({ provenances: [], orphans: [], relations: [] }))
+      .mockResolvedValueOnce(jsonResponse({ error: "Publication not found or revoked" }, 404));
+    const { client, close } = await setupInMemoryMcp(fetchMock);
+    try {
+      const call = (link: string) =>
+        client.callTool({ name: "cgent_read_publication", arguments: { link } });
+
+      const news = parseFirstText(await call(`https://cgent.example.com/p/${token}?utm=1`));
+      expect(news.targetType).toBe("news_item");
+      expect(news.targetId).toBe("news-1");
+      expect(news.updatedAt).toBe("2026-12-22T00:00:00.000Z");
+      expect(JSON.stringify(news)).not.toContain(token);
+      expect(String(fetchMock.mock.calls[0][0])).toContain(`/api/v1/publications/${token}`);
+
+      const lesson = parseFirstText(await call(`/p/${token}.md`));
+      expect(lesson.targetType).toBe("lesson");
+      expect(lesson.lesson.markdown).toBe("Nội dung");
+      expect(lesson.updatedAt).toBe("2026-12-21T00:00:00.000Z");
+
+      expect((await call(token)).isError).toBe(true);
+
+      const callsBefore = fetchMock.mock.calls.length;
+      expect((await call("https://example.com/blog/post")).isError).toBe(true);
+      expect(fetchMock.mock.calls.length).toBe(callsBefore);
+    } finally {
+      await close();
+    }
+  });
+
   it("forwards includeEditorialHealth=true on cgent_list_topics (KH-4)", async () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(
       jsonResponse({
@@ -1312,7 +1370,7 @@ describe("CGent MCP compiled stdio binary smoke test", () => {
     try {
       await client.connect(transport);
       const { tools } = await client.listTools();
-      expect(tools).toHaveLength(23);
+      expect(tools).toHaveLength(24);
     } finally {
       await client.close();
     }

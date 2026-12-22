@@ -69,6 +69,21 @@ const nextConfig: NextConfig = {
       { source: "/feed-ingestion/:path*", destination: "/news/:path*", permanent: true },
     ];
   },
+  // Agents read a Publication as Markdown (ADR-0022): `/p/<token>.md`, or `Accept: text/markdown` on the link
+  async rewrites() {
+    return {
+      beforeFiles: [
+        { source: "/p/:token.md", destination: "/p/:token/markdown" },
+        {
+          source: "/p/:token",
+          has: [{ type: "header", key: "accept", value: "(.*)text/markdown(.*)" }],
+          destination: "/p/:token/markdown",
+        },
+      ],
+      afterFiles: [],
+      fallback: [],
+    };
+  },
   async headers() {
     return [
       {

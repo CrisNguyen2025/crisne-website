@@ -26,6 +26,10 @@ File liên quan: `middleware.ts`, `lib/publication/*`, `app/(publication)/layout
 | PB9 | Mở `/p/<token>` ở bề rộng 375px | Không cuộn ngang; chữ không tràn |
 | PB10 | Dán link `/p/<token>` (môi trường đã deploy) vào Zalo hoặc Messenger | Thẻ xem trước có tiêu đề, TL;DR, ảnh (nếu bài có thumbnail) |
 | PB11 | Chạy `yarn db:publication` (dry-run) trên Turso | In `PRAGMA foreign_keys: 1` và `Publication: will be created`; sau `--apply`, chạy lại báo `already there` |
+| PB12 | Màn hình ≤ 767px, Owner mở detail một Lesson | Có badge trạng thái và nút **Publish** (đã publish thì **Copy link**, **Thu hồi**); không có menu đổi trạng thái, sửa, xoá |
+| PB13 | `curl <origin>/p/<token>.md` và `curl -H 'Accept: text/markdown' <origin>/p/<token>`; sau đó thu hồi và gọi lại | 200 `text/markdown` cùng nội dung; sau thu hồi cả hai trả 404 |
+| PB14 | Mở `/p/<token>` bằng trình duyệt | Vẫn ra HTML; `<head>` có `link rel="alternate" type="text/markdown"` |
+| PB15 | Trên agent đã kết nối `cgent`, dán link `/p/<token>` và hỏi nội dung | Agent gọi `cgent_read_publication`, không mở browser |
 
 ## Ghi kết quả
 
@@ -55,3 +59,14 @@ Ghi chú môi trường (lỗi có sẵn, không thuộc case nào ở trên):
 ## News · Lưu trữ và Đã bỏ qua (2026-12-15)
 
 Chưa chạy. Tạo Publication rồi bỏ qua, kiểm tra 404 và hai lựa chọn giữ hoặc thu hồi link khi khôi phục. Undo không phục hồi token đã thu hồi.
+
+## Publication · Agent đọc link và Lesson trên mobile (2026-12-22)
+
+Môi trường: `next dev` cổng 3334, DB SQLite tạm (`prisma/test.db.agent-read`, seed 1 Lesson, đã xoá sau khi chạy), `TURSO_*` để trống. Trên `4b269bb` + working tree chưa commit. Trình duyệt trong app Claude, `curl`, và `cgent-mcp` bản build qua stdio.
+
+| ID | Kết quả | Ghi chú |
+|---|---|---|
+| PB12 | Pass | 375px: có badge trạng thái và Publish; không có menu sửa/xoá, không đổi được trạng thái. Sau Publish có Copy link / Thu hồi. Clipboard bị chặn trong pane nên toast hiện link |
+| PB13 | Pass (local) | `.md` và `Accept: text/markdown` trả 200 `text/markdown` cho Visitor; thu hồi xong cả hai trả 404. Chưa kiểm trên Vercel |
+| PB14 | Pass | `Accept` của Chrome và `*/*` trả HTML; có `link rel="alternate"` (href dùng domain production theo `metadataBase`) |
+| PB15 | Pass (một phần) | Gọi thẳng `cgent_read_publication` qua stdio: trả đúng Lesson; link đã thu hồi trả lỗi. Chưa kiểm việc agent tự chọn tool khi dán link |

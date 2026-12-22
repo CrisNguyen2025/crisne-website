@@ -37,9 +37,9 @@ describe("Owner-only sitemap/robots & R2 private snapshot purge", () => {
     expect(sitemap()).toEqual([]);
   });
 
-  it("disallows search crawlers across the entire Owner-only workspace in /robots.txt", () => {
+  it("disallows crawlers everywhere except Publication links in /robots.txt", () => {
     const cfg = robots();
-    expect(cfg.rules).toEqual([{ userAgent: "*", disallow: "/" }]);
+    expect(cfg.rules).toEqual([{ userAgent: "*", allow: "/p/", disallow: "/" }]);
     expect(cfg.sitemap).toBeUndefined();
   });
 

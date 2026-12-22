@@ -1053,7 +1053,7 @@ describe("LectureShell & editorial pages", () => {
     expect(screen.queryByRole("button", { name: "Thêm bài đầu tiên" })).toBeNull();
     emptyTopicView.unmount();
 
-    // 4. LessonEditorialReader (empty lesson): no edit menu, no status button, no publish, no template/blank buttons
+    // 4. LessonEditorialReader (empty lesson): no edit menu, no status button, no template/blank buttons; Publish stays
     const groups = groupBySection([mobileLesson, ITEMS[1]], ["Nền tảng", "Thực hành"]);
     render(
       <LessonEditorialReader
@@ -1069,7 +1069,7 @@ describe("LectureShell & editorial pages", () => {
     );
     expect(screen.queryByRole("button", { name: "Thao tác bài học" })).toBeNull();
     expect(screen.queryByRole("button", { name: /Trạng thái:/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Publish" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Publish" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Soạn từ mẫu chuẩn" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Soạn tự do" })).toBeNull();
     expect(screen.getByText("Đang học")).toBeTruthy();

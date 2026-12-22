@@ -7,3 +7,8 @@ export const PUBLICATION_PATH_PREFIX = "/p/";
 export function publicationPath(token: string): string {
   return `${PUBLICATION_PATH_PREFIX}${token}`;
 }
+
+/** Markdown form of a Publication, for agents. `next.config.ts` also serves it for `Accept: text/markdown`. */
+export function publicationMarkdownPath(token: string): string {
+  return `${publicationPath(token)}.md`;
+}
