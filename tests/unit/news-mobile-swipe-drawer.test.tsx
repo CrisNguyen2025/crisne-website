@@ -803,7 +803,8 @@ describe("MobileNewsDrawer & NewsFeedClient mobile swipe UX", () => {
       expect(secondDialog).toBeTruthy();
       const secondCard = secondDialog.querySelector("article") as HTMLElement;
       expect(secondCard.getAttribute("data-dismiss-enter")).toBe("true");
-      expect(secondCard.dataset.tinderReady).toBe("false");
+      // The swipe hook sets this in an effect, which can run after the dialog is found
+      await waitFor(() => expect(secondCard.dataset.tinderReady).toBe("false"));
       expect(Number(secondCard.style.getPropertyValue("--tinder-p"))).toBe(0);
       expect(screen.queryByText("Đã bỏ qua bài")).toBeNull();
 
