@@ -28,6 +28,7 @@ model Roadmap {
 
   items       RoadmapItem[]
   sections    RoadmapSection[]
+  publication Publication?
 }
 
 model RoadmapSection {
@@ -41,6 +42,7 @@ model RoadmapSection {
   updatedAt   DateTime      @updatedAt
 
   items       RoadmapItem[]
+  publication Publication?
 
   @@unique([roadmapId, title])
   @@index([roadmapId, order])
@@ -357,6 +359,11 @@ model Publication {
   newsItem      NewsItem?    @relation(fields: [newsItemId], references: [id], onDelete: Cascade)
   roadmapItemId String?      @unique
   roadmapItem   RoadmapItem? @relation(fields: [roadmapItemId], references: [id], onDelete: Cascade)
+  // Topic and Section links open every Lesson currently in them (ADR-0037)
+  roadmapId     String?         @unique
+  roadmap       Roadmap?        @relation(fields: [roadmapId], references: [id], onDelete: Cascade)
+  sectionId     String?         @unique
+  section       RoadmapSection? @relation(fields: [sectionId], references: [id], onDelete: Cascade)
   createdAt     DateTime     @default(now())
 }
 

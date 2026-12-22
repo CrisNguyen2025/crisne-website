@@ -848,6 +848,12 @@ export function LessonEditorialReader({
               </div>
             )}
 
+            {canWrite && provenance.sharedVia && (
+              <p className="order-last w-full">
+                Bài này đang công khai qua link {provenance.sharedVia === "topic" ? "của Topic" : "của mục"}.
+              </p>
+            )}
+
             <span className="tabular-nums">
               {rendered.readingMinutes && rendered.readingMinutes > 0
                 ? `${rendered.readingMinutes} phút đọc, cập nhật ${formatFriendlyTime(lesson.updatedAt)}`

@@ -21,6 +21,10 @@ interface PublicationControlProps {
   variant?: "pill" | "menu";
   /** Role applied to interactive menu rows when `variant="menu"`. */
   itemRole?: "menuitem";
+  /** Publish button text, when one page holds several controls. */
+  label?: string;
+  /** Question asked before publishing; pill variant only. Used where one link opens many Lessons. */
+  publishConfirm?: string;
   /** Optional callback notified whenever publish or revoke mutates the active token. */
   onTokenChange?: (token: string | null) => void;
 }
@@ -40,6 +44,8 @@ interface PublicationViewProps {
   isCopied: boolean;
   confirmRevoke: boolean;
   itemRole?: "menuitem";
+  label?: string;
+  publishConfirm?: string;
   onPublish: () => void;
   onCopy: (value: string) => void;
   onAskRevoke: () => void;
@@ -140,11 +146,63 @@ function PublicationMenuRows({
   );
 }
 
+/** The unpublished state of the pill variant, with an optional question before the link is made. */
+function PublishButton({
+  isBusy,
+  label = "Publish",
+  publishConfirm,
+  onPublish,
+}: Pick<PublicationViewProps, "isBusy" | "label" | "publishConfirm" | "onPublish">) {
+  const [isAsking, setIsAsking] = useState(false);
+
+  if (publishConfirm && isAsking) {
+    return (
+      <span className="inline-flex flex-wrap items-center gap-1.5 motion-safe:animate-in motion-safe:fade-in">
+        <span className="text-xs font-medium text-foreground">{publishConfirm}</span>
+        {/* Kept together, so a long question wraps without splitting the pair */}
+        <span className="inline-flex items-center gap-1.5">
+          <Button type="button" variant="outline" size="sm" onClick={() => setIsAsking(false)} className={PILL}>
+            Huỷ
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            disabled={isBusy}
+            onClick={() => {
+              setIsAsking(false);
+              onPublish();
+            }}
+            className={PILL}
+          >
+            Tạo link
+          </Button>
+        </span>
+      </span>
+    );
+  }
+
+  return (
+    <Button
+      type="button"
+      variant="secondary"
+      size="sm"
+      disabled={isBusy}
+      onClick={publishConfirm ? () => setIsAsking(true) : onPublish}
+      className={PILL}
+    >
+      {isBusy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Link2 aria-hidden="true" />}
+      {label}
+    </Button>
+  );
+}
+
 function PublicationPillControls({
   token,
   isBusy,
   isCopied,
   confirmRevoke,
+  label,
+  publishConfirm,
   onPublish,
   onCopy,
   onAskRevoke,
@@ -153,17 +211,7 @@ function PublicationPillControls({
 }: PublicationViewProps) {
   if (!token) {
     return (
-      <Button
-        type="button"
-        variant="secondary"
-        size="sm"
-        disabled={isBusy}
-        onClick={onPublish}
-        className={PILL}
-      >
-        {isBusy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Link2 aria-hidden="true" />}
-        Publish
-      </Button>
+      <PublishButton isBusy={isBusy} label={label} publishConfirm={publishConfirm} onPublish={onPublish} />
     );
   }
 
@@ -230,6 +278,8 @@ export function PublicationControl({
   initialToken,
   variant = "pill",
   itemRole,
+  label,
+  publishConfirm,
   onTokenChange,
 }: PublicationControlProps) {
   const { toast } = useToast();
@@ -298,6 +348,8 @@ export function PublicationControl({
     isCopied,
     confirmRevoke,
     itemRole,
+    label,
+    publishConfirm,
     onPublish: () => void handlePublish(),
     onCopy: (value) => void copyLink(value),
     onAskRevoke: () => setConfirmRevoke(true),

@@ -30,6 +30,11 @@ File liên quan: `middleware.ts`, `lib/publication/*`, `app/(publication)/layout
 | PB13 | `curl <origin>/p/<token>.md` và `curl -H 'Accept: text/markdown' <origin>/p/<token>`; sau đó thu hồi và gọi lại | 200 `text/markdown` cùng nội dung; sau thu hồi cả hai trả 404 |
 | PB14 | Mở `/p/<token>` bằng trình duyệt | Vẫn ra HTML; `<head>` có `link rel="alternate" type="text/markdown"` |
 | PB15 | Trên agent đã kết nối `cgent`, dán link `/p/<token>` và hỏi nội dung | Agent gọi `cgent_read_publication`, không mở browser |
+| PB16 | Desktop và ≤ 767px, Owner mở một Topic, bấm **Publish topic** | Hỏi xác nhận kèm số bài; sau đó có Copy link / Thu hồi; tải lại trang vẫn còn |
+| PB17 | Trong Topic có Section, bấm **Publish mục** | Link mục lục chỉ có bài của Section; thứ tự Section trên trang Topic không đổi |
+| PB18 | Mở `/p/<token>` của Topic khi chưa đăng nhập, bấm một bài, bấm **Mục lục** | Đọc được cả hai trang; không thấy Lesson Status, tiến độ, nút sửa; bài chưa có nội dung không hiện |
+| PB19 | Sửa đường dẫn thành `/p/<token>/l/<slug của Topic khác>` | 404 |
+| PB20 | Mở detail một Lesson nằm trong link Topic hoặc Section | Có dòng "Bài này đang công khai qua link…" |
 
 ## Ghi kết quả
 
@@ -70,3 +75,15 @@ Môi trường: `next dev` cổng 3334, DB SQLite tạm (`prisma/test.db.agent-r
 | PB13 | Pass | Local: `.md` và `Accept: text/markdown` trả 200 cho Visitor, thu hồi xong cả hai trả 404. Production (`121ed0a`, một link News Item): cả hai trả 200 `text/markdown`, `Accept: text/html` vẫn ra HTML, API đổi token không key trả 401. Chưa thử thu hồi trên production |
 | PB14 | Pass | `Accept` của Chrome và `*/*` trả HTML; có `link rel="alternate"` (href dùng domain production theo `metadataBase`) |
 | PB15 | Pass (một phần) | Gọi thẳng `cgent_read_publication` qua stdio: trả đúng Lesson; link đã thu hồi trả lỗi. Chưa kiểm việc agent tự chọn tool khi dán link |
+
+## Publication · Topic và Section (2026-12-22)
+
+Môi trường: `next dev` cổng 3334, DB SQLite tạm (schema từ fixture, seed 1 Topic, 2 Section, 3 Lesson, đã xoá sau khi chạy), `TURSO_*` để trống, `DEV_OWNER_BYPASS=true`. Trên `d2e1c7f` + working tree chưa commit. Trình duyệt trong app Claude, `curl`, `cgent-mcp` bản build qua stdio.
+
+| ID | Kết quả | Ghi chú |
+|---|---|---|
+| PB16 | Pass | Hỏi xác nhận kèm số bài có nội dung; có Copy link / Thu hồi, tải lại vẫn còn. Clipboard bị chặn trong pane nên toast hiện link |
+| PB17 | Pass | Link mục lục chỉ có bài của Section, thứ tự Section không đổi |
+| PB18 | Pass (một phần) | Trang mục lục và bài con đọc được, bài chưa có nội dung không hiện. Chạy với Owner bypass; quyền Visitor của `/p/` dựa trên middleware đã kiểm ở PB13, chưa chạy lại |
+| PB19 | Chưa chạy trên browser | Đã khoá bằng test `tests/route/publication-topic.test.ts` ("opens only Lessons inside the link's scope") |
+| PB20 | Pass | 375px: detail Lesson có dòng báo đang công khai qua link của Topic |

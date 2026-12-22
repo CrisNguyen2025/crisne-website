@@ -1173,6 +1173,24 @@ describe("CGent MCP Server — 23 tools over InMemoryTransport", () => {
 
       expect((await call(token)).isError).toBe(true);
 
+      fetchMock.mockResolvedValueOnce(
+        jsonResponse({
+          type: "topic",
+          id: "t-1",
+          title: "Topic",
+          description: null,
+          topicTitle: null,
+          lessons: [{ id: "l-1", slug: "bai-1", title: "Bài 1", section: null }],
+        })
+      );
+      const topic = parseFirstText(await call(`https://cgent.example.com/p/${token}`));
+      expect(topic.targetType).toBe("topic");
+      expect(topic.lessons).toHaveLength(1);
+
+      fetchMock.mockResolvedValueOnce(jsonResponse({ error: "Publication not found or revoked" }, 404));
+      await call(`https://cgent.example.com/p/${token}/l/bai-1.md`);
+      expect(String(fetchMock.mock.calls.at(-1)?.[0])).toContain(`/api/v1/publications/${token}?lesson=bai-1`);
+
       const callsBefore = fetchMock.mock.calls.length;
       expect((await call("https://example.com/blog/post")).isError).toBe(true);
       expect(fetchMock.mock.calls.length).toBe(callsBefore);

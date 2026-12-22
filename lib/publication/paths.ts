@@ -12,3 +12,12 @@ export function publicationPath(token: string): string {
 export function publicationMarkdownPath(token: string): string {
   return `${publicationPath(token)}.md`;
 }
+
+/** One Lesson of a Topic or Section link (ADR-0037); `/l/` keeps slugs clear of the `markdown` route. */
+export function publicationLessonPath(token: string, lessonSlug: string): string {
+  return `${publicationPath(token)}/l/${lessonSlug}`;
+}
+
+export function publicationLessonMarkdownPath(token: string, lessonSlug: string): string {
+  return `${publicationLessonPath(token, lessonSlug)}.md`;
+}

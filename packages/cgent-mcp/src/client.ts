@@ -35,6 +35,17 @@ import type {
   RoadmapSummaryDto,
 } from "./types.js";
 
+export type PublicationTargetDto =
+  | { type: "news_item" | "lesson"; id: string }
+  | {
+      type: "topic" | "section";
+      id: string;
+      title: string;
+      description: string | null;
+      topicTitle: string | null;
+      lessons: { id: string; slug: string; title: string; section: string | null }[];
+    };
+
 export class CgentApiError extends Error {
   readonly status: number;
 
@@ -303,9 +314,11 @@ export class CgentGatewayClient {
   }
 
   async resolvePublication(
-    token: string
-  ): Promise<{ type: "news_item" | "lesson"; id: string }> {
-    return this.requestJson(`/api/v1/publications/${encodeURIComponent(token)}`);
+    token: string,
+    lessonSlug?: string
+  ): Promise<PublicationTargetDto> {
+    const query = lessonSlug ? `?lesson=${encodeURIComponent(lessonSlug)}` : "";
+    return this.requestJson(`/api/v1/publications/${encodeURIComponent(token)}${query}`);
   }
 
   async getLessonProvenance(

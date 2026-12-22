@@ -44,12 +44,14 @@ const NEWS_INGEST_STATUSES = [
   "failed",
 ] as const;
 
-// A full link, a `/p/<token>` path (optionally `.md`) or the bare 32-character token
-const PUBLICATION_LINK_RE = /(?:^|\/p\/)([A-Za-z0-9_-]{32})(?:\.md)?\/?$/;
+// A full link, a `/p/<token>` path or the bare 32-character token; `/l/<slug>` names one Lesson of a
+// Topic or Section link, and either form may end with `.md`
+const PUBLICATION_LINK_RE = /(?:^|\/p\/)([A-Za-z0-9_-]{32})(?:\/l\/([^/]+?))?(?:\.md)?\/?$/;
 
-export function parsePublicationToken(link: string): string | null {
+export function parsePublicationLink(link: string): { token: string; lessonSlug?: string } | null {
   const path = link.trim().split(/[?#]/)[0];
-  return PUBLICATION_LINK_RE.exec(path)?.[1] ?? null;
+  const match = PUBLICATION_LINK_RE.exec(path);
+  return match ? { token: match[1], lessonSlug: match[2] } : null;
 }
 
 async function buildLessonPayload(
@@ -394,7 +396,7 @@ export function registerReadTools(
     {
       title: "Read a CGent Publication Link",
       description:
-        "Read the Owner's own /p/<token> link without a browser. Returns targetType, targetId, updatedAt and the original News Item or Lesson, ready for the write tools.",
+        "Read the Owner's own /p/<token> link without a browser. Returns targetType, targetId and the original News Item or Lesson, ready for the write tools. A Topic or Section link returns its Lessons (id, slug, title); read one with cgent_get_lesson.",
       inputSchema: {
         link: z.string().min(1).max(500).describe("Full link, /p/<token> path, or token"),
         includeRawText: z
@@ -407,10 +409,14 @@ export function registerReadTools(
     },
     async ({ link, includeRawText }) => {
       try {
-        const token = parsePublicationToken(link);
-        if (!token) throw new Error("Không phải link Publication dạng /p/<token>.");
+        const parsed = parsePublicationLink(link);
+        if (!parsed) throw new Error("Không phải link Publication dạng /p/<token>.");
         const client = getClient();
-        const target = await client.resolvePublication(token);
+        const target = await client.resolvePublication(parsed.token, parsed.lessonSlug);
+        if (target.type === "topic" || target.type === "section") {
+          const { type, id, ...outline } = target;
+          return toToolText({ targetType: type, targetId: id, ...outline });
+        }
         if (target.type === "lesson") {
           const { payload, updatedAt } = await buildLessonPayload(client, target.id, {
             includeRelations: true,

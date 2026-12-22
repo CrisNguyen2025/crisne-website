@@ -54,6 +54,7 @@ Core docs được ghi trong buổi `/grill-with-docs` hoặc khi Owner yêu c�
 | [0034](adr/0034-gmail-newsletter-news-sync-and-techstack-watch.md) | Đồng bộ Gmail Newsletter vào `/news` (Opt-in) và Giám sát Techstack (`Techstack Watch` & `SemVer Radar`) | accepted |
 | [0035](adr/0035-agent-authored-news-capture-extract-only-job.md) | Capture `/news` do Coding Agent tự tóm tắt và job `extract` không gọi LLM | accepted |
 | [0036](adr/0036-digest-writes-review-schedule-by-lesson-facet.md) | `/digest` ghi lịch ôn và hỏi theo từng mục của Lesson | accepted |
+| [0037](adr/0037-publication-for-topic-and-section.md) | Publication cho Topic và Section, link mở mọi Lesson đang thuộc phạm vi | accepted |
 
 ## Sơ đồ Mermaid
 

@@ -3,6 +3,7 @@ import { notFound, permanentRedirect } from 'next/navigation';
 import { isServerOwner } from '@/lib/auth/write-access';
 import { resolveTopicGlobal } from '@/lib/roadmap/resolveRoadmap';
 import { getTopicPageData } from '@/lib/roadmap/queries';
+import { getTopicPublicationTokens } from '@/lib/publication/topic-tokens';
 import { TopicEditorialPage } from '@/components/roadmap/TopicEditorialPage';
 import { PageViewTransition } from '@/components/ui/page-view-transition';
 import { lessonPath, topicPath } from '@/lib/roadmap/paths';
@@ -68,6 +69,7 @@ export default async function TopicPage({ params, searchParams }: TopicPageProps
   if (!data) {
     notFound();
   }
+  const publicationTokens = isOwner ? await getTopicPublicationTokens(data.topic.id) : undefined;
 
   const normalizedQuery = sectionQuery?.trim().toLowerCase();
   const matchedSection = normalizedQuery
@@ -120,6 +122,7 @@ export default async function TopicPage({ params, searchParams }: TopicPageProps
           initialSelectedSection={matchedSection ?? 'all'}
           initialCanWrite={isOwner}
           initialOwnerStatusById={data.ownerStatusById}
+          initialPublicationTokens={publicationTokens}
         />
       </PageViewTransition>
     </>

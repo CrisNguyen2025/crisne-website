@@ -8,7 +8,12 @@ import { createPublicationToken, isPublicationTokenShape } from "./token";
  */
 export type PublicationTarget =
   | { type: "news_item"; id: string }
-  | { type: "lesson"; id: string };
+  | { type: "lesson"; id: string }
+  | { type: "topic"; id: string }
+  | { type: "section"; id: string };
+
+/** Targets whose link lists several Lessons (ADR-0037). */
+export type CollectionTarget = Extract<PublicationTarget, { type: "topic" | "section" }>;
 
 interface TargetColumn {
   whereUnique: (id: string) => Prisma.PublicationWhereUniqueInput;
@@ -25,6 +30,14 @@ const TARGET_COLUMNS: Record<PublicationTarget["type"], TargetColumn> = {
     whereUnique: (id) => ({ roadmapItemId: id }),
     connect: (id) => ({ roadmapItem: { connect: { id } } }),
   },
+  topic: {
+    whereUnique: (id) => ({ roadmapId: id }),
+    connect: (id) => ({ roadmap: { connect: { id } } }),
+  },
+  section: {
+    whereUnique: (id) => ({ sectionId: id }),
+    connect: (id) => ({ section: { connect: { id } } }),
+  },
 };
 
 function toWhereUnique(target: PublicationTarget): Prisma.PublicationWhereUniqueInput {
@@ -35,9 +48,18 @@ function toConnect(target: PublicationTarget): Omit<Prisma.PublicationCreateInpu
   return TARGET_COLUMNS[target.type].connect(target.id);
 }
 
-function toTarget(row: { newsItemId: string | null; roadmapItemId: string | null }): PublicationTarget | null {
+interface PublicationRow {
+  newsItemId: string | null;
+  roadmapItemId: string | null;
+  roadmapId: string | null;
+  sectionId: string | null;
+}
+
+function toTarget(row: PublicationRow): PublicationTarget | null {
   if (row.newsItemId) return { type: "news_item", id: row.newsItemId };
   if (row.roadmapItemId) return { type: "lesson", id: row.roadmapItemId };
+  if (row.roadmapId) return { type: "topic", id: row.roadmapId };
+  if (row.sectionId) return { type: "section", id: row.sectionId };
   return null;
 }
 
@@ -71,7 +93,7 @@ export async function resolvePublication(token: string): Promise<PublicationTarg
   if (!isPublicationTokenShape(token)) return null;
   const row = await prisma.publication.findUnique({
     where: { token },
-    select: { newsItemId: true, roadmapItemId: true },
+    select: { newsItemId: true, roadmapItemId: true, roadmapId: true, sectionId: true },
   });
   return row ? toTarget(row) : null;
 }

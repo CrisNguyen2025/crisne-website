@@ -14,6 +14,7 @@ Chỉ mục việc đang mở. Mỗi dòng trỏ tới nơi chứa chi tiết, k
 
 ## Plan đang làm
 
+- **Publication · Topic và Section** (code xong; migration `0007` đã áp dụng lên Turso 2026-12-22; sau deploy `yarn mcp:build` rồi kết nối lại cgent, PB16–PB20 trên môi trường thật): `.handoff/PLAN-publication-topic-section.md`.
 - **Publication · Agent đọc link và Publish Lesson trên mobile** (code xong, 0 migration, 0 ENV mới; Next.js đã deploy 2026-12-22 (`121ed0a`); còn kết nối lại MCP cgent, PB12 trên điện thoại thật và PB15): `.handoff/PLAN-publication-agent-read.md`.
 - **News · Topic lưu JD từ Facebook** (Phase 2 code xong, chờ deploy **Next.js trước → `news-ingest-worker` sau**; Phase 3 hoãn): `.handoff/PLAN-news-jd-topic.md`.
 - **News · Hai mức tóm tắt** (video share ngắn, bài qua MCP chi tiết; code xong, 0 migration, 0 ENV mới, chờ deploy **Next.js → `news-ingest-worker` → `yarn mcp:build` rồi kết nối lại cgent**). Sau deploy: share một video, kiểm bản ngắn, rồi ghi bản chi tiết qua cgent và xem bản ngắn còn trong lịch sử phân tích. Code: `is_brief_summary` trong `news-ingest-worker/news_worker/summarizer.py`, `lib/news/agent.ts`, `packages/cgent-mcp/src/editorial-contract.ts`.

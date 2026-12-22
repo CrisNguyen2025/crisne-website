@@ -9,6 +9,7 @@ import {
   toRelatedLessonDto,
 } from "@/lib/provenance/relations";
 import { getPublicationToken } from "@/lib/publication/service";
+import { getCollectionShare } from "@/lib/publication/topic-tokens";
 
 export const dynamic = "force-dynamic";
 
@@ -31,20 +32,21 @@ export async function GET(req: NextRequest, context: RouteContext) {
     const { id } = await context.params;
     const lesson = await prisma.roadmapItem.findUnique({
       where: { id },
-      select: { id: true, content: true },
+      select: { id: true, content: true, roadmapId: true, section: true },
     });
     if (!lesson) {
       return NextResponse.json({ error: "Lesson not found" }, { status: 404 });
     }
 
     const keys = extractProvenanceKeys(lesson.content);
-    const [inContent, orphanRows, publicationToken] = await Promise.all([
+    const [inContent, orphanRows, publicationToken, sharedVia] = await Promise.all([
       keys.length ? prisma.knowledgeProvenance.findMany({ where: { claimRefKey: { in: keys } } }) : [],
       prisma.knowledgeProvenance.findMany({
         where: { lessonId: lesson.id, ...(keys.length ? { claimRefKey: { notIn: keys } } : {}) },
         orderBy: { createdAt: "asc" },
       }),
       getPublicationToken({ type: "lesson", id: lesson.id }),
+      getCollectionShare(lesson),
     ]);
 
     let relations: RelatedLessonDto[] = [];
@@ -91,6 +93,7 @@ export async function GET(req: NextRequest, context: RouteContext) {
       orphans: orphanRows.map(toProvenanceDto),
       ...(relations.length > 0 ? { relations } : {}),
       publicationToken,
+      sharedVia,
     };
 
     return NextResponse.json(body, { headers: { "Cache-Control": "no-store, max-age=0" } });

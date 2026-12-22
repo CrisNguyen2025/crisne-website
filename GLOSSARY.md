@@ -121,7 +121,7 @@ _Also_: tin
 _Avoid_: article, bookmark, acquired item
 
 **Publication**:
-Link unlisted Owner tạo cho một News Item (sau này cho một Lesson) để ai có link đọc được bản read-only của đúng mục đó mà không cần đăng nhập; Owner thu hồi được bất cứ lúc nào.
+Link unlisted Owner tạo cho một News Item, một Lesson, một Section hoặc một Topic để ai có link đọc được bản read-only của đúng phạm vi đó mà không cần đăng nhập; Owner thu hồi được bất cứ lúc nào.
 _Avoid_: public link, share link (trùng PWA Share Target), published item (trùng trạng thái duyệt của News Item)
 
 **Provenance**:

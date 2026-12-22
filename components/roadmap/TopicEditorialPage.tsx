@@ -26,8 +26,10 @@ import {
   reconcileDeletedLessonIds,
   subscribePendingWrites,
 } from "@/lib/roadmap/pending-write";
+import type { TopicPublicationTokens } from "@/lib/publication/topic-tokens";
 import { splitSectionLabel } from "@/lib/roadmap/section-label";
 import { groupBySection, sectionsInOrder } from "@/lib/roadmap/sections";
+import { normalizeTitle } from "@/lib/roadmap/titles";
 import { LESSON_STATUS_LABEL, type LessonStatus } from "@/lib/roadmap/status";
 import type {
   ChecklistItem,
@@ -37,6 +39,7 @@ import type {
 import { useCanWrite } from "@/hooks/use-can-write";
 import { MOBILE_VIEWPORT_QUERY, useMediaQuery } from "@/hooks/use-media-query";
 import { ActionMenu } from "@/components/ui/action-menu";
+import { PublicationControl } from "@/components/publication/PublicationControl";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import * as roadmapService from "@/logic/roadmap/roadmapService";
@@ -60,6 +63,8 @@ interface TopicEditorialPageProps {
   initialSelectedSection?: string | null | "all";
   initialCanWrite?: boolean;
   initialOwnerStatusById?: Record<string, LessonStatus>;
+  /** Owner only: live Topic and Section links (ADR-0037). */
+  initialPublicationTokens?: TopicPublicationTokens;
 }
 
 interface LessonStatusIconProps {
@@ -179,6 +184,15 @@ interface SectionModuleCardProps {
   onAddLesson: () => void;
   onRenameSection: (section: string) => void;
   onDissolveSection: (section: string) => void;
+  /** Lessons with content in the whole Section, whatever the status filter shows. */
+  shareableCount: number;
+  publicationToken: string | null;
+  onPublicationChange: (token: string | null) => void;
+}
+
+function countShareable(items: ChecklistItem[], section: string | null): number {
+  const wanted = normalizeTitle(section ?? "");
+  return items.filter((it) => it.hasContent && normalizeTitle(it.section ?? "") === wanted).length;
 }
 
 function SectionModuleCard({
@@ -192,6 +206,9 @@ function SectionModuleCard({
   onAddLesson,
   onRenameSection,
   onDissolveSection,
+  shareableCount,
+  publicationToken,
+  onPublicationChange,
 }: SectionModuleCardProps) {
   const { primary, sub } = splitSectionLabel(group.section);
   const total = group.items.length;
@@ -356,6 +373,18 @@ function SectionModuleCard({
               canWrite={canWrite}
               isHidden={!isExpanded}
             />
+            {canWrite && group.section !== null && (
+              <div className="py-2">
+                <PublicationControl
+                  key={group.section}
+                  endpoint={`/api/v1/roadmaps/${encodeURIComponent(topicSlug)}/sections/publication?section=${encodeURIComponent(group.section)}`}
+                  initialToken={publicationToken}
+                  label="Publish mục"
+                  publishConfirm={`Chia sẻ ${shareableCount} bài của mục, gồm cả bài thêm sau?`}
+                  onTokenChange={onPublicationChange}
+                />
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -398,6 +427,7 @@ export function TopicEditorialPage({
   initialSelectedSection = "all",
   initialCanWrite,
   initialOwnerStatusById,
+  initialPublicationTokens,
 }: TopicEditorialPageProps) {
   const router = useRouter();
   const { toast } = useToast();
@@ -443,6 +473,14 @@ export function TopicEditorialPage({
     items: ChecklistItem[];
   } | null>(null);
   const [isReorderMode, setIsReorderMode] = useState(false);
+  // Publish and revoke change these without a server round trip; "" is the Topic itself
+  const [tokenOverrides, setTokenOverrides] = useState<Record<string, string | null>>({});
+  const publicationTokenOf = (key: string): string | null => {
+    if (key in tokenOverrides) return tokenOverrides[key];
+    return (key ? initialPublicationTokens?.sections[key] : initialPublicationTokens?.topic) ?? null;
+  };
+  const rememberToken = (key: string) => (token: string | null) =>
+    setTokenOverrides((prev) => ({ ...prev, [key]: token }));
   const [isCreateItemOpen, setIsCreateItemOpen] = useState(false);
   const [targetSection, setTargetSection] = useState<string | null>(null);
   const [isEditTopicOpen, setIsEditTopicOpen] = useState(false);
@@ -772,6 +810,18 @@ export function TopicEditorialPage({
             </p>
           )}
 
+          {canWrite && items.length > 0 && (
+            <div className="mt-3">
+              <PublicationControl
+                endpoint={`/api/v1/roadmaps/${encodeURIComponent(topic.slug)}/publication`}
+                initialToken={publicationTokenOf("")}
+                label="Publish topic"
+                publishConfirm={`Chia sẻ ${items.filter((it) => it.hasContent).length} bài của topic, gồm cả bài thêm sau?`}
+                onTokenChange={rememberToken("")}
+              />
+            </div>
+          )}
+
           <div className="mt-4 hidden flex-wrap items-center gap-x-2 gap-y-1 text-xs tabular-nums text-muted-foreground sm:flex">
             <span>{items.length} bài học</span>
             {SECTIONS_ENABLED && namedSections.length > 0 && (
@@ -1053,6 +1103,9 @@ export function TopicEditorialPage({
                         }}
                         onRenameSection={(sec) => setRenamingSection(sec)}
                         onDissolveSection={(sec) => void handleDissolveSection(sec)}
+                        shareableCount={countShareable(items, group.section)}
+                        publicationToken={publicationTokenOf(normalizeTitle(group.section ?? ""))}
+                        onPublicationChange={rememberToken(normalizeTitle(group.section ?? ""))}
                       />
                     );
                   })}

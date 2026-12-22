@@ -253,9 +253,13 @@ CREATE TABLE "Publication" (
     "token" TEXT NOT NULL,
     "newsItemId" TEXT,
     "roadmapItemId" TEXT,
+    "roadmapId" TEXT,
+    "sectionId" TEXT,
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT "Publication_newsItemId_fkey" FOREIGN KEY ("newsItemId") REFERENCES "NewsItem" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
-    CONSTRAINT "Publication_roadmapItemId_fkey" FOREIGN KEY ("roadmapItemId") REFERENCES "RoadmapItem" ("id") ON DELETE CASCADE ON UPDATE CASCADE
+    CONSTRAINT "Publication_roadmapItemId_fkey" FOREIGN KEY ("roadmapItemId") REFERENCES "RoadmapItem" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT "Publication_roadmapId_fkey" FOREIGN KEY ("roadmapId") REFERENCES "Roadmap" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT "Publication_sectionId_fkey" FOREIGN KEY ("sectionId") REFERENCES "RoadmapSection" ("id") ON DELETE CASCADE ON UPDATE CASCADE
 );
 
 -- CreateTable
@@ -503,6 +507,12 @@ CREATE UNIQUE INDEX "Publication_newsItemId_key" ON "Publication"("newsItemId");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "Publication_roadmapItemId_key" ON "Publication"("roadmapItemId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "Publication_roadmapId_key" ON "Publication"("roadmapId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "Publication_sectionId_key" ON "Publication"("sectionId");
 
 -- CreateIndex
 CREATE INDEX "IngestJob_status_nextRunAt_idx" ON "IngestJob"("status", "nextRunAt");

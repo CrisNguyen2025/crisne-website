@@ -1,10 +1,18 @@
-import { ExternalLink } from "lucide-react";
+import Link from "next/link";
+import { ArrowLeft, ExternalLink } from "lucide-react";
 import type { PublicLessonDto } from "@/lib/publication/lesson-adapter";
 import { dayjs } from "@/lib/roadmap/date-utils";
 import { PublicationShareActions } from "./PublicationShareActions";
 import { PublicLessonBody } from "./PublicLessonBody";
 
-export function PublicLessonView({ lesson }: { lesson: PublicLessonDto }) {
+export function PublicLessonView({
+  lesson,
+  outlineHref,
+}: {
+  lesson: PublicLessonDto;
+  /** Set when the Lesson is read through a Topic or Section link: the way back to its outline. */
+  outlineHref?: string;
+}) {
   const metaParts = [
     lesson.topicTitle,
     lesson.section,
@@ -13,6 +21,16 @@ export function PublicLessonView({ lesson }: { lesson: PublicLessonDto }) {
 
   return (
     <article>
+      {outlineHref && (
+        <Link
+          href={outlineHref}
+          prefetch={false}
+          className="mb-4 inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+        >
+          <ArrowLeft className="size-3.5" aria-hidden="true" />
+          Mục lục
+        </Link>
+      )}
       <p className="text-xs text-muted-foreground">{metaParts.join(" · ")}</p>
       <h1 className="mt-1.5 font-display text-2xl font-semibold leading-tight text-foreground sm:text-3xl">
         {lesson.title}

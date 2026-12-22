@@ -31,6 +31,8 @@ export interface LessonProvenanceResponse {
   relations?: RelatedLessonDto[];
   /** Present when this Lesson has an active `/p/<token>` publication link (ADR-0022). */
   publicationToken?: string | null;
+  /** Set when a Topic or Section link already makes this Lesson readable (ADR-0037). */
+  sharedVia?: "topic" | "section" | null;
 }
 
 export function toProvenanceDto(row: KnowledgeProvenance): ProvenanceDto {

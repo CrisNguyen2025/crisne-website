@@ -1083,6 +1083,66 @@
       "triggersFlow": "FLOW_PUBLICATION_LINK"
     },
     {
+      "id": "EP_API_TOPIC_PUBLICATION_POST",
+      "type": "api_route",
+      "path": "/api/v1/roadmaps/[slug]/publication",
+      "method": "POST",
+      "authRequirement": "owner_only",
+      "domainId": "roadmap-learning",
+      "summary": "Publish cả Topic thành link /p/<token> (ADR-0037)",
+      "handler": "app/api/v1/roadmaps/[slug]/publication/route.ts"
+    },
+    {
+      "id": "EP_API_TOPIC_PUBLICATION_DELETE",
+      "type": "api_route",
+      "path": "/api/v1/roadmaps/[slug]/publication",
+      "method": "DELETE",
+      "authRequirement": "owner_only",
+      "domainId": "roadmap-learning",
+      "summary": "Thu hồi link của Topic (idempotent 204)",
+      "handler": "app/api/v1/roadmaps/[slug]/publication/route.ts"
+    },
+    {
+      "id": "EP_API_SECTION_PUBLICATION_POST",
+      "type": "api_route",
+      "path": "/api/v1/roadmaps/[slug]/sections/publication",
+      "method": "POST",
+      "authRequirement": "owner_only",
+      "domainId": "roadmap-learning",
+      "summary": "Publish một Section (?section=), tạo dòng RoadmapSection còn thiếu mà giữ thứ tự",
+      "handler": "app/api/v1/roadmaps/[slug]/sections/publication/route.ts"
+    },
+    {
+      "id": "EP_API_SECTION_PUBLICATION_DELETE",
+      "type": "api_route",
+      "path": "/api/v1/roadmaps/[slug]/sections/publication",
+      "method": "DELETE",
+      "authRequirement": "owner_only",
+      "domainId": "roadmap-learning",
+      "summary": "Thu hồi link của Section (idempotent 204)",
+      "handler": "app/api/v1/roadmaps/[slug]/sections/publication/route.ts"
+    },
+    {
+      "id": "EP_UI_PUBLICATION_LESSON",
+      "type": "page",
+      "path": "/p/[token]/l/[slug]",
+      "method": "GET",
+      "authRequirement": "none",
+      "domainId": "private-news",
+      "summary": "Một Lesson trong link Topic/Section; slug chỉ tra trong phạm vi token",
+      "handler": "app/(publication)/p/[token]/l/[slug]/page.tsx"
+    },
+    {
+      "id": "EP_UI_PUBLICATION_LESSON_MARKDOWN",
+      "type": "api_route",
+      "path": "/p/[token]/l/[slug]/markdown",
+      "method": "GET",
+      "authRequirement": "none",
+      "domainId": "private-news",
+      "summary": "Markdown của Lesson trong link Topic/Section (.md hoặc Accept: text/markdown)",
+      "handler": "app/(publication)/p/[token]/l/[slug]/markdown/route.ts"
+    },
+    {
       "id": "EP_API_PUBLICATION_RESOLVE_GET",
       "type": "api_route",
       "path": "/api/v1/publications/[token]",
@@ -2629,7 +2689,7 @@
     },
     {
       "id": "FLOW_PUBLICATION_LINK",
-      "name": "Publication: Owner tạo link unlisted /p/<token> cho News Item hoặc Lesson, người có link đọc bản read-only (HTML hoặc Markdown)",
+      "name": "Publication: Owner tạo link unlisted /p/<token> cho News Item, Lesson, Section hoặc Topic, người có link đọc bản read-only (HTML hoặc Markdown)",
       "domainId": "private-news",
       "actor": "Owner (publish, thu hồi) | Visitor (đọc)",
       "trigger": "Owner bấm Publish / Copy link / Thu hồi trong NewsReaderPanel; Visitor mở link /p/<token>",
@@ -2723,6 +2783,33 @@
           "action": "Owner-only: cgent_read_publication (packages/cgent-mcp/src/tools/read-tools.ts) đổi token thành { type, id } rồi đọc bản gốc qua API News/Lesson sẵn có",
           "callsNext": "lib/publication/service.ts#resolvePublication",
           "dataPassed": "{ type, id }"
+        },
+        {
+          "order": 11,
+          "layer": "Domain_Logic",
+          "component": "lib/publication/outline-adapter.ts",
+          "functionOrMethod": "loadPublicationScope",
+          "action": "Link Topic/Section: liệt kê live mọi Lesson có nội dung trong phạm vi; findLessonInScope là đường duy nhất từ slug sang Lesson",
+          "callsNext": "lib/publication/lesson-adapter.ts#loadPublicLesson",
+          "dataPassed": "ADR-0037"
+        },
+        {
+          "order": 12,
+          "layer": "Presentation_UI",
+          "component": "components/publication/PublicOutlineView.tsx",
+          "functionOrMethod": "PublicOutlineView",
+          "action": "Mục lục /p/<token>, mỗi bài trỏ /p/<token>/l/<slug>",
+          "callsNext": "app/(publication)/p/[token]/l/[slug]/page.tsx",
+          "dataPassed": "ADR-0037"
+        },
+        {
+          "order": 13,
+          "layer": "Routing_Gateway",
+          "component": "app/api/v1/roadmaps/[slug]/sections/publication/route.ts",
+          "functionOrMethod": "POST",
+          "action": "Publish Section; ensureSectionId tạo dòng RoadmapSection còn thiếu theo thứ tự đang hiển thị",
+          "callsNext": "lib/publication/section-target.ts#ensureSectionId",
+          "dataPassed": "ADR-0037"
         }
       ],
       "invariants": [

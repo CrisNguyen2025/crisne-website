@@ -74,10 +74,16 @@ const nextConfig: NextConfig = {
     return {
       beforeFiles: [
         { source: "/p/:token.md", destination: "/p/:token/markdown" },
+        { source: "/p/:token/l/:slug.md", destination: "/p/:token/l/:slug/markdown" },
         {
           source: "/p/:token",
           has: [{ type: "header", key: "accept", value: "(.*)text/markdown(.*)" }],
           destination: "/p/:token/markdown",
+        },
+        {
+          source: "/p/:token/l/:slug",
+          has: [{ type: "header", key: "accept", value: "(.*)text/markdown(.*)" }],
+          destination: "/p/:token/l/:slug/markdown",
         },
       ],
       afterFiles: [],

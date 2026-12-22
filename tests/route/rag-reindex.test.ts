@@ -101,6 +101,9 @@ const ROADMAPS_DIR = path.join(process.cwd(), "app/api/v1/roadmaps");
 const NOT_INDEXED = new Set<string>([
   "items/[id]/relations/route.ts",
   "items/[id]/publication/route.ts",
+  // Publication links are not indexed. `ensureSectionId` reports the Section rows it creates itself.
+  "[slug]/publication/route.ts",
+  "[slug]/sections/publication/route.ts",
   // Only writes LessonPracticeSet. Questions and answers never enter the RAG corpus.
   "items/[id]/practice/route.ts",
   // Persisted by the RAG service itself after computing vectors; re-notifying would loop
