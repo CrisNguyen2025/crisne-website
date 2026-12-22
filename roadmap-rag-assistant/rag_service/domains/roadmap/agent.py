@@ -285,6 +285,7 @@ class NextGenRoadmapAgent(
             pipeline=generation_pipeline,
             adapter_mode=settings.rag_adapter_mode,
             fetch_provenances=lambda ids: lesson_provenance_store.get_for_lessons(ids),
+            provenance_error=lambda: lesson_provenance_store.last_error,
             enrich_owner_matches=owner_graph_context_store.enrich_matches,
             infer_scope=_infer_scope,
             page_hint=page_hint,
@@ -861,6 +862,7 @@ class NextGenRoadmapAgent(
             items = await owner_memory_store.list_active(active_topic, **kwargs)
             explicit_n = sum(1 for m in items if getattr(m, "source", "explicit") == "explicit")
             observed_n = sum(1 for m in items if getattr(m, "source", "") == "observed")
+            error = getattr(owner_memory_store, "last_error", None)
             end_step(
                 mem_step,
                 output={
@@ -869,6 +871,7 @@ class NextGenRoadmapAgent(
                     "observed_count": observed_n,
                     "scope": active_topic or "global",
                 },
+                **({"level": "WARNING", "status_message": error} if error else {}),
             )
             return items
         except BaseException as exc:

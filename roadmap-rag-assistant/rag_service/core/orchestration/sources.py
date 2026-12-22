@@ -44,6 +44,8 @@ class SourceDeps:
     # None reranks every question.
     rerank_needed: Optional[Callable[[str, list], bool]] = None
     fetch_provenances: Optional[Callable[[list[str]], Awaitable[dict]]] = None
+    # Why the last fetch_provenances call returned less than it should (API down); None when it worked
+    provenance_error: Optional[Callable[[], Optional[str]]] = None
     enrich_owner_matches: Optional[Callable[[list[tuple[Any, float]]], Awaitable[list[tuple[Any, float]]]]] = None
     load_memories: Optional[Callable[[], Coroutine[Any, Any, Sequence[Any]]]] = None
     infer_scope: Optional[Callable[[list], Optional[str]]] = None
@@ -157,7 +159,12 @@ async def _fetch_lesson_provenances_safe(
         end_step(prov_step, level="WARNING", status_message=f"{type(exc).__name__}: {exc}")
         return {}
     entries = sum(len(v) for v in found.values() if isinstance(v, list))
-    end_step(prov_step, output={"matched_items": len(found), "provenance_entries": entries})
+    error = deps.provenance_error() if deps.provenance_error else None
+    end_step(
+        prov_step,
+        output={"matched_items": len(found), "provenance_entries": entries},
+        **({"level": "WARNING", "status_message": error} if error else {}),
+    )
     return found
 
 

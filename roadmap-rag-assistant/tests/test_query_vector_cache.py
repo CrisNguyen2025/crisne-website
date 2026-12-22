@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
+import threading
 from types import SimpleNamespace
+
+import pytest
 
 import rag_service.core.retrieval.hybrid as hybrid
 from rag_service.core.retrieval.hybrid import HybridVectorStore, _QueryVectorCache
@@ -83,3 +87,35 @@ def test_query_vector_cache_flags_hit_and_miss_on_trace(monkeypatch):
 
     store._similarities("RAG là gì")
     assert trace.flags["embedding_cache_hit"] is True
+
+
+@pytest.mark.parametrize("fail", [False, True])
+def test_search_embeds_the_query_once_and_off_the_event_loop(monkeypatch, fail):
+    from rag_service.domains.roadmap.retrieval.engine import HybridRagEngine
+
+    monkeypatch.setattr(hybrid, "_QUERY_VECTORS", _QueryVectorCache())
+    trace = SimpleNamespace(flags={})
+    monkeypatch.setattr("rag_service.observability.current_trace", lambda: trace)
+    threads = []
+
+    class _Recording(_Embedder):
+        def embed_query(self, text):
+            threads.append(threading.current_thread())
+            return super().embed_query(text)
+
+    embedder = _Recording(fail=fail)
+    engine = HybridRagEngine()
+    store = engine._vector_store
+    monkeypatch.setattr(store, "_get_embedder", lambda: embedder)
+    monkeypatch.setattr(store, "_vectors", {"d1": [1.0, 0.0]})
+
+    async def fresh():
+        return None
+
+    monkeypatch.setattr(engine, "ensure_fresh", fresh)
+    asyncio.run(engine.search_live_knowledge("RAG là gì"))
+
+    # A failed embed is not tried again on the event loop: the search falls back to FTS5
+    assert embedder.calls == 1
+    assert threads[0] is not threading.main_thread()
+    assert trace.flags.get("embedding_degraded", False) is fail

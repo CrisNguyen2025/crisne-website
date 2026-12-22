@@ -246,6 +246,85 @@ def test_turn_emits_thread_context_and_owner_memory_spans(monkeypatch):
     assert "explicit_count" in mem_span.updates["output"]
 
 
+def test_unreadable_owner_memory_marks_the_span_as_warning(monkeypatch):
+    from rag_service.auth import current_actor
+    from rag_service.core.memory.store import OwnerMemoryStore
+    from rag_service.domains.roadmap import agent as agent_mod
+
+    class Api:
+        result = None
+
+        async def list_memories_with_settings(self, status="active"):
+            return self.result, None
+
+    langfuse = FakeLangfuse()
+    monkeypatch.setattr(observability, "get_langfuse", lambda: langfuse)
+    api = Api()
+    monkeypatch.setattr(agent_mod, "owner_memory_store", OwnerMemoryStore(api=api))
+
+    async def load():
+        await agent_mod.NextGenRoadmapAgent(llm_model=None)._list_active_owner_memories(None, "q")
+        yield {"type": "token", "delta": "ok"}
+
+    async def run():
+        token = current_actor.set("owner")
+        try:
+            async for _ in traced_turn(load(), message="q", session_id="owner:s1"):
+                pass
+            api.result = []
+            async for _ in traced_turn(load(), message="q", session_id="owner:s1"):
+                pass
+        finally:
+            current_actor.reset(token)
+
+    asyncio.run(run())
+    down, empty = [o for o in langfuse.observations if o.name == "load-owner-memory"]
+    assert down.updates["level"] == "WARNING" and down.updates["status_message"]
+    assert down.updates["output"]["count"] == 0
+    assert "level" not in empty.updates  # readable but empty is not a problem
+
+
+def test_unreadable_provenance_marks_the_span_as_warning(monkeypatch):
+    from rag_service.auth import current_actor
+    from rag_service.core.orchestration.sources import _fetch_lesson_provenances_safe
+    from rag_service.core.provenance import LessonProvenanceStore
+
+    class Api:
+        result = None
+
+        async def fetch_by_lessons(self, ids):
+            return self.result
+
+    langfuse = FakeLangfuse()
+    monkeypatch.setattr(observability, "get_langfuse", lambda: langfuse)
+    api = Api()
+    store = LessonProvenanceStore(api=api)
+    deps = type("Deps", (), {})()
+    deps.fetch_provenances = store.get_for_lessons
+    deps.provenance_error = lambda: store.last_error
+    matches = [(type("Doc", (), {"id": "item-1", "doc_type": "item"})(), 0.9)]
+
+    async def load():
+        await _fetch_lesson_provenances_safe(matches, True, deps)
+        yield {"type": "token", "delta": "ok"}
+
+    async def run():
+        token = current_actor.set("owner")
+        try:
+            async for _ in traced_turn(load(), message="q", session_id="owner:s1"):
+                pass
+            api.result = {}
+            async for _ in traced_turn(load(), message="q", session_id="owner:s1"):
+                pass
+        finally:
+            current_actor.reset(token)
+
+    asyncio.run(run())
+    down, empty = [o for o in langfuse.observations if o.name == "load-provenance"]
+    assert down.updates["level"] == "WARNING" and down.updates["status_message"]
+    assert "level" not in empty.updates
+
+
 def test_pre_route_handler_records_pre_route_flag(monkeypatch):
     from rag_service.auth import set_actor
     from rag_service.domains.roadmap.agent import NextGenRoadmapAgent

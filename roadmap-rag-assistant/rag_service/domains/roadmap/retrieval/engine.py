@@ -333,12 +333,15 @@ class HybridRagEngine:
         A lesson ranks at its best hit, whether that was the lesson itself or one of its chunks.
         """
         await self.ensure_fresh()
+        q_emb = await self._vector_store.query_embedding(query)
         docs = self._vector_store._docs_map  # snapshot: a background re-index may swap the maps mid-search
         where = {"topic_slug": topic_slug} if topic_slug and topic_slug.strip() else None
         if not self._has_chunks(docs):
             # Same call as before chunks existed: a wider pool would re-weigh the RRF fusion for no gain
-            return self._vector_store.hybrid_search(query, limit=limit, where=where)
-        hits = self._vector_store.hybrid_search(query, limit=limit * SEARCH_POOL_FACTOR, where=where)
+            return self._vector_store.hybrid_search(query, limit=limit, where=where, q_emb=q_emb)
+        hits = self._vector_store.hybrid_search(
+            query, limit=limit * SEARCH_POOL_FACTOR, where=where, q_emb=q_emb
+        )
         return fold_chunks(hits, docs, limit)
 
     def _has_chunks(self, docs: dict) -> bool:
@@ -570,7 +573,8 @@ class HybridRagEngine:
             return None
         try:
             vec = await asyncio.to_thread(embedder.embed_query, text)
-        except Exception:
+        except Exception as exc:
+            print(f"[HybridRagEngine] Query embedding failed ({type(exc).__name__}: {str(exc)[:120]})")
             return None
         _QUERY_VECTORS.put(text, vec)
         return vec
@@ -606,7 +610,8 @@ class HybridRagEngine:
     async def document_similarities(self, query: str) -> Optional[dict[str, float]]:
         """Cosine similarity of `query` against every embedded document (None when embeddings are unavailable)."""
         await self.ensure_fresh()
-        return self._vector_store._similarities(query)
+        q_emb = await self._vector_store.query_embedding(query)
+        return self._vector_store._similarities(query, q_emb=q_emb)
 
     def topic_centroids(self) -> dict[str, List[float]]:
         """Mean embedding vector per Topic slug across its indexed Topic and Lesson documents."""

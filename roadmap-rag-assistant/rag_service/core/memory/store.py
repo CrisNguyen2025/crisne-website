@@ -591,6 +591,8 @@ class OwnerMemoryStore:
         self._local: List[OwnerMemoryItem] = []
         self._local_settings: OwnerMemorySettings = OwnerMemorySettings()
         self._touch_tasks: set[asyncio.Task[Any]] = set()
+        # Why the last list_active call could not read the API; None when it could
+        self.last_error: Optional[str] = None
 
     def invalidate(self) -> None:
         self._cache = None
@@ -730,6 +732,7 @@ class OwnerMemoryStore:
         touch: bool = True,
     ) -> List[OwnerMemoryItem]:
         """Return active memories for the Owner only; always empty for Visitors or when disabled."""
+        self.last_error = None
         if not is_owner():
             return []
         if (
@@ -784,6 +787,7 @@ class OwnerMemoryStore:
         else:
             loaded = await self._api.list_memories(status="active")
         if loaded is None:
+            self.last_error = "failed to read memories"
             return list(self._cache) if self._cache is not None else []
         self._cache = loaded
         self._cached_at = now

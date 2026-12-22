@@ -144,6 +144,8 @@ class LessonProvenanceStore:
         self._cache_ttl = cache_ttl
         self._cache: Dict[str, tuple[float, List[ExternalSourceItem]]] = {}
         self._local: Dict[str, List[ExternalSourceItem]] = {}
+        # Why the last get_for_lessons call could not read the API; None when it could
+        self.last_error: Optional[str] = None
 
     def invalidate(self) -> None:
         self._cache.clear()
@@ -170,6 +172,7 @@ class LessonProvenanceStore:
         return result, missing
 
     async def get_for_lessons(self, doc_ids: Sequence[str]) -> Dict[str, List[ExternalSourceItem]]:
+        self.last_error = None
         if not is_owner():
             return {}
         clean_ids = list(dict.fromkeys(i.strip() for i in doc_ids if isinstance(i, str) and i.strip()))[:10]
@@ -185,7 +188,9 @@ class LessonProvenanceStore:
             return result
 
         fetched = await self._api.fetch_by_lessons(missing)
-        if fetched is not None:
+        if fetched is None:
+            self.last_error = "failed to read provenance"
+        else:
             for did in missing:
                 items = fetched.get(did, [])
                 self._cache[did] = (now, items)

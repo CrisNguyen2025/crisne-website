@@ -6,6 +6,7 @@ Uses SQLite FTS5 for BM25 keyword retrieval combined with vector embeddings
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 from pathlib import Path
@@ -14,6 +15,7 @@ import math
 import os
 import re
 import sqlite3
+import threading
 import time
 import unicodedata
 from collections import OrderedDict
@@ -157,25 +159,31 @@ class _QueryVectorCache:
     def __init__(self, size: int = QUERY_CACHE_SIZE) -> None:
         self._size = size
         self._items: "OrderedDict[str, List[float]]" = OrderedDict()
+        self._lock = threading.Lock()  # filled from worker threads too (query_embedding)
 
     def get(self, query: str) -> Optional[List[float]]:
         key = _embedding_key(query)
-        vec = self._items.get(key)
-        if vec is not None:
-            self._items.move_to_end(key)
+        with self._lock:
+            vec = self._items.get(key)
+            if vec is not None:
+                self._items.move_to_end(key)
         return vec
 
     def put(self, query: str, vec: List[float]) -> None:
-        self._items[_embedding_key(query)] = vec
-        self._items.move_to_end(_embedding_key(query))
-        while len(self._items) > self._size:
-            self._items.popitem(last=False)
+        key = _embedding_key(query)
+        with self._lock:
+            self._items[key] = vec
+            self._items.move_to_end(key)
+            while len(self._items) > self._size:
+                self._items.popitem(last=False)
 
     def clear(self) -> None:
         self._items.clear()
 
 
 _QUERY_VECTORS = _QueryVectorCache()
+# Default of `q_emb`: embed the query here. None means it was already tried and is unavailable.
+_EMBED_QUERY: Any = object()
 
 
 # The warning is printed at most this often; every degraded turn is still flagged in its trace
@@ -488,10 +496,8 @@ class HybridVectorStore:
             return results
         return [(doc, score) for doc, score in results if self._matches_filters(doc, filters)]
 
-    def _similarities(
-        self, query: str, where: Optional[dict[str, str]] = None
-    ) -> dict[str, float] | None:
-        """Cosine similarity of the query to every embedded doc; None when vectors are unavailable.
+    def _query_embedding(self, query: str) -> Optional[List[float]]:
+        """Vector of the query, from the cache or the embedding API; None when vectors are unavailable.
 
         With an embedder configured, None means the search runs on FTS5 alone: the trace is flagged
         `embedding_degraded` so those turns can be found.
@@ -516,6 +522,20 @@ class HybridVectorStore:
 
         if (trace := current_trace()) is not None:
             trace.flags["embedding_cache_hit"] = hit
+        return q_emb
+
+    async def query_embedding(self, query: str) -> Optional[List[float]]:
+        """_query_embedding in a worker thread: the API call must not block the event loop."""
+        return await asyncio.to_thread(self._query_embedding, query)
+
+    def _similarities(
+        self, query: str, where: Optional[dict[str, str]] = None, q_emb: Optional[List[float]] = _EMBED_QUERY
+    ) -> dict[str, float] | None:
+        """Cosine similarity of the query to every embedded doc; None when vectors are unavailable."""
+        if q_emb is _EMBED_QUERY:
+            q_emb = self._query_embedding(query)
+        if q_emb is None:
+            return None
         filters = self._normalize_filters(where)
         return {
             doc_id: _cosine_similarity(q_emb, emb)
@@ -535,16 +555,21 @@ class HybridVectorStore:
         return [(self._docs_map[doc_id], sim) for doc_id, sim in scored]
 
     def hybrid_search(
-        self, query: str, limit: int = 5, where: Optional[dict[str, str]] = None
+        self,
+        query: str,
+        limit: int = 5,
+        where: Optional[dict[str, str]] = None,
+        q_emb: Optional[List[float]] = _EMBED_QUERY,
     ) -> List[Tuple[Any, float]]:
         """Combine FTS5 BM25 and Vector Search using Reciprocal Rank Fusion (RRF).
 
         With embeddings, docs below the similarity threshold are dropped, so an unrelated query
         returns nothing instead of the closest unrelated docs. Without them it is FTS only.
+        Async callers pass `q_emb` from query_embedding(), so nothing here waits for the network.
         """
         docs = self._docs_map  # snapshot: a background re-index may swap the maps mid-search
         fts_res = self.search_fts(query, limit=limit * 2, where=where)
-        sims = self._similarities(query, where=where)
+        sims = self._similarities(query, where=where, q_emb=q_emb)
         if not sims:
             return fts_res[:limit]
 
