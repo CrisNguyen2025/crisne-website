@@ -1,7 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, renderHook } from "@testing-library/react";
-import { DOUBLE_ARROW_MS, useNewsFeedShortcuts } from "@/components/news/hooks/useNewsFeedShortcuts";
+import {
+  DOUBLE_ARROW_MS,
+  useNewsFeedShortcuts,
+  type DoubleArrowKey,
+} from "@/components/news/hooks/useNewsFeedShortcuts";
 import { useOverlay } from "@/components/ui/dialog";
 import type { NewsItemDto } from "@/lib/news/schemas";
 
@@ -12,7 +16,6 @@ const press = (init: KeyboardEventInit = {}, target: Element | Window = document
 
 function setup(overrides: Partial<Parameters<typeof useNewsFeedShortcuts>[0]> = {}) {
   const onDismiss = vi.fn();
-  const onArmArrow = vi.fn();
   const onSave = vi.fn();
   const base = {
     isModalOpen: false,
@@ -22,13 +25,12 @@ function setup(overrides: Partial<Parameters<typeof useNewsFeedShortcuts>[0]> = 
     onOpenPaste: vi.fn(),
     onNavigate: vi.fn(),
     onToggleSave: vi.fn(),
-    onDismiss,
-    onSave,
-    onArmArrow,
+    onDoubleArrow: (key: DoubleArrowKey, target: NewsItemDto) =>
+      key === "ArrowDown" ? onDismiss(target) : onSave(target),
     ...overrides,
   };
   const hook = renderHook((props) => useNewsFeedShortcuts(props), { initialProps: base });
-  return { onDismiss, onSave, onArmArrow, rerender: (next: Partial<typeof base>) => hook.rerender({ ...base, ...next }) };
+  return { onDismiss, onSave, rerender: (next: Partial<typeof base>) => hook.rerender({ ...base, ...next }) };
 }
 
 describe("An arrow pressed twice skips or saves the open News item", () => {
@@ -42,11 +44,10 @@ describe("An arrow pressed twice skips or saves the open News item", () => {
     document.body.innerHTML = "";
   });
 
-  it("only hints on the first press, leaving it free to scroll, and skips on the second", () => {
-    const { onDismiss, onArmArrow } = setup();
+  it("leaves the first press free to scroll, and skips on the second", () => {
+    const { onDismiss } = setup();
 
     expect(press()).toBe(true); // not prevented: the article scrolls
-    expect(onArmArrow).toHaveBeenCalledTimes(1);
     expect(onDismiss).not.toHaveBeenCalled();
 
     expect(press()).toBe(false);
@@ -89,12 +90,11 @@ describe("An arrow pressed twice skips or saves the open News item", () => {
     ["the item is already skipped", { selectedItem: item("a", "dismissed") }],
     ["the item is busy", { busyItemId: "a" }],
   ])("does nothing when %s", (_, overrides) => {
-    const { onDismiss, onArmArrow } = setup(overrides);
+    const { onDismiss } = setup(overrides);
 
     press();
     press();
 
-    expect(onArmArrow).not.toHaveBeenCalled();
     expect(onDismiss).not.toHaveBeenCalled();
   });
 
@@ -111,10 +111,9 @@ describe("An arrow pressed twice skips or saves the open News item", () => {
   });
 
   it("saves on Up twice, and never unsaves", () => {
-    const { onSave, onDismiss, onArmArrow, rerender } = setup();
+    const { onSave, onDismiss, rerender } = setup();
 
     press({ key: "ArrowUp" });
-    expect(onArmArrow).toHaveBeenCalledWith("ArrowUp");
     press({ key: "ArrowUp" });
     expect(onSave.mock.calls[0][0].id).toBe("a");
 

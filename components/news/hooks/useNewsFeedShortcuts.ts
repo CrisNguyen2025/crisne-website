@@ -24,10 +24,8 @@ interface UseNewsFeedShortcutsOptions {
   onNavigate: (offset: 1 | -1) => void;
   onToggleSave: (item: NewsItemDto) => void;
   onDismiss?: (item: NewsItemDto) => void;
-  /** Saves only; unlike onToggleSave it never unsaves. */
-  onSave?: (item: NewsItemDto) => void;
-  /** Called on the first ↓ or ↑, to tell the Owner what a second one does. */
-  onArmArrow?: (key: DoubleArrowKey) => void;
+  /** ↓ twice skips the item, ↑ twice saves it (never unsaves). */
+  onDoubleArrow?: (key: DoubleArrowKey, item: NewsItemDto) => void;
   onOpenExternal?: (item: NewsItemDto) => void;
   onFocusSearch?: () => void;
   onSelectView?: (view: NewsFeedView) => void;
@@ -60,23 +58,22 @@ function getArrowOffset(e: KeyboardEvent): 1 | -1 | null {
 
 type DoubleArrowOptions = Pick<
   UseNewsFeedShortcutsOptions,
-  "isReaderOpen" | "selectedItem" | "busyItemId" | "onDismiss" | "onSave" | "onArmArrow"
+  "isReaderOpen" | "selectedItem" | "busyItemId" | "onDoubleArrow"
 >;
 
-/** What pressing this arrow twice would do to the open item; null while there is nothing to do. */
-function getDoubleArrowAction(
+/** The item this arrow would act on when pressed twice; null while there is nothing to do. */
+function getDoubleArrowTarget(
   e: KeyboardEvent,
   key: DoubleArrowKey,
   opts: DoubleArrowOptions
-): { item: NewsItemDto; run: (item: NewsItemDto) => void } | null {
+): NewsItemDto | null {
   const item = opts.selectedItem;
   // defaultPrevented is not checked: the narrow drawer cancels ↑/↓ to lock the page behind it
   if (e.shiftKey || !opts.isReaderOpen || !item || isArrowKeyTaken(e.target)) return null;
   if (opts.busyItemId === item.id) return null;
   const isDismissed = item.reviewStatus === "dismissed";
-  const run = key === "ArrowDown" ? opts.onDismiss : opts.onSave;
   const isDone = key === "ArrowDown" ? isDismissed : item.isSaved && !isDismissed;
-  return run && !isDone ? { item, run } : null;
+  return isDone ? null : item;
 }
 
 /**
@@ -91,18 +88,16 @@ function handleDoubleArrow(
 ): void {
   // A held key repeats: that is scrolling, not two presses
   if (e.repeat) return;
-  const action = getDoubleArrowAction(e, key, opts);
+  const item = getDoubleArrowTarget(e, key, opts);
   const first = armed.current;
   armed.current = null;
-  if (!action) return;
-  const { item, run } = action;
+  if (!item) return;
   if (first?.key === key && first.itemId === item.id && Date.now() - first.at <= DOUBLE_ARROW_MS) {
     e.preventDefault();
-    run(item);
+    opts.onDoubleArrow?.(key, item);
     return;
   }
   armed.current = { key, itemId: item.id, at: Date.now() };
-  opts.onArmArrow?.(key);
 }
 
 function dispatchModalAndSearchShortcut(
@@ -188,8 +183,7 @@ export function useNewsFeedShortcuts({
   onNavigate,
   onToggleSave,
   onDismiss,
-  onSave,
-  onArmArrow,
+  onDoubleArrow,
   onOpenExternal,
   onFocusSearch,
   onSelectView,
@@ -212,9 +206,7 @@ export function useNewsFeedShortcuts({
           isReaderOpen,
           selectedItem,
           busyItemId,
-          onDismiss,
-          onSave,
-          onArmArrow,
+          onDoubleArrow,
         });
         return;
       }
@@ -248,13 +240,12 @@ export function useNewsFeedShortcuts({
     isModalOpen,
     isReaderOpen,
     isShortcutsOpen,
-    onArmArrow,
     onDismiss,
+    onDoubleArrow,
     onFocusSearch,
     onNavigate,
     onOpenExternal,
     onOpenPaste,
-    onSave,
     onSelectView,
     onToggleSave,
     onToggleShortcutsHelp,

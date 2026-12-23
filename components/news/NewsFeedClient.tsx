@@ -82,11 +82,7 @@ import { NewsFeedListSkeleton } from "./NewsSkeletons";
 import { ProcessNewsSheet } from "./ProcessNewsSheet";
 import { QuickPasteDialog } from "./QuickPasteDialog";
 import { SourcesManagerSheet } from "./SourcesManagerSheet";
-import {
-  DOUBLE_ARROW_MS,
-  useNewsFeedShortcuts,
-  type DoubleArrowKey,
-} from "./hooks/useNewsFeedShortcuts";
+import { useNewsFeedShortcuts, type DoubleArrowKey } from "./hooks/useNewsFeedShortcuts";
 import {
   EXTRA_VIEW_LABELS,
   getWorkerStatusMeta,
@@ -1193,6 +1189,14 @@ function resolveListScrollClass(
   );
 }
 
+/** Undo ids to offer in a toast; null when the action is silent or cannot be undone. */
+function getShownUndoIds(
+  result: { undoIds?: string[] } | null | undefined,
+  isSilent: boolean
+): string[] | null {
+  return !isSilent && result?.undoIds?.length ? result.undoIds : null;
+}
+
 export function NewsFeedClient({
   initialData,
   initialParams,
@@ -1865,7 +1869,11 @@ export function NewsFeedClient({
     async (
       item: NewsItemDto,
       patch: NewsItemPatch,
-      { targetSaved, advanceOnDone }: { targetSaved: boolean; advanceOnDone: boolean },
+      {
+        targetSaved,
+        advanceOnDone,
+        isSilent = false,
+      }: { targetSaved: boolean; advanceOnDone: boolean; isSilent?: boolean },
     ) => {
       if (saveActionIdRef.current === item.id || dismissActionIdRef.current === item.id) return;
 
@@ -1893,8 +1901,8 @@ export function NewsFeedClient({
           ...patch,
           ...restoreOptions([item]),
         });
-        if (result?.undoIds?.length)
-          notify(targetSaved ? "Đã lưu tin" : "Đã bỏ lưu tin", result.undoIds);
+        const undoIds = getShownUndoIds(result, isSilent);
+        if (undoIds) notify(targetSaved ? "Đã lưu tin" : "Đã bỏ lưu tin", undoIds);
       } catch (error) {
         if (saveAdvanceSeqRef.current === seq) {
           saveActionIdRef.current = null;
@@ -1940,7 +1948,7 @@ export function NewsFeedClient({
 
   /** Double-tap save: shows save burst, persists silently, then advances once confirmed. */
   const handleStaySave = useCallback(
-    async (item: NewsItemDto) => {
+    async (item: NewsItemDto, { isSilent = false }: { isSilent?: boolean } = {}) => {
       if (item.isSaved && item.reviewStatus !== "dismissed") return;
       const patch =
         item.reviewStatus === "dismissed"
@@ -1948,7 +1956,7 @@ export function NewsFeedClient({
           : { isSaved: true };
       const advanceOnDone =
         view !== "all" && !itemMatchesView({ ...item, ...patch } as NewsItemDto, view);
-      await runSaveTransition(item, patch, { targetSaved: true, advanceOnDone });
+      await runSaveTransition(item, patch, { targetSaved: true, advanceOnDone, isSilent });
     },
     [runSaveTransition, view]
   );
@@ -2007,7 +2015,7 @@ export function NewsFeedClient({
   );
 
   const handleDismiss = useCallback(
-    async (item: NewsItemDto) => {
+    async (item: NewsItemDto, { isSilent = false }: { isSilent?: boolean } = {}) => {
       if (dismissActionIdRef.current === item.id || saveActionIdRef.current === item.id) return;
       cancelPendingSaveAdvance();
       dismissAdvanceSeqRef.current += 1;
@@ -2035,7 +2043,8 @@ export function NewsFeedClient({
           isSaved: false,
           ...versionOptions([item]),
         });
-        if (result?.undoIds?.length) notify("Đã bỏ qua tin", result.undoIds);
+        const undoIds = getShownUndoIds(result, isSilent);
+        if (undoIds) notify("Đã bỏ qua tin", undoIds);
       } catch (error) {
         if (dismissAdvanceSeqRef.current === seq) {
           dismissActionIdRef.current = null;
@@ -2272,10 +2281,14 @@ export function NewsFeedClient({
     [applyReadStateUpdate]
   );
 
-  const handleArmArrow = useCallback((key: DoubleArrowKey) => {
-    const hint = key === "ArrowDown" ? "Nhấn ↓ lần nữa để bỏ qua" : "Nhấn ↑ lần nữa để lưu";
-    toast(hint, "success", { durationMs: DOUBLE_ARROW_MS });
-  }, [toast]);
+  // Silent by the Owner's choice: only a failure shows a toast
+  const handleDoubleArrow = useCallback(
+    (key: DoubleArrowKey, target: NewsItemDto) => {
+      const act = key === "ArrowDown" ? handleDismiss : handleStaySave;
+      void act(target, { isSilent: true });
+    },
+    [handleDismiss, handleStaySave]
+  );
 
   // Keyboard shortcuts: J/K or Left/Right navigate, S or Up twice save, X or Down twice dismiss, O open external, N paste, / search, 1-5 tabs, ? help
   useNewsFeedShortcuts({
@@ -2288,8 +2301,7 @@ export function NewsFeedClient({
     onNavigate: selectByOffset,
     onToggleSave: handleToggleSave,
     onDismiss: (target) => void handleDismiss(target),
-    onSave: (target) => void handleStaySave(target),
-    onArmArrow: handleArmArrow,
+    onDoubleArrow: handleDoubleArrow,
     onOpenExternal: handleShortcutOpenExternal,
     onFocusSearch: handleFocusSearch,
     onSelectView: handleShortcutView,

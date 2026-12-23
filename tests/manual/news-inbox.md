@@ -196,3 +196,4 @@ Lỗi 3: chuyển tab đôi khi hiện danh sách của tab cũ. Nguyên nhân: 
 | N34 | Rộng 390px và 800px (bài mở trong drawer), nhấn `↓` hai lần | Pass | Trước đó Fail trên `3e02fed`: overlay của drawer `preventDefault()` phím mũi tên nên shortcut bỏ qua. Sửa trong `useNewsFeedShortcuts.ts`, chạy lại Pass (`3738096` + thay đổi chưa commit) |
 | N35 | 390px và 1280px, nhấn `↑` hai lần trong 1s | Pass | Lần đầu hiện "Nhấn ↑ lần nữa để lưu"; lần hai lưu, mở bài kế, toast "Đã lưu tin" có Hoàn tác |
 | N36 | 800px, tab Đã lưu, mở bài đã lưu, nhấn `↑` hai lần | Pass | Không bỏ lưu, không hiện nhắc |
+| N37 | 390px, `↓` hai lần rồi `↑` hai lần, ghi lại mọi toast; sau đó nhấn `X` | Pass | Owner chọn tắt toast cho `↓↓`/`↑↑` (thay phần toast ở N31, N32, N35): bài vẫn bị bỏ qua / được lưu, 0 toast. `X` vẫn hiện "Đã bỏ qua tin" + Hoàn tác. Commit nền `44ae391` + thay đổi chưa commit |
