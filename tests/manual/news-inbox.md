@@ -180,3 +180,16 @@ Lỗi 3: chuyển tab đôi khi hiện danh sách của tab cũ. Nguyên nhân: 
 | NF1–NF5 | *(Ngừng sử dụng — Superseded by ADR-0031)* Wizard Bước 3 Bản nháp AI trên server | Không còn dùng | Thay bằng `Chép lệnh cgent` (Coding Agent + `replace_h2`) hoặc `Gắn bản thô vào Lesson (0 LLM)` ở Bước 2/2 |
 | NF6 | Sau khi chốt bản thô hoặc chưng cất qua `cgent_distill_news_to_lesson`, mở trang Lesson kiểm tra `On this page` giữ nguyên `<h2>` anchor và Provenance Chip hiển thị đúng nguồn (mục cũ thay bởi `replace_h2` chuyển về *Nguồn tham khảo của bài*) | Chưa chạy | |
 | NF7 | Reader của bài `Đã lưu`, `ready`, chưa lưu trữ: nhấn giữ nút `Đã lưu` 0,5s trên Android thật và iOS thật (iOS không có `contextmenu`), chuột phải trên desktop → menu `→ Đưa vào Lesson` / `Mở nguồn gốc`; thả tay không đổi trạng thái lưu, không hiện menu callout/chọn chữ của hệ điều hành. Chọn `→ Đưa vào Lesson` mở thẳng Bước 2/2 với đúng bài đó, `Quay lại` về Bước 1/2 bài đó đã tích. Chạm nhanh vẫn bỏ lưu như cũ; bài `processing` hoặc đã lưu trữ thì nhấn giữ không có menu | Chưa chạy | |
+
+---
+
+## Kịch bản nhấn ↓ hai lần để bỏ qua tin (2026-12-23)
+
+- **Môi trường:** dev local, DB tạm 3 tin, Owner bypass, Browser pane 1280px. Commit nền `2844b1d` + thay đổi chưa commit.
+- Test tự động: `tests/unit/news-arrow-dismiss.test.tsx`.
+
+| ID | Bước | Kết quả | Ghi chú |
+|---|---|---|---|
+| N31 | Mở một bài ở `/news`, nhấn `↓` một lần | Pass | Toast "Nhấn ↓ lần nữa để bỏ qua", bài cuộn 40px như cũ, không bị bỏ qua |
+| N32 | Nhấn `↓` hai lần trong 1s | Pass | Bài bị bỏ qua, mở bài kế, toast "Đã bỏ qua tin" có nút Hoàn tác |
+| N33 | Giữ phím `↓`; nhấn `↓` hai lần khi đang ở menu ⋯ hoặc ô ghi chú | Chưa chạy | Đã có unit test, chưa thử trên browser |

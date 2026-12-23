@@ -9,6 +9,7 @@ const SHORTCUTS: { keys: string; description: string }[] = [
   { keys: "← / →", description: "Bài trước / bài kế khi đang mở bài" },
   { keys: "S", description: "Lưu hoặc bỏ lưu bài đang mở" },
   { keys: "X", description: "Bỏ qua bài đang mở" },
+  { keys: "↓ ↓", description: "Bỏ qua bài đang mở (nhấn hai lần)" },
   { keys: "O", description: "Mở bài gốc ở tab mới" },
   { keys: "N", description: "Dán link mới (Quick Paste)" },
   { keys: "/", description: "Focus ô tìm kiếm" },
