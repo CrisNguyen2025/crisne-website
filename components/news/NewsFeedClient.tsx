@@ -82,7 +82,11 @@ import { NewsFeedListSkeleton } from "./NewsSkeletons";
 import { ProcessNewsSheet } from "./ProcessNewsSheet";
 import { QuickPasteDialog } from "./QuickPasteDialog";
 import { SourcesManagerSheet } from "./SourcesManagerSheet";
-import { DOUBLE_ARROW_MS, useNewsFeedShortcuts } from "./hooks/useNewsFeedShortcuts";
+import {
+  DOUBLE_ARROW_MS,
+  useNewsFeedShortcuts,
+  type DoubleArrowKey,
+} from "./hooks/useNewsFeedShortcuts";
 import {
   EXTRA_VIEW_LABELS,
   getWorkerStatusMeta,
@@ -2268,11 +2272,12 @@ export function NewsFeedClient({
     [applyReadStateUpdate]
   );
 
-  const handleArmDismiss = useCallback(() => {
-    toast("Nhấn ↓ lần nữa để bỏ qua", "success", { durationMs: DOUBLE_ARROW_MS });
+  const handleArmArrow = useCallback((key: DoubleArrowKey) => {
+    const hint = key === "ArrowDown" ? "Nhấn ↓ lần nữa để bỏ qua" : "Nhấn ↑ lần nữa để lưu";
+    toast(hint, "success", { durationMs: DOUBLE_ARROW_MS });
   }, [toast]);
 
-  // Keyboard shortcuts: J/K or Left/Right navigate, S save, X or Down twice dismiss, O open external, N paste, / search, 1-5 tabs, ? help
+  // Keyboard shortcuts: J/K or Left/Right navigate, S or Up twice save, X or Down twice dismiss, O open external, N paste, / search, 1-5 tabs, ? help
   useNewsFeedShortcuts({
     isModalOpen: isPasteOpen || isSourcesOpen || isProcessOpen,
     isShortcutsOpen,
@@ -2283,7 +2288,8 @@ export function NewsFeedClient({
     onNavigate: selectByOffset,
     onToggleSave: handleToggleSave,
     onDismiss: (target) => void handleDismiss(target),
-    onArmDismiss: handleArmDismiss,
+    onSave: (target) => void handleStaySave(target),
+    onArmArrow: handleArmArrow,
     onOpenExternal: handleShortcutOpenExternal,
     onFocusSearch: handleFocusSearch,
     onSelectView: handleShortcutView,

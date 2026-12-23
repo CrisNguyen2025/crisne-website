@@ -183,7 +183,7 @@ Lỗi 3: chuyển tab đôi khi hiện danh sách của tab cũ. Nguyên nhân: 
 
 ---
 
-## Kịch bản nhấn ↓ hai lần để bỏ qua tin (2026-12-23)
+## Kịch bản nhấn ↓ hai lần để bỏ qua, ↑ hai lần để lưu tin (2026-12-23)
 
 - **Môi trường:** dev local, DB tạm 3 tin, Owner bypass, Browser pane 1280px. Commit nền `2844b1d` + thay đổi chưa commit.
 - Test tự động: `tests/unit/news-arrow-dismiss.test.tsx`.
@@ -193,3 +193,6 @@ Lỗi 3: chuyển tab đôi khi hiện danh sách của tab cũ. Nguyên nhân: 
 | N31 | Mở một bài ở `/news`, nhấn `↓` một lần | Pass | Toast "Nhấn ↓ lần nữa để bỏ qua", bài cuộn 40px như cũ, không bị bỏ qua |
 | N32 | Nhấn `↓` hai lần trong 1s | Pass | Bài bị bỏ qua, mở bài kế, toast "Đã bỏ qua tin" có nút Hoàn tác |
 | N33 | Giữ phím `↓`; nhấn `↓` hai lần khi đang ở menu ⋯ hoặc ô ghi chú | Chưa chạy | Đã có unit test, chưa thử trên browser |
+| N34 | Rộng 390px và 800px (bài mở trong drawer), nhấn `↓` hai lần | Pass | Trước đó Fail trên `3e02fed`: overlay của drawer `preventDefault()` phím mũi tên nên shortcut bỏ qua. Sửa trong `useNewsFeedShortcuts.ts`, chạy lại Pass (`3738096` + thay đổi chưa commit) |
+| N35 | 390px và 1280px, nhấn `↑` hai lần trong 1s | Pass | Lần đầu hiện "Nhấn ↑ lần nữa để lưu"; lần hai lưu, mở bài kế, toast "Đã lưu tin" có Hoàn tác |
+| N36 | 800px, tab Đã lưu, mở bài đã lưu, nhấn `↑` hai lần | Pass | Không bỏ lưu, không hiện nhắc |

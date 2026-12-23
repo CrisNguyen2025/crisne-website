@@ -2,10 +2,13 @@ import { useEffect, useRef } from "react";
 import type { NewsFeedView, NewsItemDto } from "@/lib/news/schemas";
 import { isEditableTarget, TAB_VIEWS } from "../news-feed-constants";
 
-/** How long the second ↓ has to follow the first one. */
+/** How long the second ↓ or ↑ has to follow the first one. */
 export const DOUBLE_ARROW_MS = 1_000;
 
-interface ArmedDismiss {
+export type DoubleArrowKey = "ArrowDown" | "ArrowUp";
+
+interface ArmedArrow {
+  key: DoubleArrowKey;
   itemId: string;
   at: number;
 }
@@ -21,8 +24,10 @@ interface UseNewsFeedShortcutsOptions {
   onNavigate: (offset: 1 | -1) => void;
   onToggleSave: (item: NewsItemDto) => void;
   onDismiss?: (item: NewsItemDto) => void;
-  /** Called on the first ↓, to tell the Owner that a second one skips the item. */
-  onArmDismiss?: () => void;
+  /** Saves only; unlike onToggleSave it never unsaves. */
+  onSave?: (item: NewsItemDto) => void;
+  /** Called on the first ↓ or ↑, to tell the Owner what a second one does. */
+  onArmArrow?: (key: DoubleArrowKey) => void;
   onOpenExternal?: (item: NewsItemDto) => void;
   onFocusSearch?: () => void;
   onSelectView?: (view: NewsFeedView) => void;
@@ -53,44 +58,51 @@ function getArrowOffset(e: KeyboardEvent): 1 | -1 | null {
   return null;
 }
 
-/** The item that ↓↓ would skip now; null while the arrow keys belong to something else. */
-function getArrowDismissTarget(
+type DoubleArrowOptions = Pick<
+  UseNewsFeedShortcutsOptions,
+  "isReaderOpen" | "selectedItem" | "busyItemId" | "onDismiss" | "onSave" | "onArmArrow"
+>;
+
+/** What pressing this arrow twice would do to the open item; null while there is nothing to do. */
+function getDoubleArrowAction(
   e: KeyboardEvent,
-  opts: Pick<UseNewsFeedShortcutsOptions, "isReaderOpen" | "selectedItem" | "busyItemId" | "onDismiss">
-): NewsItemDto | null {
+  key: DoubleArrowKey,
+  opts: DoubleArrowOptions
+): { item: NewsItemDto; run: (item: NewsItemDto) => void } | null {
   const item = opts.selectedItem;
-  // A held key repeats: that is scrolling, not two presses
-  if (e.shiftKey || e.defaultPrevented || e.repeat || !opts.onDismiss) return null;
-  if (!opts.isReaderOpen || !item || isArrowKeyTaken(e.target)) return null;
-  return item.reviewStatus === "dismissed" || opts.busyItemId === item.id ? null : item;
+  // defaultPrevented is not checked: the narrow drawer cancels ↑/↓ to lock the page behind it
+  if (e.shiftKey || !opts.isReaderOpen || !item || isArrowKeyTaken(e.target)) return null;
+  if (opts.busyItemId === item.id) return null;
+  const isDismissed = item.reviewStatus === "dismissed";
+  const run = key === "ArrowDown" ? opts.onDismiss : opts.onSave;
+  const isDone = key === "ArrowDown" ? isDismissed : item.isSaved && !isDismissed;
+  return run && !isDone ? { item, run } : null;
 }
 
 /**
- * ↓ pressed twice skips the open item. The first press is left alone so it still scrolls the article.
+ * ↓ pressed twice skips the open item, ↑ pressed twice saves it.
+ * The first press is left alone so it still scrolls the article.
  */
-function handleArrowDown(
+function handleDoubleArrow(
   e: KeyboardEvent,
-  armed: { current: ArmedDismiss | null },
-  opts: Pick<
-    UseNewsFeedShortcutsOptions,
-    "isReaderOpen" | "selectedItem" | "busyItemId" | "onDismiss" | "onArmDismiss"
-  >
+  key: DoubleArrowKey,
+  armed: { current: ArmedArrow | null },
+  opts: DoubleArrowOptions
 ): void {
+  // A held key repeats: that is scrolling, not two presses
   if (e.repeat) return;
-  const item = getArrowDismissTarget(e, opts);
-  if (!item) {
-    armed.current = null;
-    return;
-  }
+  const action = getDoubleArrowAction(e, key, opts);
   const first = armed.current;
-  if (first && first.itemId === item.id && Date.now() - first.at <= DOUBLE_ARROW_MS) {
-    armed.current = null;
+  armed.current = null;
+  if (!action) return;
+  const { item, run } = action;
+  if (first?.key === key && first.itemId === item.id && Date.now() - first.at <= DOUBLE_ARROW_MS) {
     e.preventDefault();
-    opts.onDismiss?.(item);
+    run(item);
     return;
   }
-  armed.current = { itemId: item.id, at: Date.now() };
-  opts.onArmDismiss?.();
+  armed.current = { key, itemId: item.id, at: Date.now() };
+  opts.onArmArrow?.(key);
 }
 
 function dispatchModalAndSearchShortcut(
@@ -176,14 +188,15 @@ export function useNewsFeedShortcuts({
   onNavigate,
   onToggleSave,
   onDismiss,
-  onArmDismiss,
+  onSave,
+  onArmArrow,
   onOpenExternal,
   onFocusSearch,
   onSelectView,
   onToggleShortcutsHelp,
 }: UseNewsFeedShortcutsOptions) {
   // A ref, so the first press survives the listener being re-attached
-  const armedDismissRef = useRef<ArmedDismiss | null>(null);
+  const armedArrowRef = useRef<ArmedArrow | null>(null);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -194,18 +207,19 @@ export function useNewsFeedShortcuts({
         e.preventDefault();
         return;
       }
-      if (e.key === "ArrowDown") {
-        handleArrowDown(e, armedDismissRef, {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        handleDoubleArrow(e, e.key, armedArrowRef, {
           isReaderOpen,
           selectedItem,
           busyItemId,
           onDismiss,
-          onArmDismiss,
+          onSave,
+          onArmArrow,
         });
         return;
       }
       // Any other key ends the pair
-      armedDismissRef.current = null;
+      armedArrowRef.current = null;
       const arrowOffset = getArrowOffset(e);
       if (arrowOffset !== null) {
         if (!isReaderOpen || isArrowKeyTaken(e.target)) return;
@@ -234,12 +248,13 @@ export function useNewsFeedShortcuts({
     isModalOpen,
     isReaderOpen,
     isShortcutsOpen,
-    onArmDismiss,
+    onArmArrow,
     onDismiss,
     onFocusSearch,
     onNavigate,
     onOpenExternal,
     onOpenPaste,
+    onSave,
     onSelectView,
     onToggleSave,
     onToggleShortcutsHelp,

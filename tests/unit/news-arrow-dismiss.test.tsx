@@ -2,15 +2,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, renderHook } from "@testing-library/react";
 import { DOUBLE_ARROW_MS, useNewsFeedShortcuts } from "@/components/news/hooks/useNewsFeedShortcuts";
+import { useOverlay } from "@/components/ui/dialog";
 import type { NewsItemDto } from "@/lib/news/schemas";
 
-const item = (id: string, reviewStatus = "published") => ({ id, reviewStatus }) as NewsItemDto;
+const item = (id: string, reviewStatus = "published", isSaved = false) =>
+  ({ id, reviewStatus, isSaved }) as NewsItemDto;
 const press = (init: KeyboardEventInit = {}, target: Element | Window = document.body) =>
   fireEvent.keyDown(target, { key: "ArrowDown", ...init });
 
 function setup(overrides: Partial<Parameters<typeof useNewsFeedShortcuts>[0]> = {}) {
   const onDismiss = vi.fn();
-  const onArmDismiss = vi.fn();
+  const onArmArrow = vi.fn();
+  const onSave = vi.fn();
   const base = {
     isModalOpen: false,
     isReaderOpen: true,
@@ -20,14 +23,15 @@ function setup(overrides: Partial<Parameters<typeof useNewsFeedShortcuts>[0]> = 
     onNavigate: vi.fn(),
     onToggleSave: vi.fn(),
     onDismiss,
-    onArmDismiss,
+    onSave,
+    onArmArrow,
     ...overrides,
   };
   const hook = renderHook((props) => useNewsFeedShortcuts(props), { initialProps: base });
-  return { onDismiss, onArmDismiss, rerender: (next: Partial<typeof base>) => hook.rerender({ ...base, ...next }) };
+  return { onDismiss, onSave, onArmArrow, rerender: (next: Partial<typeof base>) => hook.rerender({ ...base, ...next }) };
 }
 
-describe("Down arrow twice skips the open News item", () => {
+describe("An arrow pressed twice skips or saves the open News item", () => {
   beforeEach(() => {
     vi.useFakeTimers();
   });
@@ -39,10 +43,10 @@ describe("Down arrow twice skips the open News item", () => {
   });
 
   it("only hints on the first press, leaving it free to scroll, and skips on the second", () => {
-    const { onDismiss, onArmDismiss } = setup();
+    const { onDismiss, onArmArrow } = setup();
 
     expect(press()).toBe(true); // not prevented: the article scrolls
-    expect(onArmDismiss).toHaveBeenCalledTimes(1);
+    expect(onArmArrow).toHaveBeenCalledTimes(1);
     expect(onDismiss).not.toHaveBeenCalled();
 
     expect(press()).toBe(false);
@@ -85,12 +89,12 @@ describe("Down arrow twice skips the open News item", () => {
     ["the item is already skipped", { selectedItem: item("a", "dismissed") }],
     ["the item is busy", { busyItemId: "a" }],
   ])("does nothing when %s", (_, overrides) => {
-    const { onDismiss, onArmDismiss } = setup(overrides);
+    const { onDismiss, onArmArrow } = setup(overrides);
 
     press();
     press();
 
-    expect(onArmDismiss).not.toHaveBeenCalled();
+    expect(onArmArrow).not.toHaveBeenCalled();
     expect(onDismiss).not.toHaveBeenCalled();
   });
 
@@ -104,5 +108,45 @@ describe("Down arrow twice skips the open News item", () => {
     }
 
     expect(onDismiss).not.toHaveBeenCalled();
+  });
+
+  it("saves on Up twice, and never unsaves", () => {
+    const { onSave, onDismiss, onArmArrow, rerender } = setup();
+
+    press({ key: "ArrowUp" });
+    expect(onArmArrow).toHaveBeenCalledWith("ArrowUp");
+    press({ key: "ArrowUp" });
+    expect(onSave.mock.calls[0][0].id).toBe("a");
+
+    rerender({ selectedItem: item("b", "published", true) });
+    press({ key: "ArrowUp" });
+    press({ key: "ArrowUp" });
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(onDismiss).not.toHaveBeenCalled();
+  });
+
+  it("does not pair one arrow with the other", () => {
+    const { onSave, onDismiss } = setup();
+
+    press();
+    press({ key: "ArrowUp" });
+    press();
+
+    expect(onSave).not.toHaveBeenCalled();
+    expect(onDismiss).not.toHaveBeenCalled();
+  });
+
+  it("works in the narrow drawer, whose overlay cancels the arrows to lock the page", () => {
+    renderHook(() => useOverlay(true, vi.fn()));
+    document.body.innerHTML = '<div data-swipe-drawer="true" aria-modal="true"></div>';
+    const { onDismiss, onSave } = setup();
+
+    press();
+    press();
+    press({ key: "ArrowUp" });
+    press({ key: "ArrowUp" });
+
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+    expect(onSave).toHaveBeenCalledTimes(1);
   });
 });
