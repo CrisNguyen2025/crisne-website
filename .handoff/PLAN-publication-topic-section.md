@@ -1,6 +1,6 @@
 # PLAN: Publication cho Topic và Section
 
-- **Trạng thái:** `IN_PROGRESS` (Owner duyệt 2026-12-22: nội dung live, giữ nguồn tham khảo; code xong; `0007` đã áp dụng lên Turso 2026-12-22, còn PB16–PB20 trên môi trường thật)
+- **Trạng thái:** `IN_PROGRESS` (Owner duyệt 2026-12-22: nội dung live, giữ nguồn tham khảo; `0007` đã áp dụng lên Turso và `2844b1d` đã deploy 2026-12-22, còn PB16–PB20 trên môi trường thật)
 - **Ngày lập:** 2026-12-22
 - **Mốc codebase đối chiếu:** `main` @ `d2e1c7f`
 - **Phạm vi liên quan:** `knowledge-acquisition`, `roadmap-learning`, `tooling`
