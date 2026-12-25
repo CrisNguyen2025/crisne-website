@@ -242,6 +242,22 @@ describe("news feed UI components", () => {
     expect(screen.queryByRole("button", { name: "Chỉ trích xuất" })).toBeNull();
   });
 
+  it("copies an Agent command that names the item and approves replacing its summary", async () => {
+    const writeText = vi.fn<(text: string) => Promise<void>>(async () => {});
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    try {
+      renderPanel(makeItem({ id: "news-42", origin: "share" }));
+      fireEvent.click(screen.getByRole("button", { name: "Chép lệnh Agent" }));
+      expect(await screen.findByText(/Đã sao chép/)).toBeTruthy();
+      const command = writeText.mock.calls[0][0];
+      expect(command).toContain('["news-42"]');
+      expect(command).toContain("replaceReady=true");
+      expect(command).toContain("Giữ nguyên Lesson");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("shows a retry button only for failed or partial items with an extraction error", () => {
     const failed = makeItem({
       ingestStatus: "partial",
