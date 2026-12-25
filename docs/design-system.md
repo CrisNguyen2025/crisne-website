@@ -54,3 +54,14 @@ Các nguồn trích xuất bên thứ ba không phải tài liệu chính thức
 - Contrast chữ thường ≥ 4.5:1, chữ lớn ≥ 3:1 ở cả light và dark.
 - Trạng thái không chỉ phân biệt bằng màu: có icon hoặc nhãn đi kèm (ví dụ trạng thái Lesson theo ADR-0010).
 - Nút chỉ có icon phải có `aria-label`.
+
+## Skill UI
+
+- **UI skills (`baseline-ui`, `improve-ui`, `fixing-accessibility`, `fixing-motion-performance`, `fixing-metadata`, `create-design-md`):** nguồn [ibelick/ui-skills](https://github.com/ibelick/ui-skills) (MIT), cập nhật bằng `npx skills update`. Rule của repo và file này thắng khi mâu thuẫn:
+  - `baseline-ui`: animation JS dùng thư viện repo đang chọn (`.handoff/PLAN-brand-design-system-unification.md` giữ `framer-motion`, bỏ `motion`), không theo rule `motion/react`. Tracking, gradient, shadow của theme roadmap/news (`app/styles/*-theme.css`) theo file nguồn của theme, không bị coi là vi phạm.
+  - `improve-ui`: ghi plan vào `.handoff/` theo quy ước handoff, không tạo `design-plans/` ở gốc repo.
+  - `create-design-md`: lệnh `npx @google/design.md` tải package từ npm, hỏi user trước khi chạy.
+- **`gemini-frontend-design`:** nguồn [google-gemini/demolab](https://github.com/google-gemini/demolab) (Apache-2.0), cập nhật bằng `npx skills update` (chỉ Antigravity nạp; Claude Code loại trừ qua `.agents/adapter/skills.json`). Rule của repo và file này thắng khi mâu thuẫn:
+  - Token, typography, button & icon: giữ hệ token ở `app/styles/globals.css` và `app/styles/*-theme.css`, dùng `<Button>` và `lucide-react`, tuân thủ `DS-*` của `cris-doctor`; không tự tạo palette, font pairing mới hay arbitrary Tailwind class khi sửa/mở rộng UI hiện có (trừ trang demo tách độc lập theo yêu cầu rõ của user).
+  - Animation & imagery: JS animation giữ `framer-motion`; không tự tạo ảnh trang trí vào `public/` cho các view vận hành (Abot, dashboard, reader) nếu không được yêu cầu.
+  - Trang nội dung (`/news`, bài học): giữ quy tắc mở thẳng vào nội dung (không thêm marketing hero banner) và tránh eyebrow/chip trang trí thừa, vẫn giữ semantic status/provenance badge theo file này.
