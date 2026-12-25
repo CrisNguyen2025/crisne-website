@@ -219,12 +219,27 @@ function parseCreateMemoryBody(body: Record<string, unknown>) {
   } as const;
 }
 
-async function findOrReactivateDuplicate(
-  status: string,
-  scopeTopicSlug: string | null,
-  content: string,
-  validTo: Date | null,
-) {
+async function archiveReplacedMemory(tx: Prisma.TransactionClient, replacesMemoryId: string, source: string) {
+  const { count } = await tx.ownerMemory.updateMany({
+    where: {
+      id: replacesMemoryId,
+      status: 'active',
+      // An observation never archives an explicit memory (ADR-0020)
+      ...(source === 'explicit' ? {} : { source: { not: 'explicit' } }),
+    },
+    data: { status: 'archived' },
+  });
+  return count;
+}
+
+async function findOrReactivateDuplicate({
+  status,
+  scopeTopicSlug,
+  content,
+  validTo,
+  source,
+  replacesMemoryId,
+}: Exclude<ReturnType<typeof parseCreateMemoryBody>, { error: string }>) {
   const existing = await prisma.ownerMemory.findMany({
     where: { status, scopeTopicSlug },
     select: MEMORY_SELECT,
@@ -234,19 +249,26 @@ async function findOrReactivateDuplicate(
 
   const isExpiredActive =
     duplicate.status === 'active' && duplicate.validTo !== null && duplicate.validTo <= new Date();
-  if (!isExpiredActive) {
+  // The duplicate itself may be the replaced id: never archive the memory being returned
+  const replacedId = status === 'active' && replacesMemoryId !== duplicate.id ? replacesMemoryId : null;
+  if (!isExpiredActive && !replacedId) {
     return { memory: duplicate, deduplicated: true };
   }
-  const reactivated = await prisma.ownerMemory.update({
-    where: { id: duplicate.id },
-    data: { validTo },
-    select: MEMORY_SELECT,
-  });
-  notifyOwnerMemoryChanged();
-  return { memory: reactivated, deduplicated: false };
+
+  const { memory, archivedCount } = await prisma.$transaction(async (tx) => ({
+    archivedCount: replacedId ? await archiveReplacedMemory(tx, replacedId, source) : 0,
+    memory: isExpiredActive
+      ? await tx.ownerMemory.update({ where: { id: duplicate.id }, data: { validTo }, select: MEMORY_SELECT })
+      : duplicate,
+  }));
+  if (isExpiredActive || archivedCount > 0) {
+    notifyOwnerMemoryChanged();
+  }
+  return { memory, deduplicated: !isExpiredActive };
 }
 
 // POST /api/v1/memories - Create an OwnerMemory entry (explicit active or suggested pending).
+// An active entry (new or deduplicated) archives replacesMemoryId; a pending one waits for approval in PATCH /[id].
 export async function POST(req: NextRequest) {
   const denied = await requireWriteAccess(req);
   if (denied) return denied;
@@ -272,12 +294,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const duplicateResult = await findOrReactivateDuplicate(
-      parsed.status,
-      parsed.scopeTopicSlug,
-      parsed.content,
-      parsed.validTo,
-    );
+    const duplicateResult = await findOrReactivateDuplicate(parsed);
     if (duplicateResult) {
       return NextResponse.json(duplicateResult, { status: 200, headers: NO_STORE });
     }
@@ -295,10 +312,14 @@ export async function POST(req: NextRequest) {
       ...(parsed.sourceThreadId !== null ? { sourceThreadId: parsed.sourceThreadId } : {}),
     };
 
-    const memory = await prisma.ownerMemory.create({
-      data,
-      select: MEMORY_SELECT,
-    });
+    const { replacesMemoryId } = parsed;
+    const memory =
+      parsed.status === 'active' && replacesMemoryId
+        ? await prisma.$transaction(async (tx) => {
+            await archiveReplacedMemory(tx, replacesMemoryId, parsed.source);
+            return tx.ownerMemory.create({ data, select: MEMORY_SELECT });
+          })
+        : await prisma.ownerMemory.create({ data, select: MEMORY_SELECT });
 
     if (memory.status === 'active') {
       notifyOwnerMemoryChanged();

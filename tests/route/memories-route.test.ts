@@ -169,6 +169,103 @@ describe("/api/v1/memories (ADR-0015)", () => {
     expect(refreshedNew?.status).toBe("active");
   });
 
+  describe("POST with replacesMemoryId", () => {
+    const create = async (body: Record<string, unknown>) => {
+      const res = await POST(makeReq("POST", "http://localhost/api/v1/memories", { kind: "techstack", ...body }));
+      expect(res.status).toBe(201);
+      return (await res.json()).memory as { id: string; status: string; replacesMemoryId: string | null };
+    };
+    const statusOf = async (id: string) => (await prisma.ownerMemory.findUnique({ where: { id } }))?.status;
+
+    it("archives the replaced memory when an explicit memory is created active", async () => {
+      const oldMem = await create({ content: "Đang dùng Next.js 14" });
+      const newMem = await create({ content: "Đang dùng Next.js 16", replacesMemoryId: oldMem.id });
+
+      expect(newMem).toMatchObject({ status: "active", replacesMemoryId: oldMem.id });
+      expect(await statusOf(oldMem.id)).toBe("archived");
+      expect(ragReindex.notifyOwnerMemoryChanged).toHaveBeenCalledTimes(2);
+    });
+
+    it("keeps the replaced memory active while the new one is pending", async () => {
+      const oldMem = await create({ content: "Đang dùng Next.js 14" });
+      await create({ content: "Đang dùng Next.js 16", source: "suggested", replacesMemoryId: oldMem.id });
+
+      expect(await statusOf(oldMem.id)).toBe("active");
+    });
+
+    it("lets an observed memory replace another observation but never an explicit memory (ADR-0020)", async () => {
+      const explicitMem = await create({ content: "Đang dùng Next.js 14" });
+      const observedMem = await create({ content: "Đang ôn Distributed Caching", source: "observed" });
+
+      await create({ content: "Đang dùng Next.js 16", source: "observed", replacesMemoryId: explicitMem.id });
+      await create({ content: "Đang ôn Consistent Hashing", source: "observed", replacesMemoryId: observedMem.id });
+
+      expect(await statusOf(explicitMem.id)).toBe("active");
+      expect(await statusOf(observedMem.id)).toBe("archived");
+    });
+
+    it("still creates the memory when the replaced id does not exist", async () => {
+      const newMem = await create({ content: "Đang dùng Next.js 16", replacesMemoryId: "missing-id" });
+
+      expect(await statusOf(newMem.id)).toBe("active");
+    });
+
+    describe("when the content duplicates an active memory", () => {
+      const createDuplicate = async (body: Record<string, unknown>) => {
+        const res = await POST(makeReq("POST", "http://localhost/api/v1/memories", { kind: "techstack", ...body }));
+        expect(res.status).toBe(200);
+        return (await res.json()) as { memory: { id: string; status: string }; deduplicated: boolean };
+      };
+
+      it("archives the replaced memory and returns the existing one", async () => {
+        const oldMem = await create({ content: "Đang dùng Next.js 14" });
+        const existing = await create({ content: "Đang dùng Next.js 16" });
+        ragReindex.notifyOwnerMemoryChanged.mockClear();
+
+        const result = await createDuplicate({ content: "đang dùng next.js 16", replacesMemoryId: oldMem.id });
+
+        expect(result).toMatchObject({ memory: { id: existing.id, status: "active" }, deduplicated: true });
+        expect(await statusOf(oldMem.id)).toBe("archived");
+        expect(await statusOf(existing.id)).toBe("active");
+        expect(ragReindex.notifyOwnerMemoryChanged).toHaveBeenCalledTimes(1);
+      });
+
+      it("never archives the memory it returns", async () => {
+        const existing = await create({ content: "Đang dùng Next.js 16" });
+        ragReindex.notifyOwnerMemoryChanged.mockClear();
+
+        await createDuplicate({ content: "Đang dùng Next.js 16", replacesMemoryId: existing.id });
+
+        expect(await statusOf(existing.id)).toBe("active");
+        expect(ragReindex.notifyOwnerMemoryChanged).not.toHaveBeenCalled();
+      });
+
+      it("archives the replaced memory when it reactivates an expired duplicate", async () => {
+        const oldMem = await create({ content: "Đang dùng Next.js 14" });
+        const expired = await create({ content: "Đang dùng Next.js 16" });
+        await prisma.ownerMemory.update({ where: { id: expired.id }, data: { validTo: new Date(Date.now() - 60_000) } });
+        ragReindex.notifyOwnerMemoryChanged.mockClear();
+
+        const result = await createDuplicate({ content: "Đang dùng Next.js 16", replacesMemoryId: oldMem.id });
+
+        expect(result).toMatchObject({ memory: { id: expired.id, validTo: null }, deduplicated: false });
+        expect(await statusOf(oldMem.id)).toBe("archived");
+        expect(ragReindex.notifyOwnerMemoryChanged).toHaveBeenCalledTimes(1);
+      });
+
+      it("keeps the replaced memory when the duplicate is pending or an observation targets an explicit memory", async () => {
+        const oldMem = await create({ content: "Đang dùng Next.js 14" });
+        await create({ content: "Đang dùng Next.js 16", source: "suggested" });
+        await create({ content: "Đang ôn Consistent Hashing", source: "observed" });
+
+        await createDuplicate({ content: "Đang dùng Next.js 16", source: "suggested", replacesMemoryId: oldMem.id });
+        await createDuplicate({ content: "Đang ôn Consistent Hashing", source: "observed", replacesMemoryId: oldMem.id });
+
+        expect(await statusOf(oldMem.id)).toBe("active");
+      });
+    });
+  });
+
   it("rejects invalid kind, oversized content, bad scope slug, and invalid status", async () => {
     const cases = [
       { kind: "unknown", content: "ok" },
